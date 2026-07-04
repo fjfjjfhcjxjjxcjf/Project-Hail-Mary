@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
 import '../../domain/entities/ai_provider.dart';
@@ -38,6 +39,10 @@ abstract class TranslationDataSource {
 class TranslationDataSourceImpl implements TranslationDataSource {
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
 
+  TranslationDataSourceImpl() {
+    print('[DS] TranslationDataSourceImpl instantiated');
+  }
+
   /// Create a clean Dio instance with auth baked into BaseOptions.
   /// No interceptors, no retry, no interference — just headers in BaseOptions.
   Dio _createClient(AiProvider provider) {
@@ -70,15 +75,11 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     String previousContext = '',
     CancelToken? cancelToken,
   }) async {
-    dlog('DS', 'translateChunk called');
-    dlog('DS', '  provider: ${provider.name} (${provider.type.name})');
-    dlog('DS', '  baseUrl: ${provider.baseUrl}');
-    dlog('DS', '  model: ${provider.selectedModel}');
-    dlog('DS', '  apiKey empty: ${provider.apiKey.isEmpty}');
-    dlog('DS', '  cancelToken: ${cancelToken != null ? "attached" : "NONE"}');
+    final startTime = DateTime.now();
+    dlog('DS', 'translateChunk ENTRY — provider=${provider.name}, text=${text.length} chars [T+0ms]');
 
     if (provider.selectedModel.isEmpty) {
-      dlog('DS', '  ABORT: no model selected');
+      dlog('DS', '  ABORT: no model selected [T+${DateTime.now().difference(startTime).inMilliseconds}ms]');
       throw const AppFailure.translation(
         message: 'No model selected. Please select a model in Provider settings.',
       );
@@ -93,7 +94,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         customPrompt: customPrompt,
         glossary: glossary,
       );
-      dlog('DS', '  system prompt: ${systemPrompt.length} chars');
+      dlog('DS', '  system prompt: ${systemPrompt.length} chars [T+${DateTime.now().difference(startTime).inMilliseconds}ms]');
 
       final userContent = previousContext.isNotEmpty
           ? 'Previous context for continuity:\n$previousContext\n\n---\n\nText to translate:\n$text'
@@ -107,20 +108,53 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       );
 
       final endpoint = _chatEndpoint(provider);
-      dlog('DS', '  endpoint: $endpoint');
-      dlog('DS', '  full URL: ${provider.baseUrl}$endpoint');
-      dlog('DS', '  sending POST...');
+      dlog('DS', '  endpoint: $endpoint [T+${DateTime.now().difference(startTime).inMilliseconds}ms]');
+      dlog('DS', '  full URL: ${provider.baseUrl}$endpoint [T+${DateTime.now().difference(startTime).inMilliseconds}ms]');
 
-      // Log what Dio will actually send
-      dlog('DS', '  BaseOptions.headers: ${dio.options.headers}');
+      // Log the EXACT request that will be sent
+      final fullUrl = '${provider.baseUrl}$endpoint';
+      dlog('DS', '  REQUEST:');
+      dlog('DS', '    method: POST');
+      dlog('DS', '    url: $fullUrl');
+      dlog('DS', '    model: ${provider.selectedModel}');
+      dlog('DS', '    headers:');
+      dio.options.headers.forEach((key, value) {
+        dlog('DS', '      $key = ${key == 'Authorization' ? 'Bearer [REDACTED]' : value}');
+      });
+      dlog('DS', '    body: $requestBody');
 
+      dlog('DS', '  ABOUT TO CALL dio.post()... [T+${DateTime.now().difference(startTime).inMilliseconds}ms]');
+      
+      // TEMPORARY DEBUG: Log the EXACT request that will be sent
+      dlog('DS', '[DEBUG] FINAL REQUEST:');
+      dlog('DS', '[DEBUG]   method: POST');
+      dlog('DS', '[DEBUG]   url: $fullUrl');
+      dlog('DS', '[DEBUG]   model: ${provider.selectedModel}');
+      dlog('DS', '[DEBUG]   headers:');
+      dio.options.headers.forEach((key, value) {
+        dlog('DS', '[DEBUG]     $key = ${key == 'Authorization' ? 'Bearer [REDACTED]' : value}');
+      });
+      dlog('DS', '[DEBUG]   body: $requestBody');
+      
       final response = await dio.post<Map<String, dynamic>>(
         endpoint,
         data: requestBody,
         cancelToken: cancelToken,
-      );
+        options: Options(
+          receiveTimeout: const Duration(seconds: 15),
+          sendTimeout: const Duration(seconds: 15),
+        ),
+      ).timeout(const Duration(seconds: 15));
+      
+      // TEMPORARY DEBUG: Log the response
+      dlog('DS', '[DEBUG] RESPONSE:');
+      dlog('DS', '[DEBUG]   status: ${response.statusCode}');
+      dlog('DS', '[DEBUG]   body: ${response.data}');
+      dlog('DS', '  dio.post() COMPLETED [T+${DateTime.now().difference(startTime).inMilliseconds}ms]');
 
-      dlog('DS', '  response received, status: ${response.statusCode}');
+      dlog('DS', '  RESPONSE:');
+      dlog('DS', '    status: ${response.statusCode}');
+      dlog('DS', '    body: ${response.data}');
 
       final data = response.data;
       if (data == null) {
@@ -128,8 +162,10 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         throw const AppFailure.translation(message: 'Empty response');
       }
 
+      dlog('DS', '  ABOUT TO PARSE response...');
       final result = _parseChatResponse(data, provider);
-      dlog('DS', '  SUCCESS: ${result.length} chars translated');
+      dlog('DS', '  PARSE COMPLETED: ${result.length} chars');
+      dlog('DS', 'translateChunk EXIT — success, ${result.length} chars');
       return result;
     } on DioException catch (e) {
       dlog('DS', '  DioException: ${e.type.name}');
@@ -138,7 +174,6 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       if (e.response?.data != null) {
         dlog('DS', '    response: ${e.response!.data.toString().substring(0, e.response!.data.toString().length.clamp(0, 500))}');
       }
-      // Log ACTUAL sent headers from the failed request
       dlog('DS', '    sent headers:');
       e.requestOptions.headers.forEach((k, v) {
         dlog('DS', '      $k = ${k == "Authorization" ? "Bearer [REDACTED]" : v}');
@@ -310,6 +345,23 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     }
   }
 
+  /// Builds the chat request body for the given provider and prompt.
+  /// Public for testing only.
+  Map<String, dynamic> buildChatRequest({
+    required AiProvider provider,
+    required String systemPrompt,
+    required String userContent,
+    required bool stream,
+  }) {
+    return _buildChatRequest(
+      provider: provider,
+      systemPrompt: systemPrompt,
+      userContent: userContent,
+      stream: stream,
+    );
+  }
+
+  /// Internal implementation of buildChatRequest.
   Map<String, dynamic> _buildChatRequest({
     required AiProvider provider,
     required String systemPrompt,
@@ -328,15 +380,18 @@ class TranslationDataSourceImpl implements TranslationDataSource {
           'stream': stream,
         };
       default:
-        return {
+        final body = {
           'model': provider.selectedModel,
           'messages': [
             {'role': 'system', 'content': systemPrompt},
             {'role': 'user', 'content': userContent},
           ],
           'temperature': 0.3,
-          'stream': stream,
         };
+        if (stream) {
+          body['stream'] = true;
+        }
+        return body;
     }
   }
 
