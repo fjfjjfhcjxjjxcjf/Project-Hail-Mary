@@ -33,6 +33,102 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
   final _sourceTextController = TextEditingController();
 
   @override
+  Widget build(BuildContext context) {
+    _initFromSettings();
+    _handleIncomingFile();
+    final colorScheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('DocLingo'),
+        actions: [
+          IconButton(
+            icon: Icon(_showDebugLog ? Icons.bug_report : Icons.bug_report_outlined),
+            onPressed: () => setState(() => _showDebugLog = !_showDebugLog),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          // Language selectors + profile/provider row
+          _buildHeaderRow(colorScheme),
+          // Source text field
+          Expanded(flex: _showDebugLog ? 2 : 3, child: _buildSourceTextField(colorScheme)),
+          // Result text field
+          Expanded(flex: _showDebugLog ? 2 : 3, child: _buildResultTextField(colorScheme)),
+          // Debug log panel (conditionally visible)
+          if (_showDebugLog) _buildDebugLogPanel(colorScheme),
+        ],
+      ),
+    );
+  }
+
+  /// Debug log panel widget (temporary diagnostic tool).
+  Widget _buildDebugLogPanel(ColorScheme colorScheme) {
+    return Consumer(
+      builder: (context, ref, _) {
+        // Listen to DebugLog.notifier for changes
+        ref.watch(DebugLog.instance.notifier);
+        final lines = DebugLog.instance.lines;
+        return Container(
+          height: 180,
+          margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E1E1E),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Column(
+            children: [
+              // Header with count + clear button
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: const BoxDecoration(
+                  color: Color(0xFF2D2D2D),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
+                ),
+                child: Row(children: [
+                  const Icon(Icons.bug_report, size: 14, color: Colors.amber),
+                  const SizedBox(width: 6),
+                  Text('Debug Log (${lines.length})',
+                      style: const TextStyle(fontSize: 11, color: Colors.amber)),
+                  const Spacer(),
+                  InkWell(
+                    onTap: () {
+                      DebugLog.instance.clear();
+                      setState(() {});
+                    },
+                    child: const Text('Clear', 
+                        style: TextStyle(fontSize: 10, color: Colors.white54)),
+                  ),
+                ]),
+              ),
+              // Log lines
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  itemCount: lines.length,
+                  itemBuilder: (ctx, i) {
+                    final line = lines[i];
+                    Color textColor = Colors.white70;
+                    if (line.contains('ERROR') || line.contains('FAIL') || line.contains('!!!'))
+                      textColor = Colors.redAccent;
+                    else if (line.contains('SUCCESS') || line.contains('COMPLETED'))
+                      textColor = Colors.greenAccent;
+                    else if (line.contains('>>>') || line.contains('<<<') || line.contains('HTTP'))
+                      textColor = Colors.cyanAccent;
+                    return Text(line, style: TextStyle(
+                        fontSize: 9, fontFamily: 'monospace', color: textColor),
+                        maxLines: 2, overflow: TextOverflow.ellipsis);
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  @override
   void dispose() {
     _sourceTextController.dispose();
     super.dispose();
