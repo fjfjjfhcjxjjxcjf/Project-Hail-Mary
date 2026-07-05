@@ -196,7 +196,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
       sourceLanguage: _sourceLanguage,
       targetLanguage: _targetLanguage,
       profile: _selectedProfile,
-      provider: provider,
+      providerId: provider.id,
     );
   }
 
@@ -225,7 +225,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
             ),
             onTap: () {
               Navigator.pop(ctx);
-              _sourceTextController.text = job.sourceText;
+              _sourceTextController.text = job.chunks.map((c) => c.originalText).join('\n\n');
               setState(() {
                 _sourceLanguage = job.sourceLanguage;
                 _targetLanguage = job.targetLanguage;
