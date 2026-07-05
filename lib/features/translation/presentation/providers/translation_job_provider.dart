@@ -31,7 +31,7 @@ class TranslationJobNotifier extends StateNotifier<TranslationJob?> {
   ) : super(null);
 
   /// Start a new translation job for a text string.
-  Future<void> startTranslation({
+  Future<void> start({
     required String text,
     required String sourceLanguage,
     required String targetLanguage,

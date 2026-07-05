@@ -209,7 +209,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
         itemBuilder: (ctx, i) {
           final job = jobs[i];
           return ListTile(
-            title: Text(job.sourceText.substring(0, job.sourceText.length.clamp(0, 30))),
+            title: Text(job.chunks.map((c) => c.originalText).join('\n\n').substring(0, job.chunks.map((c) => c.originalText).join('\n\n').length.clamp(0, 30))),
             subtitle: Text('${job.sourceLanguage} → ${job.targetLanguage}'),
             trailing: Icon(
               job.status == TranslationStatus.completed
@@ -251,10 +251,8 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (icon != null) ...[
-                icon,
-                const SizedBox(width: 6),
-              ],
+              if (icon != null) Icon(icon),
+              if (icon != null) const SizedBox(width: 6),
               Text(
                 language,
                 style: TextStyle(
