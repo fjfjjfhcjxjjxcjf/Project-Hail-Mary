@@ -33,102 +33,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
   final _sourceTextController = TextEditingController();
 
   @override
-  Widget build(BuildContext context) {
-    _initFromSettings();
-    _handleIncomingFile();
-    final colorScheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('DocLingo'),
-        actions: [
-          IconButton(
-            icon: Icon(_showDebugLog ? Icons.bug_report : Icons.bug_report_outlined),
-            onPressed: () => setState(() => _showDebugLog = !_showDebugLog),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // Language selectors + profile/provider row
-          _buildHeaderRow(colorScheme),
-          // Source text field
-          Expanded(flex: _showDebugLog ? 2 : 3, child: _buildSourceTextField(colorScheme)),
-          // Result text field
-          Expanded(flex: _showDebugLog ? 2 : 3, child: _buildResultTextField(colorScheme)),
-          // Debug log panel (conditionally visible)
-          if (_showDebugLog) _buildDebugLogPanel(colorScheme),
-        ],
-      ),
-    );
-  }
-
-  /// Debug log panel widget (temporary diagnostic tool).
-  Widget _buildDebugLogPanel(ColorScheme colorScheme) {
-    return Consumer(
-      builder: (context, ref, _) {
-        // Listen to DebugLog.notifier for changes
-        ref.watch(DebugLog.instance.notifier);
-        final lines = DebugLog.instance.lines;
-        return Container(
-          height: 180,
-          margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-          decoration: BoxDecoration(
-            color: const Color(0xFF1E1E1E),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Column(
-            children: [
-              // Header with count + clear button
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: const BoxDecoration(
-                  color: Color(0xFF2D2D2D),
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
-                ),
-                child: Row(children: [
-                  const Icon(Icons.bug_report, size: 14, color: Colors.amber),
-                  const SizedBox(width: 6),
-                  Text('Debug Log (${lines.length})',
-                      style: const TextStyle(fontSize: 11, color: Colors.amber)),
-                  const Spacer(),
-                  InkWell(
-                    onTap: () {
-                      DebugLog.instance.clear();
-                      setState(() {});
-                    },
-                    child: const Text('Clear', 
-                        style: TextStyle(fontSize: 10, color: Colors.white54)),
-                  ),
-                ]),
-              ),
-              // Log lines
-              Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  itemCount: lines.length,
-                  itemBuilder: (ctx, i) {
-                    final line = lines[i];
-                    Color textColor = Colors.white70;
-                    if (line.contains('ERROR') || line.contains('FAIL') || line.contains('!!!'))
-                      textColor = Colors.redAccent;
-                    else if (line.contains('SUCCESS') || line.contains('COMPLETED'))
-                      textColor = Colors.greenAccent;
-                    else if (line.contains('>>>') || line.contains('<<<') || line.contains('HTTP'))
-                      textColor = Colors.cyanAccent;
-                    return Text(line, style: TextStyle(
-                        fontSize: 9, fontFamily: 'monospace', color: textColor),
-                        maxLines: 2, overflow: TextOverflow.ellipsis);
-                  },
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  @override
   void dispose() {
     _sourceTextController.dispose();
     super.dispose();
@@ -276,6 +180,159 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     } finally {
       if (mounted) setState(() => _loadingFile = false);
     }
+  }
+
+  /// Start a new translation job.
+  void _translate() {
+    final text = _sourceTextController.text.trim();
+    if (text.isEmpty) return;
+
+    final activeProviders = ref.read(activeProvidersProvider);
+    final providerId = _selectedProviderId ?? activeProviders.firstOrNull?.id;
+    final provider = activeProviders.firstWhere((p) => p.id == providerId);
+
+    ref.read(translationJobProvider.notifier).start(
+      text: text,
+      sourceLanguage: _sourceLanguage,
+      targetLanguage: _targetLanguage,
+      profile: _selectedProfile,
+      provider: provider,
+    );
+  }
+
+  /// Show recent translation jobs in a bottom sheet.
+  void _showRecentJobs(BuildContext context, List<TranslationJob> jobs) {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => ListView.builder(
+        itemCount: jobs.length,
+        itemBuilder: (ctx, i) {
+          final job = jobs[i];
+          return ListTile(
+            title: Text(job.sourceText.substring(0, job.sourceText.length.clamp(0, 30))),
+            subtitle: Text('${job.sourceLanguage} → ${job.targetLanguage}'),
+            trailing: Icon(
+              job.status == TranslationStatus.completed
+                  ? Icons.check_circle
+                  : job.status == TranslationStatus.failed
+                      ? Icons.error
+                      : Icons.hourglass_empty,
+              color: job.status == TranslationStatus.completed
+                  ? Colors.green
+                  : job.status == TranslationStatus.failed
+                      ? Colors.red
+                      : Colors.grey,
+            ),
+            onTap: () {
+              Navigator.pop(ctx);
+              _sourceTextController.text = job.sourceText;
+              setState(() {
+                _sourceLanguage = job.sourceLanguage;
+                _targetLanguage = job.targetLanguage;
+                _selectedProfile = job.profile;
+              });
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  /// A chip for language selection.
+  Widget _LanguageChip({required String language, required VoidCallback onTap, IconData? icon}) {
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                icon,
+                const SizedBox(width: 6),
+              ],
+              Text(
+                language,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Debug log panel widget (temporary diagnostic tool).
+  Widget _buildDebugLogPanel({required ColorScheme colorScheme}) {
+    return ListenableBuilder(
+      listenable: DebugLog.instance.notifier,
+      builder: (context, _) {
+        final lines = DebugLog.instance.lines;
+        return Container(
+          height: 180,
+          margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E1E1E),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Column(
+            children: [
+              // Header with count + clear button
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: const BoxDecoration(
+                  color: Color(0xFF2D2D2D),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
+                ),
+                child: Row(children: [
+                  const Icon(Icons.bug_report, size: 14, color: Colors.amber),
+                  const SizedBox(width: 6),
+                  Text('Debug Log (${lines.length})',
+                      style: const TextStyle(fontSize: 11, color: Colors.amber)),
+                  const Spacer(),
+                  InkWell(
+                    onTap: () {
+                      DebugLog.instance.clear();
+                      // ignore: invalid_use_of_protected_member
+                      setState(() {});
+                    },
+                    child: const Text('Clear', 
+                        style: TextStyle(fontSize: 10, color: Colors.white54)),
+                  ),
+                ]),
+              ),
+              // Log lines
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  itemCount: lines.length,
+                  itemBuilder: (ctx, i) {
+                    final line = lines[i];
+                    Color textColor = Colors.white70;
+                    if (line.contains('ERROR') || line.contains('FAIL') || line.contains('!!!'))
+                      textColor = Colors.redAccent;
+                    else if (line.contains('SUCCESS') || line.contains('COMPLETED'))
+                      textColor = Colors.greenAccent;
+                    else if (line.contains('>>>') || line.contains('<<<') || line.contains('HTTP'))
+                      textColor = Colors.cyanAccent;
+                    return Text(line, style: TextStyle(
+                        fontSize: 9, fontFamily: 'monospace', color: textColor),
+                        maxLines: 2, overflow: TextOverflow.ellipsis);
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -569,7 +626,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
           ),
           // Debug log panel
           if (_showDebugLog)
-            _DebugLogPanel(colorScheme: colorScheme),
+            _buildDebugLogPanel(colorScheme: colorScheme),
         ],
       ),
     );
@@ -626,262 +683,35 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
               ),
             ],
           ),
-          if (translatedText.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(translatedText),
-          ],
         ],
       );
     }
 
-    if (translatedText.isEmpty && isTranslating) {
-      return Text(
-        'Translating...',
-        style: TextStyle(color: colorScheme.onSurfaceVariant),
-      );
-    }
-
-    if (translatedText.isEmpty) {
-      return Text(
-        'Translation will appear here...',
-        style: TextStyle(color: colorScheme.onSurfaceVariant),
-      );
-    }
-
-    return Text(translatedText);
-  }
-
-  void _translate() {
-    dlog('UI', '=== TRANSLATE BUTTON PRESSED ===');
-    final text = _sourceTextController.text.trim();
-    if (text.isEmpty) {
-      dlog('UI', 'ABORT: empty text');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter text to translate')),
-      );
-      return;
-    }
-    dlog('UI', 'text length: ${text.length}');
-
-    final activeProviders = ref.read(activeProvidersProvider);
-    dlog('UI', 'active providers: ${activeProviders.length}');
-
-    if (activeProviders.isEmpty) {
-      dlog('UI', 'ABORT: no providers');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('No AI provider configured'),
-          action: SnackBarAction(
-            label: 'Configure',
-            onPressed: () => context.push('/providers'),
-          ),
-        ),
-      );
-      return;
-    }
-
-    // Validate that the selected provider has a model
-    AiProvider? selectedProvider;
-    if (_selectedProviderId != null) {
-      selectedProvider = activeProviders.where((p) => p.id == _selectedProviderId).firstOrNull;
-    }
-    selectedProvider ??= activeProviders.first;
-    dlog('UI', 'selected provider: ${selectedProvider.name} (${selectedProvider.type.name})');
-    dlog('UI', '  model: ${selectedProvider.selectedModel}');
-    dlog('UI', '  apiKey empty: ${selectedProvider.apiKey.isEmpty}');
-
-    if (selectedProvider.selectedModel.isEmpty) {
-      dlog('UI', 'ABORT: no model selected');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${selectedProvider.name} has no model selected. Configure in Providers.'),
-          action: SnackBarAction(
-            label: 'Configure',
-            onPressed: () => context.push('/providers'),
-          ),
-        ),
-      );
-      return;
-    }
-
-    dlog('UI', 'calling startTranslation...');
-    dlog('UI', '  source: $_sourceLanguage, target: $_targetLanguage');
-    dlog('UI', '  profile: ${_selectedProfile.name}');
-
-    _persistLanguages();
-
-    ref.read(translationJobProvider.notifier).startTranslation(
-          text: text,
-          sourceLanguage: _sourceLanguage == 'auto'
-              ? 'Auto Detect'
-              : (Languages.findByCode(_sourceLanguage)?.name ?? _sourceLanguage),
-          targetLanguage: Languages.findByCode(_targetLanguage)?.name ?? _targetLanguage,
-          profile: _selectedProfile,
-          providerId: _selectedProviderId,
-          chunkSize: 2000,
-        );
-
-    dlog('UI', 'startTranslation() fired (not awaited)');
-  }
-
-  void _showRecentJobs(BuildContext context, List<TranslationJob> jobs) {
-    showModalBottomSheet(
-      context: context,
-      builder: (ctx) => ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: jobs.length.clamp(0, 20),
-        itemBuilder: (ctx, i) {
-          final job = jobs[i];
-          return ListTile(
-            title: Text(job.documentName),
-            subtitle: Text('${job.sourceLanguage} → ${job.targetLanguage}'),
-            trailing: Text(job.status.name),
-            onTap: () {
-              Navigator.pop(ctx);
-            },
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _LanguageChip extends StatelessWidget {
-  final String language;
-  final VoidCallback onTap;
-
-  const _LanguageChip({required this.language, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+    if (isTranslating && translatedText.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Flexible(
-                child: Text(
-                  language,
-                  style: const TextStyle(fontWeight: FontWeight.w500),
-                  overflow: TextOverflow.ellipsis,
-                ),
+              SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2, color: colorScheme.primary),
               ),
-              const SizedBox(width: 4),
-              const Icon(Icons.arrow_drop_down, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                'Translating...',
+                style: TextStyle(color: colorScheme.onSurfaceVariant),
+              ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Debug log panel that displays the last N log messages from DebugLog.
-/// Toggle with the bug icon in the app bar.
-class _DebugLogPanel extends StatefulWidget {
-  final ColorScheme colorScheme;
-  const _DebugLogPanel({required this.colorScheme});
-
-  @override
-  State<_DebugLogPanel> createState() => _DebugLogPanelState();
-}
-
-class _DebugLogPanelState extends State<_DebugLogPanel> {
-  final _scrollController = ScrollController();
-
-  @override
-  void initState() {
-    super.initState();
-    DebugLog.instance.notifier.addListener(_onNewLog);
-  }
-
-  @override
-  void dispose() {
-    DebugLog.instance.notifier.removeListener(_onNewLog);
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  void _onNewLog() {
-    if (mounted) setState(() {});
-    // Auto-scroll to bottom
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
-        _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final lines = DebugLog.instance.lines;
-    return Container(
-      height: 180,
-      margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E1E1E),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: widget.colorScheme.outline.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: const Color(0xFF2D2D2D),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.bug_report, size: 14, color: Colors.amber),
-                const SizedBox(width: 6),
-                Text('Debug Log (${lines.length})',
-                    style: const TextStyle(fontSize: 11, color: Colors.amber, fontWeight: FontWeight.w600)),
-                const Spacer(),
-                InkWell(
-                  onTap: () {
-                    DebugLog.instance.clear();
-                    setState(() {});
-                  },
-                  child: const Text('Clear', style: TextStyle(fontSize: 10, color: Colors.white54)),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              controller: _scrollController,
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              itemCount: lines.length,
-              itemBuilder: (ctx, i) {
-                final line = lines[i];
-                Color textColor = Colors.white70;
-                if (line.contains('ERROR') || line.contains('FAIL') || line.contains('!!!')) {
-                  textColor = Colors.redAccent;
-                } else if (line.contains('SUCCESS') || line.contains('COMPLETED')) {
-                  textColor = Colors.greenAccent;
-                } else if (line.contains('CANCEL')) {
-                  textColor = Colors.orangeAccent;
-                } else if (line.contains('>>>') || line.contains('<<<')) {
-                  textColor = Colors.cyanAccent;
-                }
-                return Text(
-                  line,
-                  style: TextStyle(fontSize: 9, fontFamily: 'monospace', color: textColor),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                );
-              },
-            ),
-          ),
         ],
-      ),
+      );
+    }
+
+    return SelectableText(
+      translatedText.isEmpty ? 'Translation will appear here' : translatedText,
+      style: TextStyle(color: colorScheme.onSurface),
     );
   }
 }
