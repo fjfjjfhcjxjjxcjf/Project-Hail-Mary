@@ -5,11 +5,13 @@ part 'ai_provider.g.dart';
 
 enum ProviderType {
   openai, gemini, openrouter, deepseek, claude,
-  ollama, lmStudio, naraRouter, googleAI, custom;
+  ollama, lmStudio, googleAI, custom;
 }
 
 @freezed
 class AiProvider with _$AiProvider {
+  const AiProvider._();
+
   const factory AiProvider({
     required String id,
     required String name,
@@ -23,6 +25,13 @@ class AiProvider with _$AiProvider {
     @Default(false) bool supportsVision,
     @Default(4096) int maxContextLength,
     Map<String, dynamic>? metadata,
+    // Advanced settings
+    @Default(0.7) double temperature,
+    @Default(4096) int maxTokens,
+    @Default(60) int timeoutSeconds,
+    @Default({}) Map<String, String> headers,
+    @Default('') String endpointOverride,
+    @Default('') String customModelName,
   }) = _AiProvider;
 
   factory AiProvider.fromJson(Map<String, dynamic> json) => _$AiProviderFromJson(json);

@@ -51,23 +51,7 @@ List<AiProvider> get _defaultProviders => [
     supportsVision: true,
     maxContextLength: 200000,
   ),
-  AiProvider(
-    id: 'nararouter-default',
-    name: 'NaraRouter',
-    type: ProviderType.naraRouter,
-    baseUrl: 'https://router.bynara.id/v1',
-    models: [
-      'openai/gpt-4o-mini',
-      'openai/gpt-4o',
-      'google/gemini-2.0-flash-001',
-      'deepseek/deepseek-chat',
-      'anthropic/claude-sonnet-4-20250514',
-    ],
-    selectedModel: 'openai/gpt-4o-mini',
-    supportsStreaming: true,
-    supportsVision: true,
-    maxContextLength: 128000,
-  ),
+
   AiProvider(
     id: 'openrouter-default',
     name: 'OpenRouter',
@@ -104,6 +88,12 @@ List<AiProvider> get _defaultProviders => [
     selectedModel: '',
     supportsStreaming: true,
     maxContextLength: 128000,
+    temperature: 0.7,
+    maxTokens: 4096,
+    timeoutSeconds: 60,
+    headers: {},
+    endpointOverride: '',
+    customModelName: '',
   ),
   AiProvider(
     id: 'ollama-local',

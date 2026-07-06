@@ -55,6 +55,10 @@ class ApiClient {
     _dio.options.headers['Authorization'] = 'Bearer $token';
   }
 
+  void setHeaders(Map<String, String> headers) {
+    _dio.options.headers.addAll(headers);
+  }
+
   void setBaseUrl(String url) {
     _dio.options.baseUrl = url;
   }

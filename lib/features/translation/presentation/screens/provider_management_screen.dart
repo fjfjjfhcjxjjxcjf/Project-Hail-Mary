@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/entities/ai_provider.dart';
@@ -27,6 +28,13 @@ class ProviderManagementScreen extends ConsumerWidget {
       (list) => list.map((p) => p.id).toList(),
     ));
 
+    final officialProviders = ref.watch(providersProvider.select(
+      (list) => list.where((p) => p.type != ProviderType.custom).toList(),
+    ));
+    final customProviders = ref.watch(providersProvider.select(
+      (list) => list.where((p) => p.type == ProviderType.custom).toList(),
+    ));
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('AI Providers'),
@@ -37,12 +45,39 @@ class ProviderManagementScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: providerIds.length,
-        itemBuilder: (context, index) {
-          return _ProviderCard(providerId: providerIds[index]);
-        },
+      body: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text('Official Providers', style: Theme.of(context).textTheme.titleMedium),
+            ),
+          ),
+          SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                final provider = officialProviders[index];
+                return _ProviderCard(providerId: provider.id);
+              },
+              childCount: officialProviders.length,
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+              child: Text('Custom Providers', style: Theme.of(context).textTheme.titleMedium),
+            ),
+          ),
+          SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                final provider = customProviders[index];
+                return _ProviderCard(providerId: provider.id);
+              },
+              childCount: customProviders.length,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -52,6 +87,12 @@ class ProviderManagementScreen extends ConsumerWidget {
     final urlCtrl = TextEditingController();
     final keyCtrl = TextEditingController();
     final modelCtrl = TextEditingController();
+    final tempCtrl = TextEditingController(text: '0.7');
+    final maxTokensCtrl = TextEditingController(text: '4096');
+    final timeoutCtrl = TextEditingController(text: '60');
+    final endpointCtrl = TextEditingController();
+    final customModelCtrl = TextEditingController();
+    final headersCtrl = TextEditingController(text: '{}');
     ProviderType selectedType = ProviderType.custom;
 
     showModalBottomSheet(
@@ -62,69 +103,156 @@ class ProviderManagementScreen extends ConsumerWidget {
           padding: EdgeInsets.fromLTRB(
             24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Add Custom Provider', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 16),
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Provider Name'),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<ProviderType>(
-                value: selectedType,
-                items: ProviderType.values
-                    .map((t) => DropdownMenuItem(value: t, child: Text(t.name)))
-                    .toList(),
-                onChanged: (v) => setSheetState(() => selectedType = v ?? selectedType),
-                decoration: const InputDecoration(labelText: 'Type'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: urlCtrl,
-                decoration: const InputDecoration(labelText: 'Base URL', hintText: 'https://api.example.com/v1'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: keyCtrl,
-                decoration: const InputDecoration(labelText: 'API Key'),
-                obscureText: true,
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: modelCtrl,
-                decoration: const InputDecoration(labelText: 'Model ID', hintText: 'gpt-4o-mini'),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () {
-                    if (nameCtrl.text.isEmpty || urlCtrl.text.isEmpty) return;
-                    final newProvider = AiProvider(
-                      id: '',
-                      name: nameCtrl.text,
-                      type: selectedType,
-                      baseUrl: urlCtrl.text,
-                      models: modelCtrl.text.isNotEmpty ? [modelCtrl.text] : [],
-                      selectedModel: modelCtrl.text,
-                    );
-                    // Apply credential via JSON round-trip
-                    final json = newProvider.toJson();
-                    json['apiKey'] = keyCtrl.text;
-                    ref.read(providersProvider.notifier).add(AiProvider.fromJson(json));
-                    Navigator.pop(ctx);
-                  },
-                  child: const Text('Add Provider'),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Add Custom Provider', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Provider Name'),
                 ),
-              ),
-            ],
+                const SizedBox(height: 12),
+                DropdownButtonFormField<ProviderType>(
+                  value: selectedType,
+                  items: ProviderType.values
+                      .map((t) => DropdownMenuItem(value: t, child: Text(t.name)))
+                      .toList(),
+                  onChanged: (v) => setSheetState(() => selectedType = v ?? selectedType),
+                  decoration: const InputDecoration(labelText: 'Type'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: urlCtrl,
+                  decoration: const InputDecoration(labelText: 'Base URL', hintText: 'https://api.example.com/v1'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: keyCtrl,
+                  decoration: const InputDecoration(labelText: 'API Key'),
+                  obscureText: true,
+                ),
+                const SizedBox(height: 12),
+                // Model: dropdown OR custom
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: modelCtrl,
+                        decoration: const InputDecoration(labelText: 'Model ID (dropdown)', hintText: 'gpt-4o-mini'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: () => setSheetState(() {
+                        modelCtrl.text = '';
+                        customModelCtrl.text = '';
+                      }),
+                      child: const Text('OR'),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: customModelCtrl,
+                        decoration: const InputDecoration(labelText: 'Custom Model Name', hintText: 'anthropic/claude-sonnet-4'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                // Advanced settings
+                ExpansionTile(
+                  title: const Text('Advanced Settings', style: TextStyle(fontSize: 14)),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      child: TextField(
+                        controller: tempCtrl,
+                        decoration: const InputDecoration(labelText: 'Temperature', hintText: '0.0–2.0'),
+                        keyboardType: TextInputType.number,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      child: TextField(
+                        controller: maxTokensCtrl,
+                        decoration: const InputDecoration(labelText: 'Max Tokens', hintText: '1–32768'),
+                        keyboardType: TextInputType.number,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      child: TextField(
+                        controller: timeoutCtrl,
+                        decoration: const InputDecoration(labelText: 'Timeout (seconds)', hintText: '10–300'),
+                        keyboardType: TextInputType.number,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      child: TextField(
+                        controller: endpointCtrl,
+                        decoration: const InputDecoration(labelText: 'Endpoint Override', hintText: 'https://my-gateway.example.com/v1'),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      child: TextField(
+                        controller: headersCtrl,
+                        decoration: const InputDecoration(labelText: 'Headers (JSON)', hintText: '{"Authorization": "Bearer ..."}'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () {
+                      if (nameCtrl.text.isEmpty || urlCtrl.text.isEmpty) return;
+                      final selectedModel = customModelCtrl.text.isNotEmpty
+                          ? customModelCtrl.text
+                          : modelCtrl.text;
+                      final newProvider = AiProvider(
+                        id: '',
+                        name: nameCtrl.text,
+                        type: selectedType,
+                        baseUrl: urlCtrl.text,
+                        models: modelCtrl.text.isNotEmpty ? [modelCtrl.text] : [],
+                        selectedModel: selectedModel,
+                        temperature: double.tryParse(tempCtrl.text) ?? 0.7,
+                        maxTokens: int.tryParse(maxTokensCtrl.text) ?? 4096,
+                        timeoutSeconds: int.tryParse(timeoutCtrl.text) ?? 60,
+                        headers: _parseHeaders(headersCtrl.text),
+                        endpointOverride: endpointCtrl.text,
+                        customModelName: customModelCtrl.text,
+                      );
+                      // Apply credential via JSON round-trip
+                      final json = newProvider.toJson();
+                      json['apiKey'] = keyCtrl.text;
+                      ref.read(providersProvider.notifier).add(AiProvider.fromJson(json));
+                      Navigator.pop(ctx);
+                    },
+                    child: const Text('Add Provider'),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
+  }
+
+  Map<String, String> _parseHeaders(String text) {
+    try {
+      final map = jsonDecode(text) as Map<String, dynamic>? ?? {};
+      return map.map((k, v) => MapEntry(k, v.toString()));
+    } catch (_) {
+      return {};
+    }
   }
 }
 
@@ -194,22 +322,36 @@ class _ProviderCard extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 12),
-            // Model selector
-            if (provider.models.isNotEmpty) ...[
+            // Model selector: dropdown OR custom
+            if (provider.models.isNotEmpty || provider.customModelName.isNotEmpty) ...[
               Text('Model', style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant)),
               const SizedBox(height: 4),
-              DropdownButtonFormField<String>(
-                value: provider.selectedModel.isNotEmpty ? provider.selectedModel : null,
-                items: provider.models
-                    .map((m) => DropdownMenuItem(value: m, child: Text(m, style: const TextStyle(fontSize: 13))))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) {
-                    ref.read(providersProvider.notifier).setSelectedModel(provider.id, v);
-                  }
-                },
-                decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
-              ),
+              if (provider.customModelName.isNotEmpty)
+                TextFormField(
+                  initialValue: provider.customModelName,
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    border: OutlineInputBorder(),
+                    labelText: 'Custom Model',
+                  ),
+                  onFieldSubmitted: (v) => ref.read(providersProvider.notifier).update(
+                    provider.copyWith(customModelName: v, selectedModel: v),
+                  ),
+                )
+              else
+                DropdownButtonFormField<String>(
+                  value: provider.selectedModel.isNotEmpty ? provider.selectedModel : null,
+                  items: provider.models
+                      .map((m) => DropdownMenuItem(value: m, child: Text(m, style: const TextStyle(fontSize: 13))))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) {
+                      ref.read(providersProvider.notifier).setSelectedModel(provider.id, v);
+                    }
+                  },
+                  decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
+                ),
               const SizedBox(height: 12),
             ],
             // API Key field
@@ -222,6 +364,61 @@ class _ProviderCard extends ConsumerWidget {
               onChanged: (key) {
                 ref.read(providersProvider.notifier).setApiKey(provider.id, key);
               },
+            ),
+            const SizedBox(height: 12),
+            // Advanced settings
+            ExpansionTile(
+              title: const Text('Advanced Settings', style: TextStyle(fontSize: 14)),
+              children: [
+                _buildAdvancedField(
+                  context: context,
+                  label: 'Temperature',
+                  value: provider.temperature.toString(),
+                  onChanged: (v) => ref.read(providersProvider.notifier).update(
+                    provider.copyWith(temperature: double.tryParse(v) ?? 0.7),
+                  ),
+                ),
+                _buildAdvancedField(
+                  context: context,
+                  label: 'Max Tokens',
+                  value: provider.maxTokens.toString(),
+                  onChanged: (v) => ref.read(providersProvider.notifier).update(
+                    provider.copyWith(maxTokens: int.tryParse(v) ?? 4096),
+                  ),
+                ),
+                _buildAdvancedField(
+                  context: context,
+                  label: 'Timeout (seconds)',
+                  value: provider.timeoutSeconds.toString(),
+                  onChanged: (v) => ref.read(providersProvider.notifier).update(
+                    provider.copyWith(timeoutSeconds: int.tryParse(v) ?? 60),
+                  ),
+                ),
+                _buildAdvancedField(
+                  context: context,
+                  label: 'Endpoint Override',
+                  value: provider.endpointOverride,
+                  onChanged: (v) => ref.read(providersProvider.notifier).update(
+                    provider.copyWith(endpointOverride: v),
+                  ),
+                ),
+                _buildAdvancedField(
+                  context: context,
+                  label: 'Custom Model Name',
+                  value: provider.customModelName,
+                  onChanged: (v) => ref.read(providersProvider.notifier).update(
+                    provider.copyWith(customModelName: v, selectedModel: v),
+                  ),
+                ),
+                _buildAdvancedField(
+                  context: context,
+                  label: 'Headers (JSON)',
+                  value: jsonEncode(provider.headers),
+                  onChanged: (v) => ref.read(providersProvider.notifier).update(
+                    provider.copyWith(headers: _parseHeaders(v)),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             // Actions
@@ -248,6 +445,35 @@ class _ProviderCard extends ConsumerWidget {
     );
   }
 
+  Widget _buildAdvancedField({
+    required BuildContext context,
+    required String label,
+    required String value,
+    required ValueChanged<String> onChanged,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: TextField(
+        controller: TextEditingController(text: value),
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+          isDense: true,
+        ),
+        onChanged: onChanged,
+      ),
+    );
+  }
+
+  Map<String, String> _parseHeaders(String text) {
+    try {
+      final map = jsonDecode(text) as Map<String, dynamic>? ?? {};
+      return map.map((k, v) => MapEntry(k, v.toString()));
+    } catch (_) {
+      return {};
+    }
+  }
+
   IconData _iconForType(ProviderType type) {
     switch (type) {
       case ProviderType.openai:
@@ -256,8 +482,6 @@ class _ProviderCard extends ConsumerWidget {
         return Icons.diamond;
       case ProviderType.openrouter:
         return Icons.hub;
-      case ProviderType.naraRouter:
-        return Icons.router;
       case ProviderType.googleAI:
         return Icons.cloud;
       case ProviderType.deepseek:
@@ -277,12 +501,14 @@ class _ProviderCard extends ConsumerWidget {
     scaffold.showSnackBar(SnackBar(content: Text('Testing ${provider.name}...')));
 
     final dataSource = ProviderDataSourceImpl();
-    final valid = await dataSource.validateApiKey(provider);
+    final result = await dataSource.testConnection(provider);
 
     scaffold.clearSnackBars();
     scaffold.showSnackBar(SnackBar(
-      content: Text(valid ? '${provider.name} is working!' : '${provider.name} key is invalid'),
-      backgroundColor: valid ? Colors.green : Colors.red,
+      content: Text(result.success
+          ? '${provider.name} is working! (${result.responseTime}ms, ${result.statusCode})'
+          : '${provider.name} failed: ${result.errorMessage}'),
+      backgroundColor: result.success ? Colors.green : Colors.red,
     ));
   }
 
@@ -384,6 +610,7 @@ class _ApiKeyFieldState extends State<_ApiKeyField> {
       case ProviderType.claude:
         return 'sk-ant-...';
       case ProviderType.gemini:
+      case ProviderType.googleAI:
         return 'AIza...';
       default:
         return 'Enter API key';
