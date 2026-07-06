@@ -305,7 +305,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         // Google AI Studio uses OpenAI-compatible endpoint
         return '/chat/completions';
       default:
-        // OpenAI, OpenRouter, NaraRouter, DeepSeek, Custom, etc.
+        // OpenAI, OpenRouter, DeepSeek, Custom, etc.
         return '/chat/completions';
     }
   }

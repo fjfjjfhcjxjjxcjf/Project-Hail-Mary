@@ -8,7 +8,7 @@ import 'package:doclingo/features/translation/domain/entities/translation_job.da
 void main(List<String> args) async {
   // Parse API key from command line
   if (args.isEmpty) {
-    print('Usage: dart test/translation_pipeline_test.dart <NARAROUTER_API_KEY>');
+    print('Usage: dart test/translation_pipeline_test.dart <OPENROUTER_PROXY_API_KEY>');
     exit(1);
   }
   final apiKey = args[0].trim();
@@ -16,12 +16,12 @@ void main(List<String> args) async {
   final stopwatch = Stopwatch()..start();
   print('[${stopwatch.elapsedMilliseconds}ms] Test started');
 
-  // Initialize NaraRouter provider
+  // Initialize OpenRouter Proxy provider
   print('[${stopwatch.elapsedMilliseconds}ms] Initializing provider...');
   final provider = AiProvider(
-    id: 'nararouter-default',
-    name: 'NaraRouter',
-    type: ProviderType.naraRouter,
+    id: 'openrouter-proxy',
+    name: 'OpenRouter Proxy',
+    type: ProviderType.openrouter,
     baseUrl: 'https://router.bynara.id/v1',
     apiKey: apiKey,
     models: ['gpt-4o-mini'],
@@ -54,7 +54,7 @@ void main(List<String> args) async {
   print('');
   print('Request Headers (Authorization redacted):');
   print('  Content-Type: application/json');
-  print('  Authorization: Bearer [REDACTED]');
+  print('  Authorization: Bearer ***');
   print('');
 
   // Build request body

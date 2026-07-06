@@ -1,7 +1,9 @@
-import '../entities/ai_provider.dart';
+import 'package:dio/dio.dart';
+import 'package:logger/logger.dart';
+import '../../domain/entities/ai_provider.dart';
 import '../../../../core/errors/error_handler.dart';
 import '../../../../core/network/api_client.dart';
-import '../services/ai_provider_interface.dart';
+import '../../services/ai_provider_interface.dart';
 
 abstract class ProviderDataSource {
   Future<List<String>> fetchModels(AiProvider provider);

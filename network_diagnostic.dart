@@ -5,7 +5,7 @@ import 'dart:async' show TimeoutException;
 void main(List<String> args) async {
   // Parse API key from command line
   if (args.isEmpty) {
-    print('Usage: dart network_diagnostic.dart <NARAROUTER_API_KEY>');
+    print('Usage: dart network_diagnostic.dart <OPENROUTER_PROXY_API_KEY>');
     exit(1);
   }
   final apiKey = args[0].trim();
@@ -33,10 +33,10 @@ void main(List<String> args) async {
   print('[${stopwatch.elapsedMilliseconds}ms] Building request...');
 
   print('\n==================================');
-  print('NaraRouter Network Diagnostic');
+  print('OpenRouter Proxy Network Diagnostic');
   print('==================================');
   print('');
-  print('Provider: NaraRouter');
+  print('Provider: OpenRouter Proxy');
   print('Model: $model');
   print('Base URL: $baseUrl');
   print('Endpoint: $endpoint');
@@ -44,7 +44,7 @@ void main(List<String> args) async {
   print('');
   print('Request Headers:');
   print('  Content-Type: application/json');
-  print('  Authorization: Bearer [REDACTED]');
+  print('  Authorization: Bearer ***');
   print('');
   print('Request Body:');
   print(const JsonEncoder.withIndent('  ').convert(requestBody));

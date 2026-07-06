@@ -14,11 +14,10 @@ void main() {
     final repository = TranslationRepository(dataSource);
     print('[TEST] TranslationRepository instantiated');
 
-    // Configure NaraRouter provider (from memory)
-    const naraRouter = AiProvider(
-      id: 'nara-router',
-      name: 'NaraRouter',
-      type: ProviderType.naraRouter,
+    const openRouterProxy = AiProvider(
+      id: 'openrouter-proxy',
+      name: 'OpenRouter Proxy',
+      type: ProviderType.openrouter,
       baseUrl: 'https://router.bynara.id/v1',
       apiKey: 'REDACTED', // Replace with the real key from memory
       models: ['gpt-4o-mini'], // Use the first model from /v1/models
@@ -32,7 +31,7 @@ void main() {
       sourceLanguage: 'en',
       targetLanguage: 'fa',
       profile: TranslationProfile.balanced,
-      provider: naraRouter,
+      provider: openRouterProxy,
     );
 
     print('[TEST] Translation result: $result');

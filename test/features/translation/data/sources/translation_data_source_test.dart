@@ -7,12 +7,12 @@ import 'package:doclingo/core/errors/app_failure.dart';
 
 // ── Test fixtures ───────────────────────────────────────────────
 
-final _naraRouter = AiProvider(
-  id: 'nararouter',
-  name: 'NaraRouter',
-  type: ProviderType.naraRouter,
+final _openRouterProxy = AiProvider(
+  id: 'openrouter-proxy',
+  name: 'OpenRouter Proxy',
+  type: ProviderType.openrouter,
   baseUrl: 'https://router.bynara.id/v1',
-  apiKey: 'test-key',
+  apiKey: 'REDACTED',
   selectedModel: 'openai/gpt-4o-mini',
   models: ['openai/gpt-4o-mini'],
 );
@@ -22,7 +22,7 @@ final _openRouter = AiProvider(
   name: 'OpenRouter',
   type: ProviderType.openrouter,
   baseUrl: 'https://openrouter.ai/api/v1',
-  apiKey: 'test-key',
+  apiKey: 'REDACTED',
   selectedModel: 'openai/gpt-4o-mini',
   models: ['openai/gpt-4o-mini'],
 );
@@ -32,7 +32,7 @@ final _googleAI = AiProvider(
   name: 'Google AI Studio',
   type: ProviderType.googleAI,
   baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-  apiKey: 'test-key',
+  apiKey: 'REDACTED',
   selectedModel: 'gemini-2.0-flash',
   models: ['gemini-2.0-flash'],
 );
@@ -42,7 +42,7 @@ final _openAI = AiProvider(
   name: 'OpenAI',
   type: ProviderType.openai,
   baseUrl: 'https://api.openai.com/v1',
-  apiKey: 'test-key',
+  apiKey: 'REDACTED',
   selectedModel: 'gpt-4o-mini',
   models: ['gpt-4o-mini'],
 );
@@ -52,7 +52,7 @@ final _deepseek = AiProvider(
   name: 'DeepSeek',
   type: ProviderType.deepseek,
   baseUrl: 'https://api.deepseek.com/v1',
-  apiKey: 'test-key',
+  apiKey: 'REDACTED',
   selectedModel: 'deepseek-chat',
   models: ['deepseek-chat'],
 );
@@ -62,7 +62,7 @@ final _claude = AiProvider(
   name: 'Claude',
   type: ProviderType.claude,
   baseUrl: 'https://api.anthropic.com/v1',
-  apiKey: 'test-key',
+  apiKey: 'REDACTED',
   selectedModel: 'claude-sonnet-4-20250514',
   models: ['claude-sonnet-4-20250514'],
 );
@@ -72,13 +72,13 @@ final _custom = AiProvider(
   name: 'Custom',
   type: ProviderType.custom,
   baseUrl: 'https://my-proxy.example.com/v1',
-  apiKey: 'test-key',
+  apiKey: 'REDACTED',
   selectedModel: 'my-model',
   models: ['my-model'],
 );
 
 /// All OpenAI-compatible providers that use /chat/completions
-final _openAICompatible = [_naraRouter, _openRouter, _googleAI, _openAI, _deepseek, _custom];
+final _openAICompatible = [_openRouterProxy, _openRouter, _googleAI, _openAI, _deepseek, _custom];
 
 void main() {
   group('TranslationDataSourceImpl', () {
@@ -96,7 +96,7 @@ void main() {
             sourceLanguage: 'auto',
             targetLanguage: 'fa',
             profile: TranslationProfile.balanced,
-            provider: _naraRouter.copyWith(selectedModel: ''),
+            provider: _openRouterProxy.copyWith(selectedModel: ''),
           ),
           throwsA(isA<AppFailure>()),
         );
@@ -109,7 +109,7 @@ void main() {
             sourceLanguage: 'auto',
             targetLanguage: 'fa',
             profile: TranslationProfile.balanced,
-            provider: _naraRouter.copyWith(selectedModel: ''),
+            provider: _openRouterProxy.copyWith(selectedModel: ''),
           ),
           throwsA(isA<AppFailure>()),
         );
@@ -119,7 +119,7 @@ void main() {
         expect(
           () => ds.extractTextFromImage(
             base64Image: 'abc123',
-            provider: _naraRouter.copyWith(selectedModel: ''),
+            provider: _openRouterProxy.copyWith(selectedModel: ''),
           ),
           throwsA(isA<AppFailure>()),
         );
@@ -134,7 +134,7 @@ void main() {
             sourceLanguage: 'auto',
             targetLanguage: 'fa',
             profile: TranslationProfile.balanced,
-            provider: _naraRouter.copyWith(
+            provider: _openRouterProxy.copyWith(
               baseUrl: 'https://invalid.host.test',
             ),
           ),
@@ -144,14 +144,14 @@ void main() {
     });
 
     group('Provider-specific endpoint routing', () {
-      test('NaraRouter uses /chat/completions', () async {
+      test('OpenRouter Proxy uses /chat/completions', () async {
         try {
           await ds.translateChunk(
             text: 'hello',
             sourceLanguage: 'auto',
             targetLanguage: 'fa',
             profile: TranslationProfile.balanced,
-            provider: _naraRouter.copyWith(
+            provider: _openRouterProxy.copyWith(
               baseUrl: 'https://invalid.host.test',
             ),
           );
@@ -201,7 +201,7 @@ void main() {
               name: 'Gemini',
               type: ProviderType.gemini,
               baseUrl: 'https://invalid.host.test',
-              apiKey: 'test-key',
+              apiKey: 'REDACTED',
               selectedModel: 'gemini-1.5-flash',
             ),
           );
@@ -268,7 +268,7 @@ void main() {
             sourceLanguage: 'auto',
             targetLanguage: 'fa',
             profile: TranslationProfile.balanced,
-            provider: _naraRouter.copyWith(
+            provider: _openRouterProxy.copyWith(
               apiKey: '  test-key  ',
               baseUrl: 'https://invalid.host.test',
             ),
@@ -286,7 +286,7 @@ void main() {
           sourceLanguage: 'auto',
           targetLanguage: 'fa',
           profile: TranslationProfile.balanced,
-          provider: _naraRouter.copyWith(
+          provider: _openRouterProxy.copyWith(
             baseUrl: 'https://invalid.host.test',
           ),
           cancelToken: cancelToken,
