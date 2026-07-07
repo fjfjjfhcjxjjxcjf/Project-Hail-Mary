@@ -59,7 +59,7 @@ Your translations must:
       defaultTemperature: 0.4,
       defaultChunkSize: 3000,
       terminologyStrategy: 'strict',
-      styleGuidelines: const {'tone': 'literary', 'register': 'mixed', 'dialogue': 'natural'},
+      styleGuidelines: {'tone': 'literary', 'register': 'mixed', 'dialogue': 'natural'},
     ),
     'philosophy': const TranslationProfileConfig(
       id: 'philosophy',

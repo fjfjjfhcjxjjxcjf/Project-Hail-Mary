@@ -24,7 +24,7 @@ class ProviderManagementScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Watch the list only for structure changes (add/remove).
     // Individual card data is watched inside each _ProviderCard.
-    final providerIds = ref.watch(providersProvider.select(
+    ref.watch(providersProvider.select(
       (list) => list.map((p) => p.id).toList(),
     ));
 
