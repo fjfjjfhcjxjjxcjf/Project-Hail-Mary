@@ -15,9 +15,13 @@ class ProviderRegistry with _$ProviderRegistry {
   bool get isValid =>
       providers.map((p) => p.id).toSet().length == providers.length;
 
-  // Get provider by ID
-  AiProvider? getProvider(String id) =>
-      providers.firstWhere((p) => p.id == id, orElse: () => null as AiProvider);
+  // Get provider by ID (null-safe)
+  AiProvider? getProvider(String id) {
+    for (final provider in this.providers) {
+      if (provider.id == id) return provider;
+    }
+    return null;
+  }
 
   // Check if provider exists
   bool hasProvider(String id) =>
