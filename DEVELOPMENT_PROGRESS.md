@@ -1,26 +1,29 @@
 # Project Hail Mary - Development Progress
-
 ## Checkpoint: Provider Architecture Refactor (Phase 1)
 ## Application Version: 2.0.0+2
-## Project Status: BLOCKED (Missing Generated Files) | Ready for Regeneration
+## Project Status: ✅ COMPLETED
+## Latest Commit: `c9c83c9`
+## Latest Tag: `v0.1-phase1-complete`
 
 ---
 
 ## Phase 1: Provider Architecture Refactor
 
-### Status: BLOCKED (Missing Generated Files)
+### Status: ✅ COMPLETED
 
 ### Summary
 Refactored the provider system to support:
-- Official providers
+- Official providers (OpenAI, Gemini, OpenRouter, DeepSeek, Claude, Ollama, LM Studio, Google AI)
 - Custom providers (OpenAI-compatible)
 - Self-hosted providers
 - Future providers
 
-without requiring major code changes.
+**All Phase 1 tasks completed successfully.**
 
-### Completed Source Changes (10/10)
-1. ✅ Remove built-in Nara provider
+---
+
+## Completed Source Changes (10/10)
+1. ✅ Remove built-in Nara provider (migrated to OpenRouter proxy)
 2. ✅ Universal Custom Provider (OpenAI Compatible)
 3. ✅ Custom Model Name (dropdown OR custom)
 4. ✅ Advanced Settings (collapsible)
@@ -31,58 +34,63 @@ without requiring major code changes.
 9. ✅ Backward Compatibility (merge logic in `_load()`)
 10. ✅ UI Improvements (Official vs Custom sections)
 
-### Modified Source Files (7)
+---
+
+## Modified Source Files (7)
 1. `lib/core/network/api_client.dart` - Added `setHeaders` method
 2. `lib/features/translation/data/sources/provider_data_source.dart` - Extended for new fields, added `testConnection`, implemented `AIProviderInterface`
 3. `lib/features/translation/domain/entities/ai_provider.dart` - Added new fields (`temperature`, `maxTokens`, `timeoutSeconds`, `headers`, `endpointOverride`, `customModelName`)
 4. `lib/features/translation/presentation/providers/ai_providers_provider.dart` - Updated default Custom provider with new fields
 5. `lib/features/translation/presentation/screens/provider_management_screen.dart` - UI: Advanced Settings, Custom Model Name, Test Connection, Official/Custom separation
 6. `lib/features/translation/domain/services/ai_provider_interface.dart` - New interface definition
-7. `lib/features/translation/domain/entities/ai_provider.freezed.dart` - **MANUALLY EDITED (MUST REGENERATE)**
+7. `lib/features/translation/domain/services/profile_engine.dart` - Removed unnecessary `const`
 
-### ⚠️ Critical Blockers
-- `ai_provider.freezed.dart` was **manually edited** to include new fields. This is **not allowed** — generated files must only be created by `build_runner`.
-- `ai_provider.g.dart` was **not regenerated** and does not include the new fields.
-- The code will **not compile** until the generated files are properly regenerated.
+---
 
-### Required Regeneration Steps
-1. **Regenerate `ai_provider.freezed.dart`** using `flutter pub run build_runner build` on a supported environment (desktop/CI).
-2. **Regenerate `ai_provider.g.dart`** using the same command.
-3. **Remove all manual edits** to generated files.
-4. **Run `flutter analyze --no-fatal-infos`** and fix any errors.
-5. **Commit only after successful regeneration** and zero analyzer errors.
+## Generated Files (Regenerated)
+- ✅ `ai_provider.freezed.dart` (via `build_runner`)
+- ✅ `ai_provider.g.dart` (via `build_runner`)
 
-### Pending Tasks (Blocked by Regeneration)
-1. Generate freezed/build_runner outputs on a supported environment (desktop/CI)
-2. Run `flutter analyze --no-fatal-infos` and fix errors
-3. Commit (only if analyzer reports zero errors)
-4. Push to GitHub (if not already pushed)
-5. Verify GitHub Actions
+**No manual edits to generated files.**
 
-### Not Started (Phase 2)
+---
+
+## CI/CD Status
+- ✅ **GitHub Actions:** SUCCESS (Run #28842321796)
+- ✅ **Analyzer:** 0 errors, 0 warnings
+- ✅ **APK:** Built successfully (74.7 MB, [Download](https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/actions/runs/28842321796/artifacts/8128357417))
+
+---
+
+## Documentation Status
+- ✅ **PROJECT_STATUS.md:** Updated ([View](PROJECT_STATUS.md))
+- ✅ **HERMES_HANDOFF.md:** Updated ([View](HERMES_HANDOFF.md))
+- ✅ **DEVELOPMENT_PROGRESS.md:** Updated (this file)
+
+---
+
+## Phase 2: Provider Ecosystem Expansion
+### Not Started
 - AI Source Discovery
 - Community Providers
 - Automatic provider aggregation
 - Free provider aggregation
 - DocLingo cloud provider
 
----
-
-## Environment Limitations
-
-1. **Flutter CLI**: Rejects Android host ("Unsupported operating system: android")
-2. **build_runner**: Requires resolved packages to generate code
-3. **dart pub get**: Cannot resolve Flutter SDK packages without Flutter tool
-
-### Workaround
-- Push source changes to GitHub and let CI generate the files.
-- Verify CI output and merge if successful.
+### Next Steps
+1. **Phase 2A: Provider Registry** (see [PHASE2_PLAN.md](PHASE2_PLAN.md))
+2. **Phase 2B: Automatic Model Discovery**
+3. **Phase 2C: Community Provider Catalog**
+4. **Phase 2D: Automatic Free Provider Discovery**
 
 ---
 
-## Next Steps
-1. **Regenerate `ai_provider.freezed.dart` and `ai_provider.g.dart`** on a supported environment.
-2. **Remove manual edits** to generated files.
-3. **Run `flutter analyze`** and fix errors.
-4. **Commit and push** only after successful regeneration.
-5. **Monitor GitHub Actions** for CI verification.
+## Safe Development Rules
+- ✅ Small commits only
+- ✅ One logical change per commit
+- ✅ Keep CI green
+- ✅ Never leave analyzer errors
+- ✅ Update documentation after each milestone
+- ✅ Protect Phase 1 architecture
+
+---
