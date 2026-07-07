@@ -3,7 +3,7 @@ import 'package:logger/logger.dart';
 import '../../domain/entities/ai_provider.dart';
 import '../../../../core/errors/error_handler.dart';
 import '../../../../core/network/api_client.dart';
-import '../../services/ai_provider_interface.dart';
+import '../../domain/services/ai_provider_interface.dart';
 
 abstract class ProviderDataSource {
   Future<List<String>> fetchModels(AiProvider provider);
@@ -11,21 +11,7 @@ abstract class ProviderDataSource {
   Future<TestConnectionResult> testConnection(AiProvider provider);
 }
 
-class TestConnectionResult {
-  final bool success;
-  final int statusCode;
-  final String errorMessage;
-  final int responseTime;
-  final String providerType;
 
-  TestConnectionResult({
-    required this.success,
-    required this.statusCode,
-    required this.errorMessage,
-    required this.responseTime,
-    required this.providerType,
-  });
-}
 
 class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface {
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
