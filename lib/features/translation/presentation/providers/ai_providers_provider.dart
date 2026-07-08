@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/storage/local_storage_service.dart';
 import '../../../../core/providers/storage_provider.dart';
 import '../../domain/entities/ai_provider.dart';
+import '../../../providers/domain/entities/provider_registry.dart';
 
 const _uuid = Uuid();
 
@@ -51,7 +52,6 @@ List<AiProvider> get _defaultProviders => [
     supportsVision: true,
     maxContextLength: 200000,
   ),
-
   AiProvider(
     id: 'openrouter-default',
     name: 'OpenRouter',
@@ -113,17 +113,17 @@ AiProvider _applyCredential(AiProvider src, String credential) {
   return AiProvider.fromJson(json);
 }
 
-class ProvidersNotifier extends StateNotifier<List<AiProvider>> {
+class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
   final LocalStorageService _storage;
 
-  ProvidersNotifier(this._storage) : super([]) {
+  ProvidersNotifier(this._storage) : super(ProviderRegistry(providers: [])) {
     _load();
   }
 
   void _load() {
     final saved = _storage.getProviders();
     if (saved.isEmpty) {
-      state = _defaultProviders;
+      state = ProviderRegistry(providers: _defaultProviders);
       for (final p in _defaultProviders) {
         _storage.saveProvider(p);
       }
@@ -133,73 +133,94 @@ class ProvidersNotifier extends StateNotifier<List<AiProvider>> {
       final missingDefaults = _defaultProviders.where((d) => !savedIds.contains(d.id)).toList();
 
       final merged = [...saved];
+
       for (final p in missingDefaults) {
         merged.add(p);
         _storage.saveProvider(p);
       }
 
-      // Ensure every provider has a selectedModel if it has models available
-      state = merged.map((p) {
+      // Ensure every provider has a valid selectedModel
+      final validated = merged.map((p) {
         if (p.selectedModel.isEmpty && p.models.isNotEmpty) {
           final fixed = p.copyWith(selectedModel: p.models.first);
           _storage.saveProvider(fixed);
           return fixed;
         }
+        // Ensure selectedModel is in models
+        if (p.selectedModel.isNotEmpty && !p.models.contains(p.selectedModel)) {
+          final fixed = p.copyWith(selectedModel: p.models.isNotEmpty ? p.models.first : '');
+          _storage.saveProvider(fixed);
+          return fixed;
+        }
         return p;
       }).toList();
+
+      state = ProviderRegistry(providers: validated);
     }
   }
 
   Future<void> add(AiProvider provider) async {
+    if (!state.isValid) {
+      throw Exception('ProviderRegistry is invalid: duplicate IDs');
+    }
     final newProvider = provider.id.isEmpty
         ? provider.copyWith(id: _uuid.v4())
         : provider;
-    state = [...state, newProvider];
+    state = ProviderRegistry(providers: [...state.providers, newProvider]);
     await _storage.saveProvider(newProvider);
   }
 
   Future<void> update(AiProvider provider) async {
-    state = [for (final p in state) if (p.id == provider.id) provider else p];
-    await _storage.saveProvider(provider);
+    if (!state.isValid) {
+      throw Exception('ProviderRegistry is invalid: duplicate IDs');
+    }
+    // Ensure selectedModel is in models
+    final validatedProvider = provider.selectedModel.isNotEmpty && !provider.models.contains(provider.selectedModel)
+        ? provider.copyWith(selectedModel: provider.models.isNotEmpty ? provider.models.first : '')
+        : provider;
+    
+    state = ProviderRegistry(
+      providers: state.providers.map((p) => p.id == validatedProvider.id ? validatedProvider : p).toList(),
+    );
+    await _storage.saveProvider(validatedProvider);
   }
 
   Future<void> remove(String id) async {
-    state = state.where((p) => p.id != id).toList();
+    state = ProviderRegistry(providers: state.providers.where((p) => p.id != id).toList());
     await _storage.deleteProvider(id);
   }
 
   Future<void> setApiKey(String id, String credential) async {
-    final provider = state.firstWhere((p) => p.id == id);
+    final provider = state.getProvider(id);
+    if (provider == null) return;
     final updated = _applyCredential(provider, credential);
     await update(updated);
   }
 
   Future<void> setSelectedModel(String id, String model) async {
-    final provider = state.firstWhere((p) => p.id == id);
-    final updated = provider.copyWith(selectedModel: model);
-    await update(updated);
+    final provider = state.getProvider(id);
+    if (provider == null) return;
+    // Only allow models that exist in provider.models
+    if (provider.models.contains(model)) {
+      final updated = provider.copyWith(selectedModel: model);
+      await update(updated);
+    }
   }
 
   List<AiProvider> get activeProviders =>
-      state.where((p) => p.isActive && p.apiKey.isNotEmpty).toList();
+      state.providers.where((p) => p.isActive && p.apiKey.isNotEmpty).toList();
 
-  AiProvider? getById(String id) {
-    try {
-      return state.firstWhere((p) => p.id == id);
-    } catch (_) {
-      return null;
-    }
-  }
+  AiProvider? getById(String id) => state.getProvider(id);
 }
 
 final providersProvider =
-    StateNotifierProvider<ProvidersNotifier, List<AiProvider>>((ref) {
+    StateNotifierProvider<ProvidersNotifier, ProviderRegistry>((ref) {
   final storage = ref.watch(localStorageServiceProvider);
   return ProvidersNotifier(storage);
 });
 
 /// Only providers that have an API key set and are active.
 final activeProvidersProvider = Provider<List<AiProvider>>((ref) {
-  final all = ref.watch(providersProvider);
-  return all.where((p) => p.isActive && p.apiKey.isNotEmpty).toList();
+  final registry = ref.watch(providersProvider);
+  return registry.providers.where((p) => p.isActive && p.apiKey.isNotEmpty).toList();
 });
