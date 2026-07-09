@@ -201,11 +201,33 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
   }
 
   ApiClient _buildClient(AiProvider provider) {
-    final baseUrl = provider.baseUrl;
+    String baseUrl;
+    if (provider.type == ProviderType.custom) {
+      baseUrl = provider.baseUrl;
+      // Normalize baseUrl: remove trailing slashes
+      baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), '');
+      _logger.d('Custom Provider Base URL: $baseUrl');
+    } else {
+      baseUrl = defaultEndpoint(provider.type);
+      _logger.d('Official Provider Base URL: $baseUrl');
+    }
+
     final client = ApiClient(baseUrl: baseUrl);
     if (provider.apiKey.isNotEmpty) {
       client.setAuthToken(provider.apiKey);
     }
+
+    // Add OpenRouter-specific headers
+    if (provider.type == ProviderType.openrouter || (provider.type == ProviderType.custom && baseUrl.contains('openrouter.ai'))) {
+      client.setHeaders({
+        'HTTP-Referer': 'https://doclingo.app',
+        'X-Title': 'DocLingo',
+      });
+      _logger.d('Added OpenRouter headers');
+    }
+
+    _logger.d('Final Base URL: ${client.dio.options.baseUrl}');
+    _logger.d('Headers: ${client.dio.options.headers}');
     return client;
   }
 }

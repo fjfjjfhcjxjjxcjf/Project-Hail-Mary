@@ -212,6 +212,23 @@ class ProviderManagementScreen extends ConsumerWidget {
                   child: FilledButton(
                     onPressed: () {
                       if (nameCtrl.text.isEmpty || urlCtrl.text.isEmpty) return;
+
+                      // Validate URL format
+                      try {
+                        final uri = Uri.parse(urlCtrl.text);
+                        if (!uri.hasScheme || !uri.hasAuthority) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Invalid URL: must include scheme (https://) and domain')),
+                          );
+                          return;
+                        }
+                      } catch (_) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Invalid URL format')),
+                        );
+                        return;
+                      }
+
                       final selectedModel = customModelCtrl.text.isNotEmpty
                           ? customModelCtrl.text
                           : modelCtrl.text;
