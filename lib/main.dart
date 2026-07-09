@@ -1,28 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:hive_flutter/hive_flutter.dart';
-import 'core/router/app_router.dart';
-import 'core/theme/app_theme.dart';
-import 'core/storage/local_storage_service.dart';
-import 'core/providers/storage_provider.dart';
-import 'features/settings/domain/entities/app_settings.dart';
-import 'features/settings/presentation/providers/settings_provider.dart';
+import 'package:doclingo/core/router/app_router.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  await Hive.initFlutter();
-
-  final storage = LocalStorageService();
-  await storage.init();
-
-  runApp(
-    ProviderScope(
-      overrides: [
-        localStorageServiceProvider.overrideWithValue(storage),
-      ],
-      child: const DocLingoApp(),
-    ),
-  );
+void main() {
+  debugPrintRebuildDirtyWidgets = true;
+  runApp(const ProviderScope(child: DocLingoApp()));
 }
 
 class DocLingoApp extends ConsumerWidget {
@@ -30,29 +13,10 @@ class DocLingoApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final router = ref.watch(appRouterProvider);
-    final settings = ref.watch(settingsProvider);
-
-    ThemeMode themeMode;
-    switch (settings.themeMode) {
-      case AppThemeMode.light:
-        themeMode = ThemeMode.light;
-        break;
-      case AppThemeMode.dark:
-        themeMode = ThemeMode.dark;
-        break;
-      case AppThemeMode.system:
-        themeMode = ThemeMode.system;
-        break;
-    }
-
     return MaterialApp.router(
+      routerConfig: ref.watch(appRouterProvider),
       title: 'DocLingo',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
-      themeMode: themeMode,
-      routerConfig: router,
     );
   }
 }

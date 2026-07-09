@@ -29,10 +29,28 @@ class ProviderManagementScreen extends ConsumerWidget {
     ));
 
     final officialProviders = ref.watch(providersProvider.select(
-      (list) => list.where((p) => p.type != ProviderType.custom).toList(),
+      (registry) {
+        final filtered = [];
+        for (final p in registry.toList()) {
+          if (p.type != ProviderType.custom) {
+            filtered.add(p);
+          }
+        }
+        print('[ProviderManagementScreen] Official Providers: ${filtered.map((p) => '${p.id} (${p.name}): ${p.type}')}');
+        return filtered;
+      },
     ));
     final customProviders = ref.watch(providersProvider.select(
-      (list) => list.where((p) => p.type == ProviderType.custom).toList(),
+      (registry) {
+        final filtered = [];
+        for (final p in registry.toList()) {
+          if (p.type == ProviderType.custom) {
+            filtered.add(p);
+          }
+        }
+        print('[ProviderManagementScreen] Custom Providers: ${filtered.map((p) => '${p.id} (${p.name}): ${p.type}')}');
+        return filtered;
+      },
     ));
 
     return Scaffold(
@@ -83,6 +101,9 @@ class ProviderManagementScreen extends ConsumerWidget {
   }
 
   void _showAddProviderSheet(BuildContext context, WidgetRef ref) {
+    final stopwatch = Stopwatch()..start();
+    print('[ProviderManagementScreen] Opening Add Provider dialog');
+
     final nameCtrl = TextEditingController();
     final urlCtrl = TextEditingController();
     final keyCtrl = TextEditingController();
@@ -98,17 +119,19 @@ class ProviderManagementScreen extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Add Custom Provider', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+      builder: (ctx) {
+        print('[ProviderManagementScreen] Add Provider dialog built in ${stopwatch.elapsedMilliseconds}ms');
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) => Padding(
+            padding: EdgeInsets.fromLTRB(
+              24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Add Custom Provider', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 16),
                 TextField(
                   controller: nameCtrl,
@@ -281,8 +304,11 @@ class _ProviderCard extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final stopwatch = Stopwatch()..start();
     final provider = ref.watch(providerByIdProvider(providerId));
     if (provider == null) return const SizedBox.shrink();
+
+    print('[ProviderManagementScreen] _ProviderCard($providerId) built in ${stopwatch.elapsedMilliseconds}ms');
 
     // Create TextEditingController for API key field
     final apiKeyController = useTextEditingController(text: provider.apiKey);
