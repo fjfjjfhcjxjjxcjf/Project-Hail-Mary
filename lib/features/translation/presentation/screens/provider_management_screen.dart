@@ -257,7 +257,7 @@ class ProviderManagementScreen extends ConsumerWidget {
 }
 
 /// Individual provider card — only rebuilds when THIS provider changes.
-class _ProviderCard extends ConsumerWidget {
+class _ProviderCard extends HookConsumerWidget {
   final String providerId;
 
   const _ProviderCard({required this.providerId});
@@ -266,6 +266,16 @@ class _ProviderCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = ref.watch(providerByIdProvider(providerId));
     if (provider == null) return const SizedBox.shrink();
+
+    // Create TextEditingController for API key field
+    final apiKeyController = useTextEditingController(text: provider.apiKey);
+    // Synchronize controller with external changes
+    useEffect(() {
+      if (apiKeyController.text != provider.apiKey) {
+        apiKeyController.text = provider.apiKey;
+      }
+      return null;
+    }, [provider.apiKey]);
 
     final colorScheme = Theme.of(context).colorScheme;
     final hasKey = provider.apiKey.isNotEmpty;
@@ -359,7 +369,7 @@ class _ProviderCard extends ConsumerWidget {
             const SizedBox(height: 4),
             _ApiKeyField(
               providerId: provider.id,
-              initialValue: provider.apiKey,
+              controller: apiKeyController,
               providerType: provider.type,
               onChanged: (key) {
                 ref.read(providersProvider.notifier).setApiKey(provider.id, key);
@@ -533,50 +543,48 @@ class _ProviderCard extends ConsumerWidget {
   }
 }
 
-class _ApiKeyField extends StatefulWidget {
+class _ApiKeyField extends HookConsumerWidget {
   final String providerId;
-  final String initialValue;
+  final TextEditingController controller;
   final ProviderType providerType;
   final ValueChanged<String> onChanged;
 
   const _ApiKeyField({
     required this.providerId,
-    required this.initialValue,
+    required this.controller,
     required this.providerType,
     required this.onChanged,
   });
 
   @override
-  State<_ApiKeyField> createState() => _ApiKeyFieldState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final obscured = useState(true);
 
-class _ApiKeyFieldState extends State<_ApiKeyField> {
-  late final TextEditingController _ctrl;
-  bool _obscured = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = TextEditingController(text: widget.initialValue);
+    return TextField(
+      controller: controller,
+      obscureText: obscured.value,
+      decoration: InputDecoration(
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        hintText: _hintForType(providerType),
+        suffixIcon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: Icon(obscured.value ? Icons.visibility_off : Icons.visibility, size: 18),
+              onPressed: () => obscured.value = !obscured.value,
+            ),
+            IconButton(
+              icon: const Icon(Icons.check, size: 18),
+              onPressed: () => onChanged(controller.text),
+            ),
+          ],
+        ),
+      ),
+      onSubmitted: (v) => onChanged(v),
+      onChanged: (v) => onChanged(v), // Optional: update on every keystroke
+    );
   }
-
-  @override
-  void didUpdateWidget(_ApiKeyField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // Sync controller if the key was changed externally (e.g. loaded from storage).
-    if (oldWidget.providerId != widget.providerId ||
-        (oldWidget.initialValue != widget.initialValue && _ctrl.text != widget.initialValue)) {
-      _ctrl.text = widget.initialValue;
-    }
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     return TextField(
       controller: _ctrl,
