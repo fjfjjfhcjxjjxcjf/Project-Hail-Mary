@@ -123,24 +123,33 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
   void _load() {
     final saved = _storage.getProviders();
     if (saved.isEmpty) {
+      print('[ProvidersNotifier] Loading default providers');
       state = ProviderRegistry(providers: _defaultProviders);
       for (final p in _defaultProviders) {
         _storage.saveProvider(p);
       }
     } else {
+      print('[ProvidersNotifier] Loading saved providers');
       // Merge: add any NEW default providers that don't exist in saved list.
       final savedIds = saved.map((p) => p.id).toSet();
       final missingDefaults = _defaultProviders.where((d) => !savedIds.contains(d.id)).toList();
 
       final merged = [...saved];
 
-      for (final p in missingDefaults) {
+      // Skip merge for Custom Providers: preserve them as-is
+      // Filter out default providers that match a Custom Provider's ID
+      final customProviderIds = saved.where((p) => p.type == ProviderType.custom).map((p) => p.id).toSet();
+      final safeMissingDefaults = missingDefaults.where((p) => !customProviderIds.contains(p.id)).toList();
+
+      for (final p in safeMissingDefaults) {
+        print('[ProvidersNotifier] Adding missing default provider: ${p.id} (${p.name})');
         merged.add(p);
         _storage.saveProvider(p);
       }
 
       // Ensure every provider has a valid selectedModel
       final validated = merged.map((p) {
+        print('[ProvidersNotifier] Validating provider: ${p.id} (${p.name}), type: ${p.type}');
         if (p.selectedModel.isEmpty && p.models.isNotEmpty) {
           final fixed = p.copyWith(selectedModel: p.models.first);
           _storage.saveProvider(fixed);
@@ -166,6 +175,7 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
     final newProvider = provider.id.isEmpty
         ? provider.copyWith(id: _uuid.v4())
         : provider;
+    print('[ProvidersNotifier] Adding provider: ${newProvider.id} (${newProvider.name}), type: ${newProvider.type}');
     state = ProviderRegistry(providers: [...state.providers, newProvider]);
     await _storage.saveProvider(newProvider);
   }
@@ -179,6 +189,7 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
         ? provider.copyWith(selectedModel: provider.models.isNotEmpty ? provider.models.first : '')
         : provider;
     
+    print('[ProvidersNotifier] Updating provider: ${validatedProvider.id} (${validatedProvider.name}), type: ${validatedProvider.type}');
     state = ProviderRegistry(
       providers: state.providers.map((p) => p.id == validatedProvider.id ? validatedProvider : p).toList(),
     );
@@ -186,6 +197,7 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
   }
 
   Future<void> remove(String id) async {
+    print('[ProvidersNotifier] Removing provider: $id');
     state = ProviderRegistry(providers: state.providers.where((p) => p.id != id).toList());
     await _storage.deleteProvider(id);
   }
