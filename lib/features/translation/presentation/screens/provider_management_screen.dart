@@ -10,11 +10,7 @@ import '../providers/ai_providers_provider.dart';
 /// card rebuilds when the user edits a key or selects a model.
 final providerByIdProvider = Provider.family<AiProvider?, String>((ref, id) {
   final all = ref.watch(providersProvider);
-  try {
-    return all.firstWhere((p) => p.id == id);
-  } catch (_) {
-    return null;
-  }
+  return all.toList().firstWhere((p) => p.id == id, orElse: () => null);
 });
 
 class ProviderManagementScreen extends ConsumerWidget {
@@ -25,29 +21,19 @@ class ProviderManagementScreen extends ConsumerWidget {
     // Watch the list only for structure changes (add/remove).
     // Individual card data is watched inside each _ProviderCard.
     ref.watch(providersProvider.select(
-      (list) => list.map((p) => p.id).toList(),
+      (list) => list.toList().map((p) => p.id).toList(),
     ));
 
     final officialProviders = ref.watch(providersProvider.select(
       (registry) {
-        final filtered = [];
-        for (final p in registry.toList()) {
-          if (p.type != ProviderType.custom) {
-            filtered.add(p);
-          }
-        }
+        final filtered = registry.toList().where((p) => p.type != ProviderType.custom).toList();
         print('[ProviderManagementScreen] Official Providers: ${filtered.map((p) => '${p.id} (${p.name}): ${p.type}')}');
         return filtered;
       },
     ));
     final customProviders = ref.watch(providersProvider.select(
       (registry) {
-        final filtered = [];
-        for (final p in registry.toList()) {
-          if (p.type == ProviderType.custom) {
-            filtered.add(p);
-          }
-        }
+        final filtered = registry.toList().where((p) => p.type == ProviderType.custom).toList();
         print('[ProviderManagementScreen] Custom Providers: ${filtered.map((p) => '${p.id} (${p.name}): ${p.type}')}');
         return filtered;
       },

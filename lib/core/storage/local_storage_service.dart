@@ -58,18 +58,25 @@ class LocalStorageService {
   // ── AI Providers ──────────────────────────────────────────────
 
   List<AiProvider> getProviders() {
-    return _providers.values
+    final providers = _providers.values
         .map((json) => AiProvider.fromJson(_asJsonMap(json)))
         .toList();
+    for (final p in providers) {
+      print('[Hive] Loaded provider ${p.id} (${p.name}) with type ${p.type}');
+    }
+    return providers;
   }
 
   AiProvider? getProvider(String id) {
     final json = _providers.get(id);
     if (json == null) return null;
-    return AiProvider.fromJson(_asJsonMap(json));
+    final provider = AiProvider.fromJson(_asJsonMap(json));
+    print('[Hive] Loaded provider $id (${provider.name}) with type ${provider.type}');
+    return provider;
   }
 
   Future<void> saveProvider(AiProvider provider) async {
+    print('[Hive] Saving provider ${provider.id} (${provider.name}) with type ${provider.type}');
     await _providers.put(provider.id, provider.toJson());
   }
 
