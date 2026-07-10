@@ -608,31 +608,6 @@ class _ApiKeyField extends HookConsumerWidget {
       onChanged: (v) => onChanged(v), // Optional: update on every keystroke
     );
   }
-  Widget build(BuildContext context) {
-    return TextField(
-      controller: _ctrl,
-      obscureText: _obscured,
-      decoration: InputDecoration(
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        hintText: _hintForType(widget.providerType),
-        suffixIcon: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              icon: Icon(_obscured ? Icons.visibility_off : Icons.visibility, size: 18),
-              onPressed: () => setState(() => _obscured = !_obscured),
-            ),
-            IconButton(
-              icon: const Icon(Icons.check, size: 18),
-              onPressed: () => widget.onChanged(_ctrl.text),
-            ),
-          ],
-        ),
-      ),
-      onSubmitted: (v) => widget.onChanged(v),
-    );
-  }
 
   String _hintForType(ProviderType type) {
     switch (type) {
