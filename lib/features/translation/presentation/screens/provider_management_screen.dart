@@ -9,8 +9,8 @@ import '../providers/ai_providers_provider.dart';
 /// Each card watches this instead of the full list, so only the changed
 /// card rebuilds when the user edits a key or selects a model.
 final providerByIdProvider = Provider.family<AiProvider?, String>((ref, id) {
-  final all = ref.watch(providersProvider);
-  return all.toList().firstWhere((p) => p.id == id, orElse: () => null);
+  final registry = ref.watch(providersProvider);
+  return registry.toList().firstWhere((p) => p.id == id, orElse: () => null);
 });
 
 class ProviderManagementScreen extends ConsumerWidget {
@@ -25,19 +25,13 @@ class ProviderManagementScreen extends ConsumerWidget {
     ));
 
     final officialProviders = ref.watch(providersProvider.select(
-      (registry) {
-        final filtered = registry.toList().where((p) => p.type != ProviderType.custom).toList();
-        print('[ProviderManagementScreen] Official Providers: ${filtered.map((p) => '${p.id} (${p.name}): ${p.type}')}');
-        return filtered;
-      },
+      (registry) => registry.toList().where((p) => p.type != ProviderType.custom).toList(),
     ));
+    print('[ProviderManagementScreen] Official Providers: ${officialProviders.map((p) => '${p.id} (${p.name}): ${p.type}')}');
     final customProviders = ref.watch(providersProvider.select(
-      (registry) {
-        final filtered = registry.toList().where((p) => p.type == ProviderType.custom).toList();
-        print('[ProviderManagementScreen] Custom Providers: ${filtered.map((p) => '${p.id} (${p.name}): ${p.type}')}');
-        return filtered;
-      },
+      (registry) => registry.toList().where((p) => p.type == ProviderType.custom).toList(),
     ));
+    print('[ProviderManagementScreen] Custom Providers: ${customProviders.map((p) => '${p.id} (${p.name}): ${p.type}')}');
 
     return Scaffold(
       appBar: AppBar(
