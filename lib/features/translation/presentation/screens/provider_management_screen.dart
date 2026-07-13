@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,7 +11,7 @@ import '../providers/ai_providers_provider.dart';
 /// card rebuilds when the user edits a key or selects a model.
 final providerByIdProvider = Provider.family<AiProvider?, String>((ref, id) {
   final registry = ref.watch(providersProvider);
-  return registry.toList().firstWhere((p) => p.id == id, orElse: () => null);
+  return registry.toList().firstWhereOrNull((p) => p.id == id);
 });
 
 class ProviderManagementScreen extends ConsumerWidget {

@@ -1,22 +1,23 @@
-# Checkpoint: Restore ProviderManagementScreen
+# Project Checkpoint: Fix RETURN_OF_INVALID_TYPE_FROM_CLOSURE
 
 ## Summary
-- **Action**: Restored `lib/features/translation/presentation/screens/provider_management_screen.dart` from commit `1ebb140`.
-- **Source**: Exact 624-line file from Git history.
-- **Changes**:
-  - File now starts with import statements.
-  - Contains `class ProviderManagementScreen`.
-  - Contains `_showAddProviderSheet`.
-  - Contains `_ProviderCard`.
+- **File**: `lib/features/translation/presentation/screens/provider_management_screen.dart`
+- **Error**: `RETURN_OF_INVALID_TYPE_FROM_CLOSURE` at line 13
+- **Fix**: Replaced `firstWhere(orElse: () => null)` with `firstWhereOrNull`
+- **Before**:
+  ```dart
+  return registry.toList().firstWhere((p) => p.id == id, orElse: () => null);
+  ```
+- **After**:
+  ```dart
+  return registry.toList().firstWhereOrNull((p) => p.id == id);
+  ```
 
 ## Verification
-- **Line count**: 624 (matches source).
-- **Starts with imports**: ✓ Yes.
-- **Definitions**:
-  - `class ProviderManagementScreen`: ✓ Exists.
-  - `_showAddProviderSheet`: ✓ Exists.
-  - `_ProviderCard`: ✓ Exists.
+- **Local**: Fix applied correctly (verified via `read_file`).
+- **CI**: Pending (requires `collection` package import).
 
-## Status
-- **Commit**: Pending (see next step).
-- **CI**: Waiting for validation.
+## Next Steps
+1. Add `import 'package:collection/collection.dart';` at the top of the file.
+2. Push to CI for validation.
+3. Await CI results.
