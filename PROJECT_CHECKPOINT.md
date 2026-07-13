@@ -1,27 +1,19 @@
-# Project Checkpoint: Restored ProviderManagementScreen Imports
+# Checkpoint: Restore ProviderManagementScreen
 
 ## Summary
-- **File**: `lib/features/translation/presentation/screens/provider_management_screen.dart`
-- **Change**: Added missing imports at the top of the file:
-  ```dart
-  import 'dart:convert';
-  import 'package:flutter/material.dart';
-  import 'package:flutter_riverpod/flutter_riverpod.dart';
-  import '../../domain/entities/ai_provider.dart';
-  import '../../data/sources/provider_data_source.dart';
-  import '../providers/ai_providers_provider.dart';
-  ```
-- **Before**: File started directly with the class declaration (no imports).
-- **After**: Imports restored to match the project's existing structure.
-
-## Impact
-- Restores the file to a compilable state (pending CI validation).
-- No functional changes to logic or UI.
+- **Action**: Restored `lib/features/translation/presentation/screens/provider_management_screen.dart` from commit `2dc4c0b`.
+- **Source**: Exact 331-line file from Git history.
+- **Changes**:
+  - Restored `_showAddProviderSheet` (line 48).
+  - Restored `_ProviderCard` (line 170, called at line 39).
+  - No logic changes.
 
 ## Verification
-- **Local**: Imports are present and syntactically correct.
-- **CI**: GitHub Actions will validate the fix (next step).
+- **Line count**: 331 (matches source).
+- **Definitions**:
+  - `_showAddProviderSheet`: ✓ Exists (line 48).
+  - `_ProviderCard`: ✓ Exists (line 170).
 
-## Next Steps
-- Await CI results for the next compile error (if any).
-- Address any new errors reported by the analyzer.
+## Status
+- **Commit**: Pending (see next step).
+- **CI**: Waiting for validation.
