@@ -1,18 +1,21 @@
 # Checkpoint: Restore ProviderManagementScreen
 
 ## Summary
-- **Action**: Restored `lib/features/translation/presentation/screens/provider_management_screen.dart` from commit `2dc4c0b`.
-- **Source**: Exact 331-line file from Git history.
+- **Action**: Restored `lib/features/translation/presentation/screens/provider_management_screen.dart` from commit `1ebb140`.
+- **Source**: Exact 624-line file from Git history.
 - **Changes**:
-  - Restored `_showAddProviderSheet` (line 48).
-  - Restored `_ProviderCard` (line 170, called at line 39).
-  - No logic changes.
+  - File now starts with import statements.
+  - Contains `class ProviderManagementScreen`.
+  - Contains `_showAddProviderSheet`.
+  - Contains `_ProviderCard`.
 
 ## Verification
-- **Line count**: 331 (matches source).
+- **Line count**: 624 (matches source).
+- **Starts with imports**: ✓ Yes.
 - **Definitions**:
-  - `_showAddProviderSheet`: ✓ Exists (line 48).
-  - `_ProviderCard`: ✓ Exists (line 170).
+  - `class ProviderManagementScreen`: ✓ Exists.
+  - `_showAddProviderSheet`: ✓ Exists.
+  - `_ProviderCard`: ✓ Exists.
 
 ## Status
 - **Commit**: Pending (see next step).
