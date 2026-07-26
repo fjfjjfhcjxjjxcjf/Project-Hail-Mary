@@ -9,7 +9,7 @@ import '../providers/ai_providers_provider.dart';
 /// Each card watches this instead of the full list, so only the changed
 /// card rebuilds when the user edits a key or selects a model.
 final providerByIdProvider = Provider.family<AiProvider?, String>((ref, id) {
-  final all = ref.watch(providersProvider);
+  final all = ref.watch(providersProvider).toList();
   try {
     return all.firstWhere((p) => p.id == id);
   } catch (_) {
@@ -25,14 +25,14 @@ class ProviderManagementScreen extends ConsumerWidget {
     // Watch the list only for structure changes (add/remove).
     // Individual card data is watched inside each _ProviderCard.
     ref.watch(providersProvider.select(
-      (list) => list.map((p) => p.id).toList(),
+      (list) => list.toList().map((p) => p.id).toList(),
     ));
 
     final officialProviders = ref.watch(providersProvider.select(
-      (list) => list.where((p) => p.type != ProviderType.custom).toList(),
+      (list) => list.toList().where((p) => p.type != ProviderType.custom).toList(),
     ));
     final customProviders = ref.watch(providersProvider.select(
-      (list) => list.where((p) => p.type == ProviderType.custom).toList(),
+      (list) => list.toList().where((p) => p.type == ProviderType.custom).toList(),
     ));
 
     return Scaffold(
