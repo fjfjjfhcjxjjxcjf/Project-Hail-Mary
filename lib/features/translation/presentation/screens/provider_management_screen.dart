@@ -1,4 +1,3 @@
-import 'package:collection/collection.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,8 +9,12 @@ import '../providers/ai_providers_provider.dart';
 /// Each card watches this instead of the full list, so only the changed
 /// card rebuilds when the user edits a key or selects a model.
 final providerByIdProvider = Provider.family<AiProvider?, String>((ref, id) {
-  final registry = ref.watch(providersProvider);
-  return registry.toList().firstWhereOrNull((p) => p.id == id);
+  final all = ref.watch(providersProvider);
+  try {
+    return all.firstWhere((p) => p.id == id);
+  } catch (_) {
+    return null;
+  }
 });
 
 class ProviderManagementScreen extends ConsumerWidget {
@@ -22,17 +25,15 @@ class ProviderManagementScreen extends ConsumerWidget {
     // Watch the list only for structure changes (add/remove).
     // Individual card data is watched inside each _ProviderCard.
     ref.watch(providersProvider.select(
-      (list) => list.toList().map((p) => p.id).toList(),
+      (list) => list.map((p) => p.id).toList(),
     ));
 
     final officialProviders = ref.watch(providersProvider.select(
-      (registry) => registry.toList().where((p) => p.type != ProviderType.custom).toList(),
+      (list) => list.where((p) => p.type != ProviderType.custom).toList(),
     ));
-    print('[ProviderManagementScreen] Official Providers: ${officialProviders.map((p) => '${p.id} (${p.name}): ${p.type}')}');
     final customProviders = ref.watch(providersProvider.select(
-      (registry) => registry.toList().where((p) => p.type == ProviderType.custom).toList(),
+      (list) => list.where((p) => p.type == ProviderType.custom).toList(),
     ));
-    print('[ProviderManagementScreen] Custom Providers: ${customProviders.map((p) => '${p.id} (${p.name}): ${p.type}')}');
 
     return Scaffold(
       appBar: AppBar(
@@ -82,9 +83,6 @@ class ProviderManagementScreen extends ConsumerWidget {
   }
 
   void _showAddProviderSheet(BuildContext context, WidgetRef ref) {
-    final stopwatch = Stopwatch()..start();
-    print('[ProviderManagementScreen] Opening Add Provider dialog');
-
     final nameCtrl = TextEditingController();
     final urlCtrl = TextEditingController();
     final keyCtrl = TextEditingController();
@@ -100,19 +98,17 @@ class ProviderManagementScreen extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) {
-        print('[ProviderManagementScreen] Add Provider dialog built in ${stopwatch.elapsedMilliseconds}ms');
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) => Padding(
-            padding: EdgeInsets.fromLTRB(
-              24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Add Custom Provider', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Add Custom Provider', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 16),
                 TextField(
                   controller: nameCtrl,
@@ -216,23 +212,6 @@ class ProviderManagementScreen extends ConsumerWidget {
                   child: FilledButton(
                     onPressed: () {
                       if (nameCtrl.text.isEmpty || urlCtrl.text.isEmpty) return;
-
-                      // Validate URL format
-                      try {
-                        final uri = Uri.parse(urlCtrl.text);
-                        if (!uri.hasScheme || !uri.hasAuthority) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Invalid URL: must include scheme (https://) and domain')),
-                          );
-                          return;
-                        }
-                      } catch (_) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Invalid URL format')),
-                        );
-                        return;
-                      }
-
                       final selectedModel = customModelCtrl.text.isNotEmpty
                           ? customModelCtrl.text
                           : modelCtrl.text;
@@ -263,8 +242,7 @@ class ProviderManagementScreen extends ConsumerWidget {
             ),
           ),
         ),
-      );
-    },
+      ),
     );
   }
 
@@ -279,28 +257,15 @@ class ProviderManagementScreen extends ConsumerWidget {
 }
 
 /// Individual provider card — only rebuilds when THIS provider changes.
-class _ProviderCard extends HookConsumerWidget {
+class _ProviderCard extends ConsumerWidget {
   final String providerId;
 
   const _ProviderCard({required this.providerId});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final stopwatch = Stopwatch()..start();
     final provider = ref.watch(providerByIdProvider(providerId));
     if (provider == null) return const SizedBox.shrink();
-
-    print('[ProviderManagementScreen] _ProviderCard($providerId) built in ${stopwatch.elapsedMilliseconds}ms');
-
-    // Create TextEditingController for API key field
-    final apiKeyController = useTextEditingController(text: provider.apiKey);
-    // Synchronize controller with external changes
-    useEffect(() {
-      if (apiKeyController.text != provider.apiKey) {
-        apiKeyController.text = provider.apiKey;
-      }
-      return null;
-    }, [provider.apiKey]);
 
     final colorScheme = Theme.of(context).colorScheme;
     final hasKey = provider.apiKey.isNotEmpty;
@@ -394,7 +359,7 @@ class _ProviderCard extends HookConsumerWidget {
             const SizedBox(height: 4),
             _ApiKeyField(
               providerId: provider.id,
-              controller: apiKeyController,
+              initialValue: provider.apiKey,
               providerType: provider.type,
               onChanged: (key) {
                 ref.read(providersProvider.notifier).setApiKey(provider.id, key);
@@ -568,46 +533,73 @@ class _ProviderCard extends HookConsumerWidget {
   }
 }
 
-class _ApiKeyField extends HookConsumerWidget {
+class _ApiKeyField extends StatefulWidget {
   final String providerId;
-  final TextEditingController controller;
+  final String initialValue;
   final ProviderType providerType;
   final ValueChanged<String> onChanged;
 
   const _ApiKeyField({
     required this.providerId,
-    required this.controller,
+    required this.initialValue,
     required this.providerType,
     required this.onChanged,
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final obscured = useState(true);
+  State<_ApiKeyField> createState() => _ApiKeyFieldState();
+}
 
+class _ApiKeyFieldState extends State<_ApiKeyField> {
+  late final TextEditingController _ctrl;
+  bool _obscured = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initialValue);
+  }
+
+  @override
+  void didUpdateWidget(_ApiKeyField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Sync controller if the key was changed externally (e.g. loaded from storage).
+    if (oldWidget.providerId != widget.providerId ||
+        (oldWidget.initialValue != widget.initialValue && _ctrl.text != widget.initialValue)) {
+      _ctrl.text = widget.initialValue;
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return TextField(
-      controller: controller,
-      obscureText: obscured.value,
+      controller: _ctrl,
+      obscureText: _obscured,
       decoration: InputDecoration(
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        hintText: _hintForType(providerType),
+        hintText: _hintForType(widget.providerType),
         suffixIcon: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(
-              icon: Icon(obscured.value ? Icons.visibility_off : Icons.visibility, size: 18),
-              onPressed: () => obscured.value = !obscured.value,
+              icon: Icon(_obscured ? Icons.visibility_off : Icons.visibility, size: 18),
+              onPressed: () => setState(() => _obscured = !_obscured),
             ),
             IconButton(
               icon: const Icon(Icons.check, size: 18),
-              onPressed: () => onChanged(controller.text),
+              onPressed: () => widget.onChanged(_ctrl.text),
             ),
           ],
         ),
       ),
-      onSubmitted: (v) => onChanged(v),
-      onChanged: (v) => onChanged(v), // Optional: update on every keystroke
+      onSubmitted: (v) => widget.onChanged(v),
     );
   }
 
