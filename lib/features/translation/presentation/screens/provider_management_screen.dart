@@ -263,7 +263,7 @@ class ProviderManagementScreen extends ConsumerWidget {
             ),
           ),
         ),
-      ),
+      );
     },
     );
   }
