@@ -10,6 +10,17 @@ const _uuid = Uuid();
 /// Pre-configured default providers that ship with the app.
 List<AiProvider> get _defaultProviders => [
   AiProvider(
+    id: 'google-free-default',
+    name: 'Google Translate (Free)',
+    type: ProviderType.googleFree,
+    baseUrl: 'https://translate.googleapis.com',
+    models: [],
+    selectedModel: '',
+    supportsStreaming: false,
+    supportsVision: false,
+    maxContextLength: 5000,
+  ),
+  AiProvider(
     id: 'openai-default',
     name: 'OpenAI',
     type: ProviderType.openai,
@@ -78,17 +89,6 @@ List<AiProvider> get _defaultProviders => [
     supportsStreaming: true,
     supportsVision: true,
     maxContextLength: 1048576,
-  ),
-  AiProvider(
-    id: 'google-free-default',
-    name: 'Google Translate (Free)',
-    type: ProviderType.googleFree,
-    baseUrl: 'https://translate.googleapis.com',
-    models: [],
-    selectedModel: '',
-    supportsStreaming: false,
-    supportsVision: false,
-    maxContextLength: 5000,
   ),
   AiProvider(
     id: 'custom-openai',
@@ -231,7 +231,7 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
   }
 
   List<AiProvider> get activeProviders =>
-      state.providers.where((p) => p.isActive && p.apiKey.isNotEmpty).toList();
+      state.providers.where((p) => p.isActive && (p.apiKey.isNotEmpty || p.type == ProviderType.googleFree)).toList();
 
   AiProvider? getById(String id) => state.getProvider(id);
 }
@@ -245,5 +245,5 @@ final providersProvider =
 /// Only providers that have an API key set and are active.
 final activeProvidersProvider = Provider<List<AiProvider>>((ref) {
   final registry = ref.watch(providersProvider);
-  return registry.providers.where((p) => p.isActive && p.apiKey.isNotEmpty).toList();
+  return registry.providers.where((p) => p.isActive && (p.apiKey.isNotEmpty || p.type == ProviderType.googleFree)).toList();
 });

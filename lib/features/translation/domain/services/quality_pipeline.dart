@@ -21,6 +21,19 @@ class QualityPipeline {
     required String jobId,
     Map<String, String> entityNames = const {},
   }) async {
+    // Skip quality checks for Google Free (not an AI model)
+    if (provider.type == ProviderType.googleFree) {
+      return QualityReport(
+        jobId: jobId,
+        checks: [],
+        overallScore: 85,
+        passedChecks: 0,
+        totalChecks: 0,
+        failedChecks: 0,
+        warnings: 0,
+      );
+    }
+
     final checks = <QualityCheck>[];
 
     // 1. AI Review
