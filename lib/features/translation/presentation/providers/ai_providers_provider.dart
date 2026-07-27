@@ -7,19 +7,23 @@ import '../../../providers/domain/entities/provider_registry.dart';
 
 const _uuid = Uuid();
 
+/// Hardcoded Google Free provider — always available, no API key needed.
+const AiProvider kGoogleFreeProvider = AiProvider(
+  id: 'google-free-hardcoded',
+  name: 'Google Translate (Free)',
+  type: ProviderType.googleFree,
+  baseUrl: 'https://translate.googleapis.com',
+  models: [],
+  selectedModel: '',
+  isActive: true,
+  supportsStreaming: false,
+  supportsVision: false,
+  maxContextLength: 5000,
+);
+
 /// Pre-configured default providers that ship with the app.
+/// NOTE: Google Free is NOT in this list — it's hardcoded as the always-available default.
 List<AiProvider> get _defaultProviders => [
-  AiProvider(
-    id: 'google-free-default',
-    name: 'Google Translate (Free)',
-    type: ProviderType.googleFree,
-    baseUrl: 'https://translate.googleapis.com',
-    models: [],
-    selectedModel: '',
-    supportsStreaming: false,
-    supportsVision: false,
-    maxContextLength: 5000,
-  ),
   AiProvider(
     id: 'openai-default',
     name: 'OpenAI',
@@ -230,8 +234,11 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
     }
   }
 
-  List<AiProvider> get activeProviders =>
-      state.providers.where((p) => p.isActive && (p.apiKey.isNotEmpty || p.type == ProviderType.googleFree)).toList();
+  List<AiProvider> get activeProviders {
+    final userProviders = state.providers.where((p) => p.isActive && p.apiKey.isNotEmpty).toList();
+    // Always include Google Free as the first (default) provider
+    return [kGoogleFreeProvider, ...userProviders];
+  }
 
   AiProvider? getById(String id) => state.getProvider(id);
 }
@@ -243,7 +250,10 @@ final providersProvider =
 });
 
 /// Only providers that have an API key set and are active.
+/// Google Free is ALWAYS included as the built-in default.
 final activeProvidersProvider = Provider<List<AiProvider>>((ref) {
   final registry = ref.watch(providersProvider);
-  return registry.providers.where((p) => p.isActive && (p.apiKey.isNotEmpty || p.type == ProviderType.googleFree)).toList();
+  final userProviders = registry.providers.where((p) => p.isActive && p.apiKey.isNotEmpty).toList();
+  // Always include Google Free as the first (default) provider
+  return [kGoogleFreeProvider, ...userProviders];
 });
