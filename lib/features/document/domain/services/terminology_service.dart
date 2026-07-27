@@ -5,7 +5,7 @@ import '../entities/terminology.dart';
 import '../entities/document_block.dart';
 import '../entities/document_analysis.dart';
 
-const _uuid = Uuid();
+final _uuid = Uuid();
 
 /// Core Terminology & Consistency Engine.
 /// Handles auto-detection, glossary management, fuzzy matching,

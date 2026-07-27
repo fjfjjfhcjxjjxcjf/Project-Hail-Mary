@@ -1,7 +1,7 @@
 import 'package:uuid/uuid.dart';
 import 'package:logger/logger.dart';
 
-const _uuid = Uuid();
+final _uuid = Uuid();
 
 /// A prompt template.
 class PromptTemplate {

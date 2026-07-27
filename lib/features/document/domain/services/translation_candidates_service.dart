@@ -5,7 +5,7 @@ import '../../../translation/data/sources/translation_data_source.dart';
 import '../../../translation/domain/entities/translation_job.dart';
 import '../../../translation/domain/entities/ai_provider.dart';
 
-const _uuid = Uuid();
+final _uuid = Uuid();
 
 /// A translation candidate with its profile.
 class TranslationCandidate {

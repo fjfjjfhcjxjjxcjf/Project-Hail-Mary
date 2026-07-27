@@ -3,7 +3,7 @@ import 'package:logger/logger.dart';
 import '../entities/document_block.dart';
 import '../entities/document_analysis.dart';
 
-const _uuid = Uuid();
+final _uuid = Uuid();
 
 /// A translation revision entry.
 class TranslationRevision {

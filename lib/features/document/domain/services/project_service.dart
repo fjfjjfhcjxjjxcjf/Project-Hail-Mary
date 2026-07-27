@@ -3,7 +3,7 @@ import 'package:hive/hive.dart';
 import 'package:uuid/uuid.dart';
 import '../entities/document_analysis.dart';
 
-const _uuid = Uuid();
+final _uuid = Uuid();
 
 /// Represents a translation project that persists progress.
 class TranslationProject {

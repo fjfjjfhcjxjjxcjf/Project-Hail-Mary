@@ -2,7 +2,7 @@ import 'package:uuid/uuid.dart';
 import 'package:logger/logger.dart';
 import '../entities/document_analysis.dart';
 
-const _uuid = Uuid();
+final _uuid = Uuid();
 
 /// Types of world entities.
 enum WorldEntityType {

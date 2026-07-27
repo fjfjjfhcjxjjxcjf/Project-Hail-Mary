@@ -3,7 +3,7 @@ import 'package:logger/logger.dart';
 import '../entities/character.dart';
 import '../entities/document_analysis.dart';
 
-const _uuid = Uuid();
+final _uuid = Uuid();
 
 /// Character Memory Service.
 /// Automatically detects and remembers characters across a project.

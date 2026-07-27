@@ -6,7 +6,7 @@ import '../../domain/entities/document_analysis.dart';
 import 'document_parser.dart';
 
 class TxtParser implements DocumentParser {
-  static const _uuid = Uuid();
+  final _uuid = Uuid();
   
   @override
   SupportedFormat get format => SupportedFormat.txt;

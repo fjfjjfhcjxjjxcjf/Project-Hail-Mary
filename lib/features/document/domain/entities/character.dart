@@ -4,7 +4,7 @@ import 'package:uuid/uuid.dart';
 part 'character.freezed.dart';
 part 'character.g.dart';
 
-const _uuid = Uuid();
+
 
 /// Represents a character detected in a document.
 @freezed
