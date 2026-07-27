@@ -6,9 +6,6 @@ import 'document_page.dart';
 part 'document_analysis.freezed.dart';
 part 'document_analysis.g.dart';
 
-/// Reading direction for a document.
-enum ReadingDirection { ltr, rtl, vertical, auto }
-
 /// Supported document formats.
 enum SupportedFormat {
   pdf,
