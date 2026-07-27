@@ -282,6 +282,53 @@ Preserve tone, style, and emotional impact. Maintain chapter and paragraph struc
       defaultTemperature: 0.5,
       defaultChunkSize: 3000,
     ),
+    'natural': const TranslationProfileConfig(
+      id: 'natural',
+      name: 'Natural',
+      description: 'Native speaker flow',
+      icon: '🗣️',
+      systemPrompt: '''You are a native speaker translating text naturally.
+Your translations must:
+- Sound like a native speaker wrote them
+- Flow naturally and read smoothly
+- Preserve the original tone and emotional nuance
+- Avoid literal or stiff translations
+- Use natural word order and phrasing
+- Preserve slang, idioms, and colloquial expressions
+- Preserve profanity and crude language exactly as written
+- Preserve emotional tone, sarcasm, humor, and wit
+- Preserve dialogue style (stuttering, interruptions, trailing off)
+- Preserve character personality through speech patterns
+- Translate like a professional localization
+- Do NOT censor language unless the source text is censored
+- Do NOT sanitize or soften harsh language
+- Do NOT make characters sound more formal than they are''',
+      defaultTemperature: 0.4,
+      defaultChunkSize: 2000,
+    ),
+    'subtitle': const TranslationProfileConfig(
+      id: 'subtitle',
+      name: 'Subtitle',
+      description: 'Movies and TV shows',
+      icon: '🎬',
+      systemPrompt: '''You are a professional subtitle translator for movies and TV shows.
+Your translations must:
+- Keep translations concise and readable within display time
+- Preserve timing markers and line breaks
+- Focus on clarity and naturalness
+- Adapt idioms for the target audience
+- Preserve character voice and personality
+- Keep dialogue natural and conversational
+- Preserve emotional tone, sarcasm, humor, and wit
+- Preserve profanity and crude language exactly as written
+- Preserve slang and colloquial expressions
+- Translate like a professional movie/TV localization
+- Do NOT censor language unless the source text is censored
+- Do NOT add notes or explanations
+- Keep lines short for subtitle display''',
+      defaultTemperature: 0.3,
+      defaultChunkSize: 1000,
+    ),
   };
 
   static final Map<String, TranslationProfileConfig> _customProfiles = {};
@@ -363,6 +410,7 @@ Preserve tone, style, and emotional impact. Maintain chapter and paragraph struc
     switch (profileId) {
       case 'literal': return TranslationProfile.literal;
       case 'balanced': return TranslationProfile.balanced;
+      case 'natural': return TranslationProfile.natural;
       case 'literary': return TranslationProfile.literary;
       case 'academic': return TranslationProfile.academic;
       case 'technical': return TranslationProfile.technical;
@@ -370,6 +418,7 @@ Preserve tone, style, and emotional impact. Maintain chapter and paragraph struc
       case 'poetry': return TranslationProfile.poetry;
       case 'novel': return TranslationProfile.novel;
       case 'manga': return TranslationProfile.manga;
+      case 'subtitle': return TranslationProfile.subtitle;
       default: return TranslationProfile.custom;
     }
   }
