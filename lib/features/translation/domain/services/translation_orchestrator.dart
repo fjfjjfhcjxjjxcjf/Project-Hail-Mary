@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:collection';
-import 'dart:isolate';
 import 'package:logger/logger.dart';
 import '../entities/translation_job.dart';
 import '../entities/ai_provider.dart';
