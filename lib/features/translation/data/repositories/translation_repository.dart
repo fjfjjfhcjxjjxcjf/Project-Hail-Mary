@@ -78,16 +78,22 @@ class TranslationRepository {
     }
 
     final chunks = <String>[];
+
+    // Step 1: Split by double newlines (paragraph boundaries)
     final paragraphs = text.split(RegExp(r'\n\s*\n'));
     var currentChunk = StringBuffer();
 
     for (final paragraph in paragraphs) {
-      if (currentChunk.length + paragraph.length + 2 > chunkSize && currentChunk.isNotEmpty) {
-        chunks.add(currentChunk.toString().trim());
-        currentChunk = StringBuffer();
-      }
+      // Step 2: Check if paragraph itself is too large
       if (paragraph.length > chunkSize) {
-        final sentences = paragraph.split(RegExp(r'(?<=[.!?])\s+'));
+        // Flush current chunk before handling large paragraph
+        if (currentChunk.isNotEmpty) {
+          chunks.add(currentChunk.toString().trim());
+          currentChunk = StringBuffer();
+        }
+
+        // Step 3: Split large paragraph by sentences
+        final sentences = _splitBySentenceBoundaries(paragraph, chunkSize);
         for (final sentence in sentences) {
           if (currentChunk.length + sentence.length + 1 > chunkSize && currentChunk.isNotEmpty) {
             chunks.add(currentChunk.toString().trim());
@@ -96,7 +102,13 @@ class TranslationRepository {
           if (currentChunk.isNotEmpty) currentChunk.write(' ');
           currentChunk.write(sentence);
         }
+      } else if (currentChunk.length + paragraph.length + 2 > chunkSize && currentChunk.isNotEmpty) {
+        // Step 4: Adding this paragraph would exceed limit
+        chunks.add(currentChunk.toString().trim());
+        currentChunk = StringBuffer();
+        currentChunk.write(paragraph);
       } else {
+        // Step 5: Safe to add paragraph
         if (currentChunk.isNotEmpty) currentChunk.write('\n\n');
         currentChunk.write(paragraph);
       }
@@ -108,5 +120,27 @@ class TranslationRepository {
 
     dlog('REPO', '  produced ${chunks.length} chunk(s)');
     return chunks;
+  }
+
+  /// Split text by sentence boundaries, preserving quotation marks
+  List<String> _splitBySentenceBoundaries(String text, int maxChunkSize) {
+    final sentences = <String>[];
+
+    // Split by sentence endings (preserving the punctuation)
+    final regex = RegExp(r'(?<=[.!?。！？])\s+');
+    final parts = text.split(regex);
+
+    String current = '';
+    for (final part in parts) {
+      if (current.length + part.length + 1 > maxChunkSize) {
+        if (current.isNotEmpty) sentences.add(current.trim());
+        current = part;
+      } else {
+        current = current.isEmpty ? part : '$current $part';
+      }
+    }
+    if (current.isNotEmpty) sentences.add(current.trim());
+
+    return sentences.isEmpty ? [text] : sentences;
   }
 }
