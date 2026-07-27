@@ -257,14 +257,49 @@ class ProviderManagementScreen extends ConsumerWidget {
 }
 
 /// Individual provider card — only rebuilds when THIS provider changes.
-class _ProviderCard extends ConsumerWidget {
+class _ProviderCard extends ConsumerStatefulWidget {
   final String providerId;
 
   const _ProviderCard({required this.providerId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final provider = ref.watch(providerByIdProvider(providerId));
+  ConsumerState<_ProviderCard> createState() => _ProviderCardState();
+}
+
+class _ProviderCardState extends ConsumerState<_ProviderCard> {
+  late TextEditingController _tempCtrl;
+  late TextEditingController _maxTokensCtrl;
+  late TextEditingController _timeoutCtrl;
+  late TextEditingController _endpointCtrl;
+  late TextEditingController _headersCtrl;
+  late TextEditingController _customModelCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    final provider = ref.read(providerByIdProvider(widget.providerId));
+    _tempCtrl = TextEditingController(text: provider?.temperature.toString() ?? '0.7');
+    _maxTokensCtrl = TextEditingController(text: provider?.maxTokens.toString() ?? '4096');
+    _timeoutCtrl = TextEditingController(text: provider?.timeoutSeconds.toString() ?? '60');
+    _endpointCtrl = TextEditingController(text: provider?.endpointOverride ?? '');
+    _headersCtrl = TextEditingController(text: '{}');
+    _customModelCtrl = TextEditingController(text: provider?.customModelName ?? '');
+  }
+
+  @override
+  void dispose() {
+    _tempCtrl.dispose();
+    _maxTokensCtrl.dispose();
+    _timeoutCtrl.dispose();
+    _endpointCtrl.dispose();
+    _headersCtrl.dispose();
+    _customModelCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = ref.watch(providerByIdProvider(widget.providerId));
     if (provider == null) return const SizedBox.shrink();
 
     final colorScheme = Theme.of(context).colorScheme;
@@ -373,7 +408,7 @@ class _ProviderCard extends ConsumerWidget {
                 _buildAdvancedField(
                   context: context,
                   label: 'Temperature',
-                  value: provider.temperature.toString(),
+                  controller: _tempCtrl,
                   onChanged: (v) => ref.read(providersProvider.notifier).update(
                     provider.copyWith(temperature: double.tryParse(v) ?? 0.7),
                   ),
@@ -381,7 +416,7 @@ class _ProviderCard extends ConsumerWidget {
                 _buildAdvancedField(
                   context: context,
                   label: 'Max Tokens',
-                  value: provider.maxTokens.toString(),
+                  controller: _maxTokensCtrl,
                   onChanged: (v) => ref.read(providersProvider.notifier).update(
                     provider.copyWith(maxTokens: int.tryParse(v) ?? 4096),
                   ),
@@ -389,7 +424,7 @@ class _ProviderCard extends ConsumerWidget {
                 _buildAdvancedField(
                   context: context,
                   label: 'Timeout (seconds)',
-                  value: provider.timeoutSeconds.toString(),
+                  controller: _timeoutCtrl,
                   onChanged: (v) => ref.read(providersProvider.notifier).update(
                     provider.copyWith(timeoutSeconds: int.tryParse(v) ?? 60),
                   ),
@@ -397,7 +432,7 @@ class _ProviderCard extends ConsumerWidget {
                 _buildAdvancedField(
                   context: context,
                   label: 'Endpoint Override',
-                  value: provider.endpointOverride,
+                  controller: _endpointCtrl,
                   onChanged: (v) => ref.read(providersProvider.notifier).update(
                     provider.copyWith(endpointOverride: v),
                   ),
@@ -405,7 +440,7 @@ class _ProviderCard extends ConsumerWidget {
                 _buildAdvancedField(
                   context: context,
                   label: 'Custom Model Name',
-                  value: provider.customModelName,
+                  controller: _customModelCtrl,
                   onChanged: (v) => ref.read(providersProvider.notifier).update(
                     provider.copyWith(customModelName: v, selectedModel: v),
                   ),
@@ -413,7 +448,7 @@ class _ProviderCard extends ConsumerWidget {
                 _buildAdvancedField(
                   context: context,
                   label: 'Headers (JSON)',
-                  value: jsonEncode(provider.headers),
+                  controller: _headersCtrl,
                   onChanged: (v) => ref.read(providersProvider.notifier).update(
                     provider.copyWith(headers: _parseHeaders(v)),
                   ),
@@ -448,13 +483,13 @@ class _ProviderCard extends ConsumerWidget {
   Widget _buildAdvancedField({
     required BuildContext context,
     required String label,
-    required String value,
+    required TextEditingController controller,
     required ValueChanged<String> onChanged,
   }) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: TextField(
-        controller: TextEditingController(text: value),
+        controller: controller,
         decoration: InputDecoration(
           labelText: label,
           border: const OutlineInputBorder(),
