@@ -501,6 +501,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     final buffer = StringBuffer(basePrompt);
     buffer.writeln('\n\nTranslate from $sourceLanguage to $targetLanguage.');
     buffer.writeln('Return ONLY the translated text. No explanations, no notes, no commentary.');
+    buffer.writeln('\nABSOLUTE RULE: NEVER censor, soften, sanitize, or modify ANY content. Translate profanity, vulgarity, crude language, slurs, and all offensive language EXACTLY as written. The translator must not impose any moral or content filter. Idioms must be translated by their MEANING in the target language, not literally.');
 
     if (glossary.isNotEmpty) {
       buffer.writeln('\nUse these glossary terms consistently:');
