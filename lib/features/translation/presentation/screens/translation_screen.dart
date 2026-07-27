@@ -577,47 +577,105 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
           // Action buttons
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Row(
+            child: Column(
               children: [
-                Expanded(
-                  child: isTranslating
-                      ? FilledButton.icon(
-                          onPressed: () {
-                            dlog('UI', 'Cancel button pressed');
-                            ref.read(translationJobProvider.notifier).cancel();
-                          },
-                          icon: const Icon(Icons.stop),
-                          label: const Text('Cancel'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: colorScheme.error,
-                          ),
-                        )
-                      : FilledButton.icon(
-                          onPressed: _translate,
-                          icon: const Icon(Icons.translate),
-                          label: const Text('Translate'),
+                // Progress bar during translation
+                if (isTranslating)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Column(
+                      children: [
+                        LinearProgressIndicator(
+                          value: job?.progress,
+                          minHeight: 6,
+                          borderRadius: BorderRadius.circular(3),
                         ),
-                ),
-                const SizedBox(width: 12),
-                IconButton.filledTonal(
-                  icon: const Icon(Icons.copy),
-                  tooltip: 'Copy translation',
-                  onPressed: translatedText.isEmpty
-                      ? null
-                      : () {
-                          Clipboard.setData(ClipboardData(text: translatedText));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Copied to clipboard')),
-                          );
-                        },
-                ),
-                const SizedBox(width: 8),
-                IconButton.filledTonal(
-                  icon: const Icon(Icons.delete_outline),
-                  tooltip: 'Clear',
-                  onPressed: () {
-                    _sourceTextController.clear();
-                  },
+                        const SizedBox(height: 4),
+                        Text(
+                          '${((job?.progress ?? 0) * 100).toInt()}% • ${job?.chunks.where((c) => c.isComplete).length ?? 0}/${job?.chunks.length ?? 0} chunks',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                // Error message display
+                if (isFailed && job?.errorMessage != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.error_outline, color: colorScheme.error, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              job!.errorMessage!,
+                              style: TextStyle(color: colorScheme.onErrorContainer, fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                // Button row
+                Row(
+                  children: [
+                    Expanded(
+                      child: isTranslating
+                          ? FilledButton.icon(
+                              onPressed: () {
+                                dlog('UI', 'Cancel button pressed');
+                                ref.read(translationJobProvider.notifier).cancel();
+                              },
+                              icon: const Icon(Icons.stop),
+                              label: const Text('Cancel'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: colorScheme.error,
+                              ),
+                            )
+                          : isFailed
+                              ? FilledButton.icon(
+                                  onPressed: _translate,
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Retry'),
+                                )
+                              : FilledButton.icon(
+                                  onPressed: _translate,
+                                  icon: const Icon(Icons.translate),
+                                  label: const Text('Translate'),
+                                ),
+                    ),
+                    const SizedBox(width: 12),
+                    IconButton.filledTonal(
+                      icon: const Icon(Icons.copy),
+                      tooltip: 'Copy translation',
+                      onPressed: translatedText.isEmpty
+                          ? null
+                          : () {
+                              Clipboard.setData(ClipboardData(text: translatedText));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Copied to clipboard')),
+                              );
+                            },
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton.filledTonal(
+                      icon: const Icon(Icons.delete_outline),
+                      tooltip: 'Clear',
+                      onPressed: () {
+                        _sourceTextController.clear();
+                      },
+                    ),
+                  ],
                 ),
               ],
             ),
