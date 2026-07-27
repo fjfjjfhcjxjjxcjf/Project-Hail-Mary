@@ -78,6 +78,11 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     final startTime = DateTime.now();
     dlog('DS', 'translateChunk ENTRY — provider=${provider.name}, text=${text.length} chars [T+0ms]');
 
+    // Google Free uses a completely different API
+    if (provider.type == ProviderType.googleFree) {
+      return _translateWithGoogleFree(text, sourceLanguage, targetLanguage);
+    }
+
     if (provider.selectedModel.isEmpty) {
       dlog('DS', '  ABORT: no model selected [T+${DateTime.now().difference(startTime).inMilliseconds}ms]');
       throw const AppFailure.translation(
@@ -505,5 +510,133 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     }
 
     return buffer.toString();
+  }
+
+  /// Translate using Google Free API (no API key required)
+  Future<String> _translateWithGoogleFree(String text, String sourceLang, String targetLang) async {
+    const int maxRetries = 3;
+    const int maxChunkSize = 4500;
+
+    final sourceCode = sourceLang.toLowerCase() == 'auto' || sourceLang.isEmpty
+        ? 'auto'
+        : _mapLanguageToGoogleCode(sourceLang);
+    final targetCode = _mapLanguageToGoogleCode(targetLang);
+
+    // Split text into chunks if too long
+    final chunks = _splitTextForGoogle(text, maxChunkSize);
+    final translatedChunks = <String>[];
+
+    for (int i = 0; i < chunks.length; i++) {
+      String translated = chunks[i];
+
+      for (int attempt = 1; attempt <= maxRetries; attempt++) {
+        try {
+          translated = await _googleTranslateSingle(chunks[i], sourceCode, targetCode);
+          break;
+        } catch (e) {
+          dlog('DS', 'Google Free chunk $i attempt $attempt failed: $e');
+          if (attempt < maxRetries) {
+            await Future.delayed(Duration(seconds: attempt * 2));
+          } else {
+            translated = chunks[i];
+          }
+        }
+      }
+      translatedChunks.add(translated);
+    }
+
+    return translatedChunks.join();
+  }
+
+  /// Single Google Translate request
+  Future<String> _googleTranslateSingle(String text, String sourceCode, String targetCode) async {
+    final client = Dio(BaseOptions(
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 15),
+    ));
+
+    try {
+      final response = await client.get(
+        'https://translate.googleapis.com/translate_a/single',
+        queryParameters: {
+          'client': 'gtx',
+          'sl': sourceCode,
+          'tl': targetCode,
+          'dt': 't',
+          'q': text,
+        },
+        options: Options(
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          },
+        ),
+      );
+
+      if (response.data is List) {
+        final List<dynamic> data = response.data;
+        if (data.isNotEmpty && data[0] is List) {
+          final translations = data[0] as List;
+          return translations
+              .where((item) => item != null && item[0] != null)
+              .map((item) => item[0].toString())
+              .join();
+        }
+      }
+      throw Exception('Invalid response format from Google Translate');
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Split text into chunks respecting paragraph boundaries
+  List<String> _splitTextForGoogle(String text, int maxChunkSize) {
+    if (text.length <= maxChunkSize) return [text];
+
+    final chunks = <String>[];
+    final paragraphs = text.split('\n\n');
+    String currentChunk = '';
+
+    for (final paragraph in paragraphs) {
+      if (paragraph.length > maxChunkSize) {
+        if (currentChunk.isNotEmpty) {
+          chunks.add(currentChunk.trim());
+          currentChunk = '';
+        }
+        final sentences = paragraph.split(RegExp(r'(?<=[.!?。！？])\s+'));
+        String currentSentence = '';
+        for (final sentence in sentences) {
+          if (currentSentence.length + sentence.length + 1 > maxChunkSize) {
+            if (currentSentence.isNotEmpty) chunks.add(currentSentence.trim());
+            currentSentence = sentence;
+          } else {
+            currentSentence = currentSentence.isEmpty ? sentence : '$currentSentence $sentence';
+          }
+        }
+        if (currentSentence.isNotEmpty) chunks.add(currentSentence.trim());
+      } else if (currentChunk.length + paragraph.length + 2 > maxChunkSize) {
+        if (currentChunk.isNotEmpty) chunks.add(currentChunk.trim());
+        currentChunk = paragraph;
+      } else {
+        currentChunk = currentChunk.isEmpty ? paragraph : '$currentChunk\n\n$paragraph';
+      }
+    }
+
+    if (currentChunk.isNotEmpty) chunks.add(currentChunk.trim());
+    return chunks.isEmpty ? [text] : chunks;
+  }
+
+  /// Map language names to Google Translate codes
+  String _mapLanguageToGoogleCode(String lang) {
+    const map = {
+      'English': 'en', 'Persian': 'fa', 'Farsi': 'fa', 'Arabic': 'ar',
+      'Chinese': 'zh-CN', 'Japanese': 'ja', 'Korean': 'ko', 'Spanish': 'es',
+      'French': 'fr', 'German': 'de', 'Italian': 'it', 'Portuguese': 'pt',
+      'Russian': 'ru', 'Turkish': 'tr', 'Hindi': 'hi', 'Urdu': 'ur',
+      'Bengali': 'bn', 'Indonesian': 'id', 'Thai': 'th', 'Vietnamese': 'vi',
+      'Dutch': 'nl', 'Swedish': 'sv', 'Polish': 'pl', 'Czech': 'cs',
+      'Romanian': 'ro', 'Greek': 'el', 'Hebrew': 'he', 'Ukrainian': 'uk',
+      'Hungarian': 'hu', 'Finnish': 'fi', 'Danish': 'da', 'Norwegian': 'no',
+    };
+    return map[lang] ?? lang.toLowerCase();
   }
 }
