@@ -9,6 +9,15 @@ abstract class ProviderDataSource {
   Future<List<String>> fetchModels(AiProvider provider);
   Future<bool> validateApiKey(AiProvider provider);
   Future<TestConnectionResult> testConnection(AiProvider provider);
+  Future<String> translate({
+    required String text,
+    required String sourceLang,
+    required String targetLang,
+    required AiProvider provider,
+    String? glossaryId,
+    double? temperature,
+    int? maxTokens,
+  });
 }
 
 
