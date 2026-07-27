@@ -3,7 +3,7 @@ import 'dart:collection';
 import 'package:logger/logger.dart';
 import '../entities/translation_job.dart';
 import '../entities/ai_provider.dart';
-import '../data/sources/provider_data_source.dart';
+import '../../data/sources/provider_data_source.dart';
 import '../services/translation_memory_service.dart';
 
 /// Orchestrates parallel translation for performance.
@@ -48,7 +48,7 @@ class TranslationOrchestrator {
                 index: chunk.index,
                 originalText: chunk.originalText,
                 translatedText: cached,
-                status: ChunkStatus.completed,
+                isComplete: true,
               );
               onProgress?.call(completedChunks.length, chunks.length);
               return;
@@ -78,7 +78,7 @@ class TranslationOrchestrator {
             index: chunk.index,
             originalText: chunk.originalText,
             translatedText: translated,
-            status: ChunkStatus.completed,
+            isComplete: true,
           );
 
           onProgress?.call(completedChunks.length, chunks.length);
@@ -89,7 +89,8 @@ class TranslationOrchestrator {
             index: chunk.index,
             originalText: chunk.originalText,
             translatedText: '[Translation failed: $e]',
-            status: ChunkStatus.failed,
+            isComplete: false,
+            errorMessage: e.toString(),
           );
           onProgress?.call(completedChunks.length, chunks.length);
         } finally {

@@ -198,8 +198,8 @@ class TranslationMemoryService {
 
     final entries = _cacheBox!.toMap().entries.toList();
     entries.sort((a, b) {
-      final aTime = (a.value as Map)['timestamp'] as DateTime? ?? DateTime(2000);
-      final bTime = (b.value as Map)['timestamp'] as DateTime? ?? DateTime(2000);
+      final aTime = (a.value['timestamp'] as DateTime?) ?? DateTime(2000);
+      final bTime = (b.value['timestamp'] as DateTime?) ?? DateTime(2000);
       return aTime.compareTo(bTime);
     });
 
