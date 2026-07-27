@@ -80,6 +80,17 @@ List<AiProvider> get _defaultProviders => [
     maxContextLength: 1048576,
   ),
   AiProvider(
+    id: 'google-free-default',
+    name: 'Google Translate (Free)',
+    type: ProviderType.googleFree,
+    baseUrl: 'https://translate.googleapis.com',
+    models: [],
+    selectedModel: '',
+    supportsStreaming: false,
+    supportsVision: false,
+    maxContextLength: 5000,
+  ),
+  AiProvider(
     id: 'custom-openai',
     name: 'Custom OpenAI-Compatible',
     type: ProviderType.custom,

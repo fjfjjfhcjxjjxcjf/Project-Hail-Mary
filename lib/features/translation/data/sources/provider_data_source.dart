@@ -18,6 +18,11 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
 
   @override
   Future<List<String>> fetchModels(AiProvider provider) async {
+    // Google Free doesn't have models to fetch
+    if (provider.type == ProviderType.googleFree) {
+      return [];
+    }
+
     final client = _buildClient(provider);
     try {
       String endpoint;
@@ -77,6 +82,41 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
   Future<TestConnectionResult> testConnection(AiProvider provider) async {
     final stopwatch = Stopwatch()..start();
     try {
+      // Special handling for Google Free - just test if we can reach the API
+      if (provider.type == ProviderType.googleFree) {
+        final client = Dio(BaseOptions(
+          connectTimeout: const Duration(seconds: 10),
+          receiveTimeout: const Duration(seconds: 10),
+        ));
+        try {
+          final response = await client.get(
+            'https://translate.googleapis.com/translate_a/single',
+            queryParameters: {
+              'client': 'gtx',
+              'sl': 'en',
+              'tl': 'fa',
+              'dt': 't',
+              'q': 'test',
+            },
+            options: Options(
+              headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+              },
+            ),
+          );
+          stopwatch.stop();
+          return TestConnectionResult(
+            success: response.statusCode == 200,
+            statusCode: response.statusCode ?? 0,
+            errorMessage: '',
+            responseTime: stopwatch.elapsedMilliseconds,
+            providerType: provider.type.name,
+          );
+        } finally {
+          client.close();
+        }
+      }
+
       final client = _buildClient(provider);
       final response = await client.get<Map<String, dynamic>>('/models');
       stopwatch.stop();
@@ -122,6 +162,11 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
     double? temperature,
     int? maxTokens,
   }) async {
+    // Special handling for Google Free translation
+    if (provider.type == ProviderType.googleFree) {
+      return _translateWithGoogleFree(text, sourceLang, targetLang);
+    }
+
     final client = _buildClient(provider);
     try {
       final response = await client.post<Map<String, dynamic>>('/chat/completions', data: {
@@ -157,6 +202,99 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
     } finally {
       client.dispose();
     }
+  }
+
+  /// Translate using Google Free API (no API key required)
+  Future<String> _translateWithGoogleFree(String text, String sourceLang, String targetLang) async {
+    final client = Dio(BaseOptions(
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 30),
+    ));
+
+    try {
+      // Map language names to Google Translate codes
+      final sourceCode = _mapLanguageToGoogleCode(sourceLang);
+      final targetCode = _mapLanguageToGoogleCode(targetLang);
+
+      final response = await client.get(
+        'https://translate.googleapis.com/translate_a/single',
+        queryParameters: {
+          'client': 'gtx',
+          'sl': sourceCode,
+          'tl': targetCode,
+          'dt': 't',
+          'q': text,
+        },
+        options: Options(
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+          },
+        ),
+      );
+
+      if (response.data is List) {
+        final List<dynamic> data = response.data;
+        if (data.isNotEmpty && data[0] is List) {
+          final translations = data[0] as List;
+          return translations
+              .where((item) => item != null && item[0] != null)
+              .map((item) => item[0].toString())
+              .join();
+        }
+      }
+
+      throw Exception('Invalid response format from Google Translate');
+    } catch (e) {
+      _logger.e('Google Free translate error: $e');
+      rethrow;
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Map language names to Google Translate language codes
+  String _mapLanguageToGoogleCode(String lang) {
+    final Map<String, String> languageMap = {
+      'English': 'en',
+      'Persian': 'fa',
+      'Farsi': 'fa',
+      'Arabic': 'ar',
+      'Chinese': 'zh-CN',
+      'Japanese': 'ja',
+      'Korean': 'ko',
+      'Spanish': 'es',
+      'French': 'fr',
+      'German': 'de',
+      'Italian': 'it',
+      'Portuguese': 'pt',
+      'Russian': 'ru',
+      'Turkish': 'tr',
+      'Hindi': 'hi',
+      'Urdu': 'ur',
+      'Bengali': 'bn',
+      'Indonesian': 'id',
+      'Thai': 'th',
+      'Vietnamese': 'vi',
+      'Dutch': 'nl',
+      'Swedish': 'sv',
+      'Polish': 'pl',
+      'Czech': 'cs',
+      'Romanian': 'ro',
+      'Greek': 'el',
+      'Hebrew': 'he',
+      'Ukrainian': 'uk',
+      'Hungarian': 'hu',
+      'Finnish': 'fi',
+      'Danish': 'da',
+      'Norwegian': 'no',
+      'Catalan': 'ca',
+      'Filipino': 'tl',
+      'Malay': 'ms',
+      'Swahili': 'sw',
+      'Auto': 'auto',
+    };
+
+    return languageMap[lang] ?? lang.toLowerCase();
   }
 
   @override
@@ -195,6 +333,8 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
         return 'http://localhost:1234/v1';
       case ProviderType.googleAI:
         return 'https://generativelanguage.googleapis.com/v1beta/openai';
+      case ProviderType.googleFree:
+        return 'https://translate.googleapis.com';
       case ProviderType.custom:
         return '';
     }

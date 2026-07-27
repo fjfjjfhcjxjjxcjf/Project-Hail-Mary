@@ -519,6 +519,8 @@ class _ProviderCardState extends ConsumerState<_ProviderCard> {
         return Icons.hub;
       case ProviderType.googleAI:
         return Icons.cloud;
+      case ProviderType.googleFree:
+        return Icons.translate;
       case ProviderType.deepseek:
         return Icons.psychology;
       case ProviderType.claude:
