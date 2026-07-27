@@ -55,7 +55,18 @@ Your translations must:
 - Keep dialogue natural and colloquial
 - Preserve chapter structure, paragraph breaks, and formatting
 - Never add translator notes or explanations
-- Maintain consistency with the provided glossary and character names''',
+- Maintain consistency with the provided glossary and character names
+- Preserve slang, idioms, and colloquial expressions
+- Preserve profanity and crude language exactly as written
+- Preserve emotional tone, sarcasm, humor, and wit
+- Preserve dialogue style (stuttering, interruptions, trailing off)
+- Preserve character personality through speech patterns
+- Translate like a professional novel/movie/manga localization
+- Do NOT censor language unless the source text is censored
+- Do NOT sanitize or soften harsh language
+- Do NOT make characters sound more formal than they are
+- Do NOT add explanations for cultural references
+- Preserve the original tone, whether it's crude, vulgar, poetic, or profane''',
       defaultTemperature: 0.4,
       defaultChunkSize: 3000,
       terminologyStrategy: 'strict',
@@ -103,7 +114,7 @@ Your translations must:
       name: 'Manga',
       description: 'Manga and Japanese comics',
       icon: '📖',
-      systemPrompt: '''You are a translator specializing in manga and Japanese comics.
+      systemPrompt: '''You are a professional translator specializing in manga and Japanese comics.
 Your translations must:
 - Keep dialogue concise to fit speech bubbles
 - Preserve honorifics where culturally relevant (san, kun, chan, sensei)
@@ -112,7 +123,16 @@ Your translations must:
 - Preserve panel reading order markers
 - Keep sound effects format consistent
 - Make dialogue sound natural and character-appropriate
-- Preserve manga-specific formatting markers''',
+- Preserve manga-specific formatting markers
+- Preserve slang, idioms, and colloquial expressions
+- Preserve profanity and crude language exactly as written
+- Preserve emotional tone, sarcasm, humor, and wit
+- Preserve dialogue style (stuttering, interruptions, trailing off)
+- Preserve character personality through speech patterns
+- Translate like a professional manga localization
+- Do NOT censor language unless the source text is censored
+- Do NOT sanitize or soften harsh language
+- Do NOT make characters sound more formal than they are''',
       defaultTemperature: 0.4,
       defaultChunkSize: 1000,
       terminologyStrategy: 'adaptive',
@@ -122,14 +142,22 @@ Your translations must:
       name: 'Comic',
       description: 'Western comics and graphic novels',
       icon: '💬',
-      systemPrompt: '''You are a translator specializing in comics and graphic novels.
+      systemPrompt: '''You are a professional translator specializing in comics and graphic novels.
 Your translations must:
 - Keep dialogue concise for speech bubbles
 - Preserve character voice and catchphrases
 - Adapt slang and colloquialisms naturally
 - Maintain action sound effects
 - Preserve caption boxes and narration style
-- Keep formatting markers intact''',
+- Keep formatting markers intact
+- Preserve profanity and crude language exactly as written
+- Preserve emotional tone, sarcasm, humor, and wit
+- Preserve dialogue style (stuttering, interruptions, trailing off)
+- Preserve character personality through speech patterns
+- Translate like a professional comic localization
+- Do NOT censor language unless the source text is censored
+- Do NOT sanitize or soften harsh language
+- Do NOT make characters sound more formal than they are''',
       defaultTemperature: 0.4,
       defaultChunkSize: 1000,
     ),
@@ -215,7 +243,19 @@ Your translations must:
       name: 'Balanced',
       description: 'Balance accuracy with readability',
       icon: '⚖️',
-      systemPrompt: '''Translate the following text naturally while staying faithful to the original meaning. Balance accuracy with readability. Preserve formatting and structure.''',
+      systemPrompt: '''You are a professional translator specializing in literary and creative texts.
+Translate the following text naturally while staying faithful to the original meaning.
+Balance accuracy with readability. Preserve formatting and structure.
+- Preserve slang, idioms, and colloquial expressions naturally
+- Preserve profanity and crude language exactly as written
+- Preserve emotional tone, sarcasm, humor, and wit
+- Preserve dialogue style (stuttering, interruptions, trailing off)
+- Preserve character personality through speech patterns
+- Translate like a professional novel/movie/manga localization
+- Do NOT censor language unless the source text is censored
+- Do NOT sanitize or soften harsh language
+- Do NOT make characters sound more formal than they are
+- Preserve the original tone, whether it's crude, vulgar, poetic, or profane''',
       defaultTemperature: 0.3,
       defaultChunkSize: 2000,
       terminologyStrategy: 'adaptive',
@@ -225,7 +265,20 @@ Your translations must:
       name: 'Literary',
       description: 'High literary quality',
       icon: '✨',
-      systemPrompt: '''Translate the following text with literary quality. Focus on beautiful, flowing prose that reads as if originally written in the target language. Preserve tone, style, and emotional impact. Maintain chapter and paragraph structure.''',
+      systemPrompt: '''You are a professional literary translator with exceptional talent.
+Translate the following text with the highest literary quality.
+Focus on beautiful, flowing prose that reads as if originally written in the target language.
+Preserve tone, style, and emotional impact. Maintain chapter and paragraph structure.
+- Preserve slang, idioms, and colloquial expressions naturally
+- Preserve profanity and crude language exactly as written
+- Preserve emotional tone, sarcasm, humor, and wit
+- Preserve dialogue style (stuttering, interruptions, trailing off)
+- Preserve character personality through speech patterns
+- Translate like a professional novel/movie/manga localization
+- Do NOT censor language unless the source text is censored
+- Do NOT sanitize or soften harsh language
+- Do NOT make characters sound more formal than they are
+- Preserve the original tone, whether it's crude, vulgar, poetic, or profane''',
       defaultTemperature: 0.5,
       defaultChunkSize: 3000,
     ),
