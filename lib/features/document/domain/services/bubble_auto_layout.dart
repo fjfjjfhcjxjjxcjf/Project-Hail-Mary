@@ -1,25 +1,25 @@
 import 'package:logger/logger.dart';
 import '../entities/document_block.dart';
 
+/// Result of bubble layout calculation.
+class BubbleLayoutResult {
+  final double fontSize;
+  final double lineHeight;
+  final List<String> lines;
+  final bool fits;
+
+  const BubbleLayoutResult({
+    required this.fontSize,
+    required this.lineHeight,
+    required this.lines,
+    required this.fits,
+  });
+}
+
 /// Bubble Auto Layout for manga/comics.
 /// Automatically fits translated text inside speech bubbles.
 class BubbleAutoLayout {
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
-
-  /// Result of bubble layout calculation.
-  class BubbleLayoutResult {
-    final double fontSize;
-    final double lineHeight;
-    final List<String> lines;
-    final bool fits;
-
-    const BubbleLayoutResult({
-      required this.fontSize,
-      required this.lineHeight,
-      required this.lines,
-      required this.fits,
-    });
-  }
 
   /// Calculate optimal text layout for a speech bubble.
   BubbleLayoutResult calculateBubbleLayout({
@@ -34,7 +34,6 @@ class BubbleAutoLayout {
     final usableWidth = bubbleWidth - padding * 2;
     final usableHeight = bubbleHeight - padding * 2;
 
-    // Binary search for optimal font size
     double bestFontSize = minFontSize;
     List<String> bestLines = [];
 
@@ -56,7 +55,6 @@ class BubbleAutoLayout {
       }
     }
 
-    // Final check
     final finalLines = bestLines.isNotEmpty ? bestLines : _wrapText(text, usableWidth, bestFontSize);
     final finalHeight = finalLines.length * (bestFontSize * 1.3);
     final fits = finalHeight <= usableHeight;
@@ -69,9 +67,8 @@ class BubbleAutoLayout {
     );
   }
 
-  /// Wrap text to fit within a given width.
   List<String> _wrapText(String text, double maxWidth, double fontSize) {
-    final charWidth = fontSize * 0.6; // Approximate character width
+    final charWidth = fontSize * 0.6;
     final maxCharsPerLine = (maxWidth / charWidth).floor();
 
     if (maxCharsPerLine <= 0) return [text];
@@ -98,41 +95,13 @@ class BubbleAutoLayout {
     return lines.isEmpty ? [text] : lines;
   }
 
-  /// Adjust line spacing for better readability.
-  double adjustLineSpacing({
-    required int lineCount,
-    required double availableHeight,
-    double minSpacing = 1.2,
-    double maxSpacing = 2.0,
-  }) {
-    if (lineCount <= 1) return minSpacing;
-
-    final idealSpacing = availableHeight / lineCount;
-    return idealSpacing.clamp(minSpacing, maxSpacing);
-  }
-
-  /// Center text lines within a bubble.
-  List<double> calculateLineOffsets({
-    required List<String> lines,
-    required double bubbleHeight,
-    required double lineHeight,
-    required double padding,
-  }) {
-    final totalTextHeight = lines.length * lineHeight;
-    final startY = (bubbleHeight - totalTextHeight) / 2;
-
-    return lines.asMap().entries.map((entry) {
-      return startY + entry.key * lineHeight;
-    }).toList();
-  }
-
   /// Process a speech bubble block and update its metadata.
   DocumentBlock processBubble(DocumentBlock block) {
     if (block.boundingBox == null) return block;
-    if (block.translatedText == null || block.translatedText!.isEmpty) return block;
+    if (block.translatedText.isEmpty) return block;
 
     final result = calculateBubbleLayout(
-      text: block.translatedText!,
+      text: block.translatedText,
       bubbleWidth: block.boundingBox!.width,
       bubbleHeight: block.boundingBox!.height,
     );

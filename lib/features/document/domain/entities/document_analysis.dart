@@ -32,6 +32,8 @@ class DocumentAnalysis with _$DocumentAnalysis {
     String? errorMessage,
   }) = _DocumentAnalysis;
 
+  const DocumentAnalysis._();
+
   factory DocumentAnalysis.fromJson(Map<String, dynamic> json) =>
       _$DocumentAnalysisFromJson(json);
 
