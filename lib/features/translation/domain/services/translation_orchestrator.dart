@@ -13,6 +13,7 @@ class TranslationOrchestrator {
   final TranslationMemoryService? _memoryService;
 
   TranslationOrchestrator(this._dataSource, {TranslationMemoryService? memoryService})
+      // ignore: prefer_initializing_formals
       : _memoryService = memoryService;
 
   /// Translate multiple chunks in parallel.
@@ -37,7 +38,7 @@ class TranslationOrchestrator {
         try {
           // Check translation memory first
           if (_memoryService != null) {
-            final cached = await _memoryService!.getCached(
+            final cached = await _memoryService.getCached(
               sourceText: chunk.originalText,
               sourceLang: sourceLang,
               targetLang: targetLang,
@@ -65,7 +66,7 @@ class TranslationOrchestrator {
 
           // Cache the translation
           if (_memoryService != null) {
-            await _memoryService!.cache(
+            await _memoryService.cache(
               sourceText: chunk.originalText,
               sourceLang: sourceLang,
               targetLang: targetLang,
