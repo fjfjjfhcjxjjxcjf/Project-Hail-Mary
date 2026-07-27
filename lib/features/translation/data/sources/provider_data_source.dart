@@ -206,16 +206,57 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
 
   /// Translate using Google Free API (no API key required)
   Future<String> _translateWithGoogleFree(String text, String sourceLang, String targetLang) async {
+    const int maxRetries = 3;
+    const int maxChunkSize = 4500; // Google Translate limit per request
+    const Duration retryDelay = Duration(seconds: 2);
+
+    // Auto-detect language if set to 'auto'
+    final sourceCode = sourceLang.toLowerCase() == 'auto' || sourceLang.isEmpty
+        ? 'auto'
+        : _mapLanguageToGoogleCode(sourceLang);
+    final targetCode = _mapLanguageToGoogleCode(targetLang);
+
+    // Split text into chunks if too long
+    final chunks = _splitTextForGoogle(text, maxChunkSize);
+    final translatedChunks = <String>[];
+
+    for (int i = 0; i < chunks.length; i++) {
+      String translated = chunks[i];
+
+      for (int attempt = 1; attempt <= maxRetries; attempt++) {
+        try {
+          translated = await _googleTranslateSingle(
+            chunks[i],
+            sourceCode,
+            targetCode,
+          );
+          break; // Success, move to next chunk
+        } catch (e) {
+          _logger.w('Google Free chunk $i attempt $attempt failed: $e');
+          if (attempt < maxRetries) {
+            await Future.delayed(retryDelay * attempt); // Exponential backoff
+          } else {
+            // All retries failed for this chunk, use original text
+            _logger.e('Google Free chunk $i failed after $maxRetries attempts');
+            translated = chunks[i]; // Keep original as fallback
+          }
+        }
+      }
+
+      translatedChunks.add(translated);
+    }
+
+    return translatedChunks.join();
+  }
+
+  /// Single Google Translate request with retry logic
+  Future<String> _googleTranslateSingle(String text, String sourceCode, String targetCode) async {
     final client = Dio(BaseOptions(
-      connectTimeout: const Duration(seconds: 30),
-      receiveTimeout: const Duration(seconds: 30),
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 15),
     ));
 
     try {
-      // Map language names to Google Translate codes
-      final sourceCode = _mapLanguageToGoogleCode(sourceLang);
-      final targetCode = _mapLanguageToGoogleCode(targetLang);
-
       final response = await client.get(
         'https://translate.googleapis.com/translate_a/single',
         queryParameters: {
@@ -227,7 +268,9 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
         },
         options: Options(
           headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'Accept': '*/*',
+            'Accept-Language': 'en-US,en;q=0.9',
           },
         ),
       );
@@ -244,12 +287,69 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
       }
 
       throw Exception('Invalid response format from Google Translate');
-    } catch (e) {
-      _logger.e('Google Free translate error: $e');
-      rethrow;
     } finally {
       client.close();
     }
+  }
+
+  /// Split text into chunks respecting paragraph boundaries
+  List<String> _splitTextForGoogle(String text, int maxChunkSize) {
+    if (text.length <= maxChunkSize) return [text];
+
+    final chunks = <String>[];
+    final paragraphs = text.split('\n\n');
+    String currentChunk = '';
+
+    for (final paragraph in paragraphs) {
+      if (paragraph.length > maxChunkSize) {
+        // Paragraph itself is too large, split by sentences
+        if (currentChunk.isNotEmpty) {
+          chunks.add(currentChunk.trim());
+          currentChunk = '';
+        }
+        final sentences = _splitBySentences(paragraph, maxChunkSize);
+        chunks.addAll(sentences);
+      } else if (currentChunk.length + paragraph.length + 2 > maxChunkSize) {
+        // Adding this paragraph would exceed limit
+        if (currentChunk.isNotEmpty) {
+          chunks.add(currentChunk.trim());
+        }
+        currentChunk = paragraph;
+      } else {
+        // Safe to add
+        if (currentChunk.isNotEmpty) {
+          currentChunk += '\n\n$paragraph';
+        } else {
+          currentChunk = paragraph;
+        }
+      }
+    }
+
+    if (currentChunk.isNotEmpty) {
+      chunks.add(currentChunk.trim());
+    }
+
+    return chunks.isEmpty ? [text] : chunks;
+  }
+
+  /// Split a large paragraph by sentences
+  List<String> _splitBySentences(String text, int maxChunkSize) {
+    final sentences = <String>[];
+    final regex = RegExp(r'(?<=[.!?])\s+');
+    final parts = text.split(regex);
+
+    String current = '';
+    for (final part in parts) {
+      if (current.length + part.length + 1 > maxChunkSize) {
+        if (current.isNotEmpty) sentences.add(current.trim());
+        current = part;
+      } else {
+        current = current.isEmpty ? part : '$current $part';
+      }
+    }
+    if (current.isNotEmpty) sentences.add(current.trim());
+
+    return sentences.isEmpty ? [text] : sentences;
   }
 
   /// Map language names to Google Translate language codes
