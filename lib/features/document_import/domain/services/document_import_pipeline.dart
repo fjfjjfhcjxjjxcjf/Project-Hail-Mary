@@ -1,6 +1,8 @@
+import 'dart:io';
 import '../entities/document_content.dart';
 import '../entities/document_parser.dart';
 import '../data/parsers/txt_parser.dart';
+import '../data/parsers/pdf_parser.dart';
 
 /// Central pipeline that routes files to the correct parser.
 /// This is the ONLY entry point for file import in the app.
@@ -13,7 +15,7 @@ class DocumentImportPipeline {
   DocumentImportPipeline() {
     // Register built-in parsers
     _parsers.add(TxtParser());
-    // Future: _parsers.add(PdfParser());
+    _parsers.add(PdfParser());
     // Future: _parsers.add(EpubParser());
     // Future: _parsers.add(DocxParser());
     // Future: _parsers.add(CbzParser());

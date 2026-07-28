@@ -8,6 +8,8 @@ import '../../../../core/data/languages.dart';
 import '../../../../core/debug/debug_log.dart';
 import '../../../../core/widgets/language_picker.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
+import '../../../document_import/domain/entities/document_content.dart';
+import '../../../document_import/domain/services/document_import_pipeline.dart';
 import '../../domain/entities/translation_job.dart';
 import '../../domain/entities/ai_provider.dart';
 import '../providers/translation_job_provider.dart';
@@ -56,6 +58,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
   }
 
   /// Handle incoming file from document picker (query params).
+  /// Uses DocumentImportPipeline — never reads files directly.
   void _handleIncomingFile() {
     final state = GoRouterState.of(context);
     final filePath = state.uri.queryParameters['file'];
@@ -71,42 +74,49 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     if (imageExtensions.contains(ext)) {
       _extractTextFromImage(filePath);
     } else {
-      _readTextFile(filePath);
+      _importDocument(filePath);
     }
   }
 
-  /// Read a text-based file and populate the source text field.
-  Future<void> _readTextFile(String path) async {
+  /// Import a document file using the DocumentImportPipeline.
+  Future<void> _importDocument(String filePath) async {
     setState(() => _loadingFile = true);
     try {
-      final file = File(path);
-      if (!await file.exists()) {
+      final pipeline = DocumentImportPipeline();
+      final result = await pipeline.importDocument(filePath);
+
+      if (result.isError) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('File not found')),
+            SnackBar(
+              content: Text('Import failed: ${result.error!.message}'),
+              duration: const Duration(seconds: 4),
+            ),
           );
         }
         return;
       }
-      final content = await file.readAsString();
-      if (content.trim().isEmpty) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('File is empty')),
-          );
-        }
-        return;
-      }
-      _sourceTextController.text = content;
+
+      final content = result.content!;
+      _sourceTextController.text = content.extractedText;
+
       if (mounted) {
+        final pageInfo = content.hasPages
+            ? ' (${content.pages.length} pages)'
+            : '';
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Loaded ${_loadedFileName ?? "file"} (${content.length} chars)')),
+          SnackBar(
+            content: Text(
+              'Loaded ${_loadedFileName ?? "file"}$info — '
+              '${content.totalCharacters} chars',
+            ),
+          ),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error reading file: $e')),
+          SnackBar(content: Text('Import error: $e')),
         );
       }
     } finally {
