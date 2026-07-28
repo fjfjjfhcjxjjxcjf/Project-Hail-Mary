@@ -204,7 +204,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     final providerId = _selectedProviderId ?? activeProviders.firstOrNull?.id;
     final provider = activeProviders.firstWhere((p) => p.id == providerId);
 
-    rref.read(translationJobProvider.notifier).start(
+    ref.read(translationJobProvider.notifier).start(
       text: text,
       sourceLanguage: _sourceLanguage,
       targetLanguage: _targetLanguage,
@@ -380,7 +380,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     _initFromSettings();
 
     final colorScheme = Theme.of(context).colorScheme;
-    final job = rref.watch(translationJobProvider);
+    final job = ref.watch(translationJobProvider);
     final activeProviders = ref.watch(activeProvidersProvider);
 
     // Handle incoming file from document picker (deferred to after first build)
@@ -394,7 +394,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     final isCancelled = job?.status == TranslationStatus.cancelled;
 
     final translatedText = job?.status == TranslationStatus.completed
-        ? rref.read(translationJobProvider.notifier).getTranslatedText()
+        ? ref.read(translationJobProvider.notifier).getTranslatedText()
         : job?.status == TranslationStatus.inProgress
             ? job!.chunks
                 .where((c) => c.isComplete)
@@ -684,7 +684,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
                           ? FilledButton.icon(
                               onPressed: () {
                                 debugPrint('Cancel button pressed');
-                                rref.read(translationJobProvider.notifier).cancel();
+                                ref.read(translationJobProvider.notifier).cancel();
                               },
                               icon: const Icon(Icons.stop),
                               label: const Text('Cancel'),
