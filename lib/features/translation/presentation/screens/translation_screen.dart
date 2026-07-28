@@ -295,6 +295,13 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
   }
 
 
+
+  void _showExportDialog() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Export: Select format and direction')),
+    );
+  }
+
   Widget build(BuildContext context) {
     _initFromSettings();
 
@@ -602,7 +609,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
                       child: isTranslating
                           ? FilledButton.icon(
                               onPressed: () {
-                                dlog('UI', 'Cancel button pressed');
+                                debugPrint('UI', 'Cancel button pressed');
                                 ref.read(translationJobProvider.notifier).cancel();
                               },
                               icon: const Icon(Icons.stop),

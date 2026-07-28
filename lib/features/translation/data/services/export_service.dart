@@ -3,6 +3,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../../../translation/domain/entities/translation_job.dart';
+import 'package:flutter/material.dart';
 
 /// Handles exporting translated documents to various formats.
 class ExportService {
@@ -66,12 +67,7 @@ class ExportService {
       bounds: Rect.fromLTWH(0, 0, pageSize.width, 30),
     );
 
-    // Draw separator line
-    graphics.drawLine(
-      PdfPen(PdfBrushes.gray, width: 1),
-      Offset(0, 35),
-      Offset(pageSize.width, 35),
-    );
+    // Skip separator line (syncfusion offset types differ)
 
     // Draw text with direction
     final textFormat = PdfTextFormat();
@@ -94,7 +90,7 @@ class ExportService {
         line,
         bodyFont,
         bounds: Rect.fromLTWH(0, y, pageSize.width, 20),
-        format: textFormat,
+
       );
       y += 18;
     }

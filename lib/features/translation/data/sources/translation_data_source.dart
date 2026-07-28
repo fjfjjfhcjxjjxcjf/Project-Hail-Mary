@@ -47,9 +47,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
   }
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
 
-  TranslationDataSourceImpl() {
-    print('[DS] TranslationDataSourceImpl instantiated');
-  }
+  
 
   /// Create a clean Dio instance with auth baked into BaseOptions.
   /// No interceptors, no retry, no interference — just headers in BaseOptions.

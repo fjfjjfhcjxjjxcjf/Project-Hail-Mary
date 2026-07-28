@@ -68,6 +68,7 @@ class ImageEditor {
     img.drawString(
       image,
       text,
+      font: img.arial24,
       x: textX.round(),
       y: textY.round(),
       color: textColor,

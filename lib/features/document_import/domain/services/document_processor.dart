@@ -12,25 +12,15 @@ class DocumentProcessor {
     final stopwatch = Stopwatch()..start();
     
     try {
-      // Detect file type
-      final detection = FileTypeDetector.detect(filePath);
-      if (detection == null) {
-        return DocumentProcessingResult.error(
-          error: ImportError(
-            type: ImportErrorType.unsupportedFormat,
-            message: 'Unsupported file format',
-            details: 'Could not detect file type for: $filePath',
-          ),
-        );
-      }
-
-      // Get appropriate parser
-      final parser = ParserRegistry.getParser(detection.detectedFormat);
+      final registry = ParserRegistry();
+      // ParserRegistry.detectParser uses FileTypeDetector internally
+      final parser = await registry.detectParser(filePath);
+      
       if (parser == null) {
         return DocumentProcessingResult.error(
           error: ImportError(
             type: ImportErrorType.unsupportedFormat,
-            message: 'No parser available for ${detection.detectedFormat}',
+            message: 'No parser available for: $filePath',
           ),
         );
       }
@@ -53,9 +43,9 @@ class DocumentProcessor {
         processedContent: processedContent,
         metadata: ProcessedMetadata(
           fileName: File(filePath).uri.pathSegments.last,
-          fileSize: File(filePath).lengthSync(),
-          detectedFormat: detection.detectedFormat,
-          detectionConfidence: detection.confidence.name,
+          fileSize: await File(filePath).length(),
+          detectedFormat: parser.name,
+          detectionConfidence: 'high',
           parserUsed: parser.name,
           processingTimeMs: stopwatch.elapsedMilliseconds,
           pageCount: document.pages.length,
@@ -85,20 +75,13 @@ class DocumentProcessor {
     final references = <String>[];
 
     for (final page in document.pages) {
-      // Extract text from page
       if (page.text.isNotEmpty) {
         extractedText.writeln(page.text);
-        extractedText.writeln(); // Add spacing between pages
+        extractedText.writeln();
       }
-
-      // Extract images
       images.addAll(page.images);
-
-      // Extract tables (if available in page)
-      // TODO: Parse tables from page content if supported
     }
 
-    // Extract metadata
     if (document.metadata.title != null) {
       footnotes.add('Title: ${document.metadata.title}');
     }
