@@ -22,6 +22,15 @@ void main() {
     }
   });
 
+  String _xmlEscape(String text) {
+    return text
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&apos;');
+  }
+
   /// Create a minimal valid DOCX file.
   Future<String> _createTestDocx({
     String? title,
@@ -121,14 +130,6 @@ void main() {
     return path;
   }
 
-  String _xmlEscape(String text) {
-    return text
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&apos;');
-  }
 
   // === DOCX Detection Tests ===
 

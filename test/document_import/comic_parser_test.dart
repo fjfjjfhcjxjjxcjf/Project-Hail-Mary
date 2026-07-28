@@ -3,6 +3,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:doclingo/features/document_import/data/parsers/comic_parser.dart';
 import 'package:doclingo/features/document_import/domain/entities/document_parser.dart';
+import 'package:doclingo/features/document_import/domain/entities/document_content.dart';
 import 'package:doclingo/features/document_import/domain/services/document_import_pipeline.dart';
 
 void main() {
