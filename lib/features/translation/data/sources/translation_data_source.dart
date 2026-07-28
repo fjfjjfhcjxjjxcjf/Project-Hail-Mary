@@ -8,6 +8,7 @@ import '../../../../core/errors/app_failure.dart';
 import '../../../../core/errors/error_handler.dart';
 import '../../../../core/debug/debug_log.dart';
 import '../services/glossary_service.dart';
+import '../services/footnote_service.dart';
 
 abstract class TranslationDataSource {
   Future<String> translateChunk({
@@ -39,6 +40,7 @@ abstract class TranslationDataSource {
 
 class TranslationDataSourceImpl implements TranslationDataSource {
   final GlossaryService _glossaryService = GlossaryService();
+  final FootnoteService _footnoteService = FootnoteService();
 
   TranslationDataSourceImpl() {
     _glossaryService.init();

@@ -134,7 +134,7 @@ class SettingsScreen extends ConsumerWidget {
           _SettingsTile(
             icon: Icons.info,
             title: 'DocLingo',
-            subtitle: 'Version 2.0.0',
+            subtitle: 'Version 6.7.0',
             onTap: () => _showAboutDialog(context),
           ),
           _SettingsTile(
@@ -370,7 +370,7 @@ void _showAboutDialog(BuildContext context) {
     showAboutDialog(
       context: context,
       applicationName: 'DocLingo',
-      applicationVersion: '2.0.0',
+      applicationVersion: '6.7.0',
       applicationLegalese: 'AI-powered document translator',
       children: [
         const SizedBox(height: 16),
