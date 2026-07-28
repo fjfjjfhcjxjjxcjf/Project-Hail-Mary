@@ -5,7 +5,7 @@ part 'ai_provider.g.dart';
 
 enum ProviderType {
   openai, gemini, openrouter, deepseek, claude,
-  ollama, lmStudio, googleAI, googleFree, custom;
+  ollama, lmStudio, googleAI, googleFree, custom, libreTranslate;
 }
 
 @freezed

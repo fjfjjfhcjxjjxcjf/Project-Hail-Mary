@@ -37,10 +37,27 @@ const AiProvider kGoogleCloudFreeProvider = AiProvider(
   freeTierDetails: '500,000 characters/month free. Requires API Key.',
 );
 
+/// Hardcoded LibreTranslate provider (self-hosted, open source).
+const AiProvider kLibreTranslateProvider = AiProvider(
+  id: 'libre-translate-hardcoded',
+  name: 'LibreTranslate (Self-hosted)',
+  type: ProviderType.libreTranslate,
+  baseUrl: 'https://libretranslate.com', // Default public instance
+  models: [],
+  selectedModel: '',
+  isActive: true,
+  supportsStreaming: false,
+  supportsVision: false,
+  maxContextLength: 500000,
+  isFreeTier: true,
+  freeTierDetails: 'Unlimited free translations. Self-hosted or public instance. No API key required.',
+);
+
 /// List of pre-configured free tier providers with usage limits.
 const List<AiProvider> kFreeProviders = [
   kGoogleFreeProvider,
   kGoogleCloudFreeProvider,
+  kLibreTranslateProvider,
 ];
 
 /// Pre-configured default providers that ship with the app.
