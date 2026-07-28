@@ -146,7 +146,7 @@ class ProfessionalQaReportService {
       }
     }
 
-    return (100 - deductions).clamp(0.0, 100.0);
+    return (100 - deductions).clamp(0.0, 100.0).toDouble();
   }
 
   Map<String, dynamic> _gatherStatistics(DocumentAnalysis analysis) {

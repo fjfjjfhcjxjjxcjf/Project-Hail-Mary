@@ -160,7 +160,7 @@ class SmartProviderBenchmark {
           'tokens': testText.length ~/ 4,
           'cost': 0.0,
         };
-      case ProviderType.openAI:
+      case ProviderType.openai:
         return {
           'speed': 300.0,
           'quality': 85.0,

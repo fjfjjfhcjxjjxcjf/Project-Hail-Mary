@@ -63,7 +63,7 @@ class TerminologyService {
       if (word.isEmpty) continue;
 
       // Check if word starts with uppercase (but isn't first word of sentence)
-      final isFirstWord = i == 0 || (i > 0 && words[i - 1].endsWith(RegExp(r'[.!?]')));
+      final isFirstWord = i == 0 || (i > 0 && words[i - 1].contains(RegExp(r'[.!?]$')));
       if (word[0] == word[0].toUpperCase() && word[0] != word[0].toLowerCase() && !isFirstWord) {
         // Likely a proper noun
         if (word.length > 1 && !_isCommonWord(word)) {

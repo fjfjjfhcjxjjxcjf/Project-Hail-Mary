@@ -96,7 +96,7 @@ class OcrCorrectionService {
     fixed = fixed.replaceAll(RegExp(r'\s+([.,!?;:])'), r'$1');
 
     // Fix missing space after punctuation
-    result = result.replaceAllMapped(RegExp(r'([.,!?])([A-Za-z])'), (match) {
+    fixed = fixed.replaceAllMapped(RegExp(r'([.,!?])([A-Za-z])'), (match) {
       return '${match.group(1)} ${match.group(2)}';
     });
 
