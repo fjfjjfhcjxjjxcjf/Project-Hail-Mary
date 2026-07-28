@@ -50,7 +50,7 @@ class DocumentImportPipeline {
 
   bool isSupported(String extension) {
     final ext = extension.toLowerCase();
-    final format = FileTypeDetector._extToFormat[ext];
+    final format = FileTypeDetector.extToFormat[ext];
     return format != null && _registry.supports(format);
   }
 
@@ -142,7 +142,7 @@ class DocumentImportPipeline {
       );
     }
 
-    onProgress?.call(const ImportProgress(
+    onProgress?.call(ImportProgress(
       currentPage: 0,
       totalPages: 0,
       statusMessage: 'Parsing ${detection.detectedFormat.toUpperCase()}...',

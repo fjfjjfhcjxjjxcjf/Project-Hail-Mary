@@ -110,7 +110,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Loaded ${_loadedFileName ?? "file"}$info$warnMsg — '
+              'Loaded ${_loadedFileName ?? "file"}$pageInfo$warnMsg — '
               '${content.totalCharacters} chars '
               '(${result.elapsedTime.inMilliseconds}ms)',
             ),
