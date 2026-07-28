@@ -171,7 +171,7 @@ class ExportService {
     // word/_rels/document.xml.rels
     archive.add(ArchiveFile('word/_rels/document.xml.rels', _docRelsXml().length, _docRelsXml().codeUnits));
 
-    return Uint8List.fromList(encodeZip(archive));
+    return Uint8List.fromList(ZipEncoder().encode(archive));
   }
 
   static String _contentTypeXml() {
@@ -287,7 +287,7 @@ class ExportService {
     final contentHtml = _contentXhtml(text, title, direction);
     archive.add(ArchiveFile('OEBPS/content.xhtml', contentHtml.length, contentHtml.codeUnits));
 
-    return Uint8List.fromList(encodeZip(archive));
+    return Uint8List.fromList(ZipEncoder().encode(archive));
   }
 
   static String _containerXml() {
