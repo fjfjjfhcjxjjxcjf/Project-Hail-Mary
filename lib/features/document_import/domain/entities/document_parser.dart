@@ -70,3 +70,15 @@ class ParserResult {
   bool get isError => error != null;
   bool get hasWarnings => warnings.isNotEmpty;
 }
+
+/// Interface that every document parser must implement.
+abstract class DocumentParser {
+  /// Human-readable name of this parser (e.g., 'PDF Parser').
+  String get name;
+
+  /// File extensions this parser handles (e.g., ['pdf']).
+  List<String> get supportedExtensions;
+
+  /// Parse a file at [filePath] and return extracted content.
+  Future<ParserResult> parse(String filePath);
+}
