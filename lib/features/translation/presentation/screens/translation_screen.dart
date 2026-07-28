@@ -91,10 +91,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
     super.dispose();
 
-  }
-
-
-
   /// Initialize language selectors from persisted settings (once).
 
   void _initFromSettings() {
@@ -109,10 +105,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
     _initializedFromSettings = true;
 
-  }
-
-
-
   /// Persist current language selections.
 
   void _persistLanguages() {
@@ -124,10 +116,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
           _targetLanguage,
 
         );
-
-  }
-
-
 
   /// Handle incoming file from document picker (query params).
 
@@ -167,10 +155,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
     }
 
-  }
-
-
-
   /// Import a document file using the DocumentImportPipeline.
 
   Future<void> _importDocument(String filePath) async {
@@ -205,11 +189,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
         return;
 
-      }
-
-
-
-      final content = result.content!;
+          final content = result.content!;
 
       _sourceTextController.text = content.extractedText;
 
@@ -267,10 +247,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
     }
 
-  }
-
-
-
   /// Extract text from an image using the vision API.
 
   Future<void> _extractTextFromImage(String imagePath) async {
@@ -295,11 +271,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
         return;
 
-      }
-
-
-
-      final bytes = await file.readAsBytes();
+          final bytes = await file.readAsBytes();
 
       final base64Image = base64Encode(bytes);
 
@@ -341,11 +313,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
         return;
 
-      }
-
-
-
-      final repository = ref.read(translationRepositoryProvider);
+          final repository = ref.read(translationRepositoryProvider);
 
       final extractedText = await repository.extractTextFromImage(
 
@@ -403,10 +371,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
     }
 
-  }
-
-
-
   /// Start a new translation job.
 
   void _translate() {
@@ -438,10 +402,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
       providerId: provider.id,
 
     );
-
-  }
-
-
 
   /// Show recent translation jobs in a bottom sheet.
 
@@ -731,10 +691,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
     );
 
-  }
-
-
-
   /// Resume a failed/incomplete translation job.
 
   void _resumeJob(TranslationJob job) {
@@ -753,11 +709,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
       return;
 
-    }
-
-
-
-    // Load the original text and settings
+      // Load the original text and settings
 
     _sourceTextController.text = job.chunks.map((c) => c.originalText).join('\n\n');
 
@@ -793,10 +745,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
     );
 
-  }
-
-
-
   /// View the translation result of a completed job.
 
   void _viewTranslation(TranslationJob job) {
@@ -821,11 +769,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
       return;
 
-    }
-
-
-
-    _sourceTextController.text = translatedText;
+      _sourceTextController.text = translatedText;
 
     setState(() {
 
@@ -844,10 +788,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
       SnackBar(content: Text('Loaded translation (${translatedText.length} chars)')),
 
     );
-
-  }
-
-
 
   /// Retry a translation job from scratch.
 
@@ -873,10 +813,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
     _translate();
 
-  }
-
-
-
 
 
   /// Show export dialog with format and direction options.
@@ -895,11 +831,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
       return;
 
-    }
-
-
-
-    String selectedFormat = 'txt';
+      String selectedFormat = 'txt';
 
     String selectedDirection = 'ltr';
 
@@ -925,11 +857,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
       return;
 
-    }
-
-
-
-    showDialog(
+      showDialog(
 
       context: context,
 
@@ -1091,10 +1019,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
     );
 
-  }
-
-
-
   /// Export translation to a file using ExportService.
 
   Future<void> _exportTranslation({
@@ -1127,11 +1051,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
         return;
 
-      }
-
-
-
-      switch (format) {
+          switch (format) {
 
         case 'txt':
 
@@ -1161,11 +1081,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
           await ExportService.exportToTxt(job: job, direction: direction);
 
-      }
-
-
-
-      if (mounted) {
+          if (mounted) {
 
         ScaffoldMessenger.of(context).showSnackBar(
 
@@ -1188,10 +1104,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
       }
 
     }
-
-  }
-
-
 
   /// A chip for language selection.
 
@@ -1246,10 +1158,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
       ),
 
     );
-
-  }
-
-
 
 ,
 
@@ -1312,10 +1220,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
       },
 
     );
-
-  }
-
-
 
   @override
 
