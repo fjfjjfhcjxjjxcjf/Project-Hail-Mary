@@ -1,4 +1,4 @@
-import '../entities/document_block.dart';
+import '../../domain/entities/document_block.dart';
 
 /// Result of OCR processing on a single block/region.
 class OcrResult {

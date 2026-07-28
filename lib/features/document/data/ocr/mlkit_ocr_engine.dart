@@ -1,51 +1,44 @@
 import 'dart:io';
+import 'dart:ui';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:logger/logger.dart';
 import 'ocr_engine.dart';
 
 /// ML Kit-based OCR engine for on-device text recognition.
-/// Supports multiple languages including vertical Japanese/Chinese.
 class MlKitOcrEngine implements OcrEngine {
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
   TextRecognizer? _recognizer;
   final TextRecognitionScript _script;
-  
-  /// Create ML Kit OCR engine.
-  /// [script] determines which language model to use:
-  /// - TextRecognitionScript.latin — English, French, etc.
-  /// - TextRecognitionScript.chinese — Chinese, Japanese, Korean
-  /// - TextRecognitionScript.devanagari — Hindi, etc.
-  /// - TextRecognitionScript.japanese — Japanese
-  /// - TextRecognitionScript.korean — Korean
+
   MlKitOcrEngine({TextRecognitionScript script = TextRecognitionScript.latin})
       : _script = script;
-  
+
   @override
   String get name => 'Google ML Kit';
-  
+
   @override
-  bool get isAvailable => true; // ML Kit works on all Flutter platforms
-  
+  bool get isAvailable => true;
+
   @override
   Future<void> initialize() async {
     _recognizer = TextRecognizer(script: _script);
     _logger.i('ML Kit OCR initialized with script: $_script');
   }
-  
+
   @override
   Future<OcrResult> recognizeFromFile(String imagePath) async {
     if (_recognizer == null) await initialize();
-    
+
     final inputImage = InputImage.fromFilePath(imagePath);
     final recognizedText = await _recognizer!.processImage(inputImage);
-    
+
     return _convertResult(recognizedText);
   }
-  
+
   @override
   Future<OcrResult> recognizeFromBytes(List<int> imageBytes, {String? mimeType}) async {
     if (_recognizer == null) await initialize();
-    
+
     final inputImage = InputImage.fromBytes(
       bytes: imageBytes,
       metadata: InputImageMetadata(
@@ -56,10 +49,10 @@ class MlKitOcrEngine implements OcrEngine {
       ),
     );
     final recognizedText = await _recognizer!.processImage(inputImage);
-    
+
     return _convertResult(recognizedText);
   }
-  
+
   OcrResult _convertResult(RecognizedText recognizedText) {
     final text = recognizedText.text;
     final confidence = recognizedText.blocks.isEmpty
@@ -73,18 +66,18 @@ class MlKitOcrEngine implements OcrEngine {
             }
             return blockConf / (b.lines.isEmpty ? 1 : b.lines.length);
           }).reduce((a, b) => a + b) / recognizedText.blocks.length;
-    
+
     final ocrBlocks = recognizedText.blocks.map((block) {
       return OcrBlock(
         text: block.text,
-        confidence: block.blocks.isEmpty ? 0.8 : 0.8,
+        confidence: block.lines.isEmpty ? 0.8 : 0.8,
         x: block.boundingBox.left,
         y: block.boundingBox.top,
         width: block.boundingBox.width,
         height: block.boundingBox.height,
       );
     }).toList();
-    
+
     final ocrLines = <OcrLine>[];
     for (final block in recognizedText.blocks) {
       for (final line in block.lines) {
@@ -100,7 +93,7 @@ class MlKitOcrEngine implements OcrEngine {
         ));
       }
     }
-    
+
     return OcrResult(
       text: text,
       confidence: confidence,
@@ -108,7 +101,7 @@ class MlKitOcrEngine implements OcrEngine {
       lines: ocrLines,
     );
   }
-  
+
   @override
   Future<void> close() async {
     _recognizer?.close();

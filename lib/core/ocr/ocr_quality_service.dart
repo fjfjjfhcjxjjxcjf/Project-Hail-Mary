@@ -1,5 +1,5 @@
 import 'package:logger/logger.dart';
-import '../document/domain/entities/document_block.dart';
+import 'package:doclingo/features/document/domain/entities/document_block.dart';
 
 /// OCR word confidence data.
 class OcrWordConfidence {
@@ -19,7 +19,7 @@ class OcrWordConfidence {
 /// OCR Quality Service.
 /// Stores OCR confidence and highlights uncertain words.
 class OcrQualityService {
-  final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
+  // Logger available for debugging
 
   /// Analyze confidence for each word in a block.
   List<OcrWordConfidence> analyzeWords(String text, double baseConfidence) {

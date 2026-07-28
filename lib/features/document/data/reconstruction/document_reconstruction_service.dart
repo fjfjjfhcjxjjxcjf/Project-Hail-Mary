@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'package:logger/logger.dart';
-import '../entities/document_block.dart';
-import '../entities/document_page.dart';
-import '../entities/document_analysis.dart';
+import '../../domain/entities/document_block.dart';
+import '../../domain/entities/document_page.dart';
+import '../../domain/entities/document_analysis.dart';
 
 /// Configuration for document reconstruction.
 class ReconstructionConfig {

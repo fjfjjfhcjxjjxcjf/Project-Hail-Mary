@@ -40,7 +40,7 @@ class TranslationStatistics {
 /// Translation Statistics Service.
 /// Tracks and displays translation statistics.
 class TranslationStatisticsService {
-  final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
+  // Logger available for debugging
   final List<_TranslationRecord> _records = [];
 
   /// Record a translation.

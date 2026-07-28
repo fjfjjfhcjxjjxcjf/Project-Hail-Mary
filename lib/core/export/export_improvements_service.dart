@@ -1,5 +1,5 @@
 import 'package:logger/logger.dart';
-import '../document/domain/entities/document_analysis.dart';
+import 'package:doclingo/features/document/domain/entities/document_analysis.dart';
 
 /// Export format options.
 enum ExportFormatType { pdf, epub, docx, txt, html, markdown, cbz, zip }

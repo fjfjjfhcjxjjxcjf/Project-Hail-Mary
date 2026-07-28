@@ -27,6 +27,7 @@ class ProgressTracker extends ChangeNotifier {
   int get totalItems => _totalItems;
   int get completedItems => _completedItems;
   bool get isRunning => _state == ProgressState.running;
+  DateTime? get endTime => _endTime;
   String? get error => _error;
 
   Duration get elapsed => _startTime != null

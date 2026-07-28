@@ -6,7 +6,7 @@ import 'package:path_provider/path_provider.dart';
 class AppLogger {
   late final Logger _logger;
   final List<String> _logBuffer = [];
-  int _maxBufferSize = 1000;
+  final int _maxBufferSize = 1000;
 
   AppLogger() {
     _logger = Logger(

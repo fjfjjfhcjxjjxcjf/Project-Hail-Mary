@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:logger/logger.dart';
-import '../entities/document_block.dart';
-import '../entities/document_page.dart';
+import '../../domain/entities/document_block.dart';
+import '../../domain/entities/document_page.dart';
 import 'ocr_engine.dart';
 import 'mlkit_ocr_engine.dart';
 

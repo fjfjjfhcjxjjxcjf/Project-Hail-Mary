@@ -31,7 +31,7 @@ class ProviderDiagnostics {
 /// Provider Diagnostics Service.
 /// Tracks and displays provider performance metrics.
 class ProviderDiagnosticsService {
-  final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
+  // Logger available for debugging
   final Map<String, _ProviderMetrics> _metrics = {};
 
   /// Record a successful request.

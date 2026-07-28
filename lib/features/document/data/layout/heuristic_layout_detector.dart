@@ -5,7 +5,7 @@ import 'layout_detector.dart';
 /// Heuristic layout detector that uses spatial analysis to classify regions.
 /// Works without ML models by analyzing text block positions and sizes.
 class HeuristicLayoutDetector implements LayoutDetector {
-  final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
+  // Logger available for debugging
   
   @override
   String get name => 'Heuristic Layout Detector';
