@@ -215,38 +215,110 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
   /// Show recent translation jobs in a bottom sheet.
   void _showRecentJobs(BuildContext context, List<TranslationJob> jobs) {
+    if (jobs.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No recent translations')),
+      );
+      return;
+    }
+
     showModalBottomSheet(
       context: context,
-      builder: (ctx) => ListView.builder(
-        itemCount: jobs.length,
-        itemBuilder: (ctx, i) {
-          final job = jobs[i];
-          return ListTile(
-            title: Text(job.chunks.map((c) => c.originalText).join('\n\n').substring(0, job.chunks.map((c) => c.originalText).join('\n\n').length.clamp(0, 30))),
-            subtitle: Text('${job.sourceLanguage} → ${job.targetLanguage}'),
-            trailing: Icon(
-              job.status == TranslationStatus.completed
-                  ? Icons.check_circle
-                  : job.status == TranslationStatus.failed
-                      ? Icons.error
-                      : Icons.hourglass_empty,
-              color: job.status == TranslationStatus.completed
-                  ? Colors.green
-                  : job.status == TranslationStatus.failed
-                      ? Colors.red
-                      : Colors.grey,
+      isScrollControlled: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        initialChildSize: 0.6,
+        minChildSize: 0.3,
+        maxChildSize: 0.9,
+        expand: false,
+        builder: (ctx, scrollController) => Column(
+          children: [
+            // Handle bar
+            Container(
+              margin: const EdgeInsets.only(top: 12),
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Theme.of(ctx).colorScheme.onSurfaceVariant.withAlpha(100),
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
-            onTap: () {
-              Navigator.pop(ctx);
-              _sourceTextController.text = job.chunks.map((c) => c.originalText).join('\n\n');
-              setState(() {
-                _sourceLanguage = job.sourceLanguage;
-                _targetLanguage = job.targetLanguage;
-                _selectedProfile = job.profile;
-              });
-            },
-          );
-        },
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                'Recent Translations',
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
+            ),
+            Expanded(
+              child: ListView.builder(
+                controller: scrollController,
+                itemCount: jobs.length,
+                itemBuilder: (ctx, i) {
+                  final job = jobs[i];
+                  final preview = job.chunks
+                      .map((c) => c.originalText)
+                      .join('\n')
+                      .substring(0, (job.chunks.map((c) => c.originalText).join('\n').length).clamp(0, 60));
+                  return ListTile(
+                    leading: Icon(
+                      job.status == TranslationStatus.completed
+                          ? Icons.check_circle
+                          : job.status == TranslationStatus.failed
+                              ? Icons.error
+                              : Icons.hourglass_empty,
+                      color: job.status == TranslationStatus.completed
+                          ? Colors.green
+                          : job.status == TranslationStatus.failed
+                              ? Colors.red
+                              : Colors.grey,
+                    ),
+                    title: Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    subtitle: Text('${job.sourceLanguage} → ${job.targetLanguage} • ${job.profile.displayName}'),
+                    trailing: PopupMenuButton(
+                      itemBuilder: (ctx) => [
+                        if (job.status == TranslationStatus.completed)
+                          const PopupMenuItem(value: 'view', child: Text('View Translation')),
+                        const PopupMenuItem(value: 'resume', child: Text('Resume')),
+                        const PopupMenuItem(value: 'startOver', child: Text('Start Over')),
+                      ],
+                      onSelected: (value) {
+                        Navigator.pop(ctx);
+                        switch (value) {
+                          case 'view':
+                            // Load the translation result
+                            _sourceTextController.text = job.chunks
+                                .where((c) => c.isComplete)
+                                .map((c) => c.translatedText)
+                                .join('\n\n');
+                            setState(() {
+                              _sourceLanguage = job.sourceLanguage;
+                              _targetLanguage = job.targetLanguage;
+                              _selectedProfile = job.profile;
+                            });
+                            break;
+                          case 'resume':
+                            // Load original text for re-translation
+                            _sourceTextController.text = job.chunks
+                                .map((c) => c.originalText)
+                                .join('\n\n');
+                            setState(() {
+                              _sourceLanguage = job.sourceLanguage;
+                              _targetLanguage = job.targetLanguage;
+                              _selectedProfile = job.profile;
+                            });
+                            break;
+                          case 'startOver':
+                            _sourceTextController.clear();
+                            break;
+                        }
+                      },
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -341,12 +413,21 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            ElevatedButton(
+            OutlinedButton.icon(
               onPressed: () {
                 Navigator.pop(ctx);
-                _performExport(format: selectedFormat, direction: selectedDirection, fileName: job.documentName);
+                _performExport(format: selectedFormat, direction: selectedDirection, share: false);
               },
-              child: const Text('Export'),
+              icon: const Icon(Icons.save_alt),
+              label: const Text('Save'),
+            ),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _performExport(format: selectedFormat, direction: selectedDirection, share: true);
+              },
+              icon: const Icon(Icons.share),
+              label: const Text('Share'),
             ),
           ],
         ),
@@ -355,18 +436,25 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
   }
 
   /// Perform the actual export.
-  Future<void> _performExport({required String format, required String direction, required String fileName}) async {
+  Future<void> _performExport({required String format, required String direction, required bool share}) async {
     final job = ref.watch(translationJobProvider);
     if (job == null) return;
     try {
-      switch (format) {
-        case 'txt': await ExportService.exportToTxt(job: job, direction: direction); break;
-        case 'pdf': await ExportService.exportToPdf(job: job, direction: direction); break;
-        case 'docx': await ExportService.exportToDocx(job: job, direction: direction); break;
-        case 'epub': await ExportService.exportToEpub(job: job, direction: direction); break;
-      }
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Exported as ${format.toUpperCase()}')));
+      // Export file and get path
+      final path = await ExportService.exportFile(job: job, format: format, direction: direction);
+
+      if (!mounted) return;
+
+      if (share) {
+        // Share the file
+        await ExportService.exportAndShare(job: job, format: format, direction: direction);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Shared as ${format.toUpperCase()}')));
+      } else {
+        // Show success with file path
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Saved to: $path'),
+          duration: const Duration(seconds: 4),
+        ));
       }
     } catch (e) {
       if (mounted) {
@@ -419,14 +507,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
             tooltip: 'Export Translation',
             onPressed: _showExportDialog,
           ),
-          IconButton(
-            icon: const Icon(Icons.history),
-            onPressed: () {
-              final jobs = ref.read(pastJobsProvider);
-              if (jobs.isNotEmpty) {
-                _showRecentJobs(context, jobs);
-              }
-            },
           ),
           PopupMenuButton(
             itemBuilder: (ctx) => [

@@ -361,7 +361,7 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text('Example: "Naruto" → always keep as "نارUTO"'),
+              const Text('Example: "Naruto" → always keep as "ناروتو"'),
             ],
           ),
         ),
