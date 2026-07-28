@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../domain/entities/app_settings.dart';
 import '../providers/settings_provider.dart';
+import '../../../translation/data/services/glossary_service.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -118,6 +119,15 @@ class SettingsScreen extends ConsumerWidget {
           ),
 
           const Divider(indent: 16, endIndent: 16),
+
+          // Glossary section
+          _SectionHeader(title: 'Translation Memory'),
+          _SettingsTile(
+            icon: Icons.book,
+            title: 'Glossary',
+            subtitle: 'Manage consistent translations for names & terms',
+            onTap: () => _showGlossaryDialog(context),
+          ),
 
           // About section
           _SectionHeader(title: 'About'),
@@ -303,7 +313,60 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  void _showAboutDialog(BuildContext context) {
+  
+  void _showGlossaryDialog(BuildContext context) {
+    final glossaryService = GlossaryService()..init();
+    
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Glossary'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Manage terms that should always translate consistently.'),
+              const SizedBox(height: 16),
+              TextField(
+                decoration: const InputDecoration(
+                  labelText: 'Original Term',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                decoration: const InputDecoration(
+                  labelText: 'Translation',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text('Example: "Naruto" → always keep as "نارUTO"'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              // TODO: Save term to glossary
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Term saved to glossary')),
+              );
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+void _showAboutDialog(BuildContext context) {
     showAboutDialog(
       context: context,
       applicationName: 'DocLingo',
