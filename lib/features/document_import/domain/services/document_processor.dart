@@ -1,8 +1,8 @@
 import 'dart:io';
-import '../domain/entities/document_content.dart';
-import '../domain/entities/document_parser.dart';
-import '../data/file_type_detector.dart';
-import '../data/parser_registry.dart';
+import '../entities/document_content.dart';
+import '../entities/document_parser.dart';
+import '../../data/file_type_detector.dart';
+import '../../data/parser_registry.dart';
 
 /// Processes documents similar to Calibre: extracts text, images, and metadata.
 /// Separates content into translatable text and non-text elements.
