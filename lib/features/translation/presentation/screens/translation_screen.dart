@@ -284,7 +284,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
   /// Show export dialog with format and direction options.
   void _showExportDialog() {
-    final job = ref.read(translationJobProvider.notifier).currentJob;
+    final job = ef.watch(translationJobProvider);
     if (job == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('No translation to export')),
@@ -356,7 +356,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
   /// Perform the actual export.
   Future<void> _performExport({required String format, required String direction, required String fileName}) async {
-    final job = ref.read(translationJobProvider.notifier).currentJob;
+    final job = ef.watch(translationJobProvider);
     if (job == null) return;
     try {
       switch (format) {

@@ -528,6 +528,7 @@ class _ProviderCardState extends ConsumerState<_ProviderCard> {
       case ProviderType.ollama:
       case ProviderType.lmStudio:
         return Icons.computer;
+      case ProviderType.libreTranslate:
       case ProviderType.custom:
         return Icons.extension;
     }

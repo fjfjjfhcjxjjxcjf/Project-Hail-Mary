@@ -444,6 +444,7 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
         return 'https://generativelanguage.googleapis.com/v1beta/openai';
       case ProviderType.googleFree:
         return 'https://translate.googleapis.com';
+      case ProviderType.libreTranslate:
       case ProviderType.custom:
         return '';
     }
