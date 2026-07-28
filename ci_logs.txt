@@ -1,316 +1,280 @@
-build	Set up job	﻿2026-07-08T06:03:15.9293085Z Current runner version: '2.335.1'
-build	Set up job	2026-07-08T06:03:15.9321559Z ##[group]Runner Image Provisioner
-build	Set up job	2026-07-08T06:03:15.9322691Z Hosted Compute Agent
-build	Set up job	2026-07-08T06:03:15.9323363Z Version: 20260624.560
-build	Set up job	2026-07-08T06:03:15.9324006Z Commit: 925d229a51159bc391ae97e54a2dd1fe20af789d
-build	Set up job	2026-07-08T06:03:15.9324725Z Build Date: 2026-06-24T18:26:47Z
-build	Set up job	2026-07-08T06:03:15.9325500Z Worker ID: {c5a31727-e5d7-4863-82df-17c793509f7f}
-build	Set up job	2026-07-08T06:03:15.9326222Z Azure Region: westus3
-build	Set up job	2026-07-08T06:03:15.9326833Z ##[endgroup]
-build	Set up job	2026-07-08T06:03:15.9328682Z ##[group]Operating System
-build	Set up job	2026-07-08T06:03:15.9329369Z Ubuntu
-build	Set up job	2026-07-08T06:03:15.9329978Z 24.04.4
-build	Set up job	2026-07-08T06:03:15.9330534Z LTS
-build	Set up job	2026-07-08T06:03:15.9331028Z ##[endgroup]
-build	Set up job	2026-07-08T06:03:15.9331658Z ##[group]Runner Image
-build	Set up job	2026-07-08T06:03:15.9332264Z Image: ubuntu-24.04
-build	Set up job	2026-07-08T06:03:15.9332875Z Version: 20260628.225.1
-build	Set up job	2026-07-08T06:03:15.9334001Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20260628.225/images/ubuntu/Ubuntu2404-Readme.md
-build	Set up job	2026-07-08T06:03:15.9335811Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20260628.225
-build	Set up job	2026-07-08T06:03:15.9336803Z ##[endgroup]
-build	Set up job	2026-07-08T06:03:15.9338385Z ##[group]GITHUB_TOKEN Permissions
-build	Set up job	2026-07-08T06:03:15.9340743Z Contents: read
-build	Set up job	2026-07-08T06:03:15.9341444Z Metadata: read
-build	Set up job	2026-07-08T06:03:15.9342064Z Packages: read
-build	Set up job	2026-07-08T06:03:15.9342621Z ##[endgroup]
-build	Set up job	2026-07-08T06:03:15.9345244Z Secret source: Actions
-build	Set up job	2026-07-08T06:03:15.9346292Z Prepare workflow directory
-build	Set up job	2026-07-08T06:03:15.9707377Z Prepare all required actions
-build	Set up job	2026-07-08T06:03:15.9746573Z Getting action download info
-build	Set up job	2026-07-08T06:03:16.3142624Z Download action repository 'actions/checkout@v4' (SHA:34e114876b0b11c390a56381ad16ebd13914f8d5)
-build	Set up job	2026-07-08T06:03:16.4452359Z Download action repository 'subosito/flutter-action@v2' (SHA:1a449444c387b1966244ae4d4f8c696479add0b2)
-build	Set up job	2026-07-08T06:03:16.9380125Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
-build	Set up job	2026-07-08T06:03:17.1572325Z Getting action download info
-build	Set up job	2026-07-08T06:03:17.2932311Z Download action repository 'actions/cache@v5' (SHA:caa296126883cff596d87d8935842f9db880ef25)
-build	Set up job	2026-07-08T06:03:18.3448370Z Complete job name: build
-build	Run actions/checkout@v4	﻿2026-07-08T06:03:18.4237735Z Node 20 is being deprecated. This workflow is running with Node 24 by default. If you need to temporarily use Node 20, you can set the ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION=true environment variable. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
-build	Run actions/checkout@v4	2026-07-08T06:03:18.4246302Z ##[group]Run actions/checkout@v4
-build	Run actions/checkout@v4	2026-07-08T06:03:18.4246972Z with:
-build	Run actions/checkout@v4	2026-07-08T06:03:18.4247380Z   repository: fjfjjfhcjxjjxcjf/Project-Hail-Mary
-build	Run actions/checkout@v4	2026-07-08T06:03:18.4250466Z   token: ***
-build	Run actions/checkout@v4	2026-07-08T06:03:18.4250812Z   ssh-strict: true
-build	Run actions/checkout@v4	2026-07-08T06:03:18.4251139Z   ssh-user: git
-build	Run actions/checkout@v4	2026-07-08T06:03:18.4251492Z   persist-credentials: true
-build	Run actions/checkout@v4	2026-07-08T06:03:18.4251859Z   clean: true
-build	Run actions/checkout@v4	2026-07-08T06:03:18.4252196Z   sparse-checkout-cone-mode: true
-build	Run actions/checkout@v4	2026-07-08T06:03:18.4252624Z   fetch-depth: 1
-build	Run actions/checkout@v4	2026-07-08T06:03:18.4252953Z   fetch-tags: false
-build	Run actions/checkout@v4	2026-07-08T06:03:18.4253291Z   show-progress: true
-build	Run actions/checkout@v4	2026-07-08T06:03:18.4253662Z   lfs: false
-build	Run actions/checkout@v4	2026-07-08T06:03:18.4253983Z   submodules: false
-build	Run actions/checkout@v4	2026-07-08T06:03:18.4254375Z   set-safe-directory: true
-build	Run actions/checkout@v4	2026-07-08T06:03:18.4255061Z ##[endgroup]
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5337334Z Syncing repository: fjfjjfhcjxjjxcjf/Project-Hail-Mary
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5340399Z ##[group]Getting Git version info
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5341442Z Working directory is '/home/runner/work/Project-Hail-Mary/Project-Hail-Mary'
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5342830Z [command]/usr/bin/git version
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5415366Z git version 2.54.0
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5453493Z ##[endgroup]
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5461460Z Temporarily overriding HOME='/home/runner/work/_temp/c424dd26-0fca-40dd-877e-fa78a9b175d3' before making global git config changes
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5463621Z Adding repository directory to the temporary git global config as a safe directory
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5466033Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Project-Hail-Mary/Project-Hail-Mary
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5526950Z Deleting the contents of '/home/runner/work/Project-Hail-Mary/Project-Hail-Mary'
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5544847Z ##[group]Initializing the repository
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5545864Z [command]/usr/bin/git init /home/runner/work/Project-Hail-Mary/Project-Hail-Mary
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5713692Z hint: Using 'master' as the name for the initial branch. This default branch name
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5718380Z hint: will change to "main" in Git 3.0. To configure the initial branch name
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5719816Z hint: to use in all of your new repositories, which will suppress this warning,
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5720871Z hint: call:
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5721404Z hint:
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5722194Z hint: 	git config --global init.defaultBranch <name>
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5723067Z hint:
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5723872Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5724981Z hint: 'development'. The just-created branch can be renamed via this command:
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5725858Z hint:
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5726427Z hint: 	git branch -m <name>
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5726837Z hint:
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5727429Z hint: Disable this message with "git config set advice.defaultBranchName false"
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5729053Z Initialized empty Git repository in /home/runner/work/Project-Hail-Mary/Project-Hail-Mary/.git/
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5737803Z [command]/usr/bin/git remote add origin https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5788491Z ##[endgroup]
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5789568Z ##[group]Disabling automatic garbage collection
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5793446Z [command]/usr/bin/git config --local gc.auto 0
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5839626Z ##[endgroup]
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5841096Z ##[group]Setting up auth
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5842361Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
-build	Run actions/checkout@v4	2026-07-08T06:03:18.5882779Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
-build	Run actions/checkout@v4	2026-07-08T06:03:18.6295663Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
-build	Run actions/checkout@v4	2026-07-08T06:03:18.6331330Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
-build	Run actions/checkout@v4	2026-07-08T06:03:18.6562313Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
-build	Run actions/checkout@v4	2026-07-08T06:03:18.6598626Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
-build	Run actions/checkout@v4	2026-07-08T06:03:18.6841101Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
-build	Run actions/checkout@v4	2026-07-08T06:03:18.6881413Z ##[endgroup]
-build	Run actions/checkout@v4	2026-07-08T06:03:18.6882266Z ##[group]Fetching the repository
-build	Run actions/checkout@v4	2026-07-08T06:03:18.6891414Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +d49af932778d43efa30ea832e6fadf8a5fdca0f5:refs/remotes/origin/main
-build	Run actions/checkout@v4	2026-07-08T06:03:19.2674465Z From https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary
-build	Run actions/checkout@v4	2026-07-08T06:03:19.2676591Z  * [new ref]         d49af932778d43efa30ea832e6fadf8a5fdca0f5 -> origin/main
-build	Run actions/checkout@v4	2026-07-08T06:03:19.2717660Z ##[endgroup]
-build	Run actions/checkout@v4	2026-07-08T06:03:19.2719115Z ##[group]Determining the checkout info
-build	Run actions/checkout@v4	2026-07-08T06:03:19.2722046Z ##[endgroup]
-build	Run actions/checkout@v4	2026-07-08T06:03:19.2728949Z [command]/usr/bin/git sparse-checkout disable
-build	Run actions/checkout@v4	2026-07-08T06:03:19.2783972Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
-build	Run actions/checkout@v4	2026-07-08T06:03:19.2817154Z ##[group]Checking out the ref
-build	Run actions/checkout@v4	2026-07-08T06:03:19.2822749Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
-build	Run actions/checkout@v4	2026-07-08T06:03:19.2981219Z Switched to a new branch 'main'
-build	Run actions/checkout@v4	2026-07-08T06:03:19.2983674Z branch 'main' set up to track 'origin/main'.
-build	Run actions/checkout@v4	2026-07-08T06:03:19.2991033Z ##[endgroup]
-build	Run actions/checkout@v4	2026-07-08T06:03:19.3062759Z [command]/usr/bin/git log -1 --format=%H
-build	Run actions/checkout@v4	2026-07-08T06:03:19.3092593Z d49af932778d43efa30ea832e6fadf8a5fdca0f5
-build	Run subosito/flutter-action@v2	﻿2026-07-08T06:03:19.3460306Z ##[group]Run subosito/flutter-action@v2
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3460816Z with:
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3461146Z   flutter-version: 3.44.x
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3461505Z   channel: stable
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3461824Z   architecture: X64
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3462138Z   cache: false
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3462465Z   pub-cache-path: default
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3462814Z   dry-run: false
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3463203Z   git-source: https://github.com/flutter/flutter.git
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3463645Z ##[endgroup]
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3585332Z ##[group]Run chmod +x "$GITHUB_ACTION_PATH/setup.sh"
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3585952Z ^[[36;1mchmod +x "$GITHUB_ACTION_PATH/setup.sh"^[[0m
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3799817Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3800528Z ##[endgroup]
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3952728Z ##[group]Run $GITHUB_ACTION_PATH/setup.sh -p \
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3953330Z ^[[36;1m$GITHUB_ACTION_PATH/setup.sh -p \^[[0m
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3953763Z ^[[36;1m  -n '3.44.x' \^[[0m
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3954103Z ^[[36;1m  -f '' \^[[0m
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3954463Z ^[[36;1m  -a 'X64' \^[[0m
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3954775Z ^[[36;1m  -k '' \^[[0m
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3955085Z ^[[36;1m  -c '' \^[[0m
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3955391Z ^[[36;1m  -l '' \^[[0m
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3955703Z ^[[36;1m  -d 'default' \^[[0m
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3956139Z ^[[36;1m  -g 'https://github.com/flutter/flutter.git' \^[[0m
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3956581Z ^[[36;1m  stable^[[0m
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3991937Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.3992462Z ##[endgroup]
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.6165882Z ##[group]Run $GITHUB_ACTION_PATH/setup.sh \
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.6166409Z ^[[36;1m$GITHUB_ACTION_PATH/setup.sh \^[[0m
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.6166810Z ^[[36;1m  -n '3.44.5' \^[[0m
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.6167239Z ^[[36;1m  -a 'x64' \^[[0m
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.6167680Z ^[[36;1m  -c '/opt/hostedtoolcache/flutter/stable-3.44.5-x64' \^[[0m
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.6168537Z ^[[36;1m  -d '/home/runner/.pub-cache' \^[[0m
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.6168953Z ^[[36;1m  stable^[[0m
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.6203185Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.6203692Z ##[endgroup]
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.8622421Z   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.8623969Z                                  Dload  Upload   Total   Spent    Left  Speed
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:19.8624737Z 
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:20.2758716Z   0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:21.2788789Z   4 1472M    4 65.5M    0     0   158M      0  0:00:09 --:--:--  0:00:09  158M
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:22.2824743Z  28 1472M   28  413M    0     0   291M      0  0:00:05  0:00:01  0:00:04  291M
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:23.2760321Z  52 1472M   52  771M    0     0   318M      0  0:00:04  0:00:02  0:00:02  318M
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:24.1675097Z  77 1472M   77 1145M    0     0   335M      0  0:00:04  0:00:03  0:00:01  335M
-build	Run subosito/flutter-action@v2	2026-07-08T06:03:24.1676621Z 100 1472M  100 1472M    0     0   341M      0  0:00:04  0:00:04 --:--:--  341M
-build	Install dependencies	﻿2026-07-08T06:04:14.6974518Z ##[group]Run flutter pub get
-build	Install dependencies	2026-07-08T06:04:14.6974865Z ^[[36;1mflutter pub get^[[0m
-build	Install dependencies	2026-07-08T06:04:14.7012693Z shell: /usr/bin/bash -e {0}
-build	Install dependencies	2026-07-08T06:04:14.7012993Z env:
-build	Install dependencies	2026-07-08T06:04:14.7013305Z   FLUTTER_ROOT: /opt/hostedtoolcache/flutter/stable-3.44.5-x64/flutter
-build	Install dependencies	2026-07-08T06:04:14.7013714Z   PUB_CACHE: /home/runner/.pub-cache
-build	Install dependencies	2026-07-08T06:04:14.7013999Z ##[endgroup]
-build	Install dependencies	2026-07-08T06:04:18.7353190Z Resolving dependencies...
-build	Install dependencies	2026-07-08T06:04:19.2193384Z Downloading packages...
-build	Install dependencies	2026-07-08T06:04:22.6029324Z   _fe_analyzer_shared 85.0.0 (104.0.0 available)
-build	Install dependencies	2026-07-08T06:04:22.6031305Z   analyzer 7.6.0 (14.0.0 available)
-build	Install dependencies	2026-07-08T06:04:22.6031894Z   analyzer_plugin 0.13.4 (0.14.13 available)
-build	Install dependencies	2026-07-08T06:04:22.6033170Z   build 2.5.4 (4.0.6 available)
-build	Install dependencies	2026-07-08T06:04:22.6033775Z   build_config 1.1.2 (1.3.0 available)
-build	Install dependencies	2026-07-08T06:04:22.6034363Z   build_resolvers 2.5.4 (3.0.4 available)
-build	Install dependencies	2026-07-08T06:04:22.6034961Z   build_runner 2.5.4 (2.15.0 available)
-build	Install dependencies	2026-07-08T06:04:22.6035553Z   build_runner_core 9.1.2 (9.3.2 available)
-build	Install dependencies	2026-07-08T06:04:22.6036203Z   cross_file 0.3.5+2 (0.3.5+4 available)
-build	Install dependencies	2026-07-08T06:04:22.6036780Z   custom_lint_core 0.7.5 (0.8.2 available)
-build	Install dependencies	2026-07-08T06:04:22.6037471Z   custom_lint_visitor 1.0.0+7.7.0 (1.0.0+9.0.0 available)
-build	Install dependencies	2026-07-08T06:04:22.6038404Z   dart_style 3.1.1 (3.1.9 available)
-build	Install dependencies	2026-07-08T06:04:22.6039011Z   dio 5.9.2 (5.10.0 available)
-build	Install dependencies	2026-07-08T06:04:22.6039493Z   dio_smart_retry 6.0.0 (7.0.1 available)
-build	Install dependencies	2026-07-08T06:04:22.6040094Z   dio_web_adapter 2.1.2 (2.2.0 available)
-build	Install dependencies	2026-07-08T06:04:22.6040710Z   file_picker 8.3.7 (11.0.2 available)
-build	Install dependencies	2026-07-08T06:04:22.6041327Z   flutter_lints 5.0.0 (6.0.0 available)
-build	Install dependencies	2026-07-08T06:04:22.6041882Z   flutter_riverpod 2.6.1 (3.3.2 available)
-build	Install dependencies	2026-07-08T06:04:22.6042505Z   freezed 2.5.8 (3.2.5 available)
-build	Install dependencies	2026-07-08T06:04:22.6043016Z   freezed_annotation 2.4.4 (3.1.0 available)
-build	Install dependencies	2026-07-08T06:04:22.6043543Z   go_router 14.8.1 (17.3.0 available)
-build	Install dependencies	2026-07-08T06:04:22.6044020Z   google_fonts 6.3.3 (8.1.0 available)
-build	Install dependencies	2026-07-08T06:04:22.6044353Z   json_annotation 4.9.0 (4.12.0 available)
-build	Install dependencies	2026-07-08T06:04:22.6044648Z   json_serializable 6.9.5 (6.14.0 available)
-build	Install dependencies	2026-07-08T06:04:22.6044922Z   lints 5.1.1 (6.1.0 available)
-build	Install dependencies	2026-07-08T06:04:22.6045168Z   matcher 0.12.19 (0.12.20 available)
-build	Install dependencies	2026-07-08T06:04:22.6045419Z   meta 1.18.0 (1.18.3 available)
-build	Install dependencies	2026-07-08T06:04:22.6045658Z   mockito 5.4.6 (5.7.0 available)
-build	Install dependencies	2026-07-08T06:04:22.6045924Z   package_config 2.2.0 (3.0.0 available)
-build	Install dependencies	2026-07-08T06:04:22.6046205Z   riverpod 2.6.1 (3.3.2 available)
-build	Install dependencies	2026-07-08T06:04:22.6046494Z   riverpod_analyzer_utils 0.5.9 (0.5.10 available)
-build	Install dependencies	2026-07-08T06:04:22.6046839Z   riverpod_annotation 2.6.1 (4.0.3 available)
-build	Install dependencies	2026-07-08T06:04:22.6047134Z   riverpod_generator 2.6.4 (4.0.4 available)
-build	Install dependencies	2026-07-08T06:04:22.6047421Z   source_gen 2.0.0 (4.2.3 available)
-build	Install dependencies	2026-07-08T06:04:22.6047681Z   source_helper 1.3.7 (1.3.12 available)
-build	Install dependencies	2026-07-08T06:04:22.6048452Z   test_api 0.7.11 (0.7.13 available)
-build	Install dependencies	2026-07-08T06:04:22.6048762Z   vector_math 2.2.0 (2.4.0 available)
-build	Install dependencies	2026-07-08T06:04:22.6049038Z   win32 5.15.0 (6.3.0 available)
-build	Install dependencies	2026-07-08T06:04:22.6049290Z Got dependencies!
-build	Install dependencies	2026-07-08T06:04:22.6049655Z 38 packages have newer versions incompatible with dependency constraints.
-build	Install dependencies	2026-07-08T06:04:22.6050084Z Try `flutter pub outdated` for more information.
-build	Generate code	﻿2026-07-08T06:04:22.9664531Z ##[group]Run dart run build_runner build --delete-conflicting-outputs
-build	Generate code	2026-07-08T06:04:22.9665092Z ^[[36;1mdart run build_runner build --delete-conflicting-outputs^[[0m
-build	Generate code	2026-07-08T06:04:22.9697588Z shell: /usr/bin/bash -e {0}
-build	Generate code	2026-07-08T06:04:22.9697851Z env:
-build	Generate code	2026-07-08T06:04:22.9698435Z   FLUTTER_ROOT: /opt/hostedtoolcache/flutter/stable-3.44.5-x64/flutter
-build	Generate code	2026-07-08T06:04:22.9698842Z   PUB_CACHE: /home/runner/.pub-cache
-build	Generate code	2026-07-08T06:04:22.9699124Z ##[endgroup]
-build	Generate code	2026-07-08T06:04:28.2342769Z   Generating the build script.
-build	Generate code	2026-07-08T06:04:28.6817465Z   Compiling the build script.
-build	Generate code	2026-07-08T06:04:34.6739950Z   Reading the asset graph.
-build	Generate code	2026-07-08T06:04:35.0769161Z   Creating the asset graph.
-build	Generate code	2026-07-08T06:04:35.5569748Z   Doing initial build cleanup.
-build	Generate code	2026-07-08T06:04:35.5577192Z   Deleting 28 declared outputs which already existed on disk.
-build	Generate code	2026-07-08T06:04:35.5666092Z   Updating the asset graph.
-build	Generate code	2026-07-08T06:04:35.5670961Z   Building, full build because builders changed.
-build	Generate code	2026-07-08T06:04:35.5734214Z   0s riverpod_generator on 60 inputs; lib/core/constants/app_constants.dart
-build	Generate code	2026-07-08T06:04:35.5807805Z W SDK language version 3.12.0 is newer than `analyzer` language version 3.9.0. Run `flutter packages upgrade`.
-build	Generate code	2026-07-08T06:04:41.5476337Z   6s riverpod_generator on 60 inputs: 1 no-op; spent 6s sdk; lib/core/data/languages.dart
-build	Generate code	2026-07-08T06:04:56.2160671Z   21s riverpod_generator on 60 inputs: 1 output, 9 no-op; spent 12s analyzing, 6s sdk, 2s resolving; lib/core/services/content_detector.dart
-build	Generate code	2026-07-08T06:04:56.4972797Z   21s riverpod_generator on 60 inputs: 1 output, 59 no-op; spent 12s analyzing, 6s sdk, 2s resolving
-build	Generate code	2026-07-08T06:04:56.4973917Z   0s freezed on 60 inputs; lib/core/constants/app_constants.dart
-build	Generate code	2026-07-08T06:04:57.2140626Z   1s freezed on 60 inputs: 3 output, 12 same, 45 no-op
-build	Generate code	2026-07-08T06:04:57.2142058Z   0s json_serializable on 120 inputs; lib/core/constants/app_constants.dart
-build	Generate code	2026-07-08T06:04:57.2528925Z   0s json_serializable on 120 inputs: 1 no-op; lib/core/constants/app_constants.freezed.dart
-build	Generate code	2026-07-08T06:05:00.1108282Z   3s json_serializable on 120 inputs: 11 skipped, 1 output, 15 no-op; spent 2s analyzing; lib/core/theme/app_theme.freezed.dart
-build	Generate code	2026-07-08T06:05:01.1371139Z   4s json_serializable on 120 inputs: 24 skipped, 12 output, 39 no-op; spent 3s analyzing; lib/features/translation/domain/entities/translation_job.freezed.dart
-build	Generate code	2026-07-08T06:05:02.6766848Z   5s json_serializable on 120 inputs: 40 skipped, 13 output, 58 no-op; spent 4s analyzing; test/features/translation/data/repositories/translation_repository_test.freezed.dart
-build	Generate code	2026-07-08T06:05:02.7839656Z   6s json_serializable on 120 inputs: 45 skipped, 13 output, 62 no-op; spent 4s analyzing
-build	Generate code	2026-07-08T06:05:02.7840835Z   0s source_gen:combining_builder on 120 inputs; lib/core/constants/app_constants.dart
-build	Generate code	2026-07-08T06:05:02.8604549Z   0s source_gen:combining_builder on 120 inputs: 45 skipped, 14 output, 61 no-op
-build	Generate code	2026-07-08T06:05:02.8606593Z   0s mockito:mockBuilder on 20 inputs; test/features/translation/data/repositories/translation_repository_test.dart
-build	Generate code	2026-07-08T06:05:02.9934128Z   0s mockito:mockBuilder on 20 inputs: 15 skipped, 5 no-op
-build	Generate code	2026-07-08T06:05:02.9934845Z   Running the post build.
-build	Generate code	2026-07-08T06:05:02.9973999Z   Writing the asset graph.
-build	Generate code	2026-07-08T06:05:03.0887607Z   Built with build_runner in 29s; wrote 43 outputs.
-build	Analyze	﻿2026-07-08T06:05:03.2075708Z ##[group]Run flutter analyze --no-fatal-infos
-build	Analyze	2026-07-08T06:05:03.2076129Z ^[[36;1mflutter analyze --no-fatal-infos^[[0m
-build	Analyze	2026-07-08T06:05:03.2108177Z shell: /usr/bin/bash -e {0}
-build	Analyze	2026-07-08T06:05:03.2108447Z env:
-build	Analyze	2026-07-08T06:05:03.2108744Z   FLUTTER_ROOT: /opt/hostedtoolcache/flutter/stable-3.44.5-x64/flutter
-build	Analyze	2026-07-08T06:05:03.2109145Z   PUB_CACHE: /home/runner/.pub-cache
-build	Analyze	2026-07-08T06:05:03.2109417Z ##[endgroup]
-build	Analyze	2026-07-08T06:05:03.3751554Z Resolving dependencies...
-build	Analyze	2026-07-08T06:05:03.5142412Z Downloading packages...
-build	Analyze	2026-07-08T06:05:03.5596691Z   _fe_analyzer_shared 85.0.0 (104.0.0 available)
-build	Analyze	2026-07-08T06:05:03.5597338Z   analyzer 7.6.0 (14.0.0 available)
-build	Analyze	2026-07-08T06:05:03.5597806Z   analyzer_plugin 0.13.4 (0.14.13 available)
-build	Analyze	2026-07-08T06:05:03.5598545Z   build 2.5.4 (4.0.6 available)
-build	Analyze	2026-07-08T06:05:03.5598965Z   build_config 1.1.2 (1.3.0 available)
-build	Analyze	2026-07-08T06:05:03.5599411Z   build_resolvers 2.5.4 (3.0.4 available)
-build	Analyze	2026-07-08T06:05:03.5599858Z   build_runner 2.5.4 (2.15.0 available)
-build	Analyze	2026-07-08T06:05:03.5600407Z   build_runner_core 9.1.2 (9.3.2 available)
-build	Analyze	2026-07-08T06:05:03.5600860Z   cross_file 0.3.5+2 (0.3.5+4 available)
-build	Analyze	2026-07-08T06:05:03.5601298Z   custom_lint_core 0.7.5 (0.8.2 available)
-build	Analyze	2026-07-08T06:05:03.5601797Z   custom_lint_visitor 1.0.0+7.7.0 (1.0.0+9.0.0 available)
-build	Analyze	2026-07-08T06:05:03.5602304Z   dart_style 3.1.1 (3.1.9 available)
-build	Analyze	2026-07-08T06:05:03.5602716Z   dio 5.9.2 (5.10.0 available)
-build	Analyze	2026-07-08T06:05:03.5603111Z   dio_smart_retry 6.0.0 (7.0.1 available)
-build	Analyze	2026-07-08T06:05:03.5603537Z   dio_web_adapter 2.1.2 (2.2.0 available)
-build	Analyze	2026-07-08T06:05:03.5603969Z   file_picker 8.3.7 (11.0.2 available)
-build	Analyze	2026-07-08T06:05:03.5604381Z   flutter_lints 5.0.0 (6.0.0 available)
-build	Analyze	2026-07-08T06:05:03.5604795Z   flutter_riverpod 2.6.1 (3.3.2 available)
-build	Analyze	2026-07-08T06:05:03.5605201Z   freezed 2.5.8 (3.2.5 available)
-build	Analyze	2026-07-08T06:05:03.5605609Z   freezed_annotation 2.4.4 (3.1.0 available)
-build	Analyze	2026-07-08T06:05:03.5606047Z   go_router 14.8.1 (17.3.0 available)
-build	Analyze	2026-07-08T06:05:03.5606481Z   google_fonts 6.3.3 (8.1.0 available)
-build	Analyze	2026-07-08T06:05:03.5606965Z   json_annotation 4.9.0 (4.12.0 available)
-build	Analyze	2026-07-08T06:05:03.5607746Z   json_serializable 6.9.5 (6.14.0 available)
-build	Analyze	2026-07-08T06:05:03.5608457Z   lints 5.1.1 (6.1.0 available)
-build	Analyze	2026-07-08T06:05:03.5608865Z   matcher 0.12.19 (0.12.20 available)
-build	Analyze	2026-07-08T06:05:03.5609286Z   meta 1.18.0 (1.18.3 available)
-build	Analyze	2026-07-08T06:05:03.5609680Z   mockito 5.4.6 (5.7.0 available)
-build	Analyze	2026-07-08T06:05:03.5610097Z   package_config 2.2.0 (3.0.0 available)
-build	Analyze	2026-07-08T06:05:03.5610545Z   riverpod 2.6.1 (3.3.2 available)
-build	Analyze	2026-07-08T06:05:03.5611031Z   riverpod_analyzer_utils 0.5.9 (0.5.10 available)
-build	Analyze	2026-07-08T06:05:03.5611587Z   riverpod_annotation 2.6.1 (4.0.3 available)
-build	Analyze	2026-07-08T06:05:03.5612103Z   riverpod_generator 2.6.4 (4.0.4 available)
-build	Analyze	2026-07-08T06:05:03.5612589Z   source_gen 2.0.0 (4.2.3 available)
-build	Analyze	2026-07-08T06:05:03.5613040Z   source_helper 1.3.7 (1.3.12 available)
-build	Analyze	2026-07-08T06:05:03.5613500Z   test_api 0.7.11 (0.7.13 available)
-build	Analyze	2026-07-08T06:05:03.5613940Z   vector_math 2.2.0 (2.4.0 available)
-build	Analyze	2026-07-08T06:05:03.5614396Z   win32 5.15.0 (6.3.0 available)
-build	Analyze	2026-07-08T06:05:03.5614829Z Got dependencies!
-build	Analyze	2026-07-08T06:05:03.5615392Z 38 packages have newer versions incompatible with dependency constraints.
-build	Analyze	2026-07-08T06:05:03.5616134Z Try `flutter pub outdated` for more information.
-build	Analyze	2026-07-08T06:05:14.8361763Z Analyzing Project-Hail-Mary...                                  
-build	Analyze	2026-07-08T06:05:14.8369221Z 
-build	Analyze	2026-07-08T06:05:14.8393987Z    info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/features/providers/domain/entities/provider_registry.dart:20:28 • unnecessary_this
-build	Analyze	2026-07-08T06:05:14.8399417Z   error • The method 'firstWhere' isn't defined for the type 'ProviderRegistry'. Try correcting the name to the name of an existing method, or defining a method named 'firstWhere' • lib/features/translation/presentation/screens/provider_management_screen.dart:14:16 • undefined_method
-build	Analyze	2026-07-08T06:05:14.8402202Z   error • The method 'map' isn't defined for the type 'ProviderRegistry'. Try correcting the name to the name of an existing method, or defining a method named 'map' • lib/features/translation/presentation/screens/provider_management_screen.dart:28:22 • undefined_method
-build	Analyze	2026-07-08T06:05:14.8404966Z   error • The method 'where' isn't defined for the type 'ProviderRegistry'. Try correcting the name to the name of an existing method, or defining a method named 'where' • lib/features/translation/presentation/screens/provider_management_screen.dart:32:22 • undefined_method
-build	Analyze	2026-07-08T06:05:14.8407237Z   error • The method 'where' isn't defined for the type 'ProviderRegistry'. Try correcting the name to the name of an existing method, or defining a method named 'where' • lib/features/translation/presentation/screens/provider_management_screen.dart:35:22 • undefined_method
-build	Analyze	2026-07-08T06:05:14.8414151Z 
-build	Analyze	2026-07-08T06:05:14.8560263Z 5 issues found. (ran in 10.6s)
-build	Analyze	2026-07-08T06:05:14.8637042Z ##[error]Process completed with exit code 1.
-build	Post Run subosito/flutter-action@v2	﻿2026-07-08T06:05:14.8866027Z Post job cleanup.
-build	Post Run actions/checkout@v4	﻿2026-07-08T06:05:14.8952183Z Node 20 is being deprecated. This workflow is running with Node 24 by default. If you need to temporarily use Node 20, you can set the ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION=true environment variable. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
-build	Post Run actions/checkout@v4	2026-07-08T06:05:14.8953792Z Post job cleanup.
-build	Post Run actions/checkout@v4	2026-07-08T06:05:14.9847203Z [command]/usr/bin/git version
-build	Post Run actions/checkout@v4	2026-07-08T06:05:14.9896919Z git version 2.54.0
-build	Post Run actions/checkout@v4	2026-07-08T06:05:14.9941683Z Temporarily overriding HOME='/home/runner/work/_temp/4de4c7ce-e04a-43f0-bbaf-54137c944a03' before making global git config changes
-build	Post Run actions/checkout@v4	2026-07-08T06:05:14.9943276Z Adding repository directory to the temporary git global config as a safe directory
-build	Post Run actions/checkout@v4	2026-07-08T06:05:14.9948967Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Project-Hail-Mary/Project-Hail-Mary
-build	Post Run actions/checkout@v4	2026-07-08T06:05:14.9994268Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
-build	Post Run actions/checkout@v4	2026-07-08T06:05:15.0036440Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
-build	Post Run actions/checkout@v4	2026-07-08T06:05:15.0342600Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
-build	Post Run actions/checkout@v4	2026-07-08T06:05:15.0378968Z http.https://github.com/.extraheader
-build	Post Run actions/checkout@v4	2026-07-08T06:05:15.0392404Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
-build	Post Run actions/checkout@v4	2026-07-08T06:05:15.0433601Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
-build	Post Run actions/checkout@v4	2026-07-08T06:05:15.0746692Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
-build	Post Run actions/checkout@v4	2026-07-08T06:05:15.0789295Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
-build	Complete job	﻿2026-07-08T06:05:15.1236652Z Cleaning up orphan processes
-build	Complete job	2026-07-08T06:05:15.1566327Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+build	Set up job	﻿2026-07-16T06:39:57.5893544Z Current runner version: '2.335.1'
+build	Set up job	2026-07-16T06:39:57.5931878Z ##[group]Runner Image Provisioner
+build	Set up job	2026-07-16T06:39:57.5933497Z Hosted Compute Agent
+build	Set up job	2026-07-16T06:39:57.5934693Z Version: 20260624.560
+build	Set up job	2026-07-16T06:39:57.5935633Z Commit: 925d229a51159bc391ae97e54a2dd1fe20af789d
+build	Set up job	2026-07-16T06:39:57.5936862Z Build Date: 2026-06-24T18:26:47Z
+build	Set up job	2026-07-16T06:39:57.5937921Z Worker ID: {a5d79f74-50a6-4e26-afbe-fe8f5c7a5955}
+build	Set up job	2026-07-16T06:39:57.5939135Z Azure Region: centralus
+build	Set up job	2026-07-16T06:39:57.5940093Z ##[endgroup]
+build	Set up job	2026-07-16T06:39:57.5942122Z ##[group]Operating System
+build	Set up job	2026-07-16T06:39:57.5943192Z Ubuntu
+build	Set up job	2026-07-16T06:39:57.5943986Z 24.04.4
+build	Set up job	2026-07-16T06:39:57.5944956Z LTS
+build	Set up job	2026-07-16T06:39:57.5945861Z ##[endgroup]
+build	Set up job	2026-07-16T06:39:57.5946782Z ##[group]Runner Image
+build	Set up job	2026-07-16T06:39:57.5947783Z Image: ubuntu-24.04
+build	Set up job	2026-07-16T06:39:57.5948678Z Version: 20260705.232.1
+build	Set up job	2026-07-16T06:39:57.5950355Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20260705.232/images/ubuntu/Ubuntu2404-Readme.md
+build	Set up job	2026-07-16T06:39:57.5953405Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20260705.232
+build	Set up job	2026-07-16T06:39:57.5955466Z ##[endgroup]
+build	Set up job	2026-07-16T06:39:57.5957326Z ##[group]GITHUB_TOKEN Permissions
+build	Set up job	2026-07-16T06:39:57.5960485Z Contents: read
+build	Set up job	2026-07-16T06:39:57.5961481Z Metadata: read
+build	Set up job	2026-07-16T06:39:57.5962323Z Packages: read
+build	Set up job	2026-07-16T06:39:57.5963248Z ##[endgroup]
+build	Set up job	2026-07-16T06:39:57.5966469Z Secret source: Actions
+build	Set up job	2026-07-16T06:39:57.5968004Z Prepare workflow directory
+build	Set up job	2026-07-16T06:39:57.6845994Z Prepare all required actions
+build	Set up job	2026-07-16T06:39:57.6942647Z Getting action download info
+build	Set up job	2026-07-16T06:39:57.9706805Z Download action repository 'actions/checkout@v4' (SHA:34e114876b0b11c390a56381ad16ebd13914f8d5)
+build	Set up job	2026-07-16T06:39:58.0435080Z Download action repository 'subosito/flutter-action@v2' (SHA:1a449444c387b1966244ae4d4f8c696479add0b2)
+build	Set up job	2026-07-16T06:39:58.3073733Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+build	Set up job	2026-07-16T06:39:59.2411978Z Getting action download info
+build	Set up job	2026-07-16T06:39:59.3431779Z Download action repository 'actions/cache@v5' (SHA:caa296126883cff596d87d8935842f9db880ef25)
+build	Set up job	2026-07-16T06:39:59.8585565Z Complete job name: build
+build	Run actions/checkout@v4	﻿2026-07-16T06:39:59.9451592Z Node 20 is being deprecated. This workflow is running with Node 24 by default. If you need to temporarily use Node 20, you can set the ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION=true environment variable. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+build	Run actions/checkout@v4	2026-07-16T06:39:59.9463285Z ##[group]Run actions/checkout@v4
+build	Run actions/checkout@v4	2026-07-16T06:39:59.9464790Z with:
+build	Run actions/checkout@v4	2026-07-16T06:39:59.9465812Z   repository: fjfjjfhcjxjjxcjf/Project-Hail-Mary
+build	Run actions/checkout@v4	2026-07-16T06:39:59.9475517Z   token: ***
+build	Run actions/checkout@v4	2026-07-16T06:39:59.9476424Z   ssh-strict: true
+build	Run actions/checkout@v4	2026-07-16T06:39:59.9477351Z   ssh-user: git
+build	Run actions/checkout@v4	2026-07-16T06:39:59.9478290Z   persist-credentials: true
+build	Run actions/checkout@v4	2026-07-16T06:39:59.9479354Z   clean: true
+build	Run actions/checkout@v4	2026-07-16T06:39:59.9480287Z   sparse-checkout-cone-mode: true
+build	Run actions/checkout@v4	2026-07-16T06:39:59.9481414Z   fetch-depth: 1
+build	Run actions/checkout@v4	2026-07-16T06:39:59.9482323Z   fetch-tags: false
+build	Run actions/checkout@v4	2026-07-16T06:39:59.9483275Z   show-progress: true
+build	Run actions/checkout@v4	2026-07-16T06:39:59.9484365Z   lfs: false
+build	Run actions/checkout@v4	2026-07-16T06:39:59.9485248Z   submodules: false
+build	Run actions/checkout@v4	2026-07-16T06:39:59.9486255Z   set-safe-directory: true
+build	Run actions/checkout@v4	2026-07-16T06:39:59.9487476Z ##[endgroup]
+build	Run actions/checkout@v4	2026-07-16T06:40:00.0903396Z Syncing repository: fjfjjfhcjxjjxcjf/Project-Hail-Mary
+build	Run actions/checkout@v4	2026-07-16T06:40:00.0908339Z ##[group]Getting Git version info
+build	Run actions/checkout@v4	2026-07-16T06:40:00.0910907Z Working directory is '/home/runner/work/Project-Hail-Mary/Project-Hail-Mary'
+build	Run actions/checkout@v4	2026-07-16T06:40:00.0914586Z [command]/usr/bin/git version
+build	Run actions/checkout@v4	2026-07-16T06:40:00.0917560Z git version 2.54.0
+build	Run actions/checkout@v4	2026-07-16T06:40:00.0925443Z ##[endgroup]
+build	Run actions/checkout@v4	2026-07-16T06:40:00.0936073Z Temporarily overriding HOME='/home/runner/work/_temp/3639c0d9-b93f-41ae-894b-a27dc9211ebd' before making global git config changes
+build	Run actions/checkout@v4	2026-07-16T06:40:00.0941176Z Adding repository directory to the temporary git global config as a safe directory
+build	Run actions/checkout@v4	2026-07-16T06:40:00.0946737Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Project-Hail-Mary/Project-Hail-Mary
+build	Run actions/checkout@v4	2026-07-16T06:40:00.0954832Z Deleting the contents of '/home/runner/work/Project-Hail-Mary/Project-Hail-Mary'
+build	Run actions/checkout@v4	2026-07-16T06:40:00.0959535Z ##[group]Initializing the repository
+build	Run actions/checkout@v4	2026-07-16T06:40:00.0977276Z [command]/usr/bin/git init /home/runner/work/Project-Hail-Mary/Project-Hail-Mary
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1094906Z hint: Using 'master' as the name for the initial branch. This default branch name
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1098409Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1102136Z hint: to use in all of your new repositories, which will suppress this warning,
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1105189Z hint: call:
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1107357Z hint:
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1109358Z hint: 	git config --global init.defaultBranch <name>
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1111840Z hint:
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1113861Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1118023Z hint: 'development'. The just-created branch can be renamed via this command:
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1120905Z hint:
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1123116Z hint: 	git branch -m <name>
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1125279Z hint:
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1127912Z hint: Disable this message with "git config set advice.defaultBranchName false"
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1132214Z Initialized empty Git repository in /home/runner/work/Project-Hail-Mary/Project-Hail-Mary/.git/
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1139715Z [command]/usr/bin/git remote add origin https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1236759Z ##[endgroup]
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1256486Z ##[group]Disabling automatic garbage collection
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1316348Z [command]/usr/bin/git config --local gc.auto 0
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1326205Z ##[endgroup]
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1328040Z ##[group]Setting up auth
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1329777Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1336146Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1970482Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+build	Run actions/checkout@v4	2026-07-16T06:40:00.1992075Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+build	Run actions/checkout@v4	2026-07-16T06:40:00.2364676Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+build	Run actions/checkout@v4	2026-07-16T06:40:00.2423558Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+build	Run actions/checkout@v4	2026-07-16T06:40:00.2678890Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+build	Run actions/checkout@v4	2026-07-16T06:40:00.2722953Z ##[endgroup]
+build	Run actions/checkout@v4	2026-07-16T06:40:00.2726440Z ##[group]Fetching the repository
+build	Run actions/checkout@v4	2026-07-16T06:40:00.2736354Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +f3184aa61188cc96a7253bb5e11bb34073671a07:refs/remotes/origin/main
+build	Run actions/checkout@v4	2026-07-16T06:40:00.7799404Z From https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary
+build	Run actions/checkout@v4	2026-07-16T06:40:00.7825415Z  * [new ref]         f3184aa61188cc96a7253bb5e11bb34073671a07 -> origin/main
+build	Run actions/checkout@v4	2026-07-16T06:40:00.7828734Z ##[endgroup]
+build	Run actions/checkout@v4	2026-07-16T06:40:00.7829679Z ##[group]Determining the checkout info
+build	Run actions/checkout@v4	2026-07-16T06:40:00.7830675Z ##[endgroup]
+build	Run actions/checkout@v4	2026-07-16T06:40:00.7831352Z [command]/usr/bin/git sparse-checkout disable
+build	Run actions/checkout@v4	2026-07-16T06:40:00.7833327Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+build	Run actions/checkout@v4	2026-07-16T06:40:00.7835848Z ##[group]Checking out the ref
+build	Run actions/checkout@v4	2026-07-16T06:40:00.7836800Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+build	Run actions/checkout@v4	2026-07-16T06:40:00.7987284Z Switched to a new branch 'main'
+build	Run actions/checkout@v4	2026-07-16T06:40:00.7993778Z branch 'main' set up to track 'origin/main'.
+build	Run actions/checkout@v4	2026-07-16T06:40:00.8006140Z ##[endgroup]
+build	Run actions/checkout@v4	2026-07-16T06:40:00.8058983Z [command]/usr/bin/git log -1 --format=%H
+build	Run actions/checkout@v4	2026-07-16T06:40:00.8090575Z f3184aa61188cc96a7253bb5e11bb34073671a07
+build	Run subosito/flutter-action@v2	﻿2026-07-16T06:40:00.8657649Z ##[group]Run subosito/flutter-action@v2
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.8658283Z with:
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.8658686Z   flutter-version: 3.44.x
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.8659140Z   channel: stable
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.8659544Z   architecture: X64
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.8660116Z   cache: false
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.8660527Z   pub-cache-path: default
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.8660968Z   dry-run: false
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.8661476Z   git-source: https://github.com/flutter/flutter.git
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.8662075Z ##[endgroup]
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.8823918Z ##[group]Run chmod +x "$GITHUB_ACTION_PATH/setup.sh"
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.8825070Z ^[[36;1mchmod +x "$GITHUB_ACTION_PATH/setup.sh"^[[0m
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.9026528Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.9027057Z ##[endgroup]
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.9181272Z ##[group]Run $GITHUB_ACTION_PATH/setup.sh -p \
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.9181750Z ^[[36;1m$GITHUB_ACTION_PATH/setup.sh -p \^[[0m
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.9182104Z ^[[36;1m  -n '3.44.x' \^[[0m
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.9182393Z ^[[36;1m  -f '' \^[[0m
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.9182708Z ^[[36;1m  -a 'X64' \^[[0m
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.9182969Z ^[[36;1m  -k '' \^[[0m
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.9183212Z ^[[36;1m  -c '' \^[[0m
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.9183455Z ^[[36;1m  -l '' \^[[0m
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.9183710Z ^[[36;1m  -d 'default' \^[[0m
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.9184337Z ^[[36;1m  -g 'https://github.com/flutter/flutter.git' \^[[0m
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.9184728Z ^[[36;1m  stable^[[0m
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.9218228Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:00.9218663Z ##[endgroup]
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:01.2600640Z ##[group]Run $GITHUB_ACTION_PATH/setup.sh \
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:01.2601123Z ^[[36;1m$GITHUB_ACTION_PATH/setup.sh \^[[0m
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:01.2601462Z ^[[36;1m  -n '3.44.6' \^[[0m
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:01.2601769Z ^[[36;1m  -a 'x64' \^[[0m
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:01.2602144Z ^[[36;1m  -c '/opt/hostedtoolcache/flutter/stable-3.44.6-x64' \^[[0m
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:01.2602574Z ^[[36;1m  -d '/home/runner/.pub-cache' \^[[0m
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:01.2602901Z ^[[36;1m  stable^[[0m
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:01.2637814Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:01.2638241Z ##[endgroup]
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:01.6205179Z   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:01.6216065Z                                  Dload  Upload   Total   Spent    Left  Speed
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:01.6221743Z 
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:02.2863277Z   0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:03.2862060Z   2 1472M    2 30.1M    0     0  45.1M      0  0:00:32 --:--:--  0:00:32 45.1M
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:04.2820192Z  16 1472M   16  245M    0     0   147M      0  0:00:09  0:00:01  0:00:08  147M
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:05.2773453Z  31 1472M   31  465M    0     0   174M      0  0:00:08  0:00:02  0:00:06  174M
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:06.2785373Z  42 1472M   42  627M    0     0   171M      0  0:00:08  0:00:03  0:00:05  171M
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:07.2854879Z  53 1472M   53  783M    0     0   168M      0  0:00:08  0:00:04  0:00:04  168M
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:08.2940192Z  64 1472M   64  945M    0     0   166M      0  0:00:08  0:00:05  0:00:03  183M
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:09.2783810Z  75 1472M   75 1111M    0     0   166M      0  0:00:08  0:00:06  0:00:02  172M
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:10.0295553Z  88 1472M   88 1301M    0     0   170M      0  0:00:08  0:00:07  0:00:01  167M
+build	Run subosito/flutter-action@v2	2026-07-16T06:40:10.0296645Z 100 1472M  100 1472M    0     0   175M      0  0:00:08  0:00:08 --:--:--  177M
+build	Install dependencies	﻿2026-07-16T06:41:06.1221657Z ##[group]Run flutter pub get
+build	Install dependencies	2026-07-16T06:41:06.1222008Z ^[[36;1mflutter pub get^[[0m
+build	Install dependencies	2026-07-16T06:41:06.1260435Z shell: /usr/bin/bash -e {0}
+build	Install dependencies	2026-07-16T06:41:06.1260741Z env:
+build	Install dependencies	2026-07-16T06:41:06.1261059Z   FLUTTER_ROOT: /opt/hostedtoolcache/flutter/stable-3.44.6-x64/flutter
+build	Install dependencies	2026-07-16T06:41:06.1261686Z   PUB_CACHE: /home/runner/.pub-cache
+build	Install dependencies	2026-07-16T06:41:06.1261950Z ##[endgroup]
+build	Install dependencies	2026-07-16T06:41:11.2835267Z Resolving dependencies...
+build	Install dependencies	2026-07-16T06:41:12.2862461Z Downloading packages...
+build	Install dependencies	2026-07-16T06:41:16.7183263Z   _fe_analyzer_shared 85.0.0 (105.0.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7184398Z   analyzer 7.6.0 (14.1.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7185419Z   analyzer_plugin 0.13.4 (0.14.14 available)
+build	Install dependencies	2026-07-16T06:41:16.7186159Z   build 2.5.4 (4.0.8 available)
+build	Install dependencies	2026-07-16T06:41:16.7186787Z   build_config 1.1.2 (1.3.1 available)
+build	Install dependencies	2026-07-16T06:41:16.7187474Z   build_daemon 4.1.1 (4.1.2 available)
+build	Install dependencies	2026-07-16T06:41:16.7188060Z   build_resolvers 2.5.4 (3.0.4 available)
+build	Install dependencies	2026-07-16T06:41:16.7188705Z   build_runner 2.5.4 (2.15.2 available)
+build	Install dependencies	2026-07-16T06:41:16.7189443Z   build_runner_core 9.1.2 (9.3.2 available)
+build	Install dependencies	2026-07-16T06:41:16.7190245Z   collection 1.19.1 (from transitive dependency to direct dependency)
+build	Install dependencies	2026-07-16T06:41:16.7191005Z   cross_file 0.3.5+2 (0.3.5+4 available)
+build	Install dependencies	2026-07-16T06:41:16.7191742Z   custom_lint_core 0.7.5 (0.8.2 available)
+build	Install dependencies	2026-07-16T06:41:16.7192402Z   custom_lint_visitor 1.0.0+7.7.0 (1.0.0+9.0.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7193167Z   dart_style 3.1.1 (3.1.12 available)
+build	Install dependencies	2026-07-16T06:41:16.7193911Z   dio 5.9.2 (5.10.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7194703Z   dio_smart_retry 6.0.0 (7.0.1 available)
+build	Install dependencies	2026-07-16T06:41:16.7195347Z   dio_web_adapter 2.1.2 (2.2.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7196088Z   file_picker 8.3.7 (11.0.2 available)
+build	Install dependencies	2026-07-16T06:41:16.7196682Z   flutter_lints 5.0.0 (6.0.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7197305Z   flutter_riverpod 2.6.1 (3.3.2 available)
+build	Install dependencies	2026-07-16T06:41:16.7197924Z   freezed 2.5.8 (3.2.5 available)
+build	Install dependencies	2026-07-16T06:41:16.7198525Z   freezed_annotation 2.4.4 (3.1.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7199221Z   go_router 14.8.1 (17.3.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7199865Z   google_fonts 6.3.3 (8.2.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7200497Z   hooks 2.0.2 (2.1.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7201145Z   json_annotation 4.9.0 (4.12.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7201835Z   json_serializable 6.9.5 (6.14.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7202494Z   lints 5.1.1 (6.1.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7203088Z   matcher 0.12.19 (0.12.20 available)
+build	Install dependencies	2026-07-16T06:41:16.7203693Z   meta 1.18.0 (1.19.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7204463Z   mockito 5.4.6 (5.7.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7205101Z   package_config 2.2.0 (3.0.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7205733Z   record_use 0.6.0 (1.0.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7206339Z   riverpod 2.6.1 (3.3.2 available)
+build	Install dependencies	2026-07-16T06:41:16.7206994Z   riverpod_analyzer_utils 0.5.9 (0.5.10 available)
+build	Install dependencies	2026-07-16T06:41:16.7207706Z   riverpod_annotation 2.6.1 (4.0.3 available)
+build	Install dependencies	2026-07-16T06:41:16.7208398Z   riverpod_generator 2.6.4 (4.0.4 available)
+build	Install dependencies	2026-07-16T06:41:16.7209050Z   source_gen 2.0.0 (4.2.3 available)
+build	Install dependencies	2026-07-16T06:41:16.7209672Z   source_helper 1.3.7 (1.3.12 available)
+build	Install dependencies	2026-07-16T06:41:16.7210297Z   test_api 0.7.11 (0.7.13 available)
+build	Install dependencies	2026-07-16T06:41:16.7210909Z   uuid 4.5.3 (4.6.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7211499Z   vector_math 2.2.0 (2.4.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7212102Z   win32 5.15.0 (6.3.0 available)
+build	Install dependencies	2026-07-16T06:41:16.7212736Z Changed 1 dependency!
+build	Install dependencies	2026-07-16T06:41:16.7213524Z 42 packages have newer versions incompatible with dependency constraints.
+build	Install dependencies	2026-07-16T06:41:16.7214537Z Try `flutter pub outdated` for more information.
+build	Generate code	﻿2026-07-16T06:41:17.1521490Z ##[group]Run dart run build_runner build --delete-conflicting-outputs
+build	Generate code	2026-07-16T06:41:17.1522034Z ^[[36;1mdart run build_runner build --delete-conflicting-outputs^[[0m
+build	Generate code	2026-07-16T06:41:17.1557789Z shell: /usr/bin/bash -e {0}
+build	Generate code	2026-07-16T06:41:17.1558053Z env:
+build	Generate code	2026-07-16T06:41:17.1558358Z   FLUTTER_ROOT: /opt/hostedtoolcache/flutter/stable-3.44.6-x64/flutter
+build	Generate code	2026-07-16T06:41:17.1558745Z   PUB_CACHE: /home/runner/.pub-cache
+build	Generate code	2026-07-16T06:41:17.1559004Z ##[endgroup]
+build	Generate code	2026-07-16T06:41:22.9269953Z   Generating the build script.
+build	Generate code	2026-07-16T06:41:23.3340510Z   Compiling the build script.
+build	Generate code	2026-07-16T06:41:30.1313534Z   Reading the asset graph.
+build	Generate code	2026-07-16T06:41:30.5899036Z   Creating the asset graph.
+build	Generate code	2026-07-16T06:41:31.1075302Z   Doing initial build cleanup.
+build	Generate code	2026-07-16T06:41:31.1136421Z   Deleting 28 declared outputs which already existed on disk.
+build	Generate code	2026-07-16T06:41:31.1213652Z   Updating the asset graph.
+build	Generate code	2026-07-16T06:41:31.1217023Z   Building, full build because builders changed.
+build	Generate code	2026-07-16T06:41:31.1271302Z   0s riverpod_generator on 60 inputs; lib/core/constants/app_constants.dart
+build	Generate code	2026-07-16T06:41:31.1336889Z W SDK language version 3.12.0 is newer than `analyzer` language version 3.9.0. Run `flutter packages upgrade`.
+build	Generate code	2026-07-16T06:41:39.7593685Z   9s riverpod_generator on 60 inputs: 1 no-op; spent 9s sdk; lib/core/data/languages.dart
+build	Generate code	2026-07-16T06:41:57.0985019Z   26s riverpod_generator on 60 inputs: 1 output, 9 no-op; spent 14s analyzing, 9s sdk, 3s resolving; lib/core/services/content_detector.dart
+build	Generate code	2026-07-16T06:41:57.4320624Z   26s riverpod_generator on 60 inputs: 1 output, 59 no-op; spent 15s analyzing, 9s sdk, 3s resolving
+build	Generate code	2026-07-16T06:41:57.4322149Z   0s freezed on 60 inputs; lib/core/constants/app_constants.dart
+build	Generate code	2026-07-16T06:41:58.1153941Z   1s freezed on 60 inputs: 2 output, 8 same, 24 no-op; lib/features/translation/domain/entities/prompt_template.dart
+build	Generate code	2026-07-16T06:41:58.2885259Z   1s freezed on 60 inputs: 3 output, 12 same, 45 no-op
+build	Generate code	2026-07-16T06:41:58.2893642Z   0s json_serializable on 120 inputs; lib/core/constants/app_constants.dart
+build	Generate code	2026-07-16T06:41:59.1233822Z   1s json_serializable on 120 inputs: 9 skipped, 1 output, 13 no-op; lib/core/services/persian_typography_engine.freezed.dart
+build	Generate code	2026-07-16T06:42:01.8456379Z   4s json_serializable on 120 inputs: 11 skipped, 1 output, 15 no-op; spent 3s analyzing; lib/core/theme/app_theme.freezed.dart
+build	Generate code	2026-07-16T06:42:02.8486439Z   5s json_serializable on 120 inputs: 24 skipped, 9 output, 34 no-op; spent 4s analyzing; lib/features/translation/domain/entities/glossary.freezed.dart
+build	Generate code	2026-07-16T06:42:04.7690870Z   6s json_serializable on 120 inputs: 40 skipped, 14 output, 57 no-op; spent 5s analyzing; test/features/translation/data/repositories/translation_repository_test.freezed.dart
+build	Generate code	2026-07-16T06:42:04.8745868Z   7s json_serializable on 120 inputs: 45 skipped, 14 output, 61 no-op; spent 5s analyzing
+build	Generate code	2026-07-16T06:42:04.8746980Z   0s source_gen:combining_builder on 120 inputs; lib/core/constants/app_constants.dart
+build	Generate code	2026-07-16T06:42:04.9524428Z   0s source_gen:combining_builder on 120 inputs: 45 skipped, 15 output, 60 no-op
+build	Generate code	2026-07-16T06:42:04.9536873Z   0s mockito:mockBuilder on 20 inputs; test/features/translation/data/repositories/translation_repository_test.dart
+build	Generate code	2026-07-16T06:42:05.0829754Z   0s mockito:mockBuilder on 20 inputs: 15 skipped, 5 no-op
+build	Generate code	2026-07-16T06:42:05.0854368Z   Running the post build.
+build	Generate code	2026-07-16T06:42:05.0890559Z   Writing the asset graph.
+build	Generate code	2026-07-16T06:42:05.1991153Z   Built with build_runner in 36s; wrote 45 outputs.
+build	Analyze	﻿2026-07-16T06:42:05.3352678Z ##[group]Run flutter analyze --no-fatal-infos
+build	Analyze	2026-07-16T06:42:05.3353218Z ^[[36;1mflutter analyze --no-fatal-infos^[[0m
+build	Analyze	2026-07-16T06:42:05.3389362Z shell: /usr/bin/bash -e {0}
+build	Analyze	2026-07-16T06:42:05.3389622Z env:
+build	Analyze	2026-07-16T06:42:05.3389928Z   FLUTTER_ROOT: /opt/hostedtoolcache/flutter/stable-3.44.6-x64/flutter
+build	Analyze	2026-07-16T06:42:05.3390319Z   PUB_CACHE: /home/runner/.pub-cache
+build	Analyze	2026-07-16T06:42:05.3390588Z ##[endgroup]
+build	Analyze	2026-07-16T06:42:18.2468840Z Analyzing Project-Hail-Mary...                                  
+build	Analyze	2026-07-16T06:42:18.2484591Z 
+build	Analyze	2026-07-16T06:42:18.2536148Z    info • The imported package 'hive' isn't a dependency of the importing package. Try adding a dependency for 'hive' in the 'pubspec.yaml' file • debug_hive.dart:1:8 • depend_on_referenced_packages
+build	Analyze	2026-07-16T06:42:18.2555669Z   error • The name 'ProviderManagementScreen' isn't a class. Try correcting the name to match an existing class • lib/core/router/app_router.dart:42:35 • creation_with_non_type
+build	Analyze	2026-07-16T06:42:18.2557238Z 
+build	Analyze	2026-07-16T06:42:18.2669809Z 2 issues found. (ran in 12.0s)
+build	Analyze	2026-07-16T06:42:18.2769184Z ##[error]Process completed with exit code 1.
+build	Post Run subosito/flutter-action@v2	﻿2026-07-16T06:42:18.3032585Z Post job cleanup.
+build	Post Run actions/checkout@v4	﻿2026-07-16T06:42:18.3128112Z Node 20 is being deprecated. This workflow is running with Node 24 by default. If you need to temporarily use Node 20, you can set the ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION=true environment variable. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+build	Post Run actions/checkout@v4	2026-07-16T06:42:18.3130557Z Post job cleanup.
+build	Post Run actions/checkout@v4	2026-07-16T06:42:18.4141766Z [command]/usr/bin/git version
+build	Post Run actions/checkout@v4	2026-07-16T06:42:18.4212287Z git version 2.54.0
+build	Post Run actions/checkout@v4	2026-07-16T06:42:18.4315397Z Temporarily overriding HOME='/home/runner/work/_temp/8ac66d88-5125-4b52-b4b4-1c4af8ebd2db' before making global git config changes
+build	Post Run actions/checkout@v4	2026-07-16T06:42:18.4324986Z Adding repository directory to the temporary git global config as a safe directory
+build	Post Run actions/checkout@v4	2026-07-16T06:42:18.4332066Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Project-Hail-Mary/Project-Hail-Mary
+build	Post Run actions/checkout@v4	2026-07-16T06:42:18.4334566Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+build	Post Run actions/checkout@v4	2026-07-16T06:42:18.4405751Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+build	Post Run actions/checkout@v4	2026-07-16T06:42:18.4800397Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+build	Post Run actions/checkout@v4	2026-07-16T06:42:18.4844357Z http.https://github.com/.extraheader
+build	Post Run actions/checkout@v4	2026-07-16T06:42:18.4869262Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+build	Post Run actions/checkout@v4	2026-07-16T06:42:18.4965644Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+build	Post Run actions/checkout@v4	2026-07-16T06:42:18.5785832Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+build	Post Run actions/checkout@v4	2026-07-16T06:42:18.5875053Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+build	Complete job	﻿2026-07-16T06:42:18.6475354Z Cleaning up orphan processes
+build	Complete job	2026-07-16T06:42:18.6742684Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
