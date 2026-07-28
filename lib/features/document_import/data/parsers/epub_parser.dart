@@ -510,7 +510,7 @@ class EpubParser extends DocumentParser {
       // Add heading markers
       if (tag.startsWith('h') && tag.length == 2) {
         final level = tag.substring(1);
-        text.write('\n${'#' * int.tryParse(level) ?? 1} ');
+        text.write('\n${'#' * (int.tryParse(level) ?? 1)} ');
       }
 
       // Handle inline formatting

@@ -65,20 +65,16 @@ class ComicParser extends DocumentParser {
           );
         }
       } else if (ext == 'cbr' || _isRarFile(bytes)) {
-        try {
-          archive = RarDecoder().decodeBytes(bytes);
-        } catch (e) {
-          sw.stop();
-          return ParserResult.failure(
-            error: const ImportError(
-              type: ImportErrorType.corruptedFile,
-              message: 'Cannot decompress CBR (RAR) archive',
-              details: 'RAR decompression may not be fully supported',
-            ),
-            parserName: name,
-            elapsedTime: sw.elapsed,
-          );
-        }
+        sw.stop();
+        return ParserResult.failure(
+          error: const ImportError(
+            type: ImportErrorType.unsupportedFormat,
+            message: 'CBR (RAR) format is not yet supported',
+            details: 'Convert to CBZ (ZIP) format for comic support',
+          ),
+          parserName: name,
+          elapsedTime: sw.elapsed,
+        );
       } else {
         sw.stop();
         return ParserResult.failure(

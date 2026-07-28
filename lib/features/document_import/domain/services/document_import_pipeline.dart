@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:io';
 import '../entities/document_content.dart';
 import '../entities/document_parser.dart';
-import '../data/file_type_detector.dart';
-import '../data/parser_registry.dart';
-import '../data/parsers/txt_parser.dart';
-import '../data/parsers/pdf_parser.dart';
-import '../data/parsers/epub_parser.dart';
-import '../data/parsers/docx_parser.dart';
-import '../data/parsers/comic_parser.dart';
+import '../../data/file_type_detector.dart';
+import '../../data/parser_registry.dart';
+import '../../data/parsers/txt_parser.dart';
+import '../../data/parsers/pdf_parser.dart';
+import '../../data/parsers/epub_parser.dart';
+import '../../data/parsers/docx_parser.dart';
+import '../../data/parsers/comic_parser.dart';
 
 /// Progress callback for import operations.
 typedef ImportProgressCallback = void Function(ImportProgress progress);
