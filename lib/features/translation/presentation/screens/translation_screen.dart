@@ -507,7 +507,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
             tooltip: 'Export Translation',
             onPressed: _showExportDialog,
           ),
-          ),
           PopupMenuButton(
             itemBuilder: (ctx) => [
               const PopupMenuItem(value: 'providers', child: Text('Manage Providers')),
