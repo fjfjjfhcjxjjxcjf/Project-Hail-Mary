@@ -7,6 +7,7 @@ import '../data/parser_registry.dart';
 import '../data/parsers/txt_parser.dart';
 import '../data/parsers/pdf_parser.dart';
 import '../data/parsers/epub_parser.dart';
+import '../data/parsers/docx_parser.dart';
 
 /// Progress callback for import operations.
 typedef ImportProgressCallback = void Function(ImportProgress progress);
@@ -32,22 +33,19 @@ class ImportProgress {
 class DocumentImportPipeline {
   final ParserRegistry _registry;
 
-  /// Active cancellation token.
   CancellationToken? _activeToken;
 
   DocumentImportPipeline() : _registry = ParserRegistry() {
     _registry.register(TxtParser());
     _registry.register(PdfParser());
     _registry.register(EpubParser());
+    _registry.register(DocxParser());
   }
 
-  /// Access to the registry for extension queries.
   ParserRegistry get registry => _registry;
 
-  /// All supported file extensions.
   List<String> get supportedExtensions => _registry.supportedExtensions;
 
-  /// Whether a file extension is supported.
   bool isSupported(String extension) {
     final ext = extension.toLowerCase();
     final format = FileTypeDetector._extToFormat[ext];
@@ -74,7 +72,6 @@ class DocumentImportPipeline {
       );
     }
 
-    // Detect file type
     final detection = await _registry.detectFileType(filePath);
     if (detection.confidence == DetectionConfidence.none) {
       stopwatch.stop();
@@ -89,7 +86,6 @@ class DocumentImportPipeline {
       );
     }
 
-    // Find parser
     final parser = _registry.findParser(detection.detectedFormat);
     if (parser == null) {
       stopwatch.stop();
@@ -104,7 +100,6 @@ class DocumentImportPipeline {
       );
     }
 
-    // Check cancellation
     if (token?.isCancelled == true) {
       stopwatch.stop();
       return ParserResult.failure(
@@ -117,7 +112,6 @@ class DocumentImportPipeline {
       );
     }
 
-    // Check file exists
     final file = File(filePath);
     if (!await file.exists()) {
       stopwatch.stop();
@@ -132,7 +126,6 @@ class DocumentImportPipeline {
       );
     }
 
-    // Check file is not empty
     final fileSize = await file.length();
     if (fileSize == 0) {
       stopwatch.stop();
@@ -153,7 +146,6 @@ class DocumentImportPipeline {
       statusMessage: 'Parsing ${detection.detectedFormat.toUpperCase()}...',
     ));
 
-    // Delegate to the parser
     try {
       final result = await parser.parse(filePath);
       stopwatch.stop();
@@ -188,13 +180,11 @@ class DocumentImportPipeline {
     }
   }
 
-  /// Cancel the currently active import.
   void cancelActiveImport() {
     _activeToken?.cancel();
   }
 }
 
-/// Simple cancellation token for import operations.
 class CancellationToken {
   bool _cancelled = false;
   bool get isCancelled => _cancelled;
