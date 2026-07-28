@@ -65,7 +65,7 @@ class FileTypeDetector {
   };
 
   /// Extension to normalized format mapping.
-  static const Map<String, String> _extToFormat = {
+  static const Map<String, String> extToFormat = {
     'txt': 'txt',
     'md': 'md',
     'markdown': 'md',

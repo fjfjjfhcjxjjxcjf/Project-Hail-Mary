@@ -2,8 +2,8 @@ import 'dart:io';
 import 'dart:convert';
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
-import '../entities/document_content.dart';
-import '../entities/document_parser.dart';
+import '../../domain/entities/document_content.dart';
+import '../../domain/entities/document_parser.dart';
 
 /// Production-quality DOCX parser.
 /// Extracts paragraphs, headings, tables, images, and metadata from .docx files.

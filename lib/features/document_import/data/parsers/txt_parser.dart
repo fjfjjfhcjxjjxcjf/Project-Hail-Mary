@@ -1,6 +1,6 @@
 import 'dart:io';
-import '../entities/document_content.dart';
-import '../entities/document_parser.dart';
+import '../../domain/entities/document_content.dart';
+import '../../domain/entities/document_parser.dart';
 
 /// Parser for plain text files (.txt, .md).
 class TxtParser extends DocumentParser {

@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
-import '../entities/document_content.dart';
-import '../entities/document_parser.dart';
+import '../../domain/entities/document_content.dart';
+import '../../domain/entities/document_parser.dart';
 
 /// Parser for PDF files using Syncfusion Flutter PDF.
 class PdfParser extends DocumentParser {

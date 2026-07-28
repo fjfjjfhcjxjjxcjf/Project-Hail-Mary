@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'dart:math';
 import 'package:archive/archive.dart';
-import '../entities/document_content.dart';
-import '../entities/document_parser.dart';
+import '../../domain/entities/document_content.dart';
+import '../../domain/entities/document_parser.dart';
 
 /// Comic Book parser for CBZ (ZIP) and CBR (RAR) archives.
 /// Extracts pages as images, preserving reading order.

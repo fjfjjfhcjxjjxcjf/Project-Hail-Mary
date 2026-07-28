@@ -52,7 +52,7 @@ class ParserRegistry {
 
   /// Whether any registered parser handles this file extension.
   bool supportsExtension(String ext) {
-    final format = FileTypeDetector._extToFormat[ext.toLowerCase()];
+    final format = FileTypeDetector.extToFormat[ext.toLowerCase()];
     return format != null && supports(format);
   }
 

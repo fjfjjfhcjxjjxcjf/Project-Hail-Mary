@@ -2,8 +2,8 @@ import 'dart:io';
 import 'dart:convert';
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
-import '../entities/document_content.dart';
-import '../entities/document_parser.dart';
+import '../../domain/entities/document_content.dart';
+import '../../domain/entities/document_parser.dart';
 
 /// Production-quality EPUB parser.
 /// Extracts chapters, text, images, metadata, and reading direction.
