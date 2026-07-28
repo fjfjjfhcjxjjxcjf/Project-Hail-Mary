@@ -6,6 +6,7 @@ import '../data/file_type_detector.dart';
 import '../data/parser_registry.dart';
 import '../data/parsers/txt_parser.dart';
 import '../data/parsers/pdf_parser.dart';
+import '../data/parsers/epub_parser.dart';
 
 /// Progress callback for import operations.
 typedef ImportProgressCallback = void Function(ImportProgress progress);
@@ -37,6 +38,7 @@ class DocumentImportPipeline {
   DocumentImportPipeline() : _registry = ParserRegistry() {
     _registry.register(TxtParser());
     _registry.register(PdfParser());
+    _registry.register(EpubParser());
   }
 
   /// Access to the registry for extension queries.
@@ -53,8 +55,6 @@ class DocumentImportPipeline {
   }
 
   /// Import a document with optional progress and cancellation.
-  /// The [onProgress] callback is invoked periodically during parsing.
-  /// If [token] is provided, the import can be cancelled mid-operation.
   Future<ParserResult> importDocument(
     String filePath, {
     ImportProgressCallback? onProgress,
@@ -96,7 +96,7 @@ class DocumentImportPipeline {
       return ParserResult.failure(
         error: ImportError(
           type: ImportErrorType.unsupportedFormat,
-          message: 'No parser registered for format: ${detection.detectedFormat}',
+          message: 'No parser for format: ${detection.detectedFormat}',
           filePath: filePath,
         ),
         parserName: 'pipeline',
@@ -104,7 +104,7 @@ class DocumentImportPipeline {
       );
     }
 
-    // Check cancellation before starting
+    // Check cancellation
     if (token?.isCancelled == true) {
       stopwatch.stop();
       return ParserResult.failure(
@@ -158,7 +158,6 @@ class DocumentImportPipeline {
       final result = await parser.parse(filePath);
       stopwatch.stop();
 
-      // Wrap result with pipeline-level timing
       if (result.isSuccess) {
         return ParserResult.success(
           content: result.content,
