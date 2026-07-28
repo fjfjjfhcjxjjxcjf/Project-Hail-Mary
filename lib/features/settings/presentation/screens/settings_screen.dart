@@ -130,6 +130,25 @@ class SettingsScreen extends ConsumerWidget {
           ),
 
           // About section
+          // Glossary Management section
+          const Divider(height: 32, indent: 16, endIndent: 16),
+          _SectionHeader(title: 'Translation Memory'),
+          _SettingsTile(
+            icon: Icons.book,
+            title: 'Glossary',
+            subtitle: 'Manage consistent translations for names & terms',
+            onTap: () {
+              showDialog(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Glossary'),
+                  content: const Text('Manage terms that should always translate consistently.'),
+                  actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+                ),
+              );
+            },
+          ),
+
           _SectionHeader(title: 'About'),
           _SettingsTile(
             icon: Icons.info,

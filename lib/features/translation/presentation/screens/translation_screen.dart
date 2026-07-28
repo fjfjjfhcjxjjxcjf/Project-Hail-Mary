@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/data/languages.dart';
+import '../../data/services/export_service.dart';
 import '../../../../core/widgets/language_picker.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../../document_import/domain/entities/document_content.dart';
@@ -13,15 +14,6 @@ import '../../domain/entities/translation_job.dart';
 import '../../domain/entities/ai_provider.dart';
 import '../providers/translation_job_provider.dart';
 import '../providers/ai_providers_provider.dart';
-import '../../data/services/export_service.dart';
-import '../../data/services/glossary_service.dart';
-import 'package:go_router/go_router.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart';
-import 'package:permission_handler/permission_handler.dart';
-import 'package:share_plus/share_plus.dart';
-import 'package:syncfusion_flutter_pdf/pdf.dart';
-import 'package:path_provider/path_provider.dart';
 
 class TranslationScreen extends ConsumerStatefulWidget {
   const TranslationScreen({super.key});
@@ -30,13 +22,7 @@ class TranslationScreen extends ConsumerStatefulWidget {
   ConsumerState<TranslationScreen> createState() => _TranslationScreenState();
 }
 
-
 class _TranslationScreenState extends ConsumerState<TranslationScreen> {
-  // Export and Glossary state
-  String _selectedExportFormat = 'txt';
-  String _exportDirection = 'ltr';
-  final GlossaryService _glossaryService = GlossaryService();
-
   late String _sourceLanguage;
   late String _targetLanguage;
   TranslationProfile _selectedProfile = TranslationProfile.balanced;
@@ -294,14 +280,102 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     );
   }
 
+  /// Debug log panel widget (temporary diagnostic tool).
 
-
+  /// Show export dialog with format and direction options.
   void _showExportDialog() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Export: Select format and direction')),
+    final job = ref.read(translationJobProvider.notifier).currentJob;
+    if (job == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No translation to export')),
+      );
+      return;
+    }
+
+    String selectedFormat = 'txt';
+    String selectedDirection = 'ltr';
+
+    final translatedText = job.chunks
+        .where((c) => c.isComplete)
+        .map((c) => c.translatedText)
+        .join('\n\n');
+
+    if (translatedText.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No translated text available')),
+      );
+      return;
+    }
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Export Translation'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Format:', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(label: const Text('TXT'), selected: selectedFormat == 'txt', onSelected: (_) => setDialogState(() => selectedFormat = 'txt')),
+                  ChoiceChip(label: const Text('PDF'), selected: selectedFormat == 'pdf', onSelected: (_) => setDialogState(() => selectedFormat = 'pdf')),
+                  ChoiceChip(label: const Text('DOCX'), selected: selectedFormat == 'docx', onSelected: (_) => setDialogState(() => selectedFormat = 'docx')),
+                  ChoiceChip(label: const Text('EPUB'), selected: selectedFormat == 'epub', onSelected: (_) => setDialogState(() => selectedFormat = 'epub')),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Text('Text Direction:', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(label: const Text('LTR'), selected: selectedDirection == 'ltr', onSelected: (_) => setDialogState(() => selectedDirection = 'ltr')),
+                  ChoiceChip(label: const Text('RTL'), selected: selectedDirection == 'rtl', onSelected: (_) => setDialogState(() => selectedDirection = 'rtl')),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _performExport(format: selectedFormat, direction: selectedDirection, fileName: job.documentName);
+              },
+              child: const Text('Export'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
+  /// Perform the actual export.
+  Future<void> _performExport({required String format, required String direction, required String fileName}) async {
+    final job = ref.read(translationJobProvider.notifier).currentJob;
+    if (job == null) return;
+    try {
+      switch (format) {
+        case 'txt': await ExportService.exportToTxt(job: job, direction: direction); break;
+        case 'pdf': await ExportService.exportToPdf(job: job, direction: direction); break;
+        case 'docx': await ExportService.exportToDocx(job: job, direction: direction); break;
+        case 'epub': await ExportService.exportToEpub(job: job, direction: direction); break;
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Exported as ${format.toUpperCase()}')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export failed: $e')));
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     _initFromSettings();
 
@@ -609,7 +683,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
                       child: isTranslating
                           ? FilledButton.icon(
                               onPressed: () {
-                                debugPrint('UI', 'Cancel button pressed');
+                                debugPrint('Cancel button pressed');
                                 ref.read(translationJobProvider.notifier).cancel();
                               },
                               icon: const Icon(Icons.stop),

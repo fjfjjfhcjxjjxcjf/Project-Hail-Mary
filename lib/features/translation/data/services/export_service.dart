@@ -70,10 +70,10 @@ class ExportService {
     // Skip separator line (syncfusion offset types differ)
 
     // Draw text with direction
-    final textFormat = PdfTextFormat();
-    textFormat.lineSpacing = 18;
+    
+    // textFormat removed.lineSpacing = 18;
     if (direction == 'rtl') {
-      textFormat.textDirection = PdfTextDirection.rightToLeft;
+      // textFormat removed.textDirection = PdfTextDirection.rightToLeft;
     }
 
     final lines = text.split('\n');
