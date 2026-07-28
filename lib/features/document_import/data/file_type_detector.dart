@@ -89,7 +89,7 @@ class FileTypeDetector {
   /// Detect file type from file path.
   Future<FileTypeDetection> detect(String filePath) async {
     final ext = filePath.split('.').last.toLowerCase();
-    final extFormat = _extToFormat[ext];
+    final extFormat = extToFormat[ext];
 
     // Try magic bytes
     String? magicFormat;
@@ -140,7 +140,7 @@ class FileTypeDetector {
   /// Detect file type from bytes (no file path needed).
   FileTypeDetection detectFromBytes(List<int> bytes, String extension) {
     final ext = extension.toLowerCase();
-    final extFormat = _extToFormat[ext];
+    final extFormat = extToFormat[ext];
     final magicFormat = _matchMagicBytes(bytes);
 
     if (magicFormat != null && extFormat != null && magicFormat == extFormat) {

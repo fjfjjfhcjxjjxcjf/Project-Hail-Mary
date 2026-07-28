@@ -1,4 +1,4 @@
-import '../entities/document_content.dart';
+import 'document_content.dart';
 
 /// Typed import error types — no generic exceptions to UI.
 enum ImportErrorType {
