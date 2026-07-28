@@ -21,9 +21,33 @@ const AiProvider kGoogleFreeProvider = AiProvider(
   maxContextLength: 5000,
 );
 
+/// Hardcoded Google Cloud Translation provider (free tier with limits).
+const AiProvider kGoogleCloudFreeProvider = AiProvider(
+  id: 'google-cloud-free-hardcoded',
+  name: 'Google Cloud Translate (Free Tier)',
+  type: ProviderType.googleAI,
+  baseUrl: 'https://translation.googleapis.com',
+  models: ['nmt'], // Neural Machine Translation
+  selectedModel: 'nmt',
+  isActive: true,
+  supportsStreaming: false,
+  supportsVision: false,
+  maxContextLength: 500000, // 500k chars/month free tier
+  isFreeTier: true,
+  freeTierDetails: '500,000 characters/month free. Requires API Key.',
+);
+
+/// List of pre-configured free tier providers with usage limits.
+const List<AiProvider> kFreeProviders = [
+  kGoogleFreeProvider,
+  kGoogleCloudFreeProvider,
+];
+
 /// Pre-configured default providers that ship with the app.
 /// NOTE: Google Free is NOT in this list — it's hardcoded as the always-available default.
 List<AiProvider> get _defaultProviders => [
+  // Don't add kGoogleFreeProvider or kGoogleCloudFreeProvider here,
+  // they are managed separately as hardcoded free providers.
   AiProvider(
     id: 'openai-default',
     name: 'OpenAI',
@@ -236,8 +260,8 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
 
   List<AiProvider> get activeProviders {
     final userProviders = state.providers.where((p) => p.isActive && p.apiKey.isNotEmpty).toList();
-    // Always include Google Free as the first (default) provider
-    return [kGoogleFreeProvider, ...userProviders];
+    // Always include free providers at the top
+    return [...kFreeProviders, ...userProviders];
   }
 
   AiProvider? getById(String id) => state.getProvider(id);

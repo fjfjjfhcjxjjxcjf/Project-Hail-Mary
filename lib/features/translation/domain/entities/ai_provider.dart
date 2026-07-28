@@ -32,6 +32,9 @@ class AiProvider with _$AiProvider {
     @Default({}) Map<String, String> headers,
     @Default('') String endpointOverride,
     @Default('') String customModelName,
+    // Free tier support
+    @Default(false) bool isFreeTier,
+    @Default('') String freeTierDetails,
   }) = _AiProvider;
 
   factory AiProvider.fromJson(Map<String, dynamic> json) => _$AiProviderFromJson(json);
