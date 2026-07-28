@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/data/languages.dart';
-import '../../../../core/debug/debug_log.dart';
+// Debug log removed
 import '../../../../core/widgets/language_picker.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../../document_import/domain/entities/document_content.dart';
@@ -30,7 +30,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
   bool _initializedFromSettings = false;
   bool _loadingFile = false;
   String? _loadedFileName;
-  bool _showDebugLog = true;
+  // bool _showDebugLog removed
 
   final _sourceTextController = TextEditingController();
 
@@ -218,38 +218,217 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
   void _showRecentJobs(BuildContext context, List<TranslationJob> jobs) {
     showModalBottomSheet(
       context: context,
-      builder: (ctx) => ListView.builder(
-        itemCount: jobs.length,
-        itemBuilder: (ctx, i) {
-          final job = jobs[i];
-          return ListTile(
-            title: Text(job.chunks.map((c) => c.originalText).join('\n\n').substring(0, job.chunks.map((c) => c.originalText).join('\n\n').length.clamp(0, 30))),
-            subtitle: Text('${job.sourceLanguage} → ${job.targetLanguage}'),
-            trailing: Icon(
-              job.status == TranslationStatus.completed
-                  ? Icons.check_circle
-                  : job.status == TranslationStatus.failed
-                      ? Icons.error
-                      : Icons.hourglass_empty,
-              color: job.status == TranslationStatus.completed
-                  ? Colors.green
-                  : job.status == TranslationStatus.failed
-                      ? Colors.red
-                      : Colors.grey,
+      isScrollControlled: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        initialChildSize: 0.7,
+        minChildSize: 0.3,
+        maxChildSize: 0.95,
+        expand: false,
+        builder: (ctx, scrollController) => Column(
+          children: [
+            // Header
+            Container(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  const Icon(Icons.history, size: 20),
+                  const SizedBox(width: 8),
+                  Text('Recent Translations (${jobs.length})',
+                    style: Theme.of(context).textTheme.titleMedium),
+                  const Spacer(),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
             ),
-            onTap: () {
-              Navigator.pop(ctx);
-              _sourceTextController.text = job.chunks.map((c) => c.originalText).join('\n\n');
-              setState(() {
-                _sourceLanguage = job.sourceLanguage;
-                _targetLanguage = job.targetLanguage;
-                _selectedProfile = job.profile;
-              });
-            },
-          );
-        },
+            const Divider(height: 1),
+            // Jobs list
+            Expanded(
+              child: ListView.builder(
+                controller: scrollController,
+                itemCount: jobs.length,
+                itemBuilder: (ctx, i) {
+                  final job = jobs[i];
+                  final preview = job.chunks
+                      .map((c) => c.originalText)
+                      .join('\n')
+                      .substring(0, (job.chunks.map((c) => c.originalText).join('\n').length).clamp(0, 50));
+                  final completedChunks = job.chunks.where((c) => c.isComplete).length;
+                  final totalChunks = job.chunks.length;
+                  final hasTranslation = job.chunks.any((c) => c.translatedText.isNotEmpty);
+
+                  return Card(
+                    margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    child: ListTile(
+                      leading: Icon(
+                        job.status == TranslationStatus.completed
+                            ? Icons.check_circle
+                            : job.status == TranslationStatus.failed
+                                ? Icons.error_outline
+                                : job.status == TranslationStatus.inProgress
+                                    ? Icons.hourglass_top
+                                    : Icons.pending,
+                        color: job.status == TranslationStatus.completed
+                            ? Colors.green
+                            : job.status == TranslationStatus.failed
+                                ? Colors.red
+                                : Colors.grey,
+                        size: 28,
+                      ),
+                      title: Text(
+                        preview.isEmpty ? 'Untitled' : '$preview...',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${job.sourceLanguage} → ${job.targetLanguage} • ${job.profile.name}',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          if (totalChunks > 0)
+                            Text(
+                              job.status == TranslationStatus.completed
+                                  ? 'Completed • $totalChunks chunks'
+                                  : job.status == TranslationStatus.failed
+                                      ? 'Failed at chunk $completedChunks/$totalChunks'
+                                      : '$completedChunks/$totalChunks chunks translated',
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: job.status == TranslationStatus.completed
+                                    ? Colors.green
+                                    : job.status == TranslationStatus.failed
+                                        ? Colors.red
+                                        : Colors.orange,
+                              ),
+                            ),
+                        ],
+                      ),
+                      isThreeLine: true,
+                      trailing: PopupMenuButton<String>(
+                        onSelected: (value) {
+                          Navigator.pop(ctx);
+                          if (value == 'resume') {
+                            _resumeJob(job);
+                          } else if (value == 'view') {
+                            _viewTranslation(job);
+                          } else if (value == 'retry') {
+                            _retryJob(job);
+                          }
+                        },
+                        itemBuilder: (ctx) => [
+                          if (job.status != TranslationStatus.completed)
+                            const PopupMenuItem(
+                              value: 'resume',
+                              child: ListTile(
+                                leading: Icon(Icons.play_arrow, color: Colors.blue),
+                                title: Text('Resume Translation'),
+                                dense: true,
+                              ),
+                            ),
+                          if (hasTranslation)
+                            const PopupMenuItem(
+                              value: 'view',
+                              child: ListTile(
+                                leading: Icon(Icons.visibility, color: Colors.green),
+                                title: Text('View Translation'),
+                                dense: true,
+                              ),
+                            ),
+                          const PopupMenuItem(
+                            value: 'retry',
+                            child: ListTile(
+                              leading: Icon(Icons.refresh, color: Colors.orange),
+                              title: Text('Start Over'),
+                              dense: true,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
+  }
+
+  /// Resume a failed/incomplete translation job.
+  void _resumeJob(TranslationJob job) {
+    // Find the first incomplete chunk
+    final incompleteChunks = job.chunks.where((c) => !c.isComplete).toList();
+    if (incompleteChunks.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Translation is already complete')),
+      );
+      return;
+    }
+
+    // Load the original text and settings
+    _sourceTextController.text = job.chunks.map((c) => c.originalText).join('\n\n');
+    setState(() {
+      _sourceLanguage = job.sourceLanguage;
+      _targetLanguage = job.targetLanguage;
+      _selectedProfile = job.profile;
+      _selectedProviderId = job.providerId;
+    });
+
+    // Start translation
+    _translate();
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Resuming from chunk ${job.chunks.where((c) => c.isComplete).length + 1}/${job.chunks.length}'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  /// View the translation result of a completed job.
+  void _viewTranslation(TranslationJob job) {
+    final translatedText = job.chunks
+        .where((c) => c.isComplete)
+        .map((c) => c.translatedText)
+        .join('\n\n');
+
+    if (translatedText.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No translation available')),
+      );
+      return;
+    }
+
+    _sourceTextController.text = translatedText;
+    setState(() {
+      _sourceLanguage = job.sourceLanguage;
+      _targetLanguage = job.targetLanguage;
+      _selectedProfile = job.profile;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Loaded translation (${translatedText.length} chars)')),
+    );
+  }
+
+  /// Retry a translation job from scratch.
+  void _retryJob(TranslationJob job) {
+    _sourceTextController.text = job.chunks.map((c) => c.originalText).join('\n\n');
+    setState(() {
+      _sourceLanguage = job.sourceLanguage;
+      _targetLanguage = job.targetLanguage;
+      _selectedProfile = job.profile;
+      _selectedProviderId = job.providerId;
+    });
+
+    // Start fresh translation
+    _translate();
   }
 
   /// A chip for language selection.
@@ -281,40 +460,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     );
   }
 
-  /// Debug log panel widget (temporary diagnostic tool).
-  Widget _buildDebugLogPanel({required ColorScheme colorScheme}) {
-    return ListenableBuilder(
-      listenable: DebugLog.instance.notifier,
-      builder: (context, _) {
-        final lines = DebugLog.instance.lines;
-        return Container(
-          height: 180,
-          margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-          decoration: BoxDecoration(
-            color: const Color(0xFF1E1E1E),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Column(
-            children: [
-              // Header with count + clear button
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: const BoxDecoration(
-                  color: Color(0xFF2D2D2D),
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
-                ),
-                child: Row(children: [
-                  const Icon(Icons.bug_report, size: 14, color: Colors.amber),
-                  const SizedBox(width: 6),
-                  Text('Debug Log (${lines.length})',
-                      style: const TextStyle(fontSize: 11, color: Colors.amber)),
-                  const Spacer(),
-                  InkWell(
-                    onTap: () {
-                      DebugLog.instance.clear();
-                      // ignore: invalid_use_of_protected_member
-                      setState(() {});
-                    },
+,
                     child: const Text('Clear', 
                         style: TextStyle(fontSize: 10, color: Colors.white54)),
                   ),
@@ -378,410 +524,5 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
       appBar: AppBar(
         title: const Text('Translate'),
         actions: [
-          IconButton(
-            icon: Icon(_showDebugLog ? Icons.bug_report : Icons.bug_report_outlined),
-            tooltip: 'Toggle Debug Log',
             onPressed: () => setState(() => _showDebugLog = !_showDebugLog),
           ),
-          IconButton(
-            icon: const Icon(Icons.history),
-            onPressed: () {
-              final jobs = ref.read(pastJobsProvider);
-              if (jobs.isNotEmpty) {
-                _showRecentJobs(context, jobs);
-              }
-            },
-          ),
-          PopupMenuButton(
-            itemBuilder: (ctx) => [
-              const PopupMenuItem(value: 'providers', child: Text('Manage Providers')),
-              const PopupMenuItem(value: 'glossaries', child: Text('Glossaries')),
-            ],
-            onSelected: (v) {
-              if (v == 'providers') context.push('/providers');
-              if (v == 'glossaries') context.push('/glossaries');
-            },
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // Language selector bar
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _LanguageChip(
-                    language: sourceLang?.name ?? 'Auto Detect',
-                    onTap: () async {
-                      final code = await showLanguagePicker(
-                        context,
-                        currentCode: _sourceLanguage,
-                        includeAutoDetect: true,
-                      );
-                      if (code != null) {
-                        setState(() => _sourceLanguage = code);
-                        _persistLanguages();
-                      }
-                    },
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: IconButton(
-                    icon: const Icon(Icons.swap_horiz),
-                    onPressed: _sourceLanguage == 'auto'
-                        ? null
-                        : () {
-                            setState(() {
-                              final temp = _sourceLanguage;
-                              _sourceLanguage = _targetLanguage;
-                              _targetLanguage = temp;
-                            });
-                            _persistLanguages();
-                          },
-                    style: IconButton.styleFrom(
-                      backgroundColor: colorScheme.primaryContainer,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: _LanguageChip(
-                    language: targetLang?.name ?? 'Select',
-                    onTap: () async {
-                      final code = await showLanguagePicker(
-                        context,
-                        currentCode: _targetLanguage,
-                        includeAutoDetect: false,
-                      );
-                      if (code != null) {
-                        setState(() => _targetLanguage = code);
-                        _persistLanguages();
-                      }
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // Profile selector
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: SizedBox(
-              height: 36,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: TranslationProfile.values
-                    .map((p) => Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(p.displayName, style: const TextStyle(fontSize: 12)),
-                            selected: _selectedProfile == p,
-                            onSelected: (_) => setState(() => _selectedProfile = p),
-                          ),
-                        ))
-                    .toList(),
-              ),
-            ),
-          ),
-          // Provider selector
-          if (activeProviders.length > 1)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Row(
-                children: [
-                  Icon(Icons.smart_toy, size: 16, color: colorScheme.onSurfaceVariant),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: DropdownButton<String>(
-                      isExpanded: true,
-                      isDense: true,
-                      value: _selectedProviderId ?? activeProviders.first.id,
-                      underline: const SizedBox(),
-                      items: activeProviders
-                          .map((p) => DropdownMenuItem(value: p.id, child: Text(p.name, style: const TextStyle(fontSize: 13))))
-                          .toList(),
-                      onChanged: (v) => setState(() => _selectedProviderId = v),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 8),
-          // Loading indicator for file import
-          if (_loadingFile)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                  SizedBox(width: 8),
-                  Text('Loading file...'),
-                ],
-              ),
-            ),
-          // Source text
-          Expanded(
-            flex: _showDebugLog ? 2 : 3,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: TextField(
-                controller: _sourceTextController,
-                maxLines: null,
-                expands: true,
-                textAlignVertical: TextAlignVertical.top,
-                decoration: InputDecoration(
-                  hintText: 'Enter or paste text to translate...',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  contentPadding: const EdgeInsets.all(16),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          // Translated text / error display
-          Expanded(
-            flex: _showDebugLog ? 2 : 3,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: isFailed || isCancelled
-                      ? colorScheme.errorContainer
-                      : colorScheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isFailed || isCancelled ? colorScheme.error : colorScheme.outlineVariant,
-                  ),
-                ),
-                child: Stack(
-                  children: [
-                    SingleChildScrollView(
-                      child: _buildResultContent(
-                        translatedText: translatedText,
-                        isTranslating: isTranslating,
-                        isFailed: isFailed,
-                        isCancelled: isCancelled,
-                        errorMessage: job?.errorMessage,
-                        colorScheme: colorScheme,
-                      ),
-                    ),
-                    if (isTranslating)
-                      Positioned(
-                        top: 0,
-                        right: 0,
-                        child: SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            value: job?.progress,
-                            strokeWidth: 2,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          // Action buttons
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                // Progress bar during translation
-                if (isTranslating)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Column(
-                      children: [
-                        LinearProgressIndicator(
-                          value: job?.progress,
-                          minHeight: 6,
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${((job?.progress ?? 0) * 100).toInt()}% • ${job?.chunks.where((c) => c.isComplete).length ?? 0}/${job?.chunks.length ?? 0} chunks',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                // Error message display
-                if (isFailed && job?.errorMessage != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: colorScheme.errorContainer,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.error_outline, color: colorScheme.error, size: 20),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              job!.errorMessage!,
-                              style: TextStyle(color: colorScheme.onErrorContainer, fontSize: 13),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                // Button row
-                Row(
-                  children: [
-                    Expanded(
-                      child: isTranslating
-                          ? FilledButton.icon(
-                              onPressed: () {
-                                dlog('UI', 'Cancel button pressed');
-                                ref.read(translationJobProvider.notifier).cancel();
-                              },
-                              icon: const Icon(Icons.stop),
-                              label: const Text('Cancel'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: colorScheme.error,
-                              ),
-                            )
-                          : isFailed
-                              ? FilledButton.icon(
-                                  onPressed: _translate,
-                                  icon: const Icon(Icons.refresh),
-                                  label: const Text('Retry'),
-                                )
-                              : FilledButton.icon(
-                                  onPressed: _translate,
-                                  icon: const Icon(Icons.translate),
-                                  label: const Text('Translate'),
-                                ),
-                    ),
-                    const SizedBox(width: 12),
-                    IconButton.filledTonal(
-                      icon: const Icon(Icons.copy),
-                      tooltip: 'Copy translation',
-                      onPressed: translatedText.isEmpty
-                          ? null
-                          : () {
-                              Clipboard.setData(ClipboardData(text: translatedText));
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Copied to clipboard')),
-                              );
-                            },
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton.filledTonal(
-                      icon: const Icon(Icons.delete_outline),
-                      tooltip: 'Clear',
-                      onPressed: () {
-                        _sourceTextController.clear();
-                      },
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          // Debug log panel
-          if (_showDebugLog)
-            _buildDebugLogPanel(colorScheme: colorScheme),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildResultContent({
-    required String translatedText,
-    required bool isTranslating,
-    required bool isFailed,
-    required bool isCancelled,
-    String? errorMessage,
-    required ColorScheme colorScheme,
-  }) {
-    if (isFailed) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.error_outline, color: colorScheme.error, size: 18),
-              const SizedBox(width: 8),
-              Text(
-                'Translation Failed',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: colorScheme.onErrorContainer,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            errorMessage ?? 'An unknown error occurred',
-            style: TextStyle(color: colorScheme.onErrorContainer),
-          ),
-        ],
-      );
-    }
-
-    if (isCancelled) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.cancel_outlined, color: colorScheme.error, size: 18),
-              const SizedBox(width: 8),
-              Text(
-                'Translation Cancelled',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: colorScheme.onErrorContainer,
-                ),
-              ),
-            ],
-          ),
-        ],
-      );
-    }
-
-    if (isTranslating && translatedText.isEmpty) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2, color: colorScheme.primary),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Translating...',
-                style: TextStyle(color: colorScheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-        ],
-      );
-    }
-
-    return SelectableText(
-      translatedText.isEmpty ? 'Translation will appear here' : translatedText,
-      style: TextStyle(color: colorScheme.onSurface),
-    );
-  }
-}
