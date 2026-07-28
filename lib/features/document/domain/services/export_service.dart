@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'package:logger/logger/logger.dart';
+import 'package:logger/logger.dart';
 import '../entities/document_analysis.dart';
 
 /// Export format options.
@@ -55,12 +55,12 @@ class HtmlExporter implements DocumentExporter {
 
   @override
   Future<ExportResult> export(DocumentAnalysis analysis, ExportConfig config) async {
-    _logger.i('Exporting as HTML: ${analysis.documentName}');
+    _logger.i('Exporting as HTML: ${analysis.filePath}');
 
     final buffer = StringBuffer();
     buffer.writeln('<!DOCTYPE html>');
     buffer.writeln('<html><head><meta charset="UTF-8">');
-    buffer.writeln('<title>${analysis.documentName}</title>');
+    buffer.writeln('<title>${analysis.filePath}</title>');
     buffer.writeln('<style>body{font-family:sans-serif;max-width:800px;margin:auto;padding:20px;}</style>');
     buffer.writeln('</head><body>');
 
@@ -102,7 +102,7 @@ class TxtExporter implements DocumentExporter {
 
   @override
   Future<ExportResult> export(DocumentAnalysis analysis, ExportConfig config) async {
-    _logger.i('Exporting as TXT: ${analysis.documentName}');
+    _logger.i('Exporting as TXT: ${analysis.filePath}');
 
     final buffer = StringBuffer();
     int blockCount = 0;

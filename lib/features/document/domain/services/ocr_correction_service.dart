@@ -39,13 +39,13 @@ class OcrCorrectionService {
   String _fixContextualMistakes(String text) {
     // Fix "O" vs "0" in numbers
     final numberPattern = RegExp(r'\b(\d[Oo]\d)\b');
-    fixed = text.replaceAllMapped(numberPattern, (match) {
+    String result = text.replaceAllMapped(numberPattern, (match) {
       return match.group(0)!.replaceAll('O', '0').replaceAll('o', '0');
     });
 
     // Fix "I" vs "l" in words (lowercase l often misread as I)
     // Only fix when "I" appears in middle of lowercase word
-    fixed = fixed.replaceAllMapped(RegExp(r'(?<=[a-z])I(?=[a-z])'), (match) {
+    result = result.replaceAllMapped(RegExp(r'(?<=[a-z])I(?=[a-z])'), (match) {
       return 'l';
     });
 
@@ -53,12 +53,12 @@ class OcrCorrectionService {
     final commonWords = ['the', 'this', 'that', 'with', 'from', 'they', 'them', 'then', 'than'];
     for (final word in commonWords) {
       final pattern = RegExp(word.replaceAll('l', '[lI1]'), caseSensitive: false);
-      fixed = fixed.replaceAllMapped(pattern, (match) {
+      result = result.replaceAllMapped(pattern, (match) {
         return word;
       });
     }
 
-    return fixed;
+    return result;
   }
 
   /// Fix common word-level OCR mistakes.
@@ -96,7 +96,7 @@ class OcrCorrectionService {
     fixed = fixed.replaceAll(RegExp(r'\s+([.,!?;:])'), r'$1');
 
     // Fix missing space after punctuation
-    fixed = fixed.replaceAllMapped(RegExp(r'([.,!?])([A-Za-z])'), (match) {
+    result = result.replaceAllMapped(RegExp(r'([.,!?])([A-Za-z])'), (match) {
       return '${match.group(1)} ${match.group(2)}';
     });
 

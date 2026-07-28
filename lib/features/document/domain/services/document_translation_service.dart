@@ -132,7 +132,7 @@ class DocumentTranslationService {
       final word = words[i].replaceAll(RegExp(r'[^\w]'), '');
       if (word.isEmpty) continue;
 
-      final isFirstWord = i == 0 || (i > 0 && words[i - 1].endsWith(RegExp(r'[.!?]')));
+      final isFirstWord = i == 0 || (i > 0 && words[i - 1].contains(RegExp(r'[.!?]$')));
       if (word[0] == word[0].toUpperCase() && word[0] != word[0].toLowerCase() && !isFirstWord) {
         if (word.length > 1 && !_isCommonWord(word)) {
           terms.add(word);
