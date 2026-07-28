@@ -24,12 +24,12 @@ class CostOptimizer {
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
 
   /// Provider cost tiers (cost per 1K characters).
-  static const Map<ProviderType, double> _costTiers = {
+  final Map<ProviderType, double> _costTiers = {
     ProviderType.googleFree: 0.0,
-    ProviderType.openAI: 0.03,
-    ProviderType.anthropic: 0.025,
-    ProviderType.google: 0.02,
-    ProviderType.deepSeek: 0.005,
+    ProviderType.openai: 0.03,
+    ProviderType.claude: 0.025,
+    ProviderType.googleAI: 0.02,
+    ProviderType.deepseek: 0.005,
   };
 
   /// Estimate cost for a translation job.

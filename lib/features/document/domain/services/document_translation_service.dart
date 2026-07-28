@@ -30,7 +30,7 @@ class DocumentTranslationService {
     TranslationProfile profile = TranslationProfile.balanced,
     void Function(double progress, String status)? onProgress,
   }) async {
-    _logger.i('Starting document translation: ${analysis.documentName}');
+    _logger.i('Starting document translation: ${analysis.filePath}');
 
     // 1. Auto-detect existing terminology from previous translations
     _terminologyService.autoDetectTerms(analysis);
@@ -100,9 +100,6 @@ class DocumentTranslationService {
 
     final result = analysis.copyWith(
       pages: updatedPages,
-      status: AnalysisStatus.completed,
-      progress: 1.0,
-      completedAt: DateTime.now(),
     );
 
     _logger.i('Translation complete: $translatedBlocks blocks translated');

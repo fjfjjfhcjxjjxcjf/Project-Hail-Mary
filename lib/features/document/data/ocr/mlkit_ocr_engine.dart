@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:logger/logger.dart';
@@ -40,7 +41,7 @@ class MlKitOcrEngine implements OcrEngine {
     if (_recognizer == null) await initialize();
 
     final inputImage = InputImage.fromBytes(
-      bytes: imageBytes,
+      bytes: Uint8List.fromList(imageBytes),
       metadata: InputImageMetadata(
         size: Size.zero,
         rotation: InputImageRotation.rotation0deg,

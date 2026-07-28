@@ -45,15 +45,15 @@ class HtmlReconstructor implements DocumentReconstructor {
     required DocumentAnalysis analysis,
     required ReconstructionConfig config,
   }) async {
-    _logger.i('Reconstructing document as HTML: ${analysis.documentName}');
+    _logger.i('Reconstructing document as HTML: ${analysis.filePath}');
     
     final buffer = StringBuffer();
     buffer.writeln('<!DOCTYPE html>');
-    buffer.writeln('<html lang="${analysis.targetLanguage}">');
+    buffer.writeln('<html lang="en">');
     buffer.writeln('<head>');
     buffer.writeln('<meta charset="UTF-8">');
     buffer.writeln('<meta name="viewport" content="width=device-width, initial-scale=1.0">');
-    buffer.writeln('<title>${analysis.documentName} - Translated</title>');
+    buffer.writeln('<title>${analysis.filePath} - Translated</title>');
     buffer.writeln('<style>');
     buffer.writeln(_getDefaultStyles());
     buffer.writeln('</style>');

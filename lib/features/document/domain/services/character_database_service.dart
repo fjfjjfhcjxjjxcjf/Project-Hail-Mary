@@ -75,7 +75,7 @@ class CharacterDatabaseService {
           nicknames: existing.nicknames,
           honorific: existing.honorific,
           translatedName: existing.translatedName.isEmpty && translated != null
-              ? _extractFirstProperNoun(translated) ?? ''
+              ? _extractFirstProperNouns(translated) ?? ''
               : existing.translatedName,
           relationships: existing.relationships,
           mentionCount: existing.mentionCount + 1,
@@ -88,7 +88,7 @@ class CharacterDatabaseService {
         final profile = CharacterProfile(
           id: _uuid.v4(),
           name: name,
-          translatedName: translated != null ? _extractFirstProperNoun(translated) ?? '' : '',
+          translatedName: translated != null ? _extractFirstProperNouns(translated) ?? '' : '',
           mentionCount: 1,
           firstAppearancePage: pageNumber,
           lastAppearancePage: pageNumber,
@@ -106,7 +106,7 @@ class CharacterDatabaseService {
       final word = words[i].replaceAll(RegExp(r'[^\w]'), '');
       if (word.isEmpty || word.length < 2) continue;
 
-      final isFirstWord = i == 0 || (i > 0 && words[i - 1].endsWith(RegExp(r'[.!?]')));
+      final isFirstWord = i == 0 || (i > 0 && words[i - 1].contains(RegExp(r'[.!?]$')));
       if (word[0] == word[0].toUpperCase() && word[0] != word[0].toLowerCase() && !isFirstWord) {
         if (!_isCommonWord(word)) {
           terms.add(word);
