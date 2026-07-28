@@ -204,7 +204,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     final providerId = _selectedProviderId ?? activeProviders.firstOrNull?.id;
     final provider = activeProviders.firstWhere((p) => p.id == providerId);
 
-    ref.read(translationJobProvider.notifier).start(
+    rref.read(translationJobProvider.notifier).start(
       text: text,
       sourceLanguage: _sourceLanguage,
       targetLanguage: _targetLanguage,
@@ -284,7 +284,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
   /// Show export dialog with format and direction options.
   void _showExportDialog() {
-    final job = ef.watch(translationJobProvider);
+    final job = ref.watch(translationJobProvider);
     if (job == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('No translation to export')),
@@ -356,7 +356,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
   /// Perform the actual export.
   Future<void> _performExport({required String format, required String direction, required String fileName}) async {
-    final job = ef.watch(translationJobProvider);
+    final job = ref.watch(translationJobProvider);
     if (job == null) return;
     try {
       switch (format) {
@@ -380,7 +380,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     _initFromSettings();
 
     final colorScheme = Theme.of(context).colorScheme;
-    final job = ref.watch(translationJobProvider);
+    final job = rref.watch(translationJobProvider);
     final activeProviders = ref.watch(activeProvidersProvider);
 
     // Handle incoming file from document picker (deferred to after first build)
@@ -394,7 +394,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     final isCancelled = job?.status == TranslationStatus.cancelled;
 
     final translatedText = job?.status == TranslationStatus.completed
-        ? ref.read(translationJobProvider.notifier).getTranslatedText()
+        ? rref.read(translationJobProvider.notifier).getTranslatedText()
         : job?.status == TranslationStatus.inProgress
             ? job!.chunks
                 .where((c) => c.isComplete)
@@ -684,7 +684,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
                           ? FilledButton.icon(
                               onPressed: () {
                                 debugPrint('Cancel button pressed');
-                                ref.read(translationJobProvider.notifier).cancel();
+                                rref.read(translationJobProvider.notifier).cancel();
                               },
                               icon: const Icon(Icons.stop),
                               label: const Text('Cancel'),

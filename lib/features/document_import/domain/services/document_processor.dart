@@ -95,7 +95,7 @@ class DocumentProcessor {
       tables: tables,
       footnotes: footnotes,
       references: references,
-      eadingDirection: DocumentReadingDirection.ltr,
+      readingDirection: DocumentReadingDirection.ltr,
     );
   }
 }
