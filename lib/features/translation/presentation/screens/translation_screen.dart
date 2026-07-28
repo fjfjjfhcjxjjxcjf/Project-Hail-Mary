@@ -104,11 +104,15 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
         final pageInfo = content.hasPages
             ? ' (${content.pages.length} pages)'
             : '';
+        final warnMsg = result.hasWarnings
+            ? ' (${result.warnings.length} warnings)'
+            : '';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Loaded ${_loadedFileName ?? "file"}$info — '
-              '${content.totalCharacters} chars',
+              'Loaded ${_loadedFileName ?? "file"}$info$warnMsg — '
+              '${content.totalCharacters} chars '
+              '(${result.elapsedTime.inMilliseconds}ms)',
             ),
           ),
         );

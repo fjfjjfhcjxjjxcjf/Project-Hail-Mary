@@ -1,62 +1,81 @@
-/// Represents the extracted content from any document format.
-/// This is the single input type that [TranslationScreen] receives.
-class DocumentContent {
-  /// Full extracted text (plain text representation).
-  final String extractedText;
+import 'dart:io';
+import 'dart:convert';
 
-  /// Individual pages, if the document has page structure.
-  final List<DocumentPageContent> pages;
+/// Reading direction detected in the document.
+enum DocumentReadingDirection { ltr, rtl, vertical, auto }
 
-  /// Images extracted from the document (e.g., comic panels, embedded images).
-  final List<DocumentImage> images;
-
-  /// Document metadata (title, author, format info, etc.).
-  final Map<String, String> metadata;
-
-  /// Detected reading direction of the source text.
+/// Comprehensive metadata for an imported document.
+class DocumentMetadata {
+  final String? title;
+  final String? author;
+  final String? detectedLanguage;
+  final int pageCount;
   final DocumentReadingDirection readingDirection;
+  final int fileSizeBytes;
+  final String? checksum;
+  final String parserUsed;
+  final DateTime importedAt;
 
-  /// Detected or provided source language code (e.g., 'en', 'ja').
-  final String? sourceLanguage;
-
-  /// Original file name.
-  final String fileName;
-
-  /// Original file extension.
-  final String fileExtension;
-
-  const DocumentContent({
-    required this.extractedText,
-    this.pages = const [],
-    this.images = const [],
-    this.metadata = const {},
+  const DocumentMetadata({
+    this.title,
+    this.author,
+    this.detectedLanguage,
+    this.pageCount = 0,
     this.readingDirection = DocumentReadingDirection.ltr,
-    this.sourceLanguage,
-    required this.fileName,
-    required this.fileExtension,
+    this.fileSizeBytes = 0,
+    this.checksum,
+    required this.parserUsed,
+    required this.importedAt,
   });
 
-  /// Whether this document contains images (e.g., comics, scanned docs).
-  bool get hasImages => images.isNotEmpty;
+  Map<String, String> toMap() => {
+        if (title != null) 'title': title!,
+        if (author != null) 'author': author!,
+        if (detectedLanguage != null) 'language': detectedLanguage!,
+        'pages': pageCount.toString(),
+        'readingDirection': readingDirection.name,
+        'fileSize': _formatSize(fileSizeBytes),
+        if (checksum != null) 'checksum': checksum!,
+        'parser': parserUsed,
+        'imported': importedAt.toIso8601String(),
+      };
 
-  /// Whether this document has page-level structure.
-  bool get hasPages => pages.isNotEmpty;
+  String _formatSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+}
 
-  /// Total character count across all text.
-  int get totalCharacters => extractedText.length;
+/// Optional layout information for a page.
+class PageLayoutInfo {
+  final double? width;
+  final double? height;
+  final bool isScanned;
+
+  const PageLayoutInfo({this.width, this.height, this.isScanned = false});
 }
 
 /// A single page of content extracted from a document.
-class DocumentPageContent {
+class DocumentPage {
   final int pageNumber;
   final String text;
   final List<DocumentImage> images;
+  final DocumentReadingDirection? readingDirection;
+  final PageLayoutInfo? layoutInfo;
 
-  const DocumentPageContent({
+  const DocumentPage({
     required this.pageNumber,
     required this.text,
     this.images = const [],
+    this.readingDirection,
+    this.layoutInfo,
   });
+
+  int get characterCount => text.length;
+  int get wordCount => text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+  bool get hasImages => images.isNotEmpty;
+  bool get isEmpty => text.trim().isEmpty && images.isEmpty;
 }
 
 /// An image extracted from a document.
@@ -65,17 +84,33 @@ class DocumentImage {
   final List<int> bytes;
   final int? pageNumber;
 
-  const DocumentImage({
-    this.label,
-    required this.bytes,
-    this.pageNumber,
-  });
+  const DocumentImage({this.label, required this.bytes, this.pageNumber});
 }
 
-/// Reading direction detected in the document.
-enum DocumentReadingDirection {
-  ltr,
-  rtl,
-  vertical,
-  auto,
+/// Represents the extracted content from any document format.
+/// This is the single input type that TranslationScreen receives.
+class DocumentContent {
+  final String extractedText;
+  final List<DocumentPage> pages;
+  final List<DocumentImage> images;
+  final DocumentMetadata metadata;
+
+  const DocumentContent({
+    required this.extractedText,
+    this.pages = const [],
+    this.images = const [],
+    required this.metadata,
+  });
+
+  bool get hasImages => images.isNotEmpty;
+  bool get hasPages => pages.isNotEmpty;
+  int get totalCharacters => extractedText.length;
+  int get totalPages => pages.length;
+
+  /// Convenience: text of a specific page.
+  String textOfPage(int pageNumber) {
+    final idx = pageNumber - 1;
+    if (idx < 0 || idx >= pages.length) return '';
+    return pages[idx].text;
+  }
 }

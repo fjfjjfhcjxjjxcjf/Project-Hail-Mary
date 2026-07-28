@@ -1,13 +1,17 @@
 import '../entities/document_content.dart';
 
-/// Error types for document import failures.
+/// Typed import error types — no generic exceptions to UI.
 enum ImportErrorType {
+  unsupportedFormat,
+  corruptedFile,
+  passwordProtected,
   fileNotFound,
-  fileCorrupted,
-  fileUnsupported,
   fileEmpty,
-  parsingFailed,
+  parseFailed,
+  outOfMemory,
+  ocrRequired,
   permissionDenied,
+  cancelled,
   unknown,
 }
 
@@ -17,41 +21,52 @@ class ImportError {
   final String message;
   final String? details;
   final String? filePath;
+  final String? parserName;
 
   const ImportError({
     required this.type,
     required this.message,
     this.details,
     this.filePath,
+    this.parserName,
   });
 
   @override
   String toString() => 'ImportError(${type.name}): $message';
 }
 
-/// Result of a document import operation — either content or error.
-class ImportResult {
+/// Warning generated during parsing — not fatal.
+class ImportWarning {
+  final String message;
+  final String? details;
+
+  const ImportWarning(this.message, {this.details});
+}
+
+/// Result of a document import operation.
+/// Always contains either content or error + warnings.
+class ParserResult {
   final DocumentContent? content;
   final ImportError? error;
+  final List<ImportWarning> warnings;
+  final String parserName;
+  final Duration elapsedTime;
 
-  const ImportResult.success(this.content)
-      : error = null;
+  const ParserResult.success({
+    required this.content,
+    this.warnings = const [],
+    required this.parserName,
+    required this.elapsedTime,
+  }) : error = null;
 
-  const ImportResult.failure(this.error)
-      : content = null;
+  const ParserResult.failure({
+    required this.error,
+    this.warnings = const [],
+    required this.parserName,
+    required this.elapsedTime,
+  }) : content = null;
 
   bool get isSuccess => content != null;
   bool get isError => error != null;
-}
-
-/// Interface that every document parser must implement.
-abstract class DocumentParser {
-  /// Human-readable name of this parser (e.g., 'PDF Parser').
-  String get name;
-
-  /// File extensions this parser handles (e.g., ['pdf']).
-  List<String> get supportedExtensions;
-
-  /// Parse a file at [filePath] and return extracted content.
-  Future<ImportResult> parse(String filePath);
+  bool get hasWarnings => warnings.isNotEmpty;
 }
