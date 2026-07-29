@@ -157,10 +157,13 @@ Docling 8 مرحله داره: Preprocess → Layout → OCR → Postprocess →
 ### فاز 4: Advanced Features (هفته ۷+) ⚪ P3
 | # | کار | وضعیت | پیچیدگی |
 |---|-----|-------|---------|
-| 4.1 | OCR scanned PDF (Tesseract) | ⏳ | Hard |
-| 4.2 | Image classification (chart/figure/photo) | ⏳ | Medium |
-| 4.3 | Chart data extraction | ⏳ | Hard |
-| 4.4 | Code/formula extraction | ⏳ | Hard |
+| 4.1 | OcrStage (google_mlkit, auto-detect scanned pages) | ✅ | Medium |
+| 4.2 | ImageClassificationStage (heuristic: icon/banner/sidebar/chart) | ✅ | Easy |
+| 4.3 | FootnoteStage (wire FootnoteService, auto-detect terms) | ✅ | Easy |
+| 4.4 | createDefaultPipeline() with all 5 stages | ✅ | Easy |
+| 4.5 | createSimplePipeline() without OCR | ✅ | Easy |
+| 4.6 | Chart data extraction (VLM-based) | ⏳ | Hard |
+| 4.7 | Code/formula extraction (VLM-based) | ⏳ | Hard |
 
 ---
 
