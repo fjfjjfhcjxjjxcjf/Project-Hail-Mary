@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:archive/archive.dart';
 import '../../../document_import/domain/entities/document_element.dart';
+import 'document_serializers.dart';
 
 /// Layout-aware exporter: places translated text at original positions
 /// and embeds images from the original document.
@@ -252,6 +253,55 @@ class LayoutExporter {
     }
     b.writeln('</body>\n</html>');
     return b.toString();
+  }
+
+  // ── JSON Export ──
+
+  static Future<String> exportToJson({
+    required DocumentLayout layout,
+    required String fileName,
+  }) async {
+    final dir = await getApplicationDocumentsDirectory();
+    final path = '${dir.path}/$fileName.json';
+    final serializer = JsonSerializer();
+    final json = serializer.serialize(layout, params: const SerializerParams(
+      includePositions: true,
+      includeMetadata: true,
+      imageMode: 'placeholder',
+    ));
+    await File(path).writeAsString(json);
+    return path;
+  }
+
+  // ── HTML Export ──
+
+  static Future<String> exportToHtml({
+    required DocumentLayout layout,
+    required String fileName,
+  }) async {
+    final dir = await getApplicationDocumentsDirectory();
+    final path = '${dir.path}/$fileName.html';
+    final serializer = HtmlSerializer();
+    final html = serializer.serialize(layout, params: const SerializerParams(
+      includeMetadata: true,
+      imageMode: 'placeholder',
+    ));
+    await File(path).writeAsString(html);
+    return path;
+  }
+
+  // ── Markdown Export ──
+
+  static Future<String> exportToMarkdown({
+    required DocumentLayout layout,
+    required String fileName,
+  }) async {
+    final dir = await getApplicationDocumentsDirectory();
+    final path = '${dir.path}/$fileName.md';
+    final serializer = MarkdownSerializer();
+    final md = serializer.serialize(layout);
+    await File(path).writeAsString(md);
+    return path;
   }
 
   // ── Share helpers ──
