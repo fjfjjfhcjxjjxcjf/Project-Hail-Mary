@@ -1,6 +1,10 @@
 # PROJECT_CHECKPOINT.md — DocLingo (Project-Hail-Mary)
 
-## آخرین checkpoint: v6.10.0 — "DocLingo Docling-Inspired Architecture" ✅ COMPLETE
+## آخرین checkpoint: v6.10.0 — "DocLingo Docling-Inspired Architecture" ✅ CI PASSED
+
+### 🔗 Release
+- **APK:** https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/download/v6.10.0/app-release.apk
+- **Release page:** https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/tag/v6.10.0
 
 ---
 
@@ -49,9 +53,10 @@
 - `lib/features/document_import/domain/services/ocr_classification_stages.dart`
 - `lib/features/document_import/domain/services/footnote_stage.dart`
 
-### v6.10.0 — Docling-Inspired Architecture ✅ COMPLETE
+### v6.10.0 — Docling-Inspired Architecture ✅ CI PASSED
 **تاریخ:** 2026-07-29
-**وضعیت:** All code committed, pending CI
+**وضعیت:** CI passed, APK released
+**APK:** https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/download/v6.10.0/app-release.apk
 
 **Phase 1: Data Model ✅**
 - ProvenanceItem (page_no, bbox, charspan)
