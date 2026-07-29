@@ -87,14 +87,13 @@ class FootnoteStage extends PipelineStage {
       'The', 'This', 'That', 'These', 'Those', 'When', 'Where',
       'What', 'Which', 'Who', 'How', 'But', 'And', 'For', 'Not',
       'All', 'Can', 'Had', 'Her', 'Was', 'One', 'Our', 'Out',
-      'Are', 'Has', 'His', 'How', 'Its', 'May', 'New', 'Now',
+      'Are', 'Has', 'His', 'Its', 'May', 'New', 'Now',
       'Old', 'See', 'Way', 'Day', 'Did', 'Get', 'Let', 'Say',
       'She', 'Too', 'Use', 'Man', 'Big', 'End', 'Why', 'Try',
       'Ask', 'Men', 'ran', 'said', 'each', 'make', 'like',
-      'long', 'look', 'many', 'some', 'them', 'than', 'them',
-      'very', 'when', 'come', 'could', 'have', 'will', 'been',
-      'from', 'they', 'were', 'what', 'when', 'your', 'will',
-      'with', 'that', 'this', 'than', 'them', 'were', 'been',
+      'long', 'look', 'many', 'some', 'them', 'than',
+      'very', 'come', 'could', 'have', 'will', 'been',
+      'from', 'they', 'were', 'your', 'with',
     };
     return common.contains(word);
   }

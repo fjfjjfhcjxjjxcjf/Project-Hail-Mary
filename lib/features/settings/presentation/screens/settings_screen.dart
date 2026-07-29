@@ -140,7 +140,7 @@ class SettingsScreen extends ConsumerWidget {
             onChanged: (_) {},
           ),
           SwitchListTile(
-            secondary: const Icon(Icons.footnotes),
+            secondary: const Icon(Icons.short_text),
             title: const Text('Auto Footnotes'),
             subtitle: const Text('Add footnotes for unfamiliar terms'),
             value: true,

@@ -152,7 +152,7 @@ class DocumentElement with _$DocumentElement {
   }
 
   /// Check if this element has been translated (has orig set).
-  bool get isTranslated => this is TextBlock && orig != null;
+  bool get isTranslated => this is TextBlock && (this as TextBlock).orig != null;
 }
 
 /// Position of a table cell.

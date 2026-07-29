@@ -152,7 +152,7 @@ class LayoutPostprocessStage extends PipelineStage {
     elements.sort((a, b) {
       final yDiff = a.y - b.y;
       if (yDiff.abs() > 5) return yDiff > 0 ? 1 : -1; // Different lines
-      return a.x - b.x; // Same line, sort by x
+      return (a.x - b.x).toInt(); // Same line, sort by x
     });
 
     // Assign reading order within page
@@ -250,8 +250,8 @@ class ReadingOrderStage extends PipelineStage {
       sorted.sort((a, b) {
         final yDiff = a.y - b.y;
         if (yDiff.abs() > 5) return yDiff > 0 ? 1 : -1;
-        if (direction == 'rtl') return b.x - a.x; // RTL
-        return a.x - b.x; // LTR
+        if (direction == 'rtl') return (b.x - a.x).toInt(); // RTL
+        return (a.x - b.x).toInt(); // LTR
       });
 
       // Re-assign global reading order
