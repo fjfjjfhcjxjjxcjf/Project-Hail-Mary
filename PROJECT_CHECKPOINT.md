@@ -134,21 +134,25 @@ Docling 8 مرحله داره: Preprocess → Layout → OCR → Postprocess →
 ### فاز 2: Pipeline چند مرحله‌ای (هفته ۳-۴) 🟡 P1
 | # | کار | وضعیت |
 |---|-----|-------|
-| 2.1 | PipelineStage interface | ⏳ |
-| 2.2 | PagePreprocessingStage | ⏳ |
-| 2.3 | LayoutDetectionStage | ⏳ |
-| 2.4 | OCRStage (برای scanned PDF) | ⏳ |
-| 2.5 | PageAssembleStage | ⏳ |
-| 2.6 | ReadingOrderStage (بین صفحات) | ⏳ |
+| 2.1 | PipelineStage interface | ✅ |
+| 2.2 | PipelineContext (shared state between stages) | ✅ |
+| 2.3 | PagePreprocessingStage (clean empty/zero-size elements) | ✅ |
+| 2.4 | LayoutPostprocessStage (sort by position, assign reading order) | ✅ |
+| 2.5 | ReadingOrderStage (cross-page, LTR/RTL support) | ✅ |
+| 2.6 | MultiStagePipeline (orchestrator) | ✅ |
+| 2.7 | createDefaultPipeline() factory | ✅ |
 
 ### فاز 3: Export Serializers (هفته ۵-۶) 🟢 P2
 | # | کار | وضعیت | پیچیدگی |
 |---|-----|-------|---------|
-| 3.1 | JSON Export | ⏳ | Easy (1-2 روز) |
-| 3.2 | HTML Export | ⏳ | Easy (2-3 روز) |
-| 3.3 | Markdown Export | ⏳ | Medium (3-4 روز) |
-| 3.4 | Table structure در exports | ⏳ | Medium (2-3 روز) |
-| 3.5 | Heading hierarchy detection | ⏳ | Medium |
+| 3.1 | DocumentSerializer interface + SerializerParams | ✅ | Easy |
+| 3.2 | JsonSerializer (structured JSON with positions) | ✅ | Easy |
+| 3.3 | HtmlSerializer (semantic HTML with styles) | ✅ | Easy |
+| 3.4 | MarkdownSerializer (headings, lists, tables, code) | ✅ | Easy |
+| 3.5 | Serializer Registry (getSerializer, availableFormats) | ✅ | Easy |
+| 3.6 | LayoutExporter: exportToJson, exportToHtml, exportToMarkdown | ✅ | Easy |
+| 3.7 | Table structure در exports | ✅ | Medium |
+| 3.8 | Heading hierarchy detection (title/h1, section/h2-h6) | ✅ | Medium |
 
 ### فاز 4: Advanced Features (هفته ۷+) ⚪ P3
 | # | کار | وضعیت | پیچیدگی |

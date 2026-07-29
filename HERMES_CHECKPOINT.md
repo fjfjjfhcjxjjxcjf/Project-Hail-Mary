@@ -39,9 +39,12 @@
 
 ### Short-term (next sessions)
 1. ✅ ProvenanceItem + orig field (Data Model v2) — DONE
-2. JSON Export serializer
-3. HTML Export serializer
-4. Table cell extraction improvement
+2. ✅ JSON Export serializer — DONE
+3. ✅ HTML Export serializer — DONE
+4. ✅ Markdown Export serializer — DONE
+5. ✅ Multi-stage pipeline — DONE
+6. ✅ Reading order detection — DONE
+7. OCR for scanned PDF (Phase 4)
 
 ### Medium-term
 1. Multi-stage pipeline
