@@ -115,34 +115,40 @@ class _QuickActions extends StatelessWidget {
       children: [
         Expanded(
           child: _ActionCard(
-            icon: Icons.file_open,
-            label: 'Open File',
-            subtitle: 'Pick a document',
-            color: colorScheme.primaryContainer,
-            onTap: () => context.push('/pick-document'),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _ActionCard(
             icon: Icons.edit_note,
             label: 'Text',
             subtitle: 'Translate text',
-            color: colorScheme.secondaryContainer,
-            onTap: () {
-              // Navigate to translate tab
-              final shell = StatefulNavigationShell.of(context);
-              shell.goBranch(1);
-            },
+            color: colorScheme.primaryContainer,
+            onTap: () => context.push('/text'),
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _ActionCard(
+            icon: Icons.description,
+            label: 'Document',
+            subtitle: 'Translate books',
+            color: colorScheme.secondaryContainer,
+            onTap: () => context.push('/document'),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _ActionCard(
+            icon: Icons.comic_bubble,
+            label: 'Manga',
+            subtitle: 'Translate comics',
+            color: colorScheme.tertiaryContainer,
+            onTap: () => context.push('/manga'),
+          ),
+        ),
+        const SizedBox(width: 8),
         Expanded(
           child: _ActionCard(
             icon: Icons.folder_special,
             label: 'Projects',
             subtitle: 'Manage projects',
-            color: colorScheme.tertiaryContainer,
+            color: colorScheme.surfaceContainerHigh,
             onTap: () => context.push('/projects'),
           ),
         ),
