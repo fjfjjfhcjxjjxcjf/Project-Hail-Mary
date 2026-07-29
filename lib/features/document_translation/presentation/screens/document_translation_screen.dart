@@ -8,6 +8,7 @@ import '../../../../core/widgets/language_picker.dart';
 import '../../../translation/domain/entities/translation_job.dart';
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../../../translation/data/sources/translation_data_source.dart';
+import '../../../translation/presentation/providers/ai_providers_provider.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../../document_import/domain/entities/document_element.dart';
 import '../../../document_import/domain/entities/layout_parser.dart';
@@ -30,6 +31,7 @@ class _DocumentTranslationScreenState extends ConsumerState<DocumentTranslationS
   late String _sourceLanguage;
   late String _targetLanguage;
   TranslationProfile _selectedProfile = TranslationProfile.novel;
+  String? _selectedProviderId;
   bool _initializedFromSettings = false;
 
   // Layout state
@@ -74,6 +76,8 @@ class _DocumentTranslationScreenState extends ConsumerState<DocumentTranslationS
           _buildLanguageBar(colorScheme),
           // Profile chips
           _buildProfileChips(),
+          // Provider selector
+          _buildProviderSelector(),
           const SizedBox(height: 8),
           // Main content area
           Expanded(
@@ -117,6 +121,28 @@ class _DocumentTranslationScreenState extends ConsumerState<DocumentTranslationS
             label: Text(p.displayName, style: const TextStyle(fontSize: 12)),
             selected: p == _selectedProfile,
             onSelected: (_) => setState(() => _selectedProfile = p),
+          ),
+        )).toList(),
+      ),
+    );
+  }
+
+  Widget _buildProviderSelector() {
+    final providers = ref.watch(activeProvidersProvider);
+    if (providers.isEmpty) return const SizedBox.shrink();
+
+    return SizedBox(
+      height: 40,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        children: providers.map((p) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: ChoiceChip(
+            avatar: Icon(p.isFreeTier ? Icons.free_breakfast : Icons.star, size: 14),
+            label: Text(p.name, style: const TextStyle(fontSize: 11)),
+            selected: _selectedProviderId == p.id,
+            onSelected: (_) => setState(() => _selectedProviderId = p.id),
           ),
         )).toList(),
       ),
@@ -296,14 +322,27 @@ class _DocumentTranslationScreenState extends ConsumerState<DocumentTranslationS
   Future<void> _startLayoutTranslation() async {
     if (_originalLayout == null) return;
 
-    // Use default Google Free provider for document translation
-    final provider = AiProvider(
-      id: 'google-free',
-      name: 'Google Translate Free',
-      type: ProviderType.openai,
-      baseUrl: '',
-      isFreeTier: true,
-    );
+    // Get selected provider from settings, fallback to Google Free
+    final settings = ref.read(settingsProvider);
+    final providers = ref.read(activeProvidersProvider);
+    AiProvider provider;
+
+    if (_selectedProviderId != null) {
+      provider = providers.firstWhere(
+        (p) => p.id == _selectedProviderId,
+        orElse: () => providers.isNotEmpty ? providers.first : AiProvider(
+          id: 'google-free', name: 'Google Translate Free',
+          type: ProviderType.googleFree, baseUrl: '', isFreeTier: true,
+        ),
+      );
+    } else if (providers.isNotEmpty) {
+      provider = providers.first;
+    } else {
+      provider = AiProvider(
+        id: 'google-free', name: 'Google Translate Free',
+        type: ProviderType.googleFree, baseUrl: '', isFreeTier: true,
+      );
+    }
 
     // Run pipeline: preprocess + classify + order + OCR + footnotes
     final pipeline = createDefaultPipeline();
