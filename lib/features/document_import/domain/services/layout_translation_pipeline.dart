@@ -5,6 +5,7 @@ import '../../../translation/data/sources/translation_data_source.dart';
 
 /// Translates a DocumentLayout by translating text blocks in-place.
 /// Preserves positions, formatting, and images.
+/// Sets `orig` field on TextBlocks to preserve original text.
 class LayoutTranslationPipeline {
   final TranslationDataSource _dataSource;
 
@@ -37,9 +38,10 @@ class LayoutTranslationPipeline {
             provider: provider,
           );
 
-          // Keep the same position, size, formatting
+          // Keep the same position, size, formatting + set orig
           translatedElements.add(DocumentElement.textBlock(
             text: translatedText,
+            orig: element.text, // Preserve original text!
             x: element.x,
             y: element.y,
             width: element.width,
@@ -50,9 +52,47 @@ class LayoutTranslationPipeline {
             fontFamily: element.fontFamily,
             color: element.color,
             language: targetLanguage,
+            label: element.label,
+            contentLayer: element.contentLayer,
+            selfRef: element.selfRef,
+            readingOrder: element.readingOrder,
+          ));
+        } else if (element is TableBlock) {
+          // Translate table cells
+          final translatedRows = <List<String>>[];
+          for (final row in element.rows) {
+            final translatedRow = <String>[];
+            for (final cell in row) {
+              if (cell.trim().isNotEmpty) {
+                final translatedCell = await _translateText(
+                  text: cell,
+                  sourceLanguage: sourceLanguage,
+                  targetLanguage: targetLanguage,
+                  profile: profile,
+                  provider: provider,
+                );
+                translatedRow.add(translatedCell);
+              } else {
+                translatedRow.add(cell);
+              }
+            }
+            translatedRows.add(translatedRow);
+          }
+
+          translatedElements.add(DocumentElement.tableBlock(
+            rows: translatedRows,
+            x: element.x,
+            y: element.y,
+            width: element.width,
+            height: element.height,
+            cellPositions: element.cellPositions,
+            label: element.label,
+            contentLayer: element.contentLayer,
+            selfRef: element.selfRef,
+            readingOrder: element.readingOrder,
           ));
         } else {
-          // Keep images, tables, etc. unchanged
+          // Keep images, etc. unchanged
           translatedElements.add(element);
         }
       }
@@ -73,6 +113,7 @@ class LayoutTranslationPipeline {
       defaultDirection: _isRtlLanguage(targetLanguage) ? 'rtl' : 'ltr',
       title: layout.title,
       author: layout.author,
+      sourceFormat: layout.sourceFormat,
     );
   }
 

@@ -5,8 +5,8 @@ import '../../domain/entities/document_element.dart';
 import '../../domain/entities/layout_parser.dart';
 
 /// PDF parser that extracts text blocks with positions using Syncfusion's
-/// extractTextLines() API. Image extraction is not available in Syncfusion;
-/// for image-rich PDFs we render text-only layout.
+/// extractTextLines() API. Sets label, readingOrder, and contentLayer
+/// per element for Docling-compatible architecture.
 class PdfLayoutParser implements LayoutParser {
   @override
   List<String> get supportedExtensions => ['.pdf'];
@@ -19,6 +19,7 @@ class PdfLayoutParser implements LayoutParser {
 
     final extractor = PdfTextExtractor(document);
     final pages = <PageLayout>[];
+    int globalReadingOrder = 0;
 
     for (int i = 0; i < document.pages.count; i++) {
       final page = document.pages[i];
@@ -35,8 +36,11 @@ class PdfLayoutParser implements LayoutParser {
         for (final line in textLines) {
           if (line.text.trim().isNotEmpty) {
             final bounds = line.bounds;
+            final text = line.text.trim();
+            final label = _detectLabel(text, line.fontSize, i, document.pages.count);
+
             elements.add(DocumentElement.textBlock(
-              text: line.text.trim(),
+              text: text,
               x: bounds.left,
               y: bounds.top,
               width: bounds.width,
@@ -49,6 +53,10 @@ class PdfLayoutParser implements LayoutParser {
                   ? 'italic'
                   : 'normal',
               fontFamily: line.fontName.isNotEmpty ? line.fontName : 'serif',
+              label: label,
+              contentLayer: _detectLayer(label),
+              selfRef: '#/pages/$i/texts/${elements.length}',
+              readingOrder: globalReadingOrder++,
             ));
           }
         }
@@ -67,6 +75,8 @@ class PdfLayoutParser implements LayoutParser {
               y: 0,
               width: pageSize.width,
               height: pageSize.height,
+              selfRef: '#/pages/$i/texts/0',
+              readingOrder: globalReadingOrder++,
             ));
           }
         } catch (_) {}
@@ -75,7 +85,6 @@ class PdfLayoutParser implements LayoutParser {
       // NOTE: Syncfusion has no public API for extracting images from PDFs.
       // Images are preserved by the export strategy: we render original page
       // as background and overlay translated text on top.
-      // For now, we only extract text blocks.
 
       pages.add(PageLayout(
         pageNumber: i + 1,
@@ -90,7 +99,58 @@ class PdfLayoutParser implements LayoutParser {
     return DocumentLayout(
       pages: pages,
       title: _extractTitle(filePath),
+      totalPages: pages.length,
+      sourceFormat: 'pdf',
     );
+  }
+
+  /// Detect element label from text content and font size.
+  DocItemLabel _detectLabel(String text, double fontSize, int pageIndex, int totalPages) {
+    final trimmed = text.trim();
+
+    // Title detection: first page, large font, short text
+    if (pageIndex == 0 && fontSize >= 18 && trimmed.length < 100) {
+      return DocItemLabel.title;
+    }
+
+    // Section header: large font
+    if (fontSize >= 14) {
+      return DocItemLabel.sectionHeader;
+    }
+
+    // Page header/footer
+    if (pageIndex == 0 || pageIndex == totalPages - 1) {
+      if (trimmed.length < 50 && fontSize <= 10) {
+        return pageIndex == 0 ? DocItemLabel.pageHeader : DocItemLabel.pageFooter;
+      }
+    }
+
+    // List items start with numbers, bullets, dashes
+    if (RegExp(r'^[\-\•\*\d+\.]').hasMatch(trimmed)) {
+      return DocItemLabel.listItem;
+    }
+
+    // Code detection: monospace font or contains code-like patterns
+    if (trimmed.contains('{') && trimmed.contains('}') ||
+        trimmed.contains('def ') || trimmed.contains('class ') ||
+        trimmed.contains('import ') || trimmed.contains('function ')) {
+      return DocItemLabel.code;
+    }
+
+    return DocItemLabel.text;
+  }
+
+  /// Detect content layer from label.
+  ContentLayer _detectLayer(DocItemLabel label) {
+    switch (label) {
+      case DocItemLabel.pageHeader:
+      case DocItemLabel.pageFooter:
+        return ContentLayer.furniture;
+      case DocItemLabel.footnote:
+        return ContentLayer.notes;
+      default:
+        return ContentLayer.body;
+    }
   }
 
   String _extractTitle(String filePath) {

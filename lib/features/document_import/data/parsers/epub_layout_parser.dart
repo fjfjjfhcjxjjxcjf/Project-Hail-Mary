@@ -7,12 +7,16 @@ import '../../domain/entities/document_element.dart';
 import '../../domain/entities/layout_parser.dart';
 
 /// EPUB parser that extracts content with tags + images.
+/// Sets label, readingOrder per element for Docling-compatible architecture.
 class EpubLayoutParser implements LayoutParser {
+  int _readingOrder = 0;
+
   @override
   List<String> get supportedExtensions => ['.epub'];
 
   @override
   Future<DocumentLayout> parseLayout(String filePath) async {
+    _readingOrder = 0;
     final file = File(filePath);
     final bytes = await file.readAsBytes();
     final archive = ZipDecoder().decodeBytes(bytes);
@@ -73,6 +77,7 @@ class EpubLayoutParser implements LayoutParser {
     return DocumentLayout(
       pages: pages,
       title: _extractTitle(filePath),
+      sourceFormat: 'epub',
     );
   }
 
@@ -110,6 +115,9 @@ class EpubLayoutParser implements LayoutParser {
             y: y,
             width: 400,
             height: 300,
+            label: DocItemLabel.picture,
+            selfRef: '#/images/${elements.length}',
+            readingOrder: _readingOrder++,
           ));
         }
       }
@@ -122,6 +130,9 @@ class EpubLayoutParser implements LayoutParser {
       if (text.isNotEmpty) {
         final isHeading = tagName.startsWith('h');
         final fontSize = isHeading ? (24.0 - (int.tryParse(tagName.substring(1)) ?? 1) * 2) : 12.0;
+        final label = isHeading
+            ? (tagName == 'h1' ? DocItemLabel.title : DocItemLabel.sectionHeader)
+            : DocItemLabel.text;
 
         elements.add(DocumentElement.textBlock(
           text: text,
@@ -131,6 +142,9 @@ class EpubLayoutParser implements LayoutParser {
           height: isHeading ? 30 : 20,
           fontSize: fontSize,
           fontWeight: isHeading ? 'bold' : 'normal',
+          label: label,
+          selfRef: '#/texts/${elements.length}',
+          readingOrder: _readingOrder++,
         ));
       }
     }

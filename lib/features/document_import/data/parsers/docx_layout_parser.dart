@@ -11,8 +11,11 @@ class DocxLayoutParser implements LayoutParser {
   @override
   List<String> get supportedExtensions => ['.docx'];
 
+  int _readingOrder = 0;
+
   @override
   Future<DocumentLayout> parseLayout(String filePath) async {
+    _readingOrder = 0;
     final file = File(filePath);
     final bytes = await file.readAsBytes();
     final archive = ZipDecoder().decodeBytes(bytes);
@@ -104,6 +107,9 @@ class DocxLayoutParser implements LayoutParser {
             y: currentY,
             width: 400,
             height: 300,
+            label: DocItemLabel.picture,
+            selfRef: '#/images/${elements.length}',
+            readingOrder: _readingOrder++,
           ));
           currentY += 310;
         }
@@ -119,6 +125,8 @@ class DocxLayoutParser implements LayoutParser {
         final pPr = paragraph.findAllElements('w:pPr').firstOrNull;
         final jc = pPr?.findAllElements('w:jc').firstOrNull?.getAttribute('w:val') ?? 'left';
 
+        final label = fontSize >= 16 ? DocItemLabel.sectionHeader : DocItemLabel.text;
+
         elements.add(DocumentElement.textBlock(
           text: text,
           x: jc == 'center' ? 100 : 0,
@@ -129,6 +137,9 @@ class DocxLayoutParser implements LayoutParser {
           fontWeight: isBold ? 'bold' : 'normal',
           fontStyle: isItalic ? 'italic' : 'normal',
           fontFamily: fontFamily,
+          label: label,
+          selfRef: '#/texts/${elements.length}',
+          readingOrder: _readingOrder++,
         ));
         currentY += 24;
       }
@@ -144,6 +155,7 @@ class DocxLayoutParser implements LayoutParser {
     return DocumentLayout(
       pages: pages,
       title: _extractTitle(filePath),
+      sourceFormat: 'docx',
     );
   }
 

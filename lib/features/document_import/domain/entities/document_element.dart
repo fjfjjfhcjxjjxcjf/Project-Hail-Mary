@@ -3,6 +3,92 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'document_element.freezed.dart';
 
+// ═══════════════════════════════════════════════════════════════════
+// Core types inspired by Docling's architecture
+// ═══════════════════════════════════════════════════════════════════
+
+/// Bounding box with exact coordinates on a page.
+class BoundingBox {
+  final double left;
+  final double top;
+  final double width;
+  final double height;
+
+  const BoundingBox({
+    required this.left,
+    required this.top,
+    required this.width,
+    required this.height,
+  });
+
+  double get right => left + width;
+  double get bottom => top + height;
+
+  /// Check if this bbox overlaps with another.
+  bool overlaps(BoundingBox other) =>
+      left < other.right &&
+      right > other.left &&
+      top < other.bottom &&
+      bottom > other.top;
+
+  /// Merge two bboxes into one that contains both.
+  BoundingBox merge(BoundingBox other) => BoundingBox(
+        left: left < other.left ? left : other.left,
+        top: top < other.top ? top : other.top,
+        width: (right > other.right ? right : other.right) - left,
+        height: (bottom > other.bottom ? bottom : other.top),
+      );
+}
+
+/// Provenance: where this element came from (page, position, char span).
+/// Every element should carry provenance for accurate translation mapping.
+class ProvenanceItem {
+  final int pageNo;
+  final BoundingBox bbox;
+  /// Character span in the original text: (start, end) inclusive.
+  final (int, int)? charspan;
+
+  const ProvenanceItem({
+    required this.pageNo,
+    required this.bbox,
+    this.charspan,
+  });
+}
+
+/// Content layer — where this element lives in the document hierarchy.
+enum ContentLayer {
+  body,       // Main content
+  furniture,  // Headers, footers, page numbers
+  notes,      // Annotations, margin notes
+}
+
+/// Labels for different types of document elements.
+/// Inspired by Docling's DocItemLabel.
+enum DocItemLabel {
+  text,
+  paragraph,
+  sectionHeader,
+  title,
+  subtitle,
+  listItem,
+  code,
+  formula,
+  caption,
+  pageHeader,
+  pageFooter,
+  footnote,
+  picture,
+  table,
+  checkbox,
+  form,
+  keyValueRegion,
+  unknown,
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Document Elements — the core data model
+// ═══════════════════════════════════════════════════════════════════
+
 /// Represents a single element on a page with its position and properties.
 /// This is the core data model for layout-preserving translation.
 @freezed
@@ -11,6 +97,8 @@ class DocumentElement with _$DocumentElement {
 
   const factory DocumentElement.textBlock({
     required String text,
+    /// Original text (preserved during translation). If null, use [text].
+    String? orig,
     @Default(0.0) double x,
     @Default(0.0) double y,
     @Default(0.0) double width,
@@ -21,6 +109,12 @@ class DocumentElement with _$DocumentElement {
     @Default('serif') String fontFamily,
     @Default(0xFF000000) int color,
     @Default('') String language,
+    @Default(DocItemLabel.text) DocItemLabel label,
+    @Default(ContentLayer.body) ContentLayer contentLayer,
+    /// Unique self-reference path (e.g., "#/body/texts/0").
+    @Default('') String selfRef,
+    /// Reading order index across all pages.
+    @Default(0) int readingOrder,
   }) = TextBlock;
 
   const factory DocumentElement.imageBlock({
@@ -31,6 +125,10 @@ class DocumentElement with _$DocumentElement {
     @Default(0.0) double height,
     @Default('image/png') String mimeType,
     @Default('') String altText,
+    @Default(DocItemLabel.picture) DocItemLabel label,
+    @Default(ContentLayer.body) ContentLayer contentLayer,
+    @Default('') String selfRef,
+    @Default(0) int readingOrder,
   }) = ImageBlock;
 
   const factory DocumentElement.tableBlock({
@@ -39,8 +137,40 @@ class DocumentElement with _$DocumentElement {
     @Default(0.0) double y,
     @Default(0.0) double width,
     @Default(0.0) double height,
+    /// Cell-level positions: list of (row, col, bbox) for each cell.
+    @Default([]) List<TableCellPosition> cellPositions,
+    @Default(DocItemLabel.table) DocItemLabel label,
+    @Default(ContentLayer.body) ContentLayer contentLayer,
+    @Default('') String selfRef,
+    @Default(0) int readingOrder,
   }) = TableBlock;
+
+  /// Get provenance for this element.
+  ProvenanceItem? get provenance {
+    final bbox = BoundingBox(left: x, top: y, width: width, height: height);
+    return ProvenanceItem(pageNo: 0, bbox: bbox); // pageNo set by pipeline
+  }
+
+  /// Check if this element has been translated (has orig set).
+  bool get isTranslated => this is TextBlock && orig != null;
 }
+
+/// Position of a table cell.
+class TableCellPosition {
+  final int row;
+  final int col;
+  final BoundingBox bbox;
+
+  const TableCellPosition({
+    required this.row,
+    required this.col,
+    required this.bbox,
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Page & Document Layout
+// ═══════════════════════════════════════════════════════════════════
 
 /// Represents a page layout with all its elements and their positions.
 @freezed
@@ -51,9 +181,25 @@ class PageLayout with _$PageLayout {
     @Default(612.0) double pageWidth,
     @Default(792.0) double pageHeight,
   }) = _PageLayout;
+
+  /// Get text elements only.
+  List<TextBlock> get textBlocks =>
+      elements.whereType<TextBlock>().toList();
+
+  /// Get image elements only.
+  List<ImageBlock> get imageBlocks =>
+      elements.whereType<ImageBlock>().toList();
+
+  /// Get table elements only.
+  List<TableBlock> get tableBlocks =>
+      elements.whereType<TableBlock>().toList();
+
+  /// Total element count.
+  int get elementCount => elements.length;
 }
 
 /// Represents a full document layout containing multiple pages.
+/// This is the top-level representation (equivalent to Docling's DoclingDocument).
 @freezed
 class DocumentLayout with _$DocumentLayout {
   const factory DocumentLayout({
@@ -61,5 +207,26 @@ class DocumentLayout with _$DocumentLayout {
     @Default('') String title,
     @Default('') String author,
     @Default('ltr') String defaultDirection,
+    @Default(0) int totalPages,
+    @Default('') String sourceFormat,
   }) = _DocumentLayout;
+
+  /// Get all text blocks across all pages.
+  List<TextBlock> get allTextBlocks =>
+      pages.expand((p) => p.textBlocks).toList();
+
+  /// Get all elements sorted by reading order.
+  List<DocumentElement> get allElementsSorted {
+    final all = pages.expand((p) => p.elements).toList();
+    all.sort((a, b) => a.readingOrder.compareTo(b.readingOrder));
+    return all;
+  }
+
+  /// Total element count across all pages.
+  int get totalElements =>
+      pages.fold(0, (sum, p) => sum + p.elementCount);
+
+  /// Get elements by label type.
+  List<DocumentElement> getElementsOfType(DocItemLabel label) =>
+      pages.expand((p) => p.elements).where((e) => e.label == label).toList();
 }
