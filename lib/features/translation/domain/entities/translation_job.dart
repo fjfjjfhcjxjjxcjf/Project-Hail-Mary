@@ -76,6 +76,7 @@ class TranslationJob with _$TranslationJob {
     String? errorMessage,
     @Default(false) bool useGlossary,
     @Default(false) bool useContextAware,
+    String? originalFilePath,
   }) = _TranslationJob;
 
   factory TranslationJob.fromJson(Map<String, dynamic> json) => _$TranslationJobFromJson(json);

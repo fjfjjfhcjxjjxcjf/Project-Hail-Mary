@@ -38,6 +38,8 @@ class TranslationJobNotifier extends StateNotifier<TranslationJob?> {
     required TranslationProfile profile,
     String customPrompt = '',
     String? providerId,
+    String documentName = 'Text Input',
+    String? originalFilePath,
     List<GlossaryEntry> glossary = const [],
     int chunkSize = 2000,
     double temperature = 0.3,
@@ -92,7 +94,7 @@ class TranslationJobNotifier extends StateNotifier<TranslationJob?> {
       final job = TranslationJob(
         id: _uuid.v4(),
         documentId: '',
-        documentName: 'Text Input',
+        documentName: documentName,
         sourceLanguage: sourceLanguage,
         targetLanguage: targetLanguage,
         profile: profile,
@@ -102,6 +104,7 @@ class TranslationJobNotifier extends StateNotifier<TranslationJob?> {
         createdAt: DateTime.now(),
         chunks: translatedChunks,
         useGlossary: glossary.isNotEmpty,
+        originalFilePath: originalFilePath,
       );
       dlog('JOB', '  [step 3] job created: ${job.id}');
 

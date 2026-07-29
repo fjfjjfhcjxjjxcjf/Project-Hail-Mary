@@ -14,6 +14,7 @@ import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../../document_import/domain/entities/document_content.dart';
 import '../../../document_import/domain/services/document_import_pipeline.dart';
 import '../../../translation/data/services/manga_translator.dart';
+import '../../../translation/data/services/image_editor.dart';
 
 /// Dedicated screen for manga/comic/image translation.
 /// Import images or CBZ files, OCR text, translate, and replace.
@@ -35,7 +36,7 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
   DocumentContent? _importedContent;
   bool _importing = false;
   bool _processing = false;
-  List<MangaRegion> _regions = [];
+  List<TextRegion> _regions = [];
   List<String> _processedImages = [];
 
   @override
@@ -86,7 +87,7 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
               children: [
                 Expanded(
                   child: _LanguageChip(
-                    language: Languages.findByCode(_sourceLanguage).name,
+                    language: Languages.findByCode(_sourceLanguage)?.name ?? _sourceLanguage,
                     onTap: () => _pickLanguage(isSource: true),
                     icon: Icons.language,
                   ),
@@ -103,7 +104,7 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
                 ),
                 Expanded(
                   child: _LanguageChip(
-                    language: Languages.findByCode(_targetLanguage).name,
+                    language: Languages.findByCode(_targetLanguage)?.name ?? _targetLanguage,
                     onTap: () => _pickLanguage(isSource: false),
                     icon: Icons.translate,
                   ),
@@ -346,8 +347,8 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
         final bytes = await File(file.path!).readAsBytes();
         pages.add(DocumentPage(
           pageNumber: i + 1,
-          extractedText: '',
-          images: [DocumentImage(label: file.name, rawBytes: bytes)],
+          text: '',
+          images: [DocumentImage(label: file.name, bytes: bytes)],
         ));
       }
 
@@ -356,7 +357,11 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
         _importedContent = DocumentContent(
           extractedText: '',
           pages: pages,
-          metadata: DocumentMetadata(title: 'Imported Images'),
+          metadata: DocumentMetadata(
+            title: 'Imported Images',
+            parserUsed: 'image_import',
+            importedAt: DateTime.now(),
+          ),
         );
       });
     } catch (e) {
@@ -390,16 +395,21 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
     setState(() => _processing = true);
 
     try {
-      final translator = MangaTranslator();
-      final allRegions = <MangaRegion>[];
+      final allRegions = <TextRegion>[];
+      final tempDir = await getTemporaryDirectory();
 
       for (final page in _importedContent!.pages) {
-        for (final image in page.images) {
-          final regions = await translator.analyzePage(
-            imageBytes: image.rawBytes,
-            sourceLanguage: _sourceLanguage,
-          );
-          allRegions.addAll(regions);
+        for (int i = 0; i < page.images.length; i++) {
+          final image = page.images[i];
+          // Write image bytes to a temp file since analyzePage requires a file path
+          final tempFile = File('${tempDir.path}/manga_page_${page.pageNumber}_img_$i.png');
+          await tempFile.writeAsBytes(image.bytes);
+          
+          final analysis = await MangaTranslator.analyzePage(tempFile.path);
+          allRegions.addAll(analysis.regions);
+          
+          // Clean up temp file
+          await tempFile.delete();
         }
       }
 
@@ -426,7 +436,7 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
     if (_importedContent == null) return;
 
     // Combine all text from regions
-    final text = _regions.map((r) => r.text).join('\n\n');
+    final text = _regions.map((r) => r.detectedText ?? '').join('\n\n');
     if (text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('No text found. Run "Detect Text" first.')),
@@ -434,6 +444,7 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
       return;
     }
 
+    final activeProviders = ref.read(activeProvidersProvider);
     final provider = activeProviders.firstWhere(
       (p) => p.id == _selectedProviderId,
       orElse: () => activeProviders.first,

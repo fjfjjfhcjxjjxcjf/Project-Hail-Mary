@@ -79,7 +79,7 @@ class _TextTranslationScreenState extends ConsumerState<TextTranslationScreen> {
               children: [
                 Expanded(
                   child: _LanguageChip(
-                    language: Languages.findByCode(_sourceLanguage).name,
+                    language: Languages.findByCode(_sourceLanguage)?.name ?? _sourceLanguage,
                     onTap: () => _pickLanguage(isSource: true),
                     icon: Icons.language,
                   ),
@@ -96,7 +96,7 @@ class _TextTranslationScreenState extends ConsumerState<TextTranslationScreen> {
                 ),
                 Expanded(
                   child: _LanguageChip(
-                    language: Languages.findByCode(_targetLanguage).name,
+                    language: Languages.findByCode(_targetLanguage)?.name ?? _targetLanguage,
                     onTap: () => _pickLanguage(isSource: false),
                     icon: Icons.translate,
                   ),
@@ -212,6 +212,7 @@ class _TextTranslationScreenState extends ConsumerState<TextTranslationScreen> {
       return;
     }
 
+    final activeProviders = ref.read(activeProvidersProvider);
     final provider = activeProviders.firstWhere(
       (p) => p.id == _selectedProviderId,
       orElse: () => activeProviders.first,
