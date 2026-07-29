@@ -98,6 +98,11 @@
 - Settings: Version updated to 6.10.0
 - Duplicate Translation Memory section removed
 
+**Bug Fixes ✅**
+- Provider selection UI added to DocumentTranslationScreen
+- MangaTranslator crash fix: null-safe bounding box, fallback ML Kit scripts
+- Document translation uses active providers (not hardcoded Google Free)
+
 ---
 
 ## 🔬 تحقیق Docling — Gap Analysis
