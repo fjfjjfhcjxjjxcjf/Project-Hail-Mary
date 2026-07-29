@@ -38,7 +38,7 @@
 4. ⏳ Commit checkpoint files to git
 
 ### Short-term (next sessions)
-1. ProvenanceItem + orig field (Data Model v2)
+1. ✅ ProvenanceItem + orig field (Data Model v2) — DONE
 2. JSON Export serializer
 3. HTML Export serializer
 4. Table cell extraction improvement

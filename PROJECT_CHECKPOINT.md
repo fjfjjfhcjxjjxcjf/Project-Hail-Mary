@@ -118,10 +118,18 @@ Docling 8 مرحله داره: Preprocess → Layout → OCR → Postprocess →
 ### فاز 1: Data Model بهبود (هفته ۱-۲) 🔴 P0
 | # | کار | وضعیت |
 |---|-----|-------|
-| 1.1 | اضافه کردن `ProvenanceItem` (page_no, charspan, bbox) | ⏳ |
-| 1.2 | اضافه کردن `orig` field به TextBlock | ⏳ |
-| 1.3 | Tree-based document model (parent-child) | ⏳ |
-| 1.4 | `DocItemLabel` enum (text, paragraph, title, listItem, code, ...) | ⏳ |
+| 1.1 | اضافه کردن `ProvenanceItem` (page_no, charspan, bbox) | ✅ |
+| 1.2 | اضافه کردن `orig` field به TextBlock | ✅ |
+| 1.3 | `BoundingBox` class | ✅ |
+| 1.4 | `DocItemLabel` enum (text, paragraph, title, listItem, code, ...) | ✅ |
+| 1.5 | `ContentLayer` enum (body, furniture, notes) | ✅ |
+| 1.6 | `TableCellPosition` class | ✅ |
+| 1.7 | `selfRef` + `readingOrder` در هر element | ✅ |
+| 1.8 | Label detection در PDF parser (title, header, list, code) | ✅ |
+| 1.9 | Label detection در DOCX parser (heading, text) | ✅ |
+| 1.10 | Label detection در EPUB parser (h1-title, h2-h6-header) | ✅ |
+| 1.11 | Pipeline: orig field + table cell translation | ✅ |
+| 1.12 | Tree-based document model (parent-child) | ⏳ فاز ۲ |
 
 ### فاز 2: Pipeline چند مرحله‌ای (هفته ۳-۴) 🟡 P1
 | # | کار | وضعیت |
