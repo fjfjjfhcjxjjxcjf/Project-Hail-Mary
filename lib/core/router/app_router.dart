@@ -22,6 +22,7 @@ GoRouter appRouter(AppRouterRef ref) {
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
           return MainScaffold(navigationShell: navigationShell);
+        },
         branches: [
           StatefulShellBranch(routes: [
             GoRoute(path: '/', builder: (_, __) => const HomeScreen()),
