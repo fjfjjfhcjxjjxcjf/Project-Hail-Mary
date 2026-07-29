@@ -135,7 +135,7 @@ class _QuickActions extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: _ActionCard(
-            icon: Icons.comic_bubble,
+            icon: Icons.auto_stories,
             label: 'Manga',
             subtitle: 'Translate comics',
             color: colorScheme.tertiaryContainer,

@@ -52,3 +52,14 @@ class PageLayout with _$PageLayout {
     @Default(792.0) double pageHeight,
   }) = _PageLayout;
 }
+
+/// Represents a full document layout containing multiple pages.
+@freezed
+class DocumentLayout with _$DocumentLayout {
+  const factory DocumentLayout({
+    required List<PageLayout> pages,
+    @Default('') String title,
+    @Default('') String author,
+    @Default('ltr') String defaultDirection,
+  }) = _DocumentLayout;
+}

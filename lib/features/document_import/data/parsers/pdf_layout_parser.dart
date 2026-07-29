@@ -67,7 +67,6 @@ class PdfLayoutParser implements LayoutParser {
               y: 0,
               width: pageSize.width,
               height: pageSize.height,
-              pageNumber: i + 1,
             ));
           }
         } catch (_) {}

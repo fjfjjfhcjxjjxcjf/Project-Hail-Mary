@@ -165,7 +165,7 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
                     : Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.comic_bubble, size: 64, color: colorScheme.primary),
+                          Icon(Icons.auto_stories, size: 64, color: colorScheme.primary),
                           const SizedBox(height: 16),
                           const Text('No manga imported', style: TextStyle(fontSize: 16)),
                           const SizedBox(height: 8),
@@ -205,7 +205,7 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
               ),
               child: Row(
                 children: [
-                  Icon(Icons.comic_bubble, color: colorScheme.onPrimaryContainer),
+                  Icon(Icons.auto_stories, color: colorScheme.onPrimaryContainer),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -371,22 +371,17 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
     }
   }
 
-  void _pickLanguage({required bool isSource}) {
-    showModalBottomSheet(
-      context: context,
-      builder: (ctx) => LanguagePicker(
-        onSelected: (lang) {
-          setState(() {
-            if (isSource) {
-              _sourceLanguage = lang.code;
-            } else {
-              _targetLanguage = lang.code;
-            }
-          });
-          Navigator.pop(ctx);
-        },
-      ),
-    );
+  void _pickLanguage({required bool isSource}) async {
+    final code = await showLanguagePicker(context, currentCode: isSource ? _sourceLanguage : _targetLanguage);
+    if (code != null) {
+      setState(() {
+        if (isSource) {
+          _sourceLanguage = code;
+        } else {
+          _targetLanguage = code;
+        }
+      });
+    }
   }
 
   Future<void> _detectTextRegions() async {

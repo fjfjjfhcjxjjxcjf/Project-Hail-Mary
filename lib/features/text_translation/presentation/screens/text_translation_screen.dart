@@ -185,22 +185,17 @@ class _TextTranslationScreenState extends ConsumerState<TextTranslationScreen> {
     );
   }
 
-  void _pickLanguage({required bool isSource}) {
-    showModalBottomSheet(
-      context: context,
-      builder: (ctx) => LanguagePicker(
-        onSelected: (lang) {
-          setState(() {
-            if (isSource) {
-              _sourceLanguage = lang.code;
-            } else {
-              _targetLanguage = lang.code;
-            }
-          });
-          Navigator.pop(ctx);
-        },
-      ),
-    );
+  void _pickLanguage({required bool isSource}) async {
+    final code = await showLanguagePicker(context, currentCode: isSource ? _sourceLanguage : _targetLanguage);
+    if (code != null) {
+      setState(() {
+        if (isSource) {
+          _sourceLanguage = code;
+        } else {
+          _targetLanguage = code;
+        }
+      });
+    }
   }
 
   Future<void> _startTranslation() async {
