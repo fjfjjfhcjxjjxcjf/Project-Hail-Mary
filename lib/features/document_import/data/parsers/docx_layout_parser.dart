@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
-import '../entities/document_element.dart';
-import '../entities/layout_parser.dart';
+import '../../domain/entities/document_element.dart';
+import '../../domain/entities/layout_parser.dart';
 
 /// DOCX parser that extracts text with formatting + inline images.
 class DocxLayoutParser implements LayoutParser {

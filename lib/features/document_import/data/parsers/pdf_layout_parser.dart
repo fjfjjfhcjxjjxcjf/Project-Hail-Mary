@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
-import '../entities/document_element.dart';
-import '../entities/layout_parser.dart';
+import '../../domain/entities/document_element.dart';
+import '../../domain/entities/layout_parser.dart';
 
 /// PDF parser that extracts text blocks with positions using Syncfusion's
 /// extractTextLines() API. Image extraction is not available in Syncfusion;
