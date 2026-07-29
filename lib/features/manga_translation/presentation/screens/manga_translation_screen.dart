@@ -471,7 +471,7 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
-                children: ['txt', 'pdf', 'docx', 'epub'].map((f) => ChoiceChip(
+                children: ['txt', 'pdf', 'docx', 'epub', 'json', 'html', 'md'].map((f) => ChoiceChip(
                   label: Text(f.toUpperCase()),
                   selected: selectedFormat == f,
                   onSelected: (_) => setDialogState(() => selectedFormat = f),

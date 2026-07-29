@@ -113,6 +113,7 @@ class LayoutTranslationPipeline {
       defaultDirection: _isRtlLanguage(targetLanguage) ? 'rtl' : 'ltr',
       title: layout.title,
       author: layout.author,
+      totalPages: translatedPages.length,
       sourceFormat: layout.sourceFormat,
     );
   }

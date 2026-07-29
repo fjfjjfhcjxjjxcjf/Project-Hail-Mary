@@ -36,7 +36,7 @@ class BoundingBox {
         left: left < other.left ? left : other.left,
         top: top < other.top ? top : other.top,
         width: (right > other.right ? right : other.right) - left,
-        height: (bottom > other.bottom ? bottom : other.top),
+        height: (bottom > other.bottom ? bottom : other.bottom) - top,
       );
 }
 

@@ -15,6 +15,8 @@ import '../../../document_import/data/parsers/pdf_layout_parser.dart';
 import '../../../document_import/data/parsers/docx_layout_parser.dart';
 import '../../../document_import/data/parsers/epub_layout_parser.dart';
 import '../../../document_import/domain/services/layout_exporter.dart';
+import '../../../document_import/domain/services/document_serializers.dart';
+import '../../../document_import/domain/services/pipeline_stages.dart';
 
 /// Layout-preserving document translation screen.
 /// Imports file → parses layout → translates text in-place → exports with images.
@@ -303,6 +305,10 @@ class _DocumentTranslationScreenState extends ConsumerState<DocumentTranslationS
       isFreeTier: true,
     );
 
+    // Run pipeline: preprocess + classify + order + OCR + footnotes
+    final pipeline = createDefaultPipeline();
+    _originalLayout = await pipeline.process(_originalLayout!);
+
     setState(() { _translating = true; _progress = 0; });
 
     final dataSource = TranslationDataSourceImpl();
@@ -371,7 +377,7 @@ class _DocumentTranslationScreenState extends ConsumerState<DocumentTranslationS
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           const Text('Format:', style: TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
-          Wrap(spacing: 8, children: ['txt', 'pdf', 'docx', 'epub'].map((f) => ChoiceChip(
+          Wrap(spacing: 8, children: ['txt', 'pdf', 'docx', 'epub', 'json', 'html', 'md'].map((f) => ChoiceChip(
             label: Text(f.toUpperCase()), selected: fmt == f,
             onSelected: (_) => setDlg(() => fmt = f),
           )).toList()),
@@ -417,10 +423,13 @@ class _DocumentTranslationScreenState extends ConsumerState<DocumentTranslationS
       case 'pdf': return LayoutExporter.exportToPdf(layout: _translatedLayout!, fileName: '${name}_translated.pdf', direction: dir);
       case 'docx': return LayoutExporter.exportToDocx(layout: _translatedLayout!, fileName: '${name}_translated.docx', direction: dir);
       case 'epub': return LayoutExporter.exportToEpub(layout: _translatedLayout!, fileName: '${name}_translated.epub', direction: dir);
+      case 'json': return LayoutExporter.exportToJson(layout: _translatedLayout!, fileName: '${name}_translated');
+      case 'html': return LayoutExporter.exportToHtml(layout: _translatedLayout!, fileName: '${name}_translated');
+      case 'md': return LayoutExporter.exportToMarkdown(layout: _translatedLayout!, fileName: '${name}_translated');
       case 'txt':
-        final text = _translatedLayout!.pages.expand((p) => p.elements).whereType<TextBlock>().map((e) => e.text).join('\n\n');
+        final text = _translatedLayout!.pages.expand((p) => p.elements).whereType<TextBlock>().map((e) => e.text).join('\\n\\n');
         final file = File('${(await getApplicationDocumentsDirectory()).path}/$name-translated.txt');
-        await file.writeAsString(dir == 'rtl' ? '\u200F$text' : text);
+        await file.writeAsString(dir == 'rtl' ? '\\u200F$text' : text);
         return file.path;
       default: throw Exception('Unsupported: $fmt');
     }

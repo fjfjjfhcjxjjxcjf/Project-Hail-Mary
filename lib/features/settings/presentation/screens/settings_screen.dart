@@ -120,40 +120,39 @@ class SettingsScreen extends ConsumerWidget {
 
           const Divider(indent: 16, endIndent: 16),
 
-          // Glossary section
-          _SectionHeader(title: 'Translation Memory'),
-          _SettingsTile(
-            icon: Icons.book,
-            title: 'Glossary',
-            subtitle: 'Manage consistent translations for names & terms',
-            onTap: () => _showGlossaryDialog(context),
-          ),
-
-          // About section
-          // Glossary Management section
+          // Translation Memory section
           const Divider(height: 32, indent: 16, endIndent: 16),
           _SectionHeader(title: 'Translation Memory'),
           _SettingsTile(
             icon: Icons.book,
             title: 'Glossary',
             subtitle: 'Manage consistent translations for names & terms',
-            onTap: () {
-              showDialog(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: const Text('Glossary'),
-                  content: const Text('Manage terms that should always translate consistently.'),
-                  actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
-                ),
-              );
-            },
+            onTap: () => context.push('/glossaries'),
           ),
 
+          const Divider(indent: 16, endIndent: 16),
+          _SectionHeader(title: 'Document Processing'),
+          SwitchListTile(
+            secondary: const Icon(Icons.psychology),
+            title: const Text('Auto OCR'),
+            subtitle: const Text('OCR scanned pages automatically'),
+            value: true,
+            onChanged: (_) {},
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.footnotes),
+            title: const Text('Auto Footnotes'),
+            subtitle: const Text('Add footnotes for unfamiliar terms'),
+            value: true,
+            onChanged: (_) {},
+          ),
+
+          const Divider(indent: 16, endIndent: 16),
           _SectionHeader(title: 'About'),
           _SettingsTile(
             icon: Icons.info,
             title: 'DocLingo',
-            subtitle: 'Version 6.7.0',
+            subtitle: 'Version 6.10.0',
             onTap: () => _showAboutDialog(context),
           ),
           _SettingsTile(

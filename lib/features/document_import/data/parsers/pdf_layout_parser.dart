@@ -46,10 +46,10 @@ class PdfLayoutParser implements LayoutParser {
               width: bounds.width,
               height: bounds.height,
               fontSize: line.fontSize > 0 ? line.fontSize : 12.0,
-              fontWeight: line.fontStyle.contains(PdfFontStyle.bold)
+              fontWeight: line.fontStyle == PdfFontStyle.bold
                   ? 'bold'
                   : 'normal',
-              fontStyle: line.fontStyle.contains(PdfFontStyle.italic)
+              fontStyle: line.fontStyle == PdfFontStyle.italic
                   ? 'italic'
                   : 'normal',
               fontFamily: line.fontName.isNotEmpty ? line.fontName : 'serif',
