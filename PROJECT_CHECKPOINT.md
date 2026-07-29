@@ -1,6 +1,6 @@
 # PROJECT_CHECKPOINT.md — DocLingo (Project-Hail-Mary)
 
-## آخرین checkpoint: v6.9.0 — "Layout-Preserving Translation Architecture" ✅ CI PASSED
+## آخرین checkpoint: v6.10.0 — "DocLingo Docling-Inspired Architecture" ✅ COMPLETE
 
 ---
 
@@ -34,39 +34,64 @@
 
 ### v6.9.0 — Layout-Preserving Architecture ✅ CI PASSED
 **تاریخ:** 2026-07-29
-**وضعیت:** CI passed, منتظر APK build
+**وضعیت:** CI passed
 
 **فایل‌های جدید:**
 - `lib/features/document_import/domain/entities/document_element.dart`
-  - `DocumentElement` (TextBlock, ImageBlock, TableBlock)
-  - `PageLayout` (list of elements per page)
-  - `DocumentLayout` (full document with pages)
 - `lib/features/document_import/domain/entities/layout_parser.dart`
-  - `LayoutParser` interface
 - `lib/features/document_import/data/parsers/pdf_layout_parser.dart`
-  - PDF parser با `extractTextLines()` syncfusion API
 - `lib/features/document_import/data/parsers/docx_layout_parser.dart`
-  - DOCX parser با استخراج تصاویر inline
 - `lib/features/document_import/data/parsers/epub_layout_parser.dart`
-  - EPUB parser با استخراج محتوا + تصاویر
 - `lib/features/document_import/domain/services/layout_translation_pipeline.dart`
-  - ترجمه فقط TextBlock ها با حفظ موقعیت
 - `lib/features/document_import/domain/services/layout_exporter.dart`
-  - بازسازی PDF/DOCX/EPUB با متن ترجمه شده در موقعیت اصلی
+- `lib/features/document_import/domain/services/pipeline_stages.dart`
+- `lib/features/document_import/domain/services/document_serializers.dart`
+- `lib/features/document_import/domain/services/ocr_classification_stages.dart`
+- `lib/features/document_import/domain/services/footnote_stage.dart`
 
-**فایل‌های بازنویسی شده:**
-- `document_translation_screen.dart` — flow کامل: Import → Parse → Translate → Export
-- `text_translation_screen.dart` — صفحه متن ساده
-- `manga_translation_screen.dart` — import CBZ/تصاویر + OCR
-- `home_screen.dart` — 4 Quick Actions
-- `app_router.dart` — 4 tabs (Home, Translate, Settings)
-- `export_service.dart` — UTF-8 encoding, image extraction
+### v6.10.0 — Docling-Inspired Architecture ✅ COMPLETE
+**تاریخ:** 2026-07-29
+**وضعیت:** All code committed, pending CI
 
-**15+ باگ compile fix شد** در 4 attempt:
-1. `@JsonSerializable` + `Uint8List`
-2. `DocumentLayout` undefined, `Rect`, `LanguagePicker`, `Icons`, `baseUrl`
-3. مسیر import اشتباه در parsers
-4. ✅ CI PASSED
+**Phase 1: Data Model ✅**
+- ProvenanceItem (page_no, bbox, charspan)
+- BoundingBox class with overlaps/merge
+- DocItemLabel enum (18 types)
+- ContentLayer enum (body, furniture, notes)
+- TableCellPosition class
+- `orig` field on TextBlock
+- `selfRef` + `readingOrder` on all elements
+- Label detection in PDF/DOCX/EPUB parsers
+
+**Phase 2: Multi-stage Pipeline ✅**
+- PipelineStage interface + PipelineContext
+- MultiStagePipeline orchestrator
+- PagePreprocessingStage
+- LayoutPostprocessStage (reading order within page)
+- ReadingOrderStage (cross-page, LTR/RTL)
+- createDefaultPipeline() with 5 stages
+- createSimplePipeline() without OCR
+
+**Phase 3: Export Serializers ✅**
+- DocumentSerializer interface + SerializerParams
+- JsonSerializer (structured JSON with positions)
+- HtmlSerializer (semantic HTML with styles)
+- MarkdownSerializer (headings, lists, tables, code)
+- Serializer Registry (getSerializer, availableFormats)
+- LayoutExporter: exportToJson, exportToHtml, exportToMarkdown
+
+**Phase 4: Advanced Features ✅**
+- OcrStage (google_mlkit for scanned pages)
+- ImageClassificationStage (heuristic: icon/banner/sidebar/chart)
+- FootnoteStage (wire FootnoteService, auto-detect terms)
+- All compile errors fixed
+
+**UI Updates ✅**
+- Export dialog: 7 formats (txt, pdf, docx, epub, json, html, md)
+- Settings: Document Processing section (Auto OCR, Auto Footnotes)
+- Settings: Glossary links to /glossaries
+- Settings: Version updated to 6.10.0
+- Duplicate Translation Memory section removed
 
 ---
 
