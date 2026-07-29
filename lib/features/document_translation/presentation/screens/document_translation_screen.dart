@@ -4,20 +4,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../../../core/data/languages.dart';
 import '../../../../core/widgets/language_picker.dart';
-import '../../../translation/data/services/export_service.dart';
 import '../../../translation/domain/entities/translation_job.dart';
 import '../../../translation/domain/entities/ai_provider.dart';
-import '../../../translation/presentation/providers/translation_job_provider.dart';
-import '../../../translation/presentation/providers/ai_providers_provider.dart';
+import '../../../translation/data/sources/translation_data_source.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
-import '../../../document_import/domain/entities/document_content.dart';
-import '../../../document_import/domain/services/document_import_pipeline.dart';
+import '../../../settings/presentation/providers/ai_settings_provider.dart';
+import '../../../document_import/domain/entities/document_element.dart';
+import '../../../document_import/domain/entities/layout_parser.dart';
+import '../../../document_import/data/parsers/pdf_layout_parser.dart';
+import '../../../document_import/data/parsers/docx_layout_parser.dart';
+import '../../../document_import/data/parsers/epub_layout_parser.dart';
+import '../../../document_import/domain/services/layout_exporter.dart';
 
-/// Dedicated screen for document/book translation.
-/// Import a file (PDF, EPUB, DOCX, TXT, CBZ), translate all text, export.
+/// Layout-preserving document translation screen.
+/// Imports file → parses layout → translates text in-place → exports with images.
 class DocumentTranslationScreen extends ConsumerStatefulWidget {
   const DocumentTranslationScreen({super.key});
-
   @override
   ConsumerState<DocumentTranslationScreen> createState() => _DocumentTranslationScreenState();
 }
@@ -26,17 +28,16 @@ class _DocumentTranslationScreenState extends ConsumerState<DocumentTranslationS
   late String _sourceLanguage;
   late String _targetLanguage;
   TranslationProfile _selectedProfile = TranslationProfile.novel;
-  String? _selectedProviderId;
   bool _initializedFromSettings = false;
 
+  // Layout state
+  String? _importedFilePath;
   String? _importedFileName;
-  DocumentContent? _importedContent;
+  DocumentLayout? _originalLayout;
+  DocumentLayout? _translatedLayout;
   bool _importing = false;
-
-  @override
-  void dispose() {
-    super.dispose();
-  }
+  bool _translating = false;
+  double _progress = 0;
 
   void _initFromSettings() {
     if (_initializedFromSettings) return;
@@ -50,382 +51,397 @@ class _DocumentTranslationScreenState extends ConsumerState<DocumentTranslationS
   Widget build(BuildContext context) {
     _initFromSettings();
     final colorScheme = Theme.of(context).colorScheme;
-    final job = ref.watch(translationJobProvider);
-    final activeProviders = ref.watch(activeProvidersProvider);
-
-    final isTranslating = job?.status == TranslationStatus.inProgress;
-    final translatedText = job?.status == TranslationStatus.completed
-        ? ref.read(translationJobProvider.notifier).getTranslatedText()
-        : job?.status == TranslationStatus.inProgress
-            ? job!.chunks.where((c) => c.isComplete).map((c) => c.translatedText).join('\n\n')
-            : '';
+    final hasDocument = _originalLayout != null;
+    final hasTranslation = _translatedLayout != null;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Document Translation'),
         actions: [
-          if (job != null && job.status == TranslationStatus.completed)
+          if (hasTranslation)
             IconButton(
               icon: const Icon(Icons.download),
               tooltip: 'Export',
-              onPressed: () => _showExportDialog(job),
+              onPressed: _showExportDialog,
             ),
         ],
       ),
       body: Column(
         children: [
           // Language selector
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _LanguageChip(
-                    language: Languages.findByCode(_sourceLanguage)?.name ?? _sourceLanguage,
-                    onTap: () => _pickLanguage(isSource: true),
-                    icon: Icons.language,
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.swap_horiz),
-                  onPressed: () {
-                    setState(() {
-                      final temp = _sourceLanguage;
-                      _sourceLanguage = _targetLanguage;
-                      _targetLanguage = temp;
-                    });
-                  },
-                ),
-                Expanded(
-                  child: _LanguageChip(
-                    language: Languages.findByCode(_targetLanguage)?.name ?? _targetLanguage,
-                    onTap: () => _pickLanguage(isSource: false),
-                    icon: Icons.translate,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
+          _buildLanguageBar(colorScheme),
           // Profile chips
-          SizedBox(
-            height: 40,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: TranslationProfile.values.map((p) {
-                final selected = p == _selectedProfile;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: ChoiceChip(
-                    label: Text(p.displayName, style: const TextStyle(fontSize: 12)),
-                    selected: selected,
-                    onSelected: (_) => setState(() => _selectedProfile = p),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
+          _buildProfileChips(),
           const SizedBox(height: 8),
-
-          // Import area
-          if (_importedContent == null)
-            Expanded(
-              child: Center(
-                child: _importing
-                    ? Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const CircularProgressIndicator(),
-                          const SizedBox(height: 16),
-                          Text('Importing document...', style: TextStyle(color: colorScheme.onSurfaceVariant)),
-                        ],
-                      )
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.upload_file, size: 64, color: colorScheme.primary),
-                          const SizedBox(height: 16),
-                          const Text('No document imported', style: TextStyle(fontSize: 16)),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Supports: PDF, EPUB, DOCX, TXT, CBZ',
-                            style: TextStyle(color: colorScheme.onSurfaceVariant),
-                          ),
-                          const SizedBox(height: 24),
-                          FilledButton.icon(
-                            onPressed: _importDocument,
-                            icon: const Icon(Icons.file_open),
-                            label: const Text('Import Document'),
-                          ),
-                        ],
-                      ),
-              ),
-            )
-          else ...[
-            // Document info
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colorScheme.primaryContainer,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.description, color: colorScheme.onPrimaryContainer),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(_importedFileName ?? 'Document',
-                            style: TextStyle(fontWeight: FontWeight.bold, color: colorScheme.onPrimaryContainer)),
-                        Text(
-                          '${_importedContent!.pages.length} pages • ${_importedContent!.extractedText.length} chars',
-                          style: TextStyle(fontSize: 12, color: colorScheme.onPrimaryContainer.withAlpha(180)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => setState(() {
-                      _importedContent = null;
-                      _importedFileName = null;
-                    }),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            // Translate button
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: isTranslating
-                      ? () => ref.read(translationJobProvider.notifier).cancel()
-                      : _startTranslation,
-                  icon: Icon(isTranslating ? Icons.stop : Icons.translate),
-                  label: Text(isTranslating ? 'Cancel' : 'Translate Document'),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            // Result preview
-            Expanded(
-              flex: 1,
-              child: Container(
-                margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: translatedText.isNotEmpty
-                    ? SelectableText(translatedText)
-                    : Center(
-                        child: Text(
-                          'Translation will appear here',
-                          style: TextStyle(color: colorScheme.onSurfaceVariant),
-                        ),
-                      ),
-              ),
-            ),
-          ],
+          // Main content area
+          Expanded(
+            child: !hasDocument
+                ? _buildImportView(colorScheme)
+                : _buildDocumentView(colorScheme, hasTranslation),
+          ),
         ],
       ),
     );
+  }
+
+  Widget _buildLanguageBar(ColorScheme colorScheme) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          Expanded(child: _LanguageChip(
+            language: Languages.findByCode(_sourceLanguage)?.name ?? _sourceLanguage,
+            onTap: () => _pickLanguage(isSource: true), icon: Icons.language)),
+          IconButton(icon: const Icon(Icons.swap_horiz), onPressed: () {
+            setState(() { final t = _sourceLanguage; _sourceLanguage = _targetLanguage; _targetLanguage = t; });
+          }),
+          Expanded(child: _LanguageChip(
+            language: Languages.findByCode(_targetLanguage)?.name ?? _targetLanguage,
+            onTap: () => _pickLanguage(isSource: false), icon: Icons.translate)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProfileChips() {
+    return SizedBox(
+      height: 40,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        children: TranslationProfile.values.map((p) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: ChoiceChip(
+            label: Text(p.displayName, style: const TextStyle(fontSize: 12)),
+            selected: p == _selectedProfile,
+            onSelected: (_) => setState(() => _selectedProfile = p),
+          ),
+        )).toList(),
+      ),
+    );
+  }
+
+  Widget _buildImportView(ColorScheme colorScheme) {
+    return Center(
+      child: _importing
+          ? Column(mainAxisSize: MainAxisSize.min, children: [
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              Text('Importing with layout preservation...', style: TextStyle(color: colorScheme.onSurfaceVariant)),
+            ])
+          : Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.auto_stories, size: 64, color: colorScheme.primary),
+              const SizedBox(height: 16),
+              const Text('Import a document', style: TextStyle(fontSize: 16)),
+              const SizedBox(height: 8),
+              Text('Layout, images, and formatting will be preserved',
+                  style: TextStyle(color: colorScheme.onSurfaceVariant)),
+              const SizedBox(height: 24),
+              FilledButton.icon(
+                onPressed: _importDocument,
+                icon: const Icon(Icons.file_open),
+                label: const Text('Import Document'),
+              ),
+            ]),
+    );
+  }
+
+  Widget _buildDocumentView(ColorScheme colorScheme, bool hasTranslation) {
+    final layout = hasTranslation ? _translatedLayout! : _originalLayout!;
+    final textCount = layout.pages.expand((p) => p.elements).whereType<TextBlock>().length;
+    final imgCount = layout.pages.expand((p) => p.elements).whereType<ImageBlock>().length;
+
+    return Column(children: [
+      // Document info card
+      Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: colorScheme.primaryContainer,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(children: [
+          Icon(Icons.description, color: colorScheme.onPrimaryContainer),
+          const SizedBox(width: 12),
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_importedFileName ?? 'Document',
+                  style: TextStyle(fontWeight: FontWeight.bold, color: colorScheme.onPrimaryContainer)),
+              Text('${layout.pages.length} pages • $textCount text blocks • $imgCount images',
+                  style: TextStyle(fontSize: 12, color: colorScheme.onPrimaryContainer.withAlpha(180))),
+            ],
+          )),
+          IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() {
+            _originalLayout = null; _translatedLayout = null;
+            _importedFilePath = null; _importedFileName = null;
+          })),
+        ]),
+      ),
+      const SizedBox(height: 8),
+      // Progress or translate button
+      if (_translating)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(children: [
+            LinearProgressIndicator(value: _progress),
+            const SizedBox(height: 8),
+            Text('Translating... ${(_progress * 100).toInt()}%'),
+          ]),
+        )
+      else
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _startLayoutTranslation,
+              icon: Icon(hasTranslation ? Icons.refresh : Icons.translate),
+              label: Text(hasTranslation ? 'Re-translate' : 'Translate Document'),
+            ),
+          ),
+        ),
+      const SizedBox(height: 8),
+      // Preview
+      Expanded(
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: _buildPreview(layout, colorScheme),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _buildPreview(DocumentLayout layout, ColorScheme colorScheme) {
+    return ListView.builder(
+      itemCount: layout.pages.length,
+      itemBuilder: (ctx, i) {
+        final page = layout.pages[i];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Page ${page.pageNumber}', style: TextStyle(fontWeight: FontWeight.bold, color: colorScheme.primary)),
+            const SizedBox(height: 4),
+            ...page.elements.map((el) {
+              if (el is TextBlock) return Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(el.text, maxLines: 2, overflow: TextOverflow.ellipsis),
+              );
+              if (el is ImageBlock) return Container(
+                height: 40, margin: const EdgeInsets.only(bottom: 4),
+                decoration: BoxDecoration(color: colorScheme.secondaryContainer, borderRadius: BorderRadius.circular(4)),
+                child: const Center(child: Icon(Icons.image, size: 20)),
+              );
+              return const SizedBox.shrink();
+            }),
+            const Divider(height: 20),
+          ],
+        );
+      },
+    );
+  }
+
+  LayoutParser? _getParser(String path) {
+    final ext = path.toLowerCase().split('.').last;
+    switch (ext) {
+      case 'pdf': return PdfLayoutParser();
+      case 'docx': return DocxLayoutParser();
+      case 'epub': return EpubLayoutParser();
+      default: return null;
+    }
   }
 
   Future<void> _importDocument() async {
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['pdf', 'epub', 'docx', 'txt', 'cbz', 'md'],
+        allowedExtensions: ['pdf', 'epub', 'docx'],
       );
-
       if (result == null || result.files.isEmpty) return;
-
       final file = result.files.first;
       if (file.path == null) return;
 
-      setState(() {
-        _importing = true;
-        _importedFileName = file.name;
-      });
-
-      final pipeline = DocumentImportPipeline();
-      final importResult = await pipeline.importDocument(file.path!);
-
-      if (!mounted) return;
-
-      if (importResult.isError) {
-        setState(() => _importing = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Import failed: ${importResult.error!.message}')),
-        );
+      final parser = _getParser(file.path!);
+      if (parser == null) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unsupported format. Use PDF, DOCX, or EPUB.')));
         return;
       }
 
-      setState(() {
-        _importedContent = importResult.content!;
-        _importing = false;
-      });
+      setState(() { _importing = true; _importedFileName = file.name; _importedFilePath = file.path; });
+
+      final layout = await parser.parseLayout(file.path!);
+      if (!mounted) return;
+      setState(() { _originalLayout = layout; _importing = false; });
     } catch (e) {
-      if (mounted) {
-        setState(() => _importing = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
-      }
+      if (mounted) { setState(() => _importing = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import failed: $e'))); }
     }
   }
 
   void _pickLanguage({required bool isSource}) {
-    showModalBottomSheet(
-      context: context,
-      builder: (ctx) => LanguagePicker(
-        onSelected: (lang) {
-          setState(() {
-            if (isSource) {
-              _sourceLanguage = lang.code;
-            } else {
-              _targetLanguage = lang.code;
+    showModalBottomSheet(context: context, builder: (ctx) => LanguagePicker(
+      onSelected: (lang) {
+        setState(() { if (isSource) _sourceLanguage = lang.code; else _targetLanguage = lang.code; });
+        Navigator.pop(ctx);
+      },
+    ));
+  }
+
+  Future<void> _startLayoutTranslation() async {
+    if (_originalLayout == null) return;
+
+    final activeSettings = ref.read(aiSettingsProvider);
+    final provider = AiProvider(
+      id: activeSettings.selectedProviderId ?? 'google-free',
+      name: activeSettings.selectedProviderName ?? 'Google Translate Free',
+      type: ProviderType.openai,
+      isFreeTier: true,
+    );
+
+    setState(() { _translating = true; _progress = 0; });
+
+    final dataSource = TranslationDataSourceImpl();
+    final translatedPages = <PageLayout>[];
+
+    try {
+      for (int pi = 0; pi < _originalLayout!.pages.length; pi++) {
+        final page = _originalLayout!.pages[pi];
+        final newElements = <DocumentElement>[];
+
+        for (final element in page.elements) {
+          if (element is TextBlock && element.text.trim().isNotEmpty) {
+            try {
+              final translated = await dataSource.translateChunk(
+                text: element.text,
+                sourceLanguage: _sourceLanguage,
+                targetLanguage: _targetLanguage,
+                provider: provider,
+                systemPrompt: _selectedProfile.systemPrompt,
+              );
+              newElements.add(DocumentElement.textBlock(
+                text: translated, x: element.x, y: element.y,
+                width: element.width, height: element.height,
+                fontSize: element.fontSize, fontWeight: element.fontWeight,
+                fontStyle: element.fontStyle, fontFamily: element.fontFamily,
+                color: element.color, language: _targetLanguage,
+              ));
+            } catch (_) {
+              newElements.add(element); // Keep original on failure
             }
-          });
-          Navigator.pop(ctx);
-        },
-      ),
-    );
-  }
+          } else {
+            newElements.add(element); // Keep images/tables unchanged
+          }
+        }
 
-  Future<void> _startTranslation() async {
-    if (_importedContent == null) return;
+        translatedPages.add(PageLayout(
+          pageNumber: page.pageNumber, elements: newElements,
+          pageWidth: page.pageWidth, pageHeight: page.pageHeight,
+        ));
 
-    final text = _importedContent!.extractedText;
-    if (text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No text found in document')),
-      );
-      return;
+        setState(() => _progress = (pi + 1) / _originalLayout!.pages.length);
+      }
+
+      final isRtl = ['ar', 'fa', 'he', 'ur'].contains(_targetLanguage);
+      setState(() {
+        _translatedLayout = DocumentLayout(
+          pages: translatedPages, defaultDirection: isRtl ? 'rtl' : 'ltr',
+          title: _originalLayout!.title,
+        );
+        _translating = false;
+      });
+    } catch (e) {
+      if (mounted) { setState(() => _translating = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Translation failed: $e'))); }
     }
-
-    final activeProviders = ref.read(activeProvidersProvider);
-    final provider = activeProviders.firstWhere(
-      (p) => p.id == _selectedProviderId,
-      orElse: () => activeProviders.first,
-    );
-
-    ref.read(translationJobProvider.notifier).startTranslation(
-      text: text,
-      sourceLanguage: _sourceLanguage,
-      targetLanguage: _targetLanguage,
-      profile: _selectedProfile,
-      provider: provider,
-      documentName: _importedFileName ?? 'Document',
-    );
   }
 
-  void _showExportDialog(TranslationJob job) {
-    String selectedFormat = 'pdf';
-    String selectedDirection = 'ltr';
+  void _showExportDialog() {
+    if (_translatedLayout == null) return;
+    String fmt = 'pdf'; String dir = 'ltr';
+    final name = (_importedFileName ?? 'document').replaceAll(RegExp(r'\.[^.]+$'), '');
 
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Export Translation'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Format:', style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: ['txt', 'pdf', 'docx', 'epub'].map((f) => ChoiceChip(
-                  label: Text(f.toUpperCase()),
-                  selected: selectedFormat == f,
-                  onSelected: (_) => setDialogState(() => selectedFormat = f),
-                )).toList(),
-              ),
-              const SizedBox(height: 16),
-              const Text('Direction:', style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: [
-                  ChoiceChip(label: const Text('LTR'), selected: selectedDirection == 'ltr', onSelected: (_) => setDialogState(() => selectedDirection = 'ltr')),
-                  ChoiceChip(label: const Text('RTL'), selected: selectedDirection == 'rtl', onSelected: (_) => setDialogState(() => selectedDirection = 'rtl')),
-                ],
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            OutlinedButton.icon(
-              onPressed: () async {
-                Navigator.pop(ctx);
-                try {
-                  final path = await ExportService.exportFile(job: job, format: selectedFormat, direction: selectedDirection);
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved: $path')));
-                } catch (e) {
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export failed: $e')));
-                }
-              },
-              icon: const Icon(Icons.save_alt),
-              label: const Text('Save'),
-            ),
-            FilledButton.icon(
-              onPressed: () async {
-                Navigator.pop(ctx);
-                try {
-                  await ExportService.exportAndShare(job: job, format: selectedFormat, direction: selectedDirection);
-                } catch (e) {
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export failed: $e')));
-                }
-              },
-              icon: const Icon(Icons.share),
-              label: const Text('Share'),
-            ),
-          ],
-        ),
+    showDialog(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDlg) => AlertDialog(
+        title: const Text('Export Translation'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Format:', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, children: ['txt', 'pdf', 'docx', 'epub'].map((f) => ChoiceChip(
+            label: Text(f.toUpperCase()), selected: fmt == f,
+            onSelected: (_) => setDlg(() => fmt = f),
+          )).toList()),
+          const SizedBox(height: 16),
+          const Text('Direction:', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, children: [
+            ChoiceChip(label: const Text('LTR'), selected: dir == 'ltr', onSelected: (_) => setDlg(() => dir = 'ltr')),
+            ChoiceChip(label: const Text('RTL'), selected: dir == 'rtl', onSelected: (_) => setDlg(() => dir = 'rtl')),
+          ]),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          OutlinedButton.icon(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              try {
+                final path = await _exportFile(fmt, dir, name);
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved: $path')));
+              } catch (e) {
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export failed: $e')));
+              }
+            },
+            icon: const Icon(Icons.save_alt), label: const Text('Save')),
+          FilledButton.icon(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              try {
+                final path = await _exportFile(fmt, dir, name);
+                await LayoutExporter.shareFile(path, name);
+              } catch (e) {
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export failed: $e')));
+              }
+            },
+            icon: const Icon(Icons.share), label: const Text('Share')),
+        ],
       ),
-    );
+    ));
+  }
+
+  Future<String> _exportFile(String fmt, String dir, String name) async {
+    switch (fmt) {
+      case 'pdf': return LayoutExporter.exportToPdf(layout: _translatedLayout!, fileName: '${name}_translated.pdf', direction: dir);
+      case 'docx': return LayoutExporter.exportToDocx(layout: _translatedLayout!, fileName: '${name}_translated.docx', direction: dir);
+      case 'epub': return LayoutExporter.exportToEpub(layout: _translatedLayout!, fileName: '${name}_translated.epub', direction: dir);
+      case 'txt':
+        final text = _translatedLayout!.pages.expand((p) => p.elements).whereType<TextBlock>().map((e) => e.text).join('\n\n');
+        final file = File('${(await getApplicationDocumentsDirectory()).path}/$name-translated.txt');
+        await file.writeAsString(dir == 'rtl' ? '\u200F$text' : text);
+        return file.path;
+      default: throw Exception('Unsupported: $fmt');
+    }
   }
 }
 
 class _LanguageChip extends StatelessWidget {
-  final String language;
-  final VoidCallback onTap;
-  final IconData icon;
-
+  final String language; final VoidCallback onTap; final IconData icon;
   const _LanguageChip({required this.language, required this.onTap, required this.icon});
-
   @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 16),
-              const SizedBox(width: 6),
-              Text(language, style: const TextStyle(fontSize: 13)),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.surfaceContainerHigh,
+    borderRadius: BorderRadius.circular(12),
+    child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(12),
+      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 16), const SizedBox(width: 6),
+          Text(language, style: const TextStyle(fontSize: 13)),
+        ]),
       ),
-    );
-  }
+    ),
+  );
 }
