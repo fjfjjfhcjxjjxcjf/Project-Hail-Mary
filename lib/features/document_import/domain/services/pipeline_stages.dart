@@ -1,4 +1,6 @@
 import '../entities/document_element.dart';
+import 'ocr_classification_stages.dart';
+import 'footnote_stage.dart';
 
 /// A single stage in the document processing pipeline.
 /// Inspired by Docling's multi-stage pipeline architecture.
@@ -326,9 +328,22 @@ class ReadingOrderStage extends PipelineStage {
 }
 
 /// Default pipeline with standard stages.
+/// Equivalent to Docling's StandardPdfPipeline.
 MultiStagePipeline createDefaultPipeline({String direction = 'ltr'}) {
   final pipeline = MultiStagePipeline();
   pipeline.addStage(PagePreprocessingStage());
+  pipeline.addStage(ImageClassificationStage());
+  pipeline.addStage(LayoutPostprocessStage());
+  pipeline.addStage(OcrStage());
+  pipeline.addStage(FootnoteStage());
+  return pipeline;
+}
+
+/// Simplified pipeline without OCR (for non-scanned documents).
+MultiStagePipeline createSimplePipeline({String direction = 'ltr'}) {
+  final pipeline = MultiStagePipeline();
+  pipeline.addStage(PagePreprocessingStage());
+  pipeline.addStage(ImageClassificationStage());
   pipeline.addStage(LayoutPostprocessStage());
   return pipeline;
 }
