@@ -1,0 +1,186 @@
+import 'dart:io';
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:archive/archive.dart';
+import 'package:xml/xml.dart';
+import '../entities/document_element.dart';
+import '../entities/layout_parser.dart';
+
+/// DOCX parser that extracts text with formatting + inline images.
+class DocxLayoutParser implements LayoutParser {
+  @override
+  List<String> get supportedExtensions => ['.docx'];
+
+  @override
+  Future<DocumentLayout> parseLayout(String filePath) async {
+    final file = File(filePath);
+    final bytes = await file.readAsBytes();
+    final archive = ZipDecoder().decodeBytes(bytes);
+
+    // Find document.xml
+    final docXmlFile = archive.firstWhere(
+      (f) => f.name == 'word/document.xml',
+      orElse: () => throw Exception('Not a valid DOCX file'),
+    );
+
+    final docXml = utf8.decode(docXmlFile.content as List<int>);
+    final document = XmlDocument.parse(docXml);
+
+    // Find media files
+    final mediaFiles = <String, Uint8List>{};
+    for (final file in archive) {
+      if (file.name.startsWith('word/media/')) {
+        mediaFiles[file.name] = Uint8List.fromList(file.content as List<int>);
+      }
+    }
+
+    // Find relationship mappings (rId -> media path)
+    final relsMap = <String, String>{};
+    try {
+      final relsFile = archive.firstWhere((f) => f.name == 'word/_rels/document.xml.rels');
+      final relsXml = utf8.decode(relsFile.content as List<int>);
+      final relsDoc = XmlDocument.parse(relsXml);
+      for (final rel in relsDoc.findAllElements('Relationship')) {
+        final id = rel.getAttribute('Id') ?? '';
+        final target = rel.getAttribute('Target') ?? '';
+        if (target.startsWith('media/')) {
+          relsMap[id] = 'word/$target';
+        }
+      }
+    } catch (_) {}
+
+    final pages = <PageLayout>[];
+    final elements = <DocumentElement>[];
+    double currentY = 0;
+
+    // Parse body
+    final body = document.findAllElements('w:body').firstOrNull;
+    if (body == null) {
+      return DocumentLayout(pages: [PageLayout(pageNumber: 1, elements: [])]);
+    }
+
+    for (final paragraph in body.findAllElements('w:p')) {
+      final runs = <_TextRun>[];
+      String? imageRelId;
+
+      for (final run in paragraph.findAllElements('w:r')) {
+        // Check for image
+        final drawing = run.findAllElements('a:blip').firstOrNull;
+        if (drawing != null) {
+          imageRelId = drawing.getAttribute('r:embed');
+          continue;
+        }
+
+        // Text run
+        final textEl = run.findAllElements('w:t').firstOrNull;
+        if (textEl != null) {
+          final text = textEl.innerText;
+          if (text.isEmpty) continue;
+
+          // Get formatting
+          final rPr = run.findAllElements('w:rPr').firstOrNull;
+          final bold = rPr?.findAllElements('w:b').firstOrNull != null;
+          final italic = rPr?.findAllElements('w:i').firstOrNull != null;
+          final fontSize = _parseFontSize(rPr);
+          final fontFamily = _parseFontFamily(rPr);
+
+          runs.add(_TextRun(
+            text: text,
+            bold: bold,
+            italic: italic,
+            fontSize: fontSize,
+            fontFamily: fontFamily,
+          ));
+        }
+      }
+
+      if (imageRelId != null) {
+        // Image paragraph
+        final mediaPath = relsMap[imageRelId];
+        if (mediaPath != null && mediaFiles.containsKey(mediaPath)) {
+          elements.add(DocumentElement.imageBlock(
+            imageBytes: mediaFiles[mediaPath]!,
+            x: 0,
+            y: currentY,
+            width: 400,
+            height: 300,
+          ));
+          currentY += 310;
+        }
+      } else if (runs.isNotEmpty) {
+        // Text paragraph
+        final text = runs.map((r) => r.text).join();
+        final isBold = runs.any((r) => r.bold);
+        final isItalic = runs.any((r) => r.italic);
+        final fontSize = runs.first.fontSize;
+        final fontFamily = runs.first.fontFamily;
+
+        // Check paragraph alignment
+        final pPr = paragraph.findAllElements('w:pPr').firstOrNull;
+        final jc = pPr?.findAllElements('w:jc').firstOrNull?.getAttribute('w:val') ?? 'left';
+
+        elements.add(DocumentElement.textBlock(
+          text: text,
+          x: jc == 'center' ? 100 : 0,
+          y: currentY,
+          width: 400,
+          height: 20,
+          fontSize: fontSize,
+          fontWeight: isBold ? 'bold' : 'normal',
+          fontStyle: isItalic ? 'italic' : 'normal',
+          fontFamily: fontFamily,
+        ));
+        currentY += 24;
+      }
+    }
+
+    pages.add(PageLayout(
+      pageNumber: 1,
+      elements: elements,
+      pageWidth: 612,
+      pageHeight: currentY + 100,
+    ));
+
+    return DocumentLayout(
+      pages: pages,
+      title: _extractTitle(filePath),
+    );
+  }
+
+  double _parseFontSize(XmlElement? rPr) {
+    if (rPr == null) return 12;
+    final sz = rPr.findAllElements('w:sz').firstOrNull;
+    if (sz != null) {
+      final val = int.tryParse(sz.getAttribute('w:val') ?? '24') ?? 24;
+      return val / 2.0; // half-points to points
+    }
+    return 12;
+  }
+
+  String _parseFontFamily(XmlElement? rPr) {
+    if (rPr == null) return 'serif';
+    final rFonts = rPr.findAllElements('w:rFonts').firstOrNull;
+    return rFonts?.getAttribute('w:ascii') ?? 'serif';
+  }
+
+  String _extractTitle(String filePath) {
+    final name = filePath.split('/').last;
+    return name.replaceAll(RegExp(r'\.[^.]+$'), '');
+  }
+}
+
+class _TextRun {
+  final String text;
+  final bool bold;
+  final bool italic;
+  final double fontSize;
+  final String fontFamily;
+
+  _TextRun({
+    required this.text,
+    required this.bold,
+    required this.italic,
+    required this.fontSize,
+    required this.fontFamily,
+  });
+}

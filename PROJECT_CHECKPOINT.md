@@ -67,6 +67,26 @@ Translated pages → Exporter.export()
 - APK: https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/download/v6.8.1/app-release.apk
 
 ### v6.9.0 — UI Redesign (attempted)
+### v6.9.0-rc2 — Layout-Preserving Architecture (IN PROGRESS)
+- **DocumentElement data model** created: TextBlock, ImageBlock, TableBlock with positions
+- **PageLayout** model: page → elements → positions preserved
+- **DocumentLayout** model: full document with pages
+- **LayoutParser interface** defined
+- **PDF Layout Parser** — extracts text blocks with (x,y,w,h) + images
+- **DOCX Layout Parser** — extracts runs with formatting + inline images from ZIP
+- **EPUB Layout Parser** — extracts content with tags + images from ZIP
+- **LayoutTranslationPipeline** — translates text blocks, keeps positions + images
+- **LayoutExporter** — exports to PDF/DOCX/EPUB with translated text at original positions + images embedded
+- New files:
+  - `lib/features/document_import/domain/entities/document_element.dart`
+  - `lib/features/document_import/domain/entities/layout_parser.dart`
+  - `lib/features/document_import/data/parsers/pdf_layout_parser.dart`
+  - `lib/features/document_import/data/parsers/docx_layout_parser.dart`
+  - `lib/features/document_import/data/parsers/epub_layout_parser.dart`
+  - `lib/features/document_import/domain/services/layout_translation_pipeline.dart`
+  - `lib/features/document_import/domain/services/layout_exporter.dart`
+- **Status:** Core architecture built, needs CI verification + integration into screens
+
 - 4-tab navigation: Home, Translate, Settings
 - 3 dedicated screens: TextTranslationScreen, DocumentTranslationScreen, MangaTranslationScreen
 - HomeScreen: 4 quick action cards
@@ -109,12 +129,12 @@ Translated pages → Exporter.export()
 
 ## 🎯 مراحل بعدی
 
-1. **Define DocumentElement data model** (TextBlock with position, ImageBlock, TableBlock)
-2. **Upgrade PDF parser** — extract text blocks with (x, y, w, h) + images with positions
-3. **Upgrade DOCX parser** — extract runs with formatting + inline images
-4. **Upgrade EPUB parser** — extract content with tags + images
-5. **Upgrade Comic parser** — OCR text regions with positions
-6. **Build PageLayout-based translation pipeline** — translate text blocks, keep positions
-7. **Rewrite Export service** — place translated text at original positions + embed images
-8. **Test with real PDF/EPUB/DOCX** — verify layout preservation
-9. **Commit + CI + Release v6.10.0**
+1. ~~Define DocumentElement data model~~ ✅ DONE
+2. ~~Upgrade PDF parser~~ ✅ DONE (pdf_layout_parser.dart)
+3. ~~Upgrade DOCX parser~~ ✅ DONE (docx_layout_parser.dart)
+4. ~~Upgrade EPUB parser~~ ✅ DONE (epub_layout_parser.dart)
+5. **Upgrade Comic parser** — OCR text regions with positions (next)
+6. ~~Build PageLayout-based translation pipeline~~ ✅ DONE (layout_translation_pipeline.dart)
+7. ~~Rewrite Export service~~ ✅ DONE (layout_exporter.dart)
+8. **Test with real PDF/EPUB/DOCX** — verify layout preservation (next)
+9. **Commit + CI + Release v6.10.0** (pending)
