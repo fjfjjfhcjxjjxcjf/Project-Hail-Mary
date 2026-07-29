@@ -1,12 +1,12 @@
 # PROJECT_CHECKPOINT.md — DocLingo (Project-Hail-Mary)
 
-## آخرین checkpoint: v6.9.0-rc1 — "Layout-Preserving Translation Architecture"
+## آخرین checkpoint: v6.9.0 — "Layout-Preserving Translation Architecture" ✅ CI PASSED
 
 ---
 
-## 📋 فاز فعلی: بازسازی معماری Export + Parser
+## 📋 فاز فعلی: بهبود معماری بر اساس Docling
 
-### هدف
+### هدف نهایی
 ترجمه باید **جایگزینی متن در جای اصلی** باشه، نه ساخت فایل جدید از صفر.
 - صفحه ۳ فایل اصلی = صفحه ۳ فایل ترجمه‌شده (با همون layout)
 - عکس‌ها سر جاشون بمونن
@@ -15,46 +15,12 @@
 - رفرنس‌ها و پاورقی‌ها نوشته بشن
 - **مثل کتاب اصلی درست بشه**
 
-### معماری جدید (Plan)
-
-#### 1. Data Model — DocumentElement
-```
-DocumentElement (abstract)
-  ├── TextBlock(text, x, y, width, height, fontSize, fontWeight, fontStyle, fontFamily, color)
-  ├── ImageBlock(x, y, width, height, bytes, mimeType)
-  ├── TableBlock(rows, x, y, width, height)
-  └── PageLayout(elements: List<DocumentElement>, width, height)
-```
-
-#### 2. Parser Pipeline — Page-by-page
-```
-File → FileTypeDetector → ParserRegistry → Parser.parseLayout()
-  → List<PageLayout>
-    → Each page has List<DocumentElement> with positions
-```
-
-#### 3. Translation Pipeline
-```
-List<PageLayout> → for each page:
-  → Extract TextBlocks only → Translate text
-  → Replace original text with translated text (keep position, font)
-  → Keep ImageBlocks unchanged
-```
-
-#### 4. Export Pipeline
-```
-Translated pages → Exporter.export()
-  → PDF: draw text at original positions + embed images
-  → DOCX: rebuild OOXML with translated text + original images
-  → EPUB: rebuild XHTML with translated text + original images
-```
-
 ---
 
-## ✅ checkpointهای قبلی
+## ✅ checkpointهای تأیید شده
 
 ### v6.8.0 — Release baseline
-- APK released: https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/download/v6.8.0/app-release.apk
+- APK: https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/download/v6.8.0/app-release.apk
 - 9 critical bugs identified in audit
 - See CHECKPOINT_v6.8.0.md for full audit
 
@@ -66,47 +32,123 @@ Translated pages → Exporter.export()
 - Glossary text error fixed
 - APK: https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/download/v6.8.1/app-release.apk
 
-### v6.9.0 — UI Redesign (attempted)
-### v6.9.0-rc2 — Layout-Preserving Architecture (IN PROGRESS)
-- **DocumentElement data model** created: TextBlock, ImageBlock, TableBlock with positions
-- **PageLayout** model: page → elements → positions preserved
-- **DocumentLayout** model: full document with pages
-- **LayoutParser interface** defined
-- **PDF Layout Parser** — extracts text blocks with (x,y,w,h) + images
-- **DOCX Layout Parser** — extracts runs with formatting + inline images from ZIP
-- **EPUB Layout Parser** — extracts content with tags + images from ZIP
-- **LayoutTranslationPipeline** — translates text blocks, keeps positions + images
-- **LayoutExporter** — exports to PDF/DOCX/EPUB with translated text at original positions + images embedded
-- New files:
-  - `lib/features/document_import/domain/entities/document_element.dart`
-  - `lib/features/document_import/domain/entities/layout_parser.dart`
-  - `lib/features/document_import/data/parsers/pdf_layout_parser.dart`
-  - `lib/features/document_import/data/parsers/docx_layout_parser.dart`
-  - `lib/features/document_import/data/parsers/epub_layout_parser.dart`
-  - `lib/features/document_import/domain/services/layout_translation_pipeline.dart`
-  - `lib/features/document_import/domain/services/layout_exporter.dart`
-- **Status:** Core architecture built, needs CI verification + integration into screens
+### v6.9.0 — Layout-Preserving Architecture ✅ CI PASSED
+**تاریخ:** 2026-07-29
+**وضعیت:** CI passed, منتظر APK build
 
-- 4-tab navigation: Home, Translate, Settings
-- 3 dedicated screens: TextTranslationScreen, DocumentTranslationScreen, MangaTranslationScreen
-- HomeScreen: 4 quick action cards
-- **NOT YET RELEASED** — architecture rebuild in progress
+**فایل‌های جدید:**
+- `lib/features/document_import/domain/entities/document_element.dart`
+  - `DocumentElement` (TextBlock, ImageBlock, TableBlock)
+  - `PageLayout` (list of elements per page)
+  - `DocumentLayout` (full document with pages)
+- `lib/features/document_import/domain/entities/layout_parser.dart`
+  - `LayoutParser` interface
+- `lib/features/document_import/data/parsers/pdf_layout_parser.dart`
+  - PDF parser با `extractTextLines()` syncfusion API
+- `lib/features/document_import/data/parsers/docx_layout_parser.dart`
+  - DOCX parser با استخراج تصاویر inline
+- `lib/features/document_import/data/parsers/epub_layout_parser.dart`
+  - EPUB parser با استخراج محتوا + تصاویر
+- `lib/features/document_import/domain/services/layout_translation_pipeline.dart`
+  - ترجمه فقط TextBlock ها با حفظ موقعیت
+- `lib/features/document_import/domain/services/layout_exporter.dart`
+  - بازسازی PDF/DOCX/EPUB با متن ترجمه شده در موقعیت اصلی
+
+**فایل‌های بازنویسی شده:**
+- `document_translation_screen.dart` — flow کامل: Import → Parse → Translate → Export
+- `text_translation_screen.dart` — صفحه متن ساده
+- `manga_translation_screen.dart` — import CBZ/تصاویر + OCR
+- `home_screen.dart` — 4 Quick Actions
+- `app_router.dart` — 4 tabs (Home, Translate, Settings)
+- `export_service.dart` — UTF-8 encoding, image extraction
+
+**15+ باگ compile fix شد** در 4 attempt:
+1. `@JsonSerializable` + `Uint8List`
+2. `DocumentLayout` undefined, `Rect`, `LanguagePicker`, `Icons`, `baseUrl`
+3. مسیر import اشتباه در parsers
+4. ✅ CI PASSED
 
 ---
 
-## 🔧 فایل‌های در حال تغییر (uncommitted)
+## 🔬 تحقیق Docling — Gap Analysis
 
-| فایل | وضعیت | توضیح |
-|------|-------|-------|
-| `lib/features/translation/data/services/export_service.dart` | بازنویسی شده | UTF-8 encoding, image extraction from DOCX/EPUB |
-| `lib/features/translation/domain/entities/translation_job.dart` | اضافه شده | `originalFilePath` field |
-| `lib/features/translation/presentation/providers/translation_job_provider.dart` | آپدیت شده | `documentName`, `originalFilePath` params |
-| `lib/core/router/app_router.dart` | آپدیت شده | 4-tab navigation |
-| `lib/features/text_translation/presentation/screens/text_translation_screen.dart` | جدید | Dedicated text translation |
-| `lib/features/document_translation/presentation/screens/document_translation_screen.dart` | جدید | Dedicated document translation |
-| `lib/features/manga_translation/presentation/screens/manga_translation_screen.dart` | جدید | Dedicated manga translation |
-| `lib/features/home/presentation/screens/home_screen.dart` | آپدیت شده | 4 quick action cards |
-| Parsers (future) | plan | Layout-preserving parsers |
+### فایل‌های تحقیق:
+- `/data/workspace/docling-deep-research.md` — 1035 خط (معماری + gap analysis + plan)
+- `/data/workspace/docling-export-ocr-research.md` — 668 خط (export + OCR + tables)
+
+### یافته‌های کلیدی Docling:
+
+#### 1. Tree-based Document Model
+Docling از `DoclingDocument` استفاده می‌کنه — درختی با parent-child relationships.
+هر element داره: `self_ref` (مسیر), `parent`, `children`, `prov` (provenance).
+**ما نداریم:** لیست ساده `List<PageLayout>` بدون parent-child.
+
+#### 2. Provenance Tracking
+هر element داره: `page_no`, `charspan` (بازه کاراکتر), `bbox` (موقعیت).
+**ما نداریم:** فقط position داریم، charspan نداریم.
+
+#### 3. `orig` + `text` Pattern
+`TextItem` دوتا فیلد داره: `orig` (متن اصلی محفوظ) و `text` (متن ترجمه شده).
+**ما نداریم:** متن اصلی overwrite میشه.
+
+#### 4. Multi-stage Pipeline
+Docling 8 مرحله داره: Preprocess → Layout → OCR → Postprocess → Table → Assemble → ReadingOrder → Enrichment.
+**ما داریم:** 1 مرحله ساده (parse → translate → export).
+
+#### 5. Reading Order
+بین صفحات reading order تشخیص داده میشه.
+**ما نداریم:** هر صفحه مستقل پردازش میشه.
+
+#### 6. Serializer Pattern
+هر فرمت خروجی یه serializer جداگانه داره (Markdown, HTML, JSON, YAML).
+**ما داریم:** فقط PDF/DOCX/EPUB/TXT.
+
+#### 7. Table Cell Extraction
+سلول به سلول با position و row/column index.
+**ما داریم:** فقط rows ساده.
+
+#### 8. OCR
+6 OCR engine پشتیبانی میشه (Tesseract, EasyOCR, ...).
+**ما داریم:** فقط google_mlkit برای manga.
+
+---
+
+## 🎯 برنامه اجرا (بر اساس Docling)
+
+### فاز 1: Data Model بهبود (هفته ۱-۲) 🔴 P0
+| # | کار | وضعیت |
+|---|-----|-------|
+| 1.1 | اضافه کردن `ProvenanceItem` (page_no, charspan, bbox) | ⏳ |
+| 1.2 | اضافه کردن `orig` field به TextBlock | ⏳ |
+| 1.3 | Tree-based document model (parent-child) | ⏳ |
+| 1.4 | `DocItemLabel` enum (text, paragraph, title, listItem, code, ...) | ⏳ |
+
+### فاز 2: Pipeline چند مرحله‌ای (هفته ۳-۴) 🟡 P1
+| # | کار | وضعیت |
+|---|-----|-------|
+| 2.1 | PipelineStage interface | ⏳ |
+| 2.2 | PagePreprocessingStage | ⏳ |
+| 2.3 | LayoutDetectionStage | ⏳ |
+| 2.4 | OCRStage (برای scanned PDF) | ⏳ |
+| 2.5 | PageAssembleStage | ⏳ |
+| 2.6 | ReadingOrderStage (بین صفحات) | ⏳ |
+
+### فاز 3: Export Serializers (هفته ۵-۶) 🟢 P2
+| # | کار | وضعیت | پیچیدگی |
+|---|-----|-------|---------|
+| 3.1 | JSON Export | ⏳ | Easy (1-2 روز) |
+| 3.2 | HTML Export | ⏳ | Easy (2-3 روز) |
+| 3.3 | Markdown Export | ⏳ | Medium (3-4 روز) |
+| 3.4 | Table structure در exports | ⏳ | Medium (2-3 روز) |
+| 3.5 | Heading hierarchy detection | ⏳ | Medium |
+
+### فاز 4: Advanced Features (هفته ۷+) ⚪ P3
+| # | کار | وضعیت | پیچیدگی |
+|---|-----|-------|---------|
+| 4.1 | OCR scanned PDF (Tesseract) | ⏳ | Hard |
+| 4.2 | Image classification (chart/figure/photo) | ⏳ | Medium |
+| 4.3 | Chart data extraction | ⏳ | Hard |
+| 4.4 | Code/formula extraction | ⏳ | Hard |
 
 ---
 
@@ -114,27 +156,66 @@ Translated pages → Exporter.export()
 
 ### Docling (IBM Research)
 - **Repo**: https://github.com/docling-project/docling
-- **Data Model**: `DoclingDocument` with `TextItem`, `Picture`, `Table`, etc. — each with bounding box (coordinates)
-- **Pipeline**: File → Pipeline (with page limits, OCR options) → `DoclingDocument`
-- **Export**: `ExportItem` with `ExportItemKind.TEXT`, `ExportItemKind.PICTURE`, `ExportItemKind.TABLE`
-- **Key pattern**: Two-phase — first extract all elements with positions, then export with layout preservation
-- **Key classes**: `DoclingDocument`, `ExportItem`, `PipelineOptions`, `Picture`, `Table`, `TextItem`
+- **Data Model**: `DoclingDocument` tree با `TextItem`, `Picture`, `Table` — هرکدام با provenance
+- **Pipeline**: 8 مرحله (Preprocess → Layout → OCR → Postprocess → Table → Assemble → ReadingOrder → Enrichment)
+- **Export**: Serializer pattern — `MarkdownDocSerializer`, `HTMLDocSerializer`, `JsonDocSerializer`
+- **Key pattern**: `element.text` mutable, `element.orig` preserved
+- **Key classes**: `DoclingDocument`, `NodeItem`, `ProvenanceItem`, `BoundingBox`, `ReadingOrderModel`
+- **Translation example**: `docs/examples/translate.py`
 
-### Translation Apps Research
-- **DeepL**: Upload → Parse → Translate → Reassemble (format-aware)
-- **manga-image-translator**: 6-stage pipeline (Detect → OCR → Translate → Inpaint → Colorize → Render)
-- See `/data/workspace/translation-app-research.md` for full report
+### تحقیقات تکمیلی
+- `/data/workspace/docling-deep-research.md` — معماری کامل Docling + gap analysis
+- `/data/workspace/docling-export-ocr-research.md` — export formats + OCR + tables
+- `/data/workspace/translation-app-research.md` — بررسی DeepL, manga-image-translator
 
 ---
 
-## 🎯 مراحل بعدی
+## 🏗️ ساختار فایل‌های فعلی
 
-1. ~~Define DocumentElement data model~~ ✅ DONE
-2. ~~Upgrade PDF parser~~ ✅ DONE (pdf_layout_parser.dart)
-3. ~~Upgrade DOCX parser~~ ✅ DONE (docx_layout_parser.dart)
-4. ~~Upgrade EPUB parser~~ ✅ DONE (epub_layout_parser.dart)
-5. **Upgrade Comic parser** — OCR text regions with positions (next)
-6. ~~Build PageLayout-based translation pipeline~~ ✅ DONE (layout_translation_pipeline.dart)
-7. ~~Rewrite Export service~~ ✅ DONE (layout_exporter.dart)
-8. **Test with real PDF/EPUB/DOCX** — verify layout preservation (next)
-9. **Commit + CI + Release v6.10.0** (pending)
+```
+lib/features/document_import/
+├── domain/
+│   ├── entities/
+│   │   ├── document_element.dart     ← DocumentElement, PageLayout, DocumentLayout
+│   │   ├── layout_parser.dart        ← LayoutParser interface
+│   │   ├── document_content.dart     ← DocumentContent, DocumentPage (قدیمی)
+│   │   └── document_parser.dart      ← ParserResult, ImportError (قدیمی)
+│   └── services/
+│       ├── layout_translation_pipeline.dart  ← translate text elements
+│       ├── layout_exporter.dart              ← rebuild PDF/DOCX/EPUB
+│       ├── document_processor.dart           ← قدیمی
+│       └── document_import_pipeline.dart     ← قدیمی
+├── data/
+│   ├── parsers/
+│   │   ├── pdf_layout_parser.dart    ← PDF با position extraction
+│   │   ├── docx_layout_parser.dart   ← DOCX با image extraction
+│   │   ├── epub_layout_parser.dart   ← EPUB با content extraction
+│   │   ├── pdf_parser.dart           ← قدیمی
+│   │   ├── docx_parser.dart          ← قدیمی
+│   │   ├── epub_parser.dart          ← قدیمی
+│   │   ├── txt_parser.dart           ← قدیمی
+│   │   └── comic_parser.dart         ← قدیمی
+│   ├── file_type_detector.dart
+│   └── parser_registry.dart
+```
+
+---
+
+## 🔧 مشکلات شناخته شده
+
+1. **Google Free ignores TranslationProfile** — محدودیت ذاتی API
+2. **FootnoteService وجود داره ولی وصل نیست** — نیاز به wiring
+3. **Font Selection UI نیست** — فقط Noto Sans Arabic در export
+4. **Manga layout parser نیست** — فقط comic_parser قدیمی
+5. **TextTranslationScreen و MangaTranslationScreen هنوز layout-preserving نیستن** — از translationJobProvider ساده استفاده می‌کنن
+
+---
+
+## 📊 آمار release ها
+
+| Version | تاریخ | وضعیت | توضیح |
+|---------|-------|-------|-------|
+| v6.8.0 | 2026-07-28 | ✅ | Release baseline |
+| v6.8.1 | 2026-07-28 | ✅ | Export + Save + Profiles |
+| v6.9.0 | 2026-07-29 | ✅ CI | Layout-preserving architecture |
+| v6.10.0 | - | ⏳ | Docling-inspired improvements |
