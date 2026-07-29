@@ -175,6 +175,7 @@ class TableCellPosition {
 /// Represents a page layout with all its elements and their positions.
 @freezed
 class PageLayout with _$PageLayout {
+  const PageLayout._();
   const factory PageLayout({
     required int pageNumber,
     required List<DocumentElement> elements,
@@ -202,6 +203,7 @@ class PageLayout with _$PageLayout {
 /// This is the top-level representation (equivalent to Docling's DoclingDocument).
 @freezed
 class DocumentLayout with _$DocumentLayout {
+  const DocumentLayout._();
   const factory DocumentLayout({
     required List<PageLayout> pages,
     @Default('') String title,
