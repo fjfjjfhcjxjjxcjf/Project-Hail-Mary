@@ -2,7 +2,6 @@ import 'dart:typed_data';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'document_element.freezed.dart';
-part 'document_element.g.dart';
 
 /// Represents a single element on a page with its position and properties.
 /// This is the core data model for layout-preserving translation.
@@ -41,9 +40,6 @@ class DocumentElement with _$DocumentElement {
     @Default(0.0) double width,
     @Default(0.0) double height,
   }) = TableBlock;
-
-  factory DocumentElement.fromJson(Map<String, dynamic> json) =>
-      _$DocumentElementFromJson(json);
 }
 
 /// Represents a page layout with all its elements and their positions.
@@ -55,21 +51,4 @@ class PageLayout with _$PageLayout {
     @Default(612.0) double pageWidth,
     @Default(792.0) double pageHeight,
   }) = _PageLayout;
-
-  factory PageLayout.fromJson(Map<String, dynamic> json) =>
-      _$PageLayoutFromJson(json);
-}
-
-/// Represents a complete document layout with all pages.
-@freezed
-class DocumentLayout with _$DocumentLayout {
-  const factory DocumentLayout({
-    required List<PageLayout> pages,
-    @Default('ltr') String defaultDirection,
-    String? title,
-    String? author,
-  }) = _DocumentLayout;
-
-  factory DocumentLayout.fromJson(Map<String, dynamic> json) =>
-      _$DocumentLayoutFromJson(json);
 }

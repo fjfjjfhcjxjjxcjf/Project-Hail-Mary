@@ -218,12 +218,12 @@ class _TextTranslationScreenState extends ConsumerState<TextTranslationScreen> {
       orElse: () => activeProviders.first,
     );
 
-    ref.read(translationJobProvider.notifier).startTranslation(
+    ref.read(translationJobProvider.notifier).start(
       text: text,
       sourceLanguage: _sourceLanguage,
       targetLanguage: _targetLanguage,
       profile: _selectedProfile,
-      provider: provider,
+      providerId: provider.id,
       documentName: 'Text Translation',
     );
   }

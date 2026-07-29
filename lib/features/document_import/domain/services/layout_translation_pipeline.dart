@@ -1,6 +1,7 @@
 import '../entities/document_element.dart';
-import '../../translation/domain/entities/translation_job.dart';
-import '../../translation/data/sources/translation_data_source.dart';
+import '../../../translation/domain/entities/translation_job.dart';
+import '../../../translation/domain/entities/ai_provider.dart';
+import '../../../translation/data/sources/translation_data_source.dart';
 
 /// Translates a DocumentLayout by translating text blocks in-place.
 /// Preserves positions, formatting, and images.
@@ -16,8 +17,7 @@ class LayoutTranslationPipeline {
     required String sourceLanguage,
     required String targetLanguage,
     required TranslationProfile profile,
-    required String providerId,
-    String? customPrompt,
+    required AiProvider provider,
     void Function(double progress)? onProgress,
   }) async {
     final translatedPages = <PageLayout>[];
@@ -34,8 +34,7 @@ class LayoutTranslationPipeline {
             sourceLanguage: sourceLanguage,
             targetLanguage: targetLanguage,
             profile: profile,
-            providerId: providerId,
-            customPrompt: customPrompt,
+            provider: provider,
           );
 
           // Keep the same position, size, formatting
@@ -83,17 +82,15 @@ class LayoutTranslationPipeline {
     required String sourceLanguage,
     required String targetLanguage,
     required TranslationProfile profile,
-    required String providerId,
-    String? customPrompt,
+    required AiProvider provider,
   }) async {
     try {
-      final result = await _dataSource.translate(
+      final result = await _dataSource.translateChunk(
         text: text,
         sourceLanguage: sourceLanguage,
         targetLanguage: targetLanguage,
         profile: profile,
-        providerId: providerId,
-        customPrompt: customPrompt,
+        provider: provider,
       );
       return result;
     } catch (e) {

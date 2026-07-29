@@ -2,13 +2,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import '../../../../core/data/languages.dart';
 import '../../../../core/widgets/language_picker.dart';
 import '../../../translation/domain/entities/translation_job.dart';
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../../../translation/data/sources/translation_data_source.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
-import '../../../settings/presentation/providers/ai_settings_provider.dart';
 import '../../../document_import/domain/entities/document_element.dart';
 import '../../../document_import/domain/entities/layout_parser.dart';
 import '../../../document_import/data/parsers/pdf_layout_parser.dart';
@@ -296,10 +296,10 @@ class _DocumentTranslationScreenState extends ConsumerState<DocumentTranslationS
   Future<void> _startLayoutTranslation() async {
     if (_originalLayout == null) return;
 
-    final activeSettings = ref.read(aiSettingsProvider);
+    // Use default Google Free provider for document translation
     final provider = AiProvider(
-      id: activeSettings.selectedProviderId ?? 'google-free',
-      name: activeSettings.selectedProviderName ?? 'Google Translate Free',
+      id: 'google-free',
+      name: 'Google Translate Free',
       type: ProviderType.openai,
       isFreeTier: true,
     );
@@ -321,8 +321,8 @@ class _DocumentTranslationScreenState extends ConsumerState<DocumentTranslationS
                 text: element.text,
                 sourceLanguage: _sourceLanguage,
                 targetLanguage: _targetLanguage,
+                profile: _selectedProfile,
                 provider: provider,
-                systemPrompt: _selectedProfile.systemPrompt,
               );
               newElements.add(DocumentElement.textBlock(
                 text: translated, x: element.x, y: element.y,
