@@ -428,11 +428,7 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
   }
 
   Future<void> _startTranslation() async {
-    if (_importedContent == null) return;
-
-    // Combine all text from regions
-    final text = _regions.map((r) => r.detectedText ?? '').join('\n\n');
-    if (text.isEmpty) {
+    if (_importedContent == null || _regions.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('No text found. Run "Detect Text" first.')),
       );
@@ -445,6 +441,9 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
       orElse: () => activeProviders.first,
     );
 
+    // Combine all text from regions for translation
+    final text = _regions.map((r) => r.detectedText ?? '').join('\n\n');
+    
     ref.read(translationJobProvider.notifier).start(
       text: text,
       sourceLanguage: _sourceLanguage,
@@ -453,6 +452,72 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
       providerId: provider.id,
       documentName: _importedFileName ?? 'Manga',
     );
+
+    // After translation completes, process images with ImageEditor
+    ref.listen<TranslationJob?>(translationJobProvider, (prev, next) async {
+      if (next != null && next.status == TranslationStatus.completed && next.translatedText.isNotEmpty) {
+        await _processTranslatedImages(next.translatedText);
+      }
+    });
+  }
+
+  /// Process translated text back onto images using ImageEditor.
+  Future<void> _processTranslatedImages(String translatedText) async {
+    if (_importedContent == null || _regions.isEmpty) return;
+
+    setState(() => _processing = true);
+
+    try {
+      final translatedTexts = translatedText.split('\n\n');
+      final tempDir = await getTemporaryDirectory();
+      final processedImages = <String>[];
+
+      for (final page in _importedContent!.pages) {
+        for (int i = 0; i < page.images.length; i++) {
+          final image = page.images[i];
+          final inputPath = '${tempDir.path}/manga_original_${page.pageNumber}_img_$i.png';
+          final outputPath = '${tempDir.path}/manga_translated_${page.pageNumber}_img_$i.png';
+          
+          await File(inputPath).writeAsBytes(image.bytes);
+          
+          // Use ImageEditor to replace text on the image
+          final pageRegions = _regions.where((r) => 
+            r.left >= 0 && r.top >= 0
+          ).toList();
+          
+          final pageTexts = translatedTexts.take(pageRegions.length).toList();
+          
+          if (pageRegions.isNotEmpty && pageTexts.isNotEmpty) {
+            await ImageEditor.replaceTextInImage(
+              imagePath: inputPath,
+              textRegions: pageRegions,
+              translatedTexts: pageTexts,
+              outputPath: outputPath,
+            );
+            processedImages.add(outputPath);
+          } else {
+            processedImages.add(inputPath);
+          }
+        }
+      }
+
+      if (mounted) {
+        setState(() {
+          _processedImages = processedImages;
+          _processing = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Processed ${processedImages.length} images')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _processing = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Image processing failed: $e')),
+        );
+      }
+    }
   }
 
   void _showExportDialog(TranslationJob job) {
