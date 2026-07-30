@@ -6,7 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:archive/archive.dart';
-import 'package:flutter/services.dart'; # For loading assets
+import 'package:flutter/services.dart'; // For loading assets
 import '../entities/document_element.dart';
 import 'document_serializers.dart';
 
