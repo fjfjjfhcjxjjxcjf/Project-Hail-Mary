@@ -1,6 +1,7 @@
 import '../entities/document_element.dart';
 import 'ocr_classification_stages.dart';
 import 'footnote_stage.dart';
+import 'chart_formula_stage.dart';
 
 /// A single stage in the document processing pipeline.
 /// Inspired by Docling's multi-stage pipeline architecture.
@@ -335,6 +336,7 @@ MultiStagePipeline createDefaultPipeline({String direction = 'ltr'}) {
   pipeline.addStage(ImageClassificationStage());
   pipeline.addStage(LayoutPostprocessStage());
   pipeline.addStage(OcrStage());
+  pipeline.addStage(ChartFormulaStage());
   pipeline.addStage(FootnoteStage());
   return pipeline;
 }
