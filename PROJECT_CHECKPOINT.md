@@ -102,6 +102,11 @@
 - Provider selection UI added to DocumentTranslationScreen
 - MangaTranslator crash fix: null-safe bounding box, fallback ML Kit scripts
 - Document translation uses active providers (not hardcoded Google Free)
+- PDF parser rewritten with pdfrx for robust image + text extraction
+- EPUB parser extracts image dimensions from style/attributes
+- ImageEditor smarter inpainting (sampling surrounding pixels, not just white)
+- ImageEditor contrast-aware text color (dark on light, light on dark)
+- TextRegion class updated with regionType field
 
 ---
 
