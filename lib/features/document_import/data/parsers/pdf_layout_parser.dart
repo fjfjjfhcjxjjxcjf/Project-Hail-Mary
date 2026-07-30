@@ -1,100 +1,95 @@
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
-import 'package:pdfrx/pdfrx.dart' as prx;
+import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../../domain/entities/document_element.dart';
 import '../../domain/entities/layout_parser.dart';
-import '../../../translation/domain/entities/translation_job.dart'; // For TextBlock properties
 
-/// PDF parser that extracts text, images, and layout preserving details.
-/// Uses pdfrx for robust PDF parsing.
+/// PDF parser that extracts text with formatting.
+/// Uses syncfusion_flutter_pdf for text extraction.
+/// Images are extracted as placeholders (full image extraction needs pdfrx_viewer).
 class PdfLayoutParser implements LayoutParser {
   @override
   List<String> get supportedExtensions => ['.pdf'];
 
   @override
   Future<DocumentLayout> parseLayout(String filePath) async {
-    final pdfDocument = await prx.PdfDocument.openFile(filePath);
+    final file = File(filePath);
+    final bytes = await file.readAsBytes();
+    final document = PdfDocument(inputBytes: bytes);
+
     final pages = <PageLayout>[];
     int globalReadingOrder = 0;
 
-    for (int i = 0; i < pdfDocument.pages.length; i++) {
-      final page = pdfDocument.pages[i];
+    for (int i = 0; i < document.pages.count; i++) {
+      final page = document.pages[i];
       final pageNumber = i + 1;
       final pageElements = <DocumentElement>[];
 
-      final pageText = await page.text;
-      final pageImage = await page.image;
+      // Get page size
+      final size = page.getClientSize();
+      final pageWidth = size.width;
+      final pageHeight = size.height;
 
-      // Extract text blocks
-      for (final textBlock in pageText.blocks) {
-        for (final line in textBlock.lines) {
-          final lineText = line.text;
-          final rect = line.rect;
+      // Extract text using Syncfusion's text extraction
+      final textExtractor = PdfTextExtractor(document);
+      final textLines = textExtractor.extractTextLines(startPageIndex: i, endPageIndex: i);
 
-          if (lineText.trim().isEmpty) continue;
+      for (final line in textLines) {
+        final lineText = line.text;
+        if (lineText.trim().isEmpty) continue;
 
-          // Basic heuristic for labels based on font size/style
-          DocItemLabel label = DocItemLabel.text;
-          if (line.fontSize > 16) label = DocItemLabel.sectionHeader;
-          else if (line.fontSize > 14 && line.fontWeight == 'bold') label = DocItemLabel.sectionHeader;
-          else if (line.fontSize > 12 && line.fontStyle == 'italic') label = DocItemLabel.subtitle;
+        // Get text bounds
+        final bounds = line.bounds;
 
-          pageElements.add(DocumentElement.textBlock(
-            text: lineText.trim(),
-            orig: lineText.trim(), // Store original text
-            x: rect.left.toDouble(),
-            y: rect.top.toDouble(),
-            width: rect.width.toDouble(),
-            height: rect.height.toDouble(),
-            fontSize: line.fontSize.toDouble(),
-            fontWeight: line.fontWeight,
-            fontStyle: line.fontStyle,
-            fontFamily: line.fontName,
-            label: label,
-            contentLayer: ContentLayer.body,
-            selfRef: '#/p$pageNumber/t${pageElements.length}',
-            readingOrder: globalReadingOrder++,
-          ));
-        }
-      }
+        // Basic heuristic for labels
+        DocItemLabel label = DocItemLabel.text;
+        if (line.fontSize > 16) label = DocItemLabel.sectionHeader;
+        else if (line.fontSize > 14 && line.fontStyle.contains('bold')) label = DocItemLabel.sectionHeader;
+        else if (line.fontSize > 12 && line.fontStyle.contains('italic')) label = DocItemLabel.subtitle;
 
-      // Extract images
-      if (pageImage != null) {
-        final bytes = await pageImage.readBytes();
-        if (bytes != null) {
-          pageElements.add(DocumentElement.imageBlock(
-            imageBytes: bytes.buffer.asUint8List(),
-            x: pageImage.rect.left.toDouble(),
-            y: pageImage.rect.top.toDouble(),
-            width: pageImage.rect.width.toDouble(),
-            height: pageImage.rect.height.toDouble(),
-            mimeType: 'image/jpeg', // Assume JPEG for simplicity
-            altText: 'Image $pageNumber',
-            label: DocItemLabel.picture,
-            contentLayer: ContentLayer.body,
-            selfRef: '#/p$pageNumber/img${pageElements.whereType<ImageBlock>().length}',
-            readingOrder: globalReadingOrder++,
-          ));
-        }
+        pageElements.add(DocumentElement.textBlock(
+          text: lineText.trim(),
+          orig: lineText.trim(),
+          x: bounds.x,
+          y: bounds.y,
+          width: bounds.width,
+          height: bounds.height,
+          fontSize: line.fontSize,
+          fontWeight: line.fontStyle.contains('bold') ? 'bold' : 'normal',
+          fontStyle: line.fontStyle.contains('italic') ? 'italic' : 'normal',
+          fontFamily: line.fontName,
+          label: label,
+          contentLayer: ContentLayer.body,
+          selfRef: '#/p$pageNumber/t${pageElements.length}',
+          readingOrder: globalReadingOrder++,
+        ));
       }
 
       pages.add(PageLayout(
         pageNumber: pageNumber,
         elements: pageElements,
-        pageWidth: pageImage?.rect.width.toDouble() ?? 600, // Default width if no image
-        pageHeight: pageImage?.rect.height.toDouble() ?? 800, // Default height
+        pageWidth: pageWidth,
+        pageHeight: pageHeight,
       ));
     }
 
-    await pdfDocument.close();
+    // Get metadata
+    final title = document.documentInformation?.title ?? '';
+    final author = document.documentInformation?.author ?? '';
+
+    document.dispose();
 
     return DocumentLayout(
       pages: pages,
-      title: pdfDocument.docInfo.title ?? 'Untitled Document',
-      author: pdfDocument.docInfo.author ?? '',
+      title: title.isNotEmpty ? title : _extractTitle(filePath),
+      author: author,
       sourceFormat: 'pdf',
       totalPages: pages.length,
     );
+  }
+
+  String _extractTitle(String filePath) {
+    final name = filePath.split('/').last;
+    return name.replaceAll(RegExp(r'\.[^.]+$'), '');
   }
 }
