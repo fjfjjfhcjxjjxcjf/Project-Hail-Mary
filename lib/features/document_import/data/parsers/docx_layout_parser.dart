@@ -98,20 +98,39 @@ class DocxLayoutParser implements LayoutParser {
       }
 
       if (imageRelId != null) {
-        // Image paragraph
+        // Image paragraph - extract dimensions from DrawingML
         final mediaPath = relsMap[imageRelId];
         if (mediaPath != null && mediaFiles.containsKey(mediaPath)) {
+          double imgWidth = 400;
+          double imgHeight = 300;
+
+          // Try to extract cx/cy from wp:extent in DrawingML
+          try {
+            final extent = run.findAllElements('wp:extent').firstOrNull;
+            if (extent != null) {
+              // EMU (English Metric Units) to points: 1 pt = 12700 EMU
+              final cx = int.tryParse(extent.getAttribute('cx') ?? '') ?? 0;
+              final cy = int.tryParse(extent.getAttribute('cy') ?? '') ?? 0;
+              if (cx > 0) imgWidth = cx / 12700.0;
+              if (cy > 0) imgHeight = cy / 12700.0;
+            }
+          } catch (_) {}
+
+          final mimeType = mediaPath.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+
           elements.add(DocumentElement.imageBlock(
             imageBytes: mediaFiles[mediaPath]!,
             x: 0,
             y: currentY,
-            width: 400,
-            height: 300,
+            width: imgWidth,
+            height: imgHeight,
+            mimeType: mimeType,
+            altText: mediaPath.split('/').last,
             label: DocItemLabel.picture,
-            selfRef: '#/images/${elements.length}',
+            selfRef: '#/images/${elements.whereType<ImageBlock>().length}',
             readingOrder: _readingOrder++,
           ));
-          currentY += 310;
+          currentY += imgHeight + 10;
         }
       } else if (runs.isNotEmpty) {
         // Text paragraph

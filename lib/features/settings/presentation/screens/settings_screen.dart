@@ -146,6 +146,12 @@ class SettingsScreen extends ConsumerWidget {
             value: true,
             onChanged: (_) {},
           ),
+          _SettingsTile(
+            icon: Icons.font_download,
+            title: 'Manga Font',
+            subtitle: 'NotoSans',
+            onTap: () => _showFontPicker(context, ref),
+          ),
 
           const Divider(indent: 16, endIndent: 16),
           _SectionHeader(title: 'About'),
@@ -302,6 +308,30 @@ class SettingsScreen extends ConsumerWidget {
               groupValue: current,
               onChanged: (v) {
                 if (v != null) ref.read(settingsProvider.notifier).updateDefaultExportFormat(v);
+                Navigator.pop(ctx);
+              },
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
+  void _showFontPicker(BuildContext context, WidgetRef ref) {
+    final fonts = ['NotoSans', 'NotoSerif', 'OpenSans', 'Roboto', 'Lato', 'ComicNeue'];
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Manga Font'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: fonts.map((f) {
+            return RadioListTile<String>(
+              title: Text(f),
+              value: f,
+              groupValue: ref.read(settingsProvider).mangaFont,
+              onChanged: (v) {
+                if (v != null) ref.read(settingsProvider.notifier).updateMangaFont(v);
                 Navigator.pop(ctx);
               },
             );

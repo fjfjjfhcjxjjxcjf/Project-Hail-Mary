@@ -21,6 +21,9 @@ class AppSettings with _$AppSettings {
     @Default('pdf') String defaultExportFormat,
     @Default('auto') String sourceLanguage,
     @Default('fa') String targetLanguage,
+    @Default('NotoSans') String mangaFont,
+    @Default(true) bool autoOcr,
+    @Default(true) bool autoFootnotes,
   }) = _AppSettings;
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => _$AppSettingsFromJson(json);

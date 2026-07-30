@@ -68,6 +68,11 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     await _storage.saveSettings(state);
   }
 
+  Future<void> updateMangaFont(String font) async {
+    state = state.copyWith(mangaFont: font);
+    await _storage.saveSettings(state);
+  }
+
   Future<void> updateLanguages(String source, String target) async {
     state = state.copyWith(sourceLanguage: source, targetLanguage: target);
     await _storage.saveSettings(state);
