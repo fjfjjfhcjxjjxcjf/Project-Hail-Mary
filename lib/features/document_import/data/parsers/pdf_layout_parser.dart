@@ -50,8 +50,8 @@ class PdfLayoutParser implements LayoutParser {
         pageElements.add(DocumentElement.textBlock(
           text: lineText.trim(),
           orig: lineText.trim(),
-          x: bounds.x,
-          y: bounds.y,
+          x: bounds.left,
+          y: bounds.top,
           width: bounds.width,
           height: bounds.height,
           fontSize: line.fontSize,
