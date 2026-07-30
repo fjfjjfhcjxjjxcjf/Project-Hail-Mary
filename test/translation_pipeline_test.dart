@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io' show exit, HttpException;
 import 'package:dio/dio.dart';
-import 'package:doclingo/features/translation/data/sources/translation_data_source.dart';
-import 'package:doclingo/features/translation/domain/entities/ai_provider.dart';
-import 'package:doclingo/features/translation/domain/entities/translation_job.dart';
+import 'package:holkimanyus/features/translation/data/sources/translation_data_source.dart';
+import 'package:holkimanyus/features/translation/domain/entities/ai_provider.dart';
+import 'package:holkimanyus/features/translation/domain/entities/translation_job.dart';
 
 void main(List<String> args) async {
   // Parse API key from command line

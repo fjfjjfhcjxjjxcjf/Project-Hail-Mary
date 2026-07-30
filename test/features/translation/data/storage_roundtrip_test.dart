@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:doclingo/features/translation/domain/entities/translation_job.dart';
-import 'package:doclingo/features/translation/domain/entities/ai_provider.dart';
+import 'package:holkimanyus/features/translation/domain/entities/translation_job.dart';
+import 'package:holkimanyus/features/translation/domain/entities/ai_provider.dart';
 
 /// Deep-convert a Map<dynamic, dynamic> (from Hive) to Map<String, dynamic>
 /// so that generated fromJson() methods don't crash on type casts.

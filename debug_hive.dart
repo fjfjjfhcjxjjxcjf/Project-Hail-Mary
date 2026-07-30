@@ -1,6 +1,6 @@
 import 'package:hive/hive.dart';
-import 'package:doclingo/core/storage/local_storage_service.dart';
-import 'package:doclingo/features/translation/domain/entities/ai_provider.dart';
+import 'package:holkimanyus/core/storage/local_storage_service.dart';
+import 'package:holkimanyus/features/translation/domain/entities/ai_provider.dart';
 
 void main() async {
   Hive.init('/data/data/com.termux/files/home/doclingo/hive');

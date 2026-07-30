@@ -1,9 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:doclingo/features/translation/data/sources/translation_data_source.dart';
-import 'package:doclingo/features/translation/domain/entities/ai_provider.dart';
-import 'package:doclingo/features/translation/domain/entities/translation_job.dart';
-import 'package:doclingo/core/errors/app_failure.dart';
+import 'package:holkimanyus/features/translation/data/sources/translation_data_source.dart';
+import 'package:holkimanyus/features/translation/domain/entities/ai_provider.dart';
+import 'package:holkimanyus/features/translation/domain/entities/translation_job.dart';
+import 'package:holkimanyus/core/errors/app_failure.dart';
 
 // ── Test fixtures ───────────────────────────────────────────────
 

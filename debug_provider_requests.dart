@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
-import 'package:doclingo/features/translation/domain/entities/ai_provider.dart';
-import 'package:doclingo/features/translation/data/sources/provider_data_source.dart';
+import 'package:holkimanyus/features/translation/domain/entities/ai_provider.dart';
+import 'package:holkimanyus/features/translation/data/sources/provider_data_source.dart';
 
 final logger = Logger(printer: PrettyPrinter(methodCount: 0));
 

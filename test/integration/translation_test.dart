@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:doclingo/features/translation/domain/entities/ai_provider.dart';
-import 'package:doclingo/features/translation/domain/entities/translation_job.dart';
-import 'package:doclingo/features/translation/data/repositories/translation_repository.dart';
-import 'package:doclingo/features/translation/data/sources/translation_data_source.dart';
-import 'package:doclingo/core/debug/debug_log.dart';
+import 'package:holkimanyus/features/translation/domain/entities/ai_provider.dart';
+import 'package:holkimanyus/features/translation/domain/entities/translation_job.dart';
+import 'package:holkimanyus/features/translation/data/repositories/translation_repository.dart';
+import 'package:holkimanyus/features/translation/data/sources/translation_data_source.dart';
+import 'package:holkimanyus/core/debug/debug_log.dart';
 
 void main() {
   test('Integration: translate("hello", "en", "fa")', () async {

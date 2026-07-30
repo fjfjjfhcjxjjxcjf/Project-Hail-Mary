@@ -1,5 +1,5 @@
 import 'package:logger/logger.dart';
-import 'package:doclingo/features/document/domain/entities/document_block.dart';
+import 'package:holkimanyus/features/document/domain/entities/document_block.dart';
 
 /// OCR word confidence data.
 class OcrWordConfidence {
