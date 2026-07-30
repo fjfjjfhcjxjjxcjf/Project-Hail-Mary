@@ -86,8 +86,8 @@ class LayoutExporter {
         } else if (element is ImageBlock) {
           try {
             final image = PdfBitmap(element.imageBytes);
-            final imgWidth = element.width.clamp(50, pageWidth - margin * 2);
-            final imgHeight = element.height.clamp(50, pageHeight - currentY - margin);
+            final imgWidth = element.width.clamp(50.0, pageWidth - margin * 2).toDouble();
+            final imgHeight = element.height.clamp(50.0, pageHeight - currentY - margin).toDouble();
 
             if (currentY + imgHeight <= pageHeight - margin) {
               graphics.drawImage(
