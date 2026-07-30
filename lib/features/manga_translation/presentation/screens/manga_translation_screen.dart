@@ -170,7 +170,7 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
                           const Text('No manga imported', style: TextStyle(fontSize: 16)),
                           const SizedBox(height: 8),
                           Text(
-                            'Supports: CBZ, individual images',
+                            'Supports: CBZ, ZIP, PDF, EPUB, images',
                             style: TextStyle(color: colorScheme.onSurfaceVariant),
                           ),
                           const SizedBox(height: 24),
@@ -291,7 +291,7 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['cbz'],
+        allowedExtensions: ['cbz', 'cbr', 'zip', 'rar', 'pdf', 'epub'],
       );
 
       if (result == null || result.files.isEmpty) return;

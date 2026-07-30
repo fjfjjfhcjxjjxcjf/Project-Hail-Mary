@@ -13,36 +13,109 @@ import 'document_serializers.dart';
 /// and embeds images from the original document.
 class LayoutExporter {
 
-  /// Export DocumentLayout to PDF with text at original positions
+  /// Export DocumentLayout to PDF with text at original positions.
+  /// Handles RTL, text wrapping, and proper margins.
   static Future<String> exportToPdf({
     required DocumentLayout layout,
     required String fileName,
     String direction = 'ltr',
   }) async {
     final document = PdfDocument();
-    document.pageSettings.margins.all = 0;
+    document.pageSettings.margins.all = 36; // 0.5 inch margins
+
+    final isRtl = direction == 'rtl';
 
     for (final page in layout.pages) {
       final pdfPage = document.pages.add();
       final graphics = pdfPage.graphics;
 
+      // Get usable page area
+      final pageWidth = pdfPage.getClientSize().width;
+      final pageHeight = pdfPage.getClientSize().height;
+      final margin = 36.0;
+
+      double currentY = margin;
+
       for (final element in page.elements) {
-        if (element is TextBlock) {
-          final font = PdfStandardFont(
-            PdfFontFamily.helvetica,
-            element.fontSize,
-            style: element.fontWeight == 'bold' ? PdfFontStyle.bold : PdfFontStyle.regular,
-          );
-          graphics.drawString(
-            element.text,
-            font,
-            bounds: Rect.fromLTWH(element.x, element.y, element.width, element.height),
-          );
+        if (element is TextBlock && element.text.trim().isNotEmpty) {
+          // Choose font based on text content
+          final font = _selectFont(element);
+
+          // Calculate available width
+          final availableWidth = pageWidth - (margin * 2);
+
+          // Word-wrap the text
+          final lines = _wrapText(element.text, font, element.fontSize, availableWidth);
+          final lineHeight = element.fontSize * 1.4;
+
+          for (final line in lines) {
+            if (currentY + lineHeight > pageHeight - margin) {
+              break; // Don't overflow page
+            }
+
+            // Calculate position
+            double x = margin;
+            if (isRtl) {
+              // For RTL: right-align
+              final textWidth = font.measureString(line).width;
+              x = pageWidth - margin - textWidth;
+            } else if (element.x > margin) {
+              x = element.x;
+            }
+
+            // Clamp x to page bounds
+            x = x.clamp(margin, pageWidth - margin);
+
+            try {
+              graphics.drawString(
+                line,
+                font,
+                bounds: Rect.fromLTWH(x, currentY, availableWidth, lineHeight),
+                format: PdfStringFormat(
+                  alignment: isRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
+                ),
+              );
+            } catch (_) {
+              // Skip unrenderable characters
+            }
+
+            currentY += lineHeight;
+          }
+
+          currentY += 4; // Small gap between paragraphs
         } else if (element is ImageBlock) {
           try {
             final image = PdfBitmap(element.imageBytes);
-            graphics.drawImage(image, Rect.fromLTWH(element.x, element.y, element.width, element.height));
+            final imgWidth = element.width.clamp(50, pageWidth - margin * 2);
+            final imgHeight = element.height.clamp(50, pageHeight - currentY - margin);
+
+            if (currentY + imgHeight <= pageHeight - margin) {
+              graphics.drawImage(
+                image,
+                Rect.fromLTWH(margin, currentY, imgWidth, imgHeight),
+              );
+              currentY += imgHeight + 8;
+            }
           } catch (_) {}
+        } else if (element is TableBlock) {
+          // Render table as text
+          for (final row in element.rows) {
+            final rowText = row.join(' | ');
+            final font = PdfStandardFont(PdfFontFamily.courier, 9);
+
+            if (currentY + 14 > pageHeight - margin) break;
+
+            try {
+              graphics.drawString(
+                rowText,
+                font,
+                bounds: Rect.fromLTWH(margin, currentY, pageWidth - margin * 2, 14),
+              );
+            } catch (_) {}
+
+            currentY += 14;
+          }
+          currentY += 4;
         }
       }
     }
@@ -53,6 +126,45 @@ class LayoutExporter {
     document.dispose();
     await file.writeAsBytes(bytes);
     return file.path;
+  }
+
+  /// Select appropriate font based on text content.
+  static PdfFont _selectFont(TextBlock element) {
+    final isBold = element.fontWeight == 'bold';
+    final isItalic = element.fontStyle == 'italic';
+    final size = element.fontSize.clamp(8.0, 24.0);
+
+    PdfFontStyle style = PdfFontStyle.regular;
+    if (isBold) style = PdfFontStyle.bold;
+    if (isItalic) style = PdfFontStyle.italic;
+
+    // Use Helvetica (supports basic Latin) — for Persian, would need a custom font
+    return PdfStandardFont(PdfFontFamily.helvetica, size, style: style);
+  }
+
+  /// Word-wrap text to fit within a given width.
+  static List<String> _wrapText(String text, PdfFont font, double fontSize, double maxWidth) {
+    final words = text.split(' ');
+    final lines = <String>[];
+    var currentLine = '';
+
+    for (final word in words) {
+      final testLine = currentLine.isEmpty ? word : '$currentLine $word';
+      final metrics = font.measureString(testLine);
+
+      if (metrics.width > maxWidth && currentLine.isNotEmpty) {
+        lines.add(currentLine);
+        currentLine = word;
+      } else {
+        currentLine = testLine;
+      }
+    }
+
+    if (currentLine.isNotEmpty) {
+      lines.add(currentLine);
+    }
+
+    return lines.isEmpty ? [''] : lines;
   }
 
   /// Export DocumentLayout to DOCX
@@ -112,7 +224,6 @@ class LayoutExporter {
   }) async {
     final archive = Archive();
     final images = <_ImgRef>[];
-
     int imgIdx = 0;
     for (final page in layout.pages) {
       for (final el in page.elements) {

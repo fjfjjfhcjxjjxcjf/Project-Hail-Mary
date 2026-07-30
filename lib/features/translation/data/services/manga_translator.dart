@@ -13,43 +13,37 @@ class MangaTranslator {
   static TextRecognizer? _textRecognizer;
   static bool _initialized = false;
 
-  /// Initialize ML Kit text recognizer with fallback scripts.
+  /// Initialize ML Kit text recognizer.
+  /// Uses the default (Latin) script which works on most devices.
   static Future<void> _ensureInitialized() async {
     if (_initialized && _textRecognizer != null) return;
 
-    // Try Japanese first (covers most manga), then Latin, then Chinese
-    final scripts = [
-      TextRecognitionScript.japanese,
-      TextRecognitionScript.latin,
-      TextRecognitionScript.chinese,
-    ];
-
-    for (final script in scripts) {
-      try {
-        _textRecognizer = TextRecognizer(script: script);
-        // Test with a simple operation to verify it works
-        _initialized = true;
-        return;
-      } catch (e) {
-        _textRecognizer?.close();
-        _textRecognizer = null;
-      }
-    }
-
-    // Fallback: use default script
     try {
+      // Use default script — most reliable across all devices
       _textRecognizer = TextRecognizer();
       _initialized = true;
     } catch (e) {
-      throw Exception('ML Kit text recognition not available on this device');
+      throw Exception('ML Kit text recognition not available: $e');
     }
   }
 
   /// Analyze a manga page and extract all text regions with their content.
+  /// Returns empty analysis on failure instead of crashing.
   static Future<MangaPageAnalysis> analyzePage(String imagePath) async {
-    await _ensureInitialized();
-
     try {
+      await _ensureInitialized();
+
+      // Verify file exists and is readable
+      final file = File(imagePath);
+      if (!await file.exists()) {
+        return MangaPageAnalysis(
+          imagePath: imagePath,
+          regions: [],
+          originalTexts: [],
+          totalRegions: 0,
+        );
+      }
+
       final inputImage = InputImage.fromFilePath(imagePath);
       final recognizedText = await _textRecognizer!.processImage(inputImage);
 
@@ -64,6 +58,9 @@ class MangaTranslator {
         // Skip empty or whitespace-only text
         final text = block.text.trim();
         if (text.isEmpty) continue;
+
+        // Skip very small regions (likely noise)
+        if (rect.width < 10 || rect.height < 10) continue;
 
         // Classify the text region type
         final regionType = _classifyRegion(text, rect);
@@ -88,6 +85,7 @@ class MangaTranslator {
       );
     } catch (e) {
       // Return empty analysis on failure instead of crashing
+      print('MangaTranslator.analyzePage error: $e');
       return MangaPageAnalysis(
         imagePath: imagePath,
         regions: [],
@@ -98,7 +96,7 @@ class MangaTranslator {
   }
 
   /// Classify the type of text region.
-  static String _classifyRegion(String text, dynamic rect) {
+  static String _classifyRegion(String text, Rect rect) {
     final width = rect.right - rect.left;
     final height = rect.bottom - rect.top;
     final ratio = width / (height > 0 ? height : 1);
