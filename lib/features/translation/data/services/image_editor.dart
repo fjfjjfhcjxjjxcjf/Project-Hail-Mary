@@ -63,9 +63,9 @@ class ImageEditor {
 
         // Add slight noise for natural look
         final noise = Random().nextInt(5) - 2;
-        final r = (finalColor.r + noise).clamp(0, 255);
-        final g = (finalColor.g + noise).clamp(0, 255);
-        final b = (finalColor.b + noise).clamp(0, 255);
+        final r = (finalColor.r + noise).toInt().clamp(0, 255);
+        final g = (finalColor.g + noise).toInt().clamp(0, 255);
+        final b = (finalColor.b + noise).toInt().clamp(0, 255);
 
         image.setPixel(x, y, img.ColorRgb8(r, g, b));
       }
@@ -104,9 +104,9 @@ class ImageEditor {
 
       if (x >= 0 && x < image.width && y >= 0 && y < image.height) {
         final pixel = image.getPixel(x, y);
-        r += pixel.r.toInt();
-        g += pixel.g.toInt();
-        b += pixel.b.toInt();
+        r += pixel.r;
+        g += pixel.g;
+        b += pixel.b;
         count++;
         colors.add(img.ColorRgb8(pixel.r.toInt(), pixel.g.toInt(), pixel.b.toInt()));
       }
@@ -120,9 +120,9 @@ class ImageEditor {
 
   /// Linear interpolation between two colors.
   static img.ColorRgb8 _lerpColor(img.ColorRgb8 a, img.ColorRgb8 b, double t) {
-    final r = (a.r + (b.r - a.r) * t).round().clamp(0, 255);
-    final g = (a.g + (b.g - a.g) * t).round().clamp(0, 255);
-    final bVal = (a.b + (b.b - a.b) * t).round().clamp(0, 255);
+    final r = (a.r + (b.r - a.r) * t).toInt().clamp(0, 255);
+    final g = (a.g + (b.g - a.g) * t).toInt().clamp(0, 255);
+    final bVal = (a.b + (b.b - a.b) * t).toInt().clamp(0, 255);
     return img.ColorRgb8(r, g, bVal);
   }
 

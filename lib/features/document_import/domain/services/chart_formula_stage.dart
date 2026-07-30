@@ -105,7 +105,7 @@ class ChartFormulaStage extends PipelineStage {
     // 2. Specific aspect ratios (16:9, 4:3, etc.)
     // 3. Empty alt text or placeholder
 
-    final aspectRatio = element.width / max(1, element.height);
+    final aspectRatio = element.width / (element.height > 0 ? element.height : 1);
 
     // Common chart aspect ratios
     final isChartRatio = aspectRatio > 1.2 && aspectRatio < 2.0;
@@ -151,7 +151,7 @@ extension _DocumentElementCopy on DocumentElement {
         height: img.height,
         mimeType: img.mimeType,
         altText: img.altText,
-        label: label ?? img.label,
+        label: label ?? img.label as DocItemLabel?,
         contentLayer: img.contentLayer,
         selfRef: img.selfRef,
         readingOrder: img.readingOrder,

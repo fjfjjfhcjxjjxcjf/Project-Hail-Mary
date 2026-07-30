@@ -105,9 +105,9 @@ class EpubLayoutParser implements LayoutParser {
     // Tables
     if (tagName == 'table') {
       final rows = <List<String>>[];
-      for (final tr in element.findAllElements('tr', recursive: false)) {
+      for (final tr in element.findAllElements('tr')) {
         final cells = <String>[];
-        for (final td in tr.findAllElements(RegExp(r't[dh]'), recursive: false)) {
+        for (final td in [...tr.findAllElements('td'), ...tr.findAllElements('th')]) {
           cells.add(td.innerText.trim());
         }
         if (cells.isNotEmpty) rows.add(cells);
