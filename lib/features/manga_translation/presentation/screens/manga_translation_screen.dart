@@ -455,8 +455,9 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
 
     // After translation completes, process images with ImageEditor
     ref.listen<TranslationJob?>(translationJobProvider, (prev, next) async {
-      if (next != null && next.status == TranslationStatus.completed && next.translatedText.isNotEmpty) {
-        await _processTranslatedImages(next.translatedText);
+      final translatedText = next.chunks.map((c) => c.translatedText).join('\n\n');
+      if (next != null && next.status == TranslationStatus.completed && translatedText.isNotEmpty) {
+        await _processTranslatedImages(translatedText);
       }
     });
   }
