@@ -65,7 +65,7 @@ class ImageEditor {
 
     // Choose text color based on background brightness
     final bgColor = _getDominantBackgroundColor(image, region);
-    final brightness = (bgColor.r.toDouble() * 299 + bgCo...[truncated]
+    final brightness = (bgColor.r.toDouble() * 299 + bgColor.g.toDouble() * 587 + bgColor.b.toDouble() * 114) / 1000;
     final textColor = brightness > 128
         ? img.ColorRgb8(0, 0, 0)      // Dark text on light bg
         : img.ColorRgb8(255, 255, 255); // Light text on dark bg
