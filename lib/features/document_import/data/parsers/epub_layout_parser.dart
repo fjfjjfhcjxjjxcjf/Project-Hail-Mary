@@ -109,16 +109,36 @@ class EpubLayoutParser implements LayoutParser {
         final imagePath = _resolvePath(basePath, src);
         final imageBytes = imageFiles[imagePath] ?? imageFiles[src];
         if (imageBytes != null) {
+          // Attempt to extract dimensions from style or attributes
+          double imgWidth = 400.0; // Default
+          double imgHeight = 300.0; // Default
+
+          final style = element.getAttribute('style');
+          if (style != null) {
+            final widthMatch = RegExp(r'width:(\d+(\.\d+)?)(px)?').firstMatch(style);
+            final heightMatch = RegExp(r'height:(\d+(\.\d+)?)(px)?').firstMatch(style);
+            if (widthMatch != null) imgWidth = double.parse(widthMatch.group(1)!);
+            if (heightMatch != null) imgHeight = double.parse(heightMatch.group(1)!);
+          } else {
+            final widthAttr = element.getAttribute('width');
+            final heightAttr = element.getAttribute('height');
+            if (widthAttr != null) imgWidth = double.tryParse(widthAttr) ?? imgWidth;
+            if (heightAttr != null) imgHeight = double.tryParse(heightAttr) ?? imgHeight;
+          }
+
           elements.add(DocumentElement.imageBlock(
             imageBytes: imageBytes,
-            x: 0,
+            x: 0, // Approximate position - need better parsing for EPUB layout
             y: y,
-            width: 400,
-            height: 300,
+            width: imgWidth,
+            height: imgHeight,
+            mimeType: _getMimeType(src.toLowerCase()), // Infer mime type
+            altText: 'Image: ${imagePath.split('/').last}',
             label: DocItemLabel.picture,
-            selfRef: '#/images/${elements.length}',
+            selfRef: '#/images/${elements.whereType<ImageBlock>().length}',
             readingOrder: _readingOrder++,
           ));
+          y += imgHeight + 10; // Move down for next element
         }
       }
       return;
@@ -164,5 +184,13 @@ class EpubLayoutParser implements LayoutParser {
   String _extractTitle(String filePath) {
     final name = filePath.split('/').last;
     return name.replaceAll(RegExp(r'\.[^.]+$'), '');
+  }
+
+  String _getMimeType(String fileName) {
+    if (fileName.endsWith('.png')) return 'image/png';
+    if (fileName.endsWith('.jpg')) return 'image/jpeg';
+    if (fileName.endsWith('.jpeg')) return 'image/jpeg';
+    if (fileName.endsWith('.gif')) return 'image/gif';
+    return 'application/octet-stream';
   }
 }

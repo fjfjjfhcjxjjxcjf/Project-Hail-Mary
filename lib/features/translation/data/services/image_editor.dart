@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 import 'package:image/image.dart' as img;
 
@@ -6,7 +7,7 @@ import 'package:image/image.dart' as img;
 /// Used for manga, comics, and other image-based documents.
 class ImageEditor {
   /// Remove text from an image and replace it with translated text.
-  /// 
+  ///
   /// [imagePath] - Path to the original image file
   /// [textRegions] - List of regions where text was detected
   /// [translatedTexts] - List of translated texts corresponding to each region
@@ -27,10 +28,10 @@ class ImageEditor {
       final region = textRegions[i];
       final translatedText = translatedTexts[i];
 
-      // Remove the original text region (paint over with background color)
+      // Step 1: Remove the original text region (paint over with sampled background)
       _removeTextRegion(image, region);
 
-      // Add the translated text
+      // Step 2: Add the translated text
       _addTranslatedText(image, region, translatedText);
     }
 
@@ -39,52 +40,70 @@ class ImageEditor {
     await File(outputPath).writeAsBytes(editedBytes);
   }
 
-  /// Remove text from a specific region by painting over it.
+  /// Remove text from a specific region by painting over it
+  /// with a sampled dominant background color.
   static void _removeTextRegion(img.Image image, TextRegion region) {
-    // Simple approach: fill the region with white (background)
-    // More advanced: use inpainting to reconstruct the background
-    for (int y = region.top; y < region.bottom && y < image.height; y++) {
-      for (int x = region.left; x < region.right && x < image.width; x++) {
-        // Set pixel to white (background)
-        image.setPixel(x, y, img.ColorRgb8(255, 255, 255));
-      }
-    }
+    final bgColor = _getDominantBackgroundColor(image, region);
+    img.fill(
+      image,
+      min(region.top, image.height - 1),
+      min(region.left, image.width - 1),
+      min(region.right, image.width),
+      min(region.bottom, image.height),
+      bgColor,
+    );
   }
 
   /// Add translated text to a specific region.
+  /// Calculates font size based on region height, selects contrasting color.
   static void _addTranslatedText(img.Image image, TextRegion region, String text) {
+    if (text.trim().isEmpty) return;
+
     // Calculate font size based on region height
-    final fontSize = (region.height * 0.6).clamp(8.0, 24.0);
-    
-    // Choose text color based on background (simple heuristic)
-    final textColor = _getContrastColor(image, region);
-    
-    // Draw text centered in the region
-    final textWidth = text.length * (fontSize * 0.6);
-    final textX = region.left + (region.width - textWidth) ~/ 2;
-    final textY = region.top + (region.height - fontSize) ~/ 2;
-    
-    // Draw the text (simplified - would use proper font rendering in production)
+    final calculatedFontSize = (region.height * 0.6).clamp(8.0, 24.0).toInt();
+
+    // Choose text color based on background brightness
+    final bgColor = _getDominantBackgroundColor(image, region);
+    final brightness = (bgColor.r * 299 + bgColor.g * 587 + bgColor.b * 114) / 1000;
+    final textColor = brightness > 128
+        ? img.ColorRgb8(0, 0, 0)      // Dark text on light bg
+        : img.ColorRgb8(255, 255, 255); // Light text on dark bg
+
+    // Estimate text width and center it in the region
+    final approxCharWidth = calculatedFontSize * 0.6;
+    final textWidth = text.length * approxCharWidth;
+    final textX = region.left + max(0, (region.width - textWidth) ~/ 2);
+    final textY = region.top + max(0, (region.height - calculatedFontSize) ~/ 2);
+
+    // Draw text using the built-in default font
     img.drawString(
       image,
       text,
       font: img.arial24,
-      x: textX.round(),
-      y: textY.round(),
+      x: max(0, textX),
+      y: max(0, textY),
       color: textColor,
     );
   }
 
-  /// Get a contrasting text color for the background.
-  static img.ColorRgb8 _getContrastColor(img.Image image, TextRegion region) {
-    // Sample the background color around the region
+  /// Get the dominant background color around a text region.
+  /// Samples pixels from a border around the region to determine
+  /// what color fills the region when text is removed.
+  static img.ColorRgb8 _getDominantBackgroundColor(img.Image image, TextRegion region) {
     int r = 0, g = 0, b = 0;
     int count = 0;
-    
-    // Sample pixels around the border
-    for (int x = region.left; x < region.right; x += 5) {
-      for (int y = region.top; y < region.bottom; y += 5) {
-        if (x >= 0 && x < image.width && y >= 0 && y < image.height) {
+
+    // Sample pixels from a border around the region
+    final sampleSize = 10;
+    final xStart = max(0, region.left - sampleSize);
+    final yStart = max(0, region.top - sampleSize);
+    final xEnd = min(image.width, region.right + sampleSize);
+    final yEnd = min(image.height, region.bottom + sampleSize);
+
+    for (int y = yStart; y < yEnd; y++) {
+      for (int x = xStart; x < xEnd; x++) {
+        // Only sample OUTSIDE the text region
+        if (x < region.left || x >= region.right || y < region.top || y >= region.bottom) {
           final pixel = image.getPixel(x, y);
           r += pixel.r.toInt();
           g += pixel.g.toInt();
@@ -93,20 +112,16 @@ class ImageEditor {
         }
       }
     }
-    
+
     if (count > 0) {
-      r ~/= count;
-      g ~/= count;
-      b ~/= count;
+      return img.ColorRgb8(r ~/ count, g ~/ count, b ~/ count);
     }
-    
-    // Return black or white based on brightness
-    final brightness = (r * 299 + g * 587 + b * 114) / 1000;
-    return brightness > 128 ? img.ColorRgb8(0, 0, 0) : img.ColorRgb8(255, 255, 255);
+    return img.ColorRgb8(255, 255, 255); // Fallback to white
   }
 
   /// Clean up an image by removing all text regions.
-  /// Used for manga/comic pages where we want to remove all text before adding translations.
+  /// Used for manga/comic pages where we want to remove all text
+  /// before adding translations.
   static Future<void> cleanImage({
     required String imagePath,
     required List<TextRegion> textRegions,
@@ -134,6 +149,7 @@ class TextRegion {
   final int right;
   final int bottom;
   final String? detectedText;
+  final String? regionType; // 'bubble', 'name', 'narration'
 
   const TextRegion({
     required this.left,
@@ -141,6 +157,7 @@ class TextRegion {
     required this.right,
     required this.bottom,
     this.detectedText,
+    this.regionType,
   });
 
   int get width => right - left;
