@@ -1,71 +1,79 @@
-# Project Hail Mary -- DocLingo
+# Holkimanyus
 
-AI-powered document translator built with Flutter. Translate books, documents, and files
-into natural languages while preserving formatting, character consistency, and translation quality.
-
-## Project Status
-
-**Stable** | Ready for GitHub | Ready for CI | Ready for Desktop Flutter Validation
-
-Application Version: **2.0.0+2**
-Checkpoint: **Pre GitHub Build** (2026-06-28)
-Next Milestone: First Desktop / GitHub Actions Build Validation
+AI-powered document translator — translate books, documents, comics/manga, and files while preserving formatting and layout.
 
 ## Features
 
-- **Multi-Provider Translation**: OpenAI, Gemini, Claude, DeepSeek, OpenRouter, Ollama, LM Studio, custom
-- **11 Translation Profiles**: Novel, Philosophy, Academic, Manga, Comic, Technical, Children's Books, Business, Poetry, Literal, Balanced
-- **Character Consistency Engine**: Extract characters, places, organizations, terminology; enforce consistent translations
-- **AI Project Memory**: Persist knowledge across sessions and volumes
-- **Smart Book Analysis**: Pre-translation analysis with cost/time estimation
-- **Smart Cache**: Avoid re-translating identical text
-- **Resume Translation**: Chunk-level progress tracking, resume on failure
-- **Cost Optimizer**: Cheapest/fastest/quality/balanced provider selection
-- **Translation Quality Pipeline**: AI review, consistency check, quality scoring
-- **Prompt Editor**: Custom prompt templates with placeholders
-- **Persian Typography Engine**: Half-spaces, digits, punctuation correction (auto-skips non-Persian text)
-- **Bilingual Export**: Text/HTML/Markdown in 4 formats (original, translation, bilingual, side-by-side)
-- **Plugin System**: Extensible architecture for providers, OCR, parsers, exporters
-- **Smart Content Detection**: Filters decorative elements, watermarks, non-translatable content
+### 📄 Document Translation
+- **PDF, DOCX, EPUB** — Full layout-preserving translation
+- **Text extraction** with font size, style, and position detection
+- **Image extraction** from documents with bounding box
+- **Structure detection** — chapters, headings, lists, code blocks
+- **7 export formats**: PDF, DOCX, EPUB, TXT, JSON, HTML, Markdown
+- **RTL support** — Persian, Arabic, Hebrew translations
 
-## Project Statistics
+### 🖼️ Image/Manga Translation
+- **OCR text detection** — Google ML Kit text recognition
+- **Text region classification** — speech bubbles, character names, narration
+- **Smart inpainting** — removes original text, fills with sampled background
+- **Text placement** — translated text at exact original positions
+- **Supports**: CBZ, ZIP, PDF, EPUB, individual images (PNG/JPG)
 
-| Metric | Value |
-|--------|-------|
-| Dart Source Files | 52 |
-| Domain Entities (Freezed) | 14 files, ~25 classes |
-| Services | 10 |
-| Providers (Riverpod) | 7 |
-| Screens | 11 |
-| Hive Storage Boxes | 9 |
-| Production Dependencies | 14 |
-| Total Classes | ~89 |
-| Documentation Files | 10 |
+### 📝 Text Translation
+- **Simple text translation** with multiple provider support
+- **Translation profiles**: casual, formal, academic, literary, manga
+- **Glossary support** — custom terminology
+- **Footnotes** — auto-detect unfamiliar terms
 
-## Getting Started
+### 🔧 Provider System
+- **Google Free** — No API key required (default)
+- **OpenAI-compatible** — Any OpenAI API endpoint
+- **Anthropic** — Claude models
+- **Multiple providers** — Fallback system if one fails
 
-```bash
-cd doclingo
-flutter pub get
-dart run build_runner build --delete-conflicting-outputs
-flutter run
-```
-
-See [BUILD_READINESS.md](BUILD_READINESS.md) for detailed build instructions and readiness status.
-See [RELEASE_NOTES.md](RELEASE_NOTES.md) for a complete summary of everything through Version 4.
+### ⚙️ Settings
+- **Theme** — System, Light, Dark
+- **Font selection** — For manga/image text placement
+- **Document Processing** — Auto OCR, Auto Footnotes
+- **Export defaults** — Format, direction (LTR/RTL)
+- **Glossary management**
 
 ## Architecture
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the full architecture overview.
+### Docling-Inspired Pipeline
+```
+Input → Parser → PageLayout → Pipeline Stages → Translation → Export
+```
 
-## Documentation
+**Pipeline Stages:**
+1. Page Preprocessing — Clean empty elements
+2. Image Classification — Identify cover, figure, diagram
+3. Reading Order — Cross-page text flow
+4. OCR — Extract text from scanned pages
+5. Footnotes — Auto-generate term definitions
+6. Layout Postprocess — Sort by position
 
-- [RELEASE_NOTES.md](RELEASE_NOTES.md) - Complete release summary
-- [CHANGELOG.md](CHANGELOG.md) - Version history
-- [ROADMAP.md](ROADMAP.md) - Future plans
-- [TODO.md](TODO.md) - Immediate tasks
-- [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md) - Feature completion status
-- [PROJECT_BACKLOG.md](PROJECT_BACKLOG.md) - Prioritized feature backlog
-- [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md) - Detailed feature specifications
-- [BUILD_READINESS.md](BUILD_READINESS.md) - Build readiness report
-- [ARCHITECTURE.md](ARCHITECTURE.md) - Architecture overview
+### Data Model
+- **DocumentLayout** → PageLayout[] → DocumentElement[]
+- **DocumentElement**: TextBlock | ImageBlock | TableBlock
+- **ProvenanceItem** — Source tracking (page, position, char span)
+- **BoundingBox** — Precise positioning
+- **DocItemLabel** — 18 element types
+
+## Tech Stack
+- **Flutter/Dart** — Cross-platform
+- **Riverpod** — State management
+- **Freezed** — Immutable data classes
+- **Hive** — Local storage
+- **GoRouter** — Navigation
+- **Syncfusion PDF** — PDF generation
+- **Google ML Kit** — Text recognition
+- **image** — Image processing
+
+## Building
+- CI/CD via GitHub Actions
+- Push `v*` tag to create release with APK
+- `flutter analyze --no-fatal-infos --no-fatal-warnings`
+
+## License
+MIT

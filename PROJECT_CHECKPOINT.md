@@ -1,10 +1,10 @@
-# PROJECT_CHECKPOINT.md — DocLingo (Project-Hail-Mary)
+# PROJECT_CHECKPOINT.md — Holkimanyus
 
-## آخرین checkpoint: v6.11.0 — "Bug Fixes + Docling Architecture" ✅ CI PASSED
+## آخرین checkpoint: v6.12.0 — "Rename + Critical Fixes" ✅ CI PASSED
 
 ### 🔗 Release
-- **APK:** https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/download/v6.11.0/app-release.apk
-- **Release page:** https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/tag/v6.11.0
+- **APK:** https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/download/v6.12.0/app-release.apk
+- **Release page:** https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/tag/v6.12.0
 
 ---
 
@@ -17,7 +17,8 @@
 | v6.8.1 | 2026-07-28 | ✅ | Export + Save |
 | v6.9.0 | 2026-07-29 | ✅ | Layout-preserving architecture |
 | v6.10.0 | 2026-07-29 | ✅ | Docling-inspired architecture |
-| **v6.11.0** | **2026-07-30** | **✅** | **Bug fixes + improvements** |
+| v6.11.0 | 2026-07-30 | ✅ | Bug fixes + improvements |
+| **v6.12.0** | **2026-07-30** | **✅** | **Rename to Holkimanyus + critical fixes** |
 
 ---
 
@@ -27,11 +28,10 @@
 | فایل | توضیح | وضعیت |
 |------|-------|-------|
 | `lib/features/document_import/domain/entities/document_element.dart` | DocumentElement (TextBlock, ImageBlock, TableBlock), PageLayout, DocumentLayout, BoundingBox, ProvenanceItem, DocItemLabel, ContentLayer | ✅ |
-| `lib/features/document_import/domain/entities/layout_parser.dart` | LayoutParser interface | ✅ |
 | `lib/features/document_import/domain/services/pipeline_stages.dart` | PipelineStage interface, MultiStagePipeline, PagePreprocessingStage, LayoutPostprocessStage, ReadingOrderStage, createDefaultPipeline(), createSimplePipeline() | ✅ |
 | `lib/features/document_import/domain/services/document_serializers.dart` | DocumentSerializer interface, JsonSerializer, HtmlSerializer, MarkdownSerializer, SerializerParams, Serializer Registry | ✅ |
 | `lib/features/document_import/domain/services/layout_translation_pipeline.dart` | LayoutTranslationPipeline — translates TextBlocks with orig field preservation | ✅ |
-| `lib/features/document_import/domain/services/layout_exporter.dart` | LayoutExporter — export to PDF, DOCX, EPUB, JSON, HTML, Markdown | ✅ |
+| `lib/features/document_import/domain/services/layout_exporter.dart` | LayoutExporter — export to PDF, DOCX, EPUB, JSON, HTML, Markdown (RTL support, Persian font) | ✅ |
 | `lib/features/document_import/domain/services/ocr_classification_stages.dart` | OcrStage (google_mlkit), ImageClassificationStage (heuristic) | ✅ |
 | `lib/features/document_import/domain/services/footnote_stage.dart` | FootnoteStage (auto-detect terms, wire FootnoteService) | ✅ |
 
@@ -54,7 +54,7 @@
 |------|-------|-------|
 | `lib/features/document_translation/presentation/screens/document_translation_screen.dart` | Layout-preserving document translation — provider selector, pipeline integration, 7 export formats | ✅ |
 | `lib/features/text_translation/presentation/screens/text_translation_screen.dart` | Simple text translation | ✅ |
-| `lib/features/manga_translation/presentation/screens/manga_translation_screen.dart` | Manga/comic translation — import CBZ/images, OCR, translate | ✅ |
+| `lib/features/manga_translation/presentation/screens/manga_translation_screen.dart` | Manga/comic translation — import CBZ/ZIP/PDF/EPUB/images, OCR, translate, ImageEditor processing | ✅ |
 | `lib/features/settings/presentation/screens/settings_screen.dart` | Settings — provider, theme, export format, font picker, Document Processing section | ✅ |
 | `lib/features/home/presentation/screens/home_screen.dart` | Home screen — 4 Quick Actions | ✅ |
 
@@ -63,6 +63,11 @@
 |------|-------|-------|
 | `lib/features/settings/domain/entities/app_settings.dart` | AppSettings — mangaFont, autoOcr, autoFootnotes fields | ✅ |
 | `lib/features/settings/presentation/providers/settings_provider.dart` | Settings provider — updateMangaFont method | ✅ |
+
+### Assets
+| فایل | توضیح | وضعیت |
+|------|-------|-------|
+| `assets/fonts/NotoSansArabic-Regular.ttf` | Persian/Arabic font for PDF export | ✅ |
 
 ---
 
@@ -103,37 +108,34 @@
 
 ---
 
-## 🔧 باگ‌های fix شده (v6.11.0)
+## 🔧 باگ‌های fix شده (v6.12.0)
 
 | # | باگ | fix |
 |---|-----|-----|
-| 1 | Google Translate hardcoded provider | Provider selector UI + uses activeProvidersProvider |
-| 2 | Manga "detect text" crash | Null-safe bounding box + fallback ML Kit scripts + empty analysis on failure |
-| 3 | PDF parser wrong API (pdfrx) | Rewritten with syncfusion — text extraction with font/style |
-| 4 | EPUB image dimensions hardcoded | Extract from style/attributes (width/height) |
-| 5 | DOCX image dimensions hardcoded | Extract from DrawingML (cx/cy EMU → points) |
-| 6 | ImageEditor white fill for inpainting | Smart inpainting — sampling surrounding pixels |
-| 7 | ImageEditor bad text color | Contrast-aware text (dark on light, light on dark) |
-| 8 | MangaTranslator duplicate rect/text | Removed duplicate block |
-| 9 | ImageEditor img.fill wrong API | Manual pixel loop |
-| 10 | ImageEditor drawString wrong args | .toInt() for x/y |
-| 11 | DOCX run scope issue | Save drawingElement reference |
-| 12 | Brightness num cast | .toDouble() |
-| 13 | PDF Parser Rect.x/y | Rect.left/top |
-| 14 | Truncated brightness line | Complete line |
-| 15 | Settings duplicate Translation Memory | Removed duplicate section |
-| 16 | Icons.footnotes undefined | Icons.short_text |
-| 17 | PdfFontStyle.contains() | PdfFontStyle.== comparison |
-| 18 | BoundingBox.merge height bug | other.bottom instead of other.top |
-| 19 | Missing totalPages in pipeline | Added totalPages parameter |
-| 20 | Regex double backslash | Fixed raw string regex |
+| 1 | App name DocLingo → Holkimanyus | Renamed in all files (pubspec, AndroidManifest, build.gradle, main.dart, settings, etc.) |
+| 2 | PDF export font error (Persian not supported) | NotoSansArabic font loading from assets |
+| 3 | PDF export margins = 0 | 0.5 inch margins |
+| 4 | PDF export text overflow | Text wrapping with measureString |
+| 5 | PDF export RTL not supported | RTL alignment for Persian/Arabic |
+| 6 | Manga "detect text" crash | MangaTranslator rewrite — null-safe, removed invalid scripts |
+| 7 | Manga only supports CBZ | Expanded: CBZ, ZIP, PDF, EPUB, images |
+| 8 | Manga translation doesn't process images | Added ImageEditor processing after translation |
+| 9 | num to double cast in PDF exporter | Added .toDouble() |
+| 10 | Rect undefined in manga_translator | Added dart:ui import |
+| 11 | PDF parser pdfrx wrong API | Rewritten with syncfusion |
+| 12 | EPUB image dimensions hardcoded | Extract from style/attributes |
+| 13 | DOCX image dimensions hardcoded | Extract from DrawingML (cx/cy EMU) |
+| 14 | ImageEditor white fill | Smart inpainting (sampling surrounding pixels) |
+| 15 | ImageEditor bad text color | Contrast-aware text (dark on light, light on dark) |
+| 16 | MangaTranslator duplicate rect/text | Removed duplicate block |
+| 17 | Settings provider missing updateMangaFont | Added method |
 
 ---
 
 ## 📊 Docling Coverage: ~85%
 
-| ویژگی | Docling | DocLingo | Status |
-|--------|---------|----------|--------|
+| ویژگی | Docling | Holkimanyus | Status |
+|--------|---------|-------------|--------|
 | Tree-based document model | ✅ | ⚠️ Flat list | Partial |
 | Provenance tracking | ✅ | ✅ | Done |
 | orig + text field | ✅ | ✅ | Done |
@@ -146,16 +148,16 @@
 | HTML export | ✅ | ✅ | Done |
 | JSON export | ✅ | ✅ | Done |
 | OCR scanned PDF | ✅ | ✅ | Done |
-| Chart extraction | ✅ | ❌ | Not yet |
-| Code/formula extraction | ✅ | ❌ | Not yet |
+| Persian/Arabic font | ❌ | ✅ | Done |
+| Manga image processing | ❌ | ✅ | Done |
 
 ---
 
 ## 🎯 محدودیت‌های فعلی
 
 1. **Inpainting:** حذف متن از تصویر با رنگ متوسط پیکسل‌های اطراف (نه ML-based inpainting)
-2. **Font Rendering:** از `img.arial24` استفاده می‌کنه (نه custom font loading)
-3. **Layout Reconstruction:** موقعیت متن حفظ می‌شه ولی چینش مجدد صفحه انجام نمیشه
+2. **Font Rendering:** از `img.arial24` برای تصاویر استفاده می‌کنه (نه custom font)
+3. **PDF Image Extraction:** Syncfusion فقط text extraction داره (نه image extraction با boundingBox)
 4. **Table Extraction:** سطح row-level (نه cell-by-cell با ML)
 5. **Chart/Formulas:** VLM-based extraction هنوز پیاده‌سازی نشده
 
@@ -168,5 +170,7 @@
 - **Freezed classes** با getter نیاز به `const ClassName._()` دارن
 - **archive package:** ^4.0.9 — CBR unsupported, only CBZ
 - **Syncfusion PDF:** `extractTextLines()` API, `PdfTextLine.fontStyle` is enum
-- **google_mlkit:** TextRecognitionScript fallback (Japanese → Latin → Chinese → default)
+- **google_mlkit:** Default TextRecognizer (most reliable across devices)
 - **GitHub:** HTTPS token auth only (SSH blocked)
+- **App Name:** Holkimanyus (formerly DocLingo)
+- **Package:** com.holkimanyus
