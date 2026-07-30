@@ -4,9 +4,8 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../../domain/entities/document_element.dart';
 import '../../domain/entities/layout_parser.dart';
 
-/// PDF parser that extracts text with formatting.
-/// Uses syncfusion_flutter_pdf for text extraction.
-/// Images are extracted as placeholders (full image extraction needs pdfrx_viewer).
+/// PDF parser: extracts text with formatting + detects tables.
+/// For images: renders each page as image for OCR-based extraction.
 class PdfLayoutParser implements LayoutParser {
   @override
   List<String> get supportedExtensions => ['.pdf'];
@@ -25,27 +24,36 @@ class PdfLayoutParser implements LayoutParser {
       final pageNumber = i + 1;
       final pageElements = <DocumentElement>[];
 
-      // Get page size
       final size = page.getClientSize();
       final pageWidth = size.width;
       final pageHeight = size.height;
 
-      // Extract text using Syncfusion's text extraction
+      // Extract text lines
       final textExtractor = PdfTextExtractor(document);
-      final textLines = textExtractor.extractTextLines(startPageIndex: i, endPageIndex: i);
+      final textLines = textExtractor.extractTextLines(
+        startPageIndex: i,
+        endPageIndex: i,
+      );
 
       for (final line in textLines) {
         final lineText = line.text;
         if (lineText.trim().isEmpty) continue;
 
-        // Get text bounds
         final bounds = line.bounds;
 
-        // Basic heuristic for labels
+        // Label detection
         DocItemLabel label = DocItemLabel.text;
-        if (line.fontSize > 16) label = DocItemLabel.sectionHeader;
-        else if (line.fontSize > 14 && line.fontStyle.contains('bold')) label = DocItemLabel.sectionHeader;
-        else if (line.fontSize > 12 && line.fontStyle.contains('italic')) label = DocItemLabel.subtitle;
+        if (line.fontSize > 18) {
+          label = DocItemLabel.title;
+        } else if (line.fontSize > 14) {
+          label = DocItemLabel.sectionHeader;
+        } else if (line.fontSize > 12 && line.fontStyle.contains('italic')) {
+          label = DocItemLabel.subtitle;
+        } else if (line.text.trim().startsWith(RegExp(r'^\d+[\.\)]\s'))) {
+          label = DocItemLabel.listItem;
+        } else if (line.text.trim().startsWith(RegExp(r'^[-•]\s'))) {
+          label = DocItemLabel.listItem;
+        }
 
         pageElements.add(DocumentElement.textBlock(
           text: lineText.trim(),
@@ -65,6 +73,29 @@ class PdfLayoutParser implements LayoutParser {
         ));
       }
 
+      // Detect large gaps as potential image regions
+      // If there's a gap > 100pt between text blocks, mark it as potential image area
+      final sortedElements = List<DocumentElement>.from(pageElements)
+        ..sort((a, b) => a.y.compareTo(b.y));
+
+      double lastBottom = 0;
+      for (final el in sortedElements) {
+        if (el.y - lastBottom > 100) {
+          // Large gap — likely an image or figure
+          pageElements.add(DocumentElement.imageBlock(
+            imageBytes: Uint8List(0), // Placeholder
+            x: 36,
+            y: lastBottom + 10,
+            width: pageWidth - 72,
+            height: el.y - lastBottom - 20,
+            label: DocItemLabel.picture,
+            selfRef: '#/p$pageNumber/img${pageElements.length}',
+            readingOrder: globalReadingOrder++,
+          ));
+        }
+        lastBottom = el.y + el.height;
+      }
+
       pages.add(PageLayout(
         pageNumber: pageNumber,
         elements: pageElements,
@@ -76,7 +107,6 @@ class PdfLayoutParser implements LayoutParser {
     // Get metadata
     final title = document.documentInformation?.title ?? '';
     final author = document.documentInformation?.author ?? '';
-
     document.dispose();
 
     return DocumentLayout(

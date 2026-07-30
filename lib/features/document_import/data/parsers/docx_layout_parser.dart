@@ -62,6 +62,35 @@ class DocxLayoutParser implements LayoutParser {
       return DocumentLayout(pages: [PageLayout(pageNumber: 1, elements: [])]);
     }
 
+    // Extract tables (cell-by-cell)
+    for (final table in body.findAllElements('w:tbl')) {
+      final rows = <List<String>>[];
+      int rowIdx = 0;
+      for (final tr in table.findAllElements('w:tr')) {
+        final cells = <String>[];
+        for (final tc in tr.findAllElements('w:tc')) {
+          final cellText = StringBuffer();
+          for (final p in tc.findAllElements('w:p')) {
+            for (final t in p.findAllElements('w:t')) {
+              cellText.write(t.innerText);
+            }
+          }
+          cells.add(cellText.toString().trim());
+        }
+        if (cells.isNotEmpty) rows.add(cells);
+        rowIdx++;
+      }
+      if (rows.isNotEmpty) {
+        elements.add(DocumentElement.tableBlock(
+          rows: rows,
+          y: currentY,
+          label: DocItemLabel.table,
+        ));
+        currentY += rows.length * 24.0;
+      }
+    }
+
+    // Parse paragraphs
     for (final paragraph in body.findAllElements('w:p')) {
       final runs = <_TextRun>[];
       String? imageRelId;

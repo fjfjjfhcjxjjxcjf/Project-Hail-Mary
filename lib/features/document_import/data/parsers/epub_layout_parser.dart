@@ -102,6 +102,27 @@ class EpubLayoutParser implements LayoutParser {
   ) {
     final tagName = element.name.local.toLowerCase();
 
+    // Tables
+    if (tagName == 'table') {
+      final rows = <List<String>>[];
+      for (final tr in element.findAllElements('tr', recursive: false)) {
+        final cells = <String>[];
+        for (final td in tr.findAllElements(RegExp(r't[dh]'), recursive: false)) {
+          cells.add(td.innerText.trim());
+        }
+        if (cells.isNotEmpty) rows.add(cells);
+      }
+      if (rows.isNotEmpty) {
+        elements.add(DocumentElement.tableBlock(
+          rows: rows,
+          y: y,
+          label: DocItemLabel.table,
+          selfRef: '#/table${elements.length}',
+        ));
+      }
+      return; // Don't recurse into table children
+    }
+
     // Images
     if (tagName == 'img') {
       final src = element.getAttribute('src') ?? '';
