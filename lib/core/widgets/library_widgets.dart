@@ -97,7 +97,6 @@ class ParchmentCard extends StatelessWidget {
             color: Colors.white.withOpacity(0.1),
             blurRadius: 1,
             offset: const Offset(0, 1),
-            inset: true,
           ),
         ],
       ),

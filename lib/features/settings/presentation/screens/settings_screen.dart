@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/library_widgets.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/library_widgets.dart';
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../providers/settings_provider.dart';

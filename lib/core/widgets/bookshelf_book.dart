@@ -65,7 +65,7 @@ class _BookshelfBookState extends State<BookshelfBook>
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedBuilder(
-          animation: _liftAnim,
+          listenable: _liftAnim,
           builder: (context, child) {
             return Transform.translate(
               offset: Offset(0, _liftAnim.value),
@@ -233,20 +233,4 @@ class _BookshelfBookState extends State<BookshelfBook>
   }
 }
 
-/// AnimatedBuilder alias for Flutter compatibility
-class AnimatedBuilder extends AnimatedWidget {
-  final Widget Function(BuildContext, Widget?) builder;
 
-  const AnimatedBuilder({
-    super.key,
-    required super.listenable,
-    required this.builder,
-  });
-
-  Animation<double> get animation => listenable as Animation<double>;
-
-  @override
-  Widget build(BuildContext context) {
-    return builder(context, null);
-  }
-}

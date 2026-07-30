@@ -98,7 +98,7 @@ class AppTheme {
       titleTextStyle: headingStyle(size: 20),
       iconTheme: const IconThemeData(color: brass),
     ),
-    cardTheme: CardTheme(
+    cardTheme: CardThemeData(
       color: parchment,
       elevation: 6,
       shadowColor: shadow,
@@ -167,7 +167,7 @@ class AppTheme {
       hintStyle: bodyStyle(size: 14, color: textSecondary),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     ),
-    dialogTheme: DialogTheme(
+    dialogTheme: DialogThemeData(
       backgroundColor: parchment,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
