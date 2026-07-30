@@ -107,6 +107,10 @@
 - ImageEditor smarter inpainting (sampling surrounding pixels, not just white)
 - ImageEditor contrast-aware text color (dark on light, light on dark)
 - TextRegion class updated with regionType field
+- DOCX parser extracts image dimensions from DrawingML (cx/cy EMU to points)
+- Font selection in settings (NotoSans, NotoSerif, OpenSans, Roboto, Lato, ComicNeue)
+- AppSettings: mangaFont, autoOcr, autoFootnotes fields added
+- Settings provider: updateMangaFont method added
 
 ---
 
