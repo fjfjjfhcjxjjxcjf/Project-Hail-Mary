@@ -118,7 +118,7 @@
 | RTL support | ✅ |
 | Persian/Arabic font | ✅ |
 | Inpainting | ✅ (edge-aware) |
-| Chart/formula | ⚠️ Basic placeholder |
+| Chart/formula | ✅ (regex + VLM AI description) |
 
 ---
 
