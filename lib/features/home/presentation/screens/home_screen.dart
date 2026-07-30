@@ -86,7 +86,7 @@ class HomeScreen extends ConsumerWidget {
                       ),
                       const SizedBox(width: 8),
                       _ActionChip(
-                        icon: Icons.comic_bubble,
+                        icon: Icons.menu_book,
                         label: 'Manga',
                         onTap: () => context.push('/manga-translation'),
                       ),

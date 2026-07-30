@@ -65,7 +65,7 @@ class _BookshelfBookState extends State<BookshelfBook>
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedBuilder(
-          listenable: _liftAnim,
+          animation: _liftAnim,
           builder: (context, child) {
             return Transform.translate(
               offset: Offset(0, _liftAnim.value),

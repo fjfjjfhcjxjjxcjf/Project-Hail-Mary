@@ -6,6 +6,7 @@ import '../../../../core/widgets/library_widgets.dart';
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../providers/settings_provider.dart';
+import '../../domain/entities/app_settings.dart';
 
 /// Settings screen with antique library visual theme.
 class SettingsScreen extends ConsumerWidget {
@@ -66,9 +67,9 @@ class SettingsScreen extends ConsumerWidget {
                 const Divider(color: AppTheme.parchmentDark),
                 _SettingsTile(
                   icon: Icons.translate,
-                  title: 'Default Direction',
-                  subtitle: settings.defaultDirection.toUpperCase(),
-                  onTap: () => _showDirectionPicker(context, ref),
+                  title: 'Target Language',
+                  subtitle: settings.targetLanguage.toUpperCase(),
+                  onTap: () {},
                 ),
               ],
             ),
@@ -85,15 +86,7 @@ class SettingsScreen extends ConsumerWidget {
                   title: Text('Auto OCR', style: AppTheme.bodyStyle(size: 14, color: AppTheme.textDark)),
                   subtitle: Text('Automatically run OCR on scanned pages', style: AppTheme.captionStyle(size: 11, color: AppTheme.textSecondary)),
                   value: settings.autoOcr,
-                  onChanged: (v) => ref.read(settingsProvider.notifier).updateAutoOcr(v),
-                  activeColor: AppTheme.accent,
-                ),
-                const Divider(color: AppTheme.parchmentDark),
-                SwitchListTile(
-                  title: Text('Auto Footnotes', style: AppTheme.bodyStyle(size: 14, color: AppTheme.textDark)),
-                  subtitle: Text('Generate footnotes for unfamiliar terms', style: AppTheme.captionStyle(size: 11, color: AppTheme.textSecondary)),
-                  value: settings.autoFootnotes,
-                  onChanged: (v) => ref.read(settingsProvider.notifier).updateAutoFootnotes(v),
+                  onChanged: (v) => ref.read(settingsProvider.notifier).toggleAutoSave(v),
                   activeColor: AppTheme.accent,
                 ),
               ],
@@ -191,7 +184,7 @@ class SettingsScreen extends ConsumerWidget {
             ...AppThemeMode.values.map((m) => ListTile(
               title: Text(m.name.toUpperCase(), style: AppTheme.bodyStyle(size: 14, color: AppTheme.textDark)),
               onTap: () {
-                ref.read(settingsProvider.notifier).updateThemeMode(m);
+                ref.read(settingsProvider.notifier).updateTheme(m);
                 Navigator.pop(ctx);
               },
             )),
@@ -201,40 +194,7 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  void _showDirectionPicker(BuildContext context, WidgetRef ref) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: AppTheme.parchment,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 12),
-            Container(width: 40, height: 4, decoration: BoxDecoration(color: AppTheme.leatherLight, borderRadius: BorderRadius.circular(2))),
-            const SizedBox(height: 16),
-            Text('Default Direction', style: AppTheme.titleStyle(size: 18, color: AppTheme.textDark)),
-            ListTile(
-              title: Text('LTR', style: AppTheme.bodyStyle(size: 14, color: AppTheme.textDark)),
-              onTap: () {
-                ref.read(settingsProvider.notifier).updateDefaultDirection('ltr');
-                Navigator.pop(ctx);
-              },
-            ),
-            ListTile(
-              title: Text('RTL', style: AppTheme.bodyStyle(size: 14, color: AppTheme.textDark)),
-              onTap: () {
-                ref.read(settingsProvider.notifier).updateDefaultDirection('rtl');
-                Navigator.pop(ctx);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+
 
   void _showFontPicker(BuildContext context, WidgetRef ref) {
     final fonts = ['NotoSans', 'NotoSerif', 'OpenSans', 'Roboto', 'Lato', 'ComicNeue'];
