@@ -174,3 +174,33 @@
 - **GitHub:** HTTPS token auth only (SSH blocked)
 - **App Name:** Holkimanyus (formerly DocLingo)
 - **Package:** com.holkimanyus
+
+---
+
+## 🎨 v6.14.0 — Holkimanyus Library Theme
+
+### Files Modified
+| فایل | توضیح |
+|------|-------|
+| `lib/core/theme/app_theme.dart` | Complete theme — colors, typography, card/button/input/dialog themes |
+| `lib/core/widgets/bookshelf_book.dart` | 3D book spine widget with hover animation, gold details, progress |
+| `lib/core/widgets/wooden_shelf.dart` | Wooden shelf with brass brackets, section labels |
+| `lib/core/widgets/library_widgets.dart` | BrassOrnament, ParchmentCard, LeatherButton |
+| `lib/features/home/presentation/screens/home_screen.dart` | Bookshelf home with wooden shelves, quick actions |
+| `lib/features/settings/presentation/screens/settings_screen.dart` | Library-themed settings with parchment cards |
+| `lib/main.dart` | Updated to use new theme |
+
+### Theme Colors
+- Primary: #3B2617 (dark walnut)
+- Secondary: #7B5A39 (leather brown)
+- Accent: #C89B4A (brass gold)
+- Paper: #F2E6D3 (parchment)
+- Background: #2A1A0E (dark wood)
+- Cards: #F5ECD7 (old parchment)
+- Buttons: #5C3A1E (dark leather)
+
+### Animations
+- Book hover lift (300ms easeOutCubic)
+- Shelf scrolling (horizontal)
+- Soft fade transitions
+- Gold glow on hover
