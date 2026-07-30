@@ -1,267 +1,186 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../translation/presentation/providers/translation_job_provider.dart';
-import '../../../translation/domain/entities/translation_job.dart';
-import '../../../project/presentation/providers/project_provider.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/wooden_shelf.dart';
+import '../../../core/widgets/bookshelf_book.dart';
+import '../../../core/widgets/library_widgets.dart';
 
+/// Home screen: Antique library bookshelf with navigation.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final pastJobs = ref.watch(pastJobsProvider);
-    final activeProject = ref.watch(activeProjectProvider);
-
     return Scaffold(
-      body: SafeArea(
-        child: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.translate, size: 32, color: colorScheme.primary),
-                        const SizedBox(width: 12),
-                        Text('DocLingo', style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        )),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'AI-powered document translator',
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+      backgroundColor: AppTheme.wood,
+      body: CustomScrollView(
+        slivers: [
+          // ── App Bar ──
+          SliverAppBar(
+            expandedHeight: 120,
+            floating: true,
+            pinned: true,
+            backgroundColor: AppTheme.primary,
+            flexibleSpace: FlexibleSpaceBar(
+              title: Text('Holkimanyus', style: AppTheme.headingStyle(size: 22)),
+              centerTitle: true,
+              background: Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [AppTheme.primary, AppTheme.wood],
+                  ),
                 ),
-              ),
-            ),
-            // Active project banner
-            if (activeProject != null)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
-                  child: Card(
-                    color: colorScheme.primaryContainer,
-                    child: ListTile(
-                      leading: Icon(Icons.folder_special, color: colorScheme.onPrimaryContainer),
-                      title: Text(
-                        activeProject.name,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: colorScheme.onPrimaryContainer,
-                        ),
+                child: Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const SizedBox(height: 20),
+                      Icon(
+                        Icons.auto_stories,
+                        size: 36,
+                        color: AppTheme.brass,
                       ),
-                      subtitle: Text(
-                        '${activeProject.sourceLanguage} -> ${activeProject.targetLanguage}'
-                        '${activeProject.knownEntities.isNotEmpty ? "  *  ${activeProject.knownEntities.length} entities" : ""}',
-                        style: TextStyle(color: colorScheme.onPrimaryContainer, fontSize: 12),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Your Private Library',
+                        style: AppTheme.captionStyle(size: 12, color: AppTheme.textSecondary),
                       ),
-                      trailing: Icon(Icons.chevron_right, color: colorScheme.onPrimaryContainer),
-                      onTap: () => context.push('/projects'),
-                    ),
+                    ],
                   ),
                 ),
               ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: _QuickActions(colorScheme: colorScheme),
+            ),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.settings, color: AppTheme.brass),
+                onPressed: () => context.push('/settings'),
+              ),
+            ],
+          ),
+
+          // ── Quick Actions on Parchment ──
+          SliverToBoxAdapter(
+            child: ParchmentCard(
+              margin: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Translate', style: AppTheme.titleStyle(size: 16, color: AppTheme.textDark)),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _ActionChip(
+                        icon: Icons.text_fields,
+                        label: 'Text',
+                        onTap: () => context.push('/text-translation'),
+                      ),
+                      const SizedBox(width: 8),
+                      _ActionChip(
+                        icon: Icons.description,
+                        label: 'Document',
+                        onTap: () => context.push('/document-translation'),
+                      ),
+                      const SizedBox(width: 8),
+                      _ActionChip(
+                        icon: Icons.comic_bubble,
+                        label: 'Manga',
+                        onTap: () => context.push('/manga-translation'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Text('Recent Translations', style: Theme.of(context).textTheme.titleMedium),
-              ),
+          ),
+
+          const SliverToBoxAdapter(child: BrassOrnament()),
+
+          // ── Currently Reading Shelf ──
+          SliverToBoxAdapter(
+            child: WoodenShelf(
+              label: 'Currently Reading',
+              children: _buildDemoBooks(3, context),
             ),
-            if (pastJobs.isEmpty)
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: _EmptyState(),
-                ),
-              )
-            else
-              SliverList.builder(
-                itemCount: pastJobs.length > 10 ? 10 : pastJobs.length,
-                itemBuilder: (context, index) {
-                  final job = pastJobs[index];
-                  return _JobCard(job: job);
-                },
-              ),
-          ],
-        ),
+          ),
+
+          // ── Recently Added Shelf ──
+          SliverToBoxAdapter(
+            child: WoodenShelf(
+              label: 'Recently Added',
+              children: _buildDemoBooks(5, context),
+            ),
+          ),
+
+          // ── Finished Shelf ──
+          SliverToBoxAdapter(
+            child: WoodenShelf(
+              label: 'Finished',
+              children: _buildDemoBooks(2, context),
+            ),
+          ),
+
+          const SliverToBoxAdapter(child: SizedBox(height: 40)),
+        ],
       ),
     );
   }
-}
 
-class _QuickActions extends StatelessWidget {
-  final ColorScheme colorScheme;
-  const _QuickActions({required this.colorScheme});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _ActionCard(
-            icon: Icons.edit_note,
-            label: 'Text',
-            subtitle: 'Translate text',
-            color: colorScheme.primaryContainer,
-            onTap: () => context.push('/text'),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _ActionCard(
-            icon: Icons.description,
-            label: 'Document',
-            subtitle: 'Translate books',
-            color: colorScheme.secondaryContainer,
-            onTap: () => context.push('/document'),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _ActionCard(
-            icon: Icons.auto_stories,
-            label: 'Manga',
-            subtitle: 'Translate comics',
-            color: colorScheme.tertiaryContainer,
-            onTap: () => context.push('/manga'),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _ActionCard(
-            icon: Icons.folder_special,
-            label: 'Projects',
-            subtitle: 'Manage projects',
-            color: colorScheme.surfaceContainerHigh,
-            onTap: () => context.push('/projects'),
-          ),
-        ),
-      ],
-    );
+  List<Widget> _buildDemoBooks(int count, BuildContext context) {
+    final titles = ['The Art of War', '1984', 'Dune', 'Foundation', 'Neuromancer'];
+    final authors = ['Sun Tzu', 'Orwell', 'Herbert', 'Asimov', 'Gibson'];
+    return List.generate(count, (i) {
+      return BookshelfBook(
+        title: titles[i % titles.length],
+        author: authors[i % authors.length],
+        progress: (i * 0.25).clamp(0.0, 1.0),
+        onTap: () => context.push('/document-translation'),
+      );
+    });
   }
 }
 
-class _ActionCard extends StatelessWidget {
+class _ActionChip extends StatelessWidget {
   final IconData icon;
   final String label;
-  final String subtitle;
-  final Color color;
   final VoidCallback onTap;
 
-  const _ActionCard({
-    required this.icon,
-    required this.label,
-    required this.subtitle,
-    required this.color,
-    required this.onTap,
-  });
+  const _ActionChip({required this.icon, required this.label, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: color,
-      borderRadius: BorderRadius.circular(16),
+    return Expanded(
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            color: AppTheme.leather,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppTheme.brassDark, width: 1),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.2),
+                blurRadius: 4,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
           child: Column(
             children: [
-              Icon(icon, size: 28),
-              const SizedBox(height: 8),
-              Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-              Text(subtitle, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              Icon(icon, size: 24, color: AppTheme.brass),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                style: AppTheme.bodyStyle(size: 12, color: AppTheme.textPrimary),
+              ),
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _JobCard extends StatelessWidget {
-  final TranslationJob job;
-  const _JobCard({required this.job});
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final statusColor = switch (job.status) {
-      TranslationStatus.completed => Colors.green,
-      TranslationStatus.inProgress => colorScheme.primary,
-      TranslationStatus.failed => colorScheme.error,
-      TranslationStatus.cancelled => colorScheme.outline,
-      _ => colorScheme.onSurfaceVariant,
-    };
-    final statusIcon = switch (job.status) {
-      TranslationStatus.completed => Icons.check_circle,
-      TranslationStatus.inProgress => Icons.hourglass_top,
-      TranslationStatus.failed => Icons.error_outline,
-      TranslationStatus.cancelled => Icons.cancel_outlined,
-      _ => Icons.schedule,
-    };
-
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
-      child: ListTile(
-        leading: Icon(statusIcon, color: statusColor),
-        title: Text(job.documentName, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text(
-          '${job.sourceLanguage} → ${job.targetLanguage}  •  ${job.profile.displayName}',
-          style: const TextStyle(fontSize: 12),
-        ),
-        trailing: job.status == TranslationStatus.inProgress
-            ? SizedBox(
-                width: 32,
-                height: 32,
-                child: CircularProgressIndicator(value: job.progress, strokeWidth: 3),
-              )
-            : Text(
-                '${(job.progress * 100).toInt()}%',
-                style: TextStyle(color: statusColor, fontWeight: FontWeight.w600),
-              ),
-      ),
-    );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        children: [
-          const SizedBox(height: 32),
-          Icon(Icons.description_outlined, size: 64, color: Theme.of(context).colorScheme.outline),
-          const SizedBox(height: 16),
-          Text('No translations yet', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Text(
-            'Open a document or paste text to start translating',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
       ),
     );
   }

@@ -49,8 +49,8 @@ class HolkimanyusApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'Holkimanyus',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
+      theme: AppTheme.theme,
+      darkTheme: AppTheme.theme,
       themeMode: themeMode,
       routerConfig: router,
     );
