@@ -65,16 +65,18 @@ class MangaTranslator {
         final text = block.text.trim();
         if (text.isEmpty) continue;
 
-        // Safely get bounding box
-        final rect = block.boundingBox;
-        if (rect == null) {
-          // Log or handle this case - a text block without a bounding box is unusual
-          context.addWarning('Text block found without bounding box: "${block.text.take(30)}"');
-          return;
-        }
+        // Classify the text region type
+        final regionType = _classifyRegion(text, rect);
 
-        // Skip empty or whitespace-only text
-        final text = block.text.trim();
+        regions.add(TextRegion(
+          left: rect.left.toInt(),
+          top: rect.top.toInt(),
+          right: rect.right.toInt(),
+          bottom: rect.bottom.toInt(),
+          detectedText: text,
+          regionType: regionType,
+        ));
+
         originalTexts.add(text);
       }
 

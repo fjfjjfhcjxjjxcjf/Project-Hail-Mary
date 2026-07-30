@@ -44,14 +44,15 @@ class ImageEditor {
   /// with a sampled dominant background color.
   static void _removeTextRegion(img.Image image, TextRegion region) {
     final bgColor = _getDominantBackgroundColor(image, region);
-    img.fill(
-      image,
-      min(region.top, image.height - 1),
-      min(region.left, image.width - 1),
-      min(region.right, image.width),
-      min(region.bottom, image.height),
-      bgColor,
-    );
+    final top = min(region.top, image.height - 1);
+    final left = min(region.left, image.width - 1);
+    final right = min(region.right, image.width);
+    final bottom = min(region.bottom, image.height);
+    for (int y = top; y < bottom; y++) {
+      for (int x = left; x < right; x++) {
+        image.setPixel(x, y, bgColor);
+      }
+    }
   }
 
   /// Add translated text to a specific region.
@@ -64,7 +65,7 @@ class ImageEditor {
 
     // Choose text color based on background brightness
     final bgColor = _getDominantBackgroundColor(image, region);
-    final brightness = (bgColor.r * 299 + bgColor.g * 587 + bgColor.b * 114) / 1000;
+    final brightness = (bgColor.r.toDouble() * 299 + bgCo...[truncated]
     final textColor = brightness > 128
         ? img.ColorRgb8(0, 0, 0)      // Dark text on light bg
         : img.ColorRgb8(255, 255, 255); // Light text on dark bg
@@ -80,8 +81,8 @@ class ImageEditor {
       image,
       text,
       font: img.arial24,
-      x: max(0, textX),
-      y: max(0, textY),
+      x: max(0, textX).toInt(),
+      y: max(0, textY).toInt(),
       color: textColor,
     );
   }

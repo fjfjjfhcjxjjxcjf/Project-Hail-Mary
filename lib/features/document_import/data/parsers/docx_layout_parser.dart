@@ -65,12 +65,14 @@ class DocxLayoutParser implements LayoutParser {
     for (final paragraph in body.findAllElements('w:p')) {
       final runs = <_TextRun>[];
       String? imageRelId;
+      XmlElement? drawingElement; // Save the run for DrawingML extraction
 
       for (final run in paragraph.findAllElements('w:r')) {
         // Check for image
         final drawing = run.findAllElements('a:blip').firstOrNull;
         if (drawing != null) {
           imageRelId = drawing.getAttribute('r:embed');
+          drawingElement = run; // Save reference to the run element
           continue;
         }
 
@@ -106,7 +108,7 @@ class DocxLayoutParser implements LayoutParser {
 
           // Try to extract cx/cy from wp:extent in DrawingML
           try {
-            final extent = run.findAllElements('wp:extent').firstOrNull;
+            final extent = drawingElement?.findAllElements('wp:extent').firstOrNull;
             if (extent != null) {
               // EMU (English Metric Units) to points: 1 pt = 12700 EMU
               final cx = int.tryParse(extent.getAttribute('cx') ?? '') ?? 0;

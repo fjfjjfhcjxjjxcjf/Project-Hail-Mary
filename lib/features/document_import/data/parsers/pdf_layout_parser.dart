@@ -14,7 +14,7 @@ class PdfLayoutParser implements LayoutParser {
 
   @override
   Future<DocumentLayout> parseLayout(String filePath) async {
-    final pdfDocument = prx.PdfDocument.openFile(filePath);
+    final pdfDocument = await prx.PdfDocument.openFile(filePath);
     final pages = <PageLayout>[];
     int globalReadingOrder = 0;
 
