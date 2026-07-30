@@ -349,7 +349,7 @@ class SettingsScreen extends ConsumerWidget {
         title: const Text('Provider Priority'),
         content: const Text(
           'When multiple providers are configured with API keys, '
-          'DocLingo will try them in order. If the first provider fails, '
+          'Holkimanyus will try them in order. If the first provider fails, '
           'it falls back to the next one.\n\n'
           'Configure this by setting API keys for your preferred providers '
           'in the Manage Providers screen.',
@@ -417,7 +417,7 @@ class SettingsScreen extends ConsumerWidget {
 void _showAboutDialog(BuildContext context) {
     showAboutDialog(
       context: context,
-      applicationName: 'DocLingo',
+      applicationName: 'Holkimanyus',
       applicationVersion: '6.7.0',
       applicationLegalese: 'AI-powered document translator',
       children: [

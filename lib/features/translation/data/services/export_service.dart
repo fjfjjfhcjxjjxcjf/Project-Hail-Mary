@@ -397,7 +397,7 @@ class ExportService {
     buffer.writeln('<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">');
     buffer.writeln('  <dc:title>${_xmlEscape(title)} - Translation</dc:title>');
     buffer.writeln('  <dc:language>en</dc:language>');
-    buffer.writeln('  <dc:identifier id="id">doclingo-${DateTime.now().millisecondsSinceEpoch}</dc:identifier>');
+    buffer.writeln('  <dc:identifier id="id">holkimanyus-\${DateTime.now().millisecondsSinceEpoch}</dc:identifier>');
     buffer.writeln('</metadata>');
     buffer.writeln('<manifest>');
     buffer.writeln('  <item id="content" href="content.xhtml" media-type="application/xhtml+xml"/>');

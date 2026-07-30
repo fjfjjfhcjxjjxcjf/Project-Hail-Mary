@@ -470,8 +470,8 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
     // Add OpenRouter-specific headers
     if (provider.type == ProviderType.openrouter || (provider.type == ProviderType.custom && baseUrl.contains('openrouter.ai'))) {
       client.setHeaders({
-        'HTTP-Referer': 'https://doclingo.app',
-        'X-Title': 'DocLingo',
+        'HTTP-Referer': 'https://holkimanyus.app',
+        'X-Title': 'Holkimanyus',
       });
       _logger.d('Added OpenRouter headers');
     }

@@ -20,13 +20,13 @@ void main() async {
       overrides: [
         localStorageServiceProvider.overrideWithValue(storage),
       ],
-      child: const DocLingoApp(),
+      child: const HolkimanyusApp(),
     ),
   );
 }
 
-class DocLingoApp extends ConsumerWidget {
-  const DocLingoApp({super.key});
+class HolkimanyusApp extends ConsumerWidget {
+  const HolkimanyusApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -47,7 +47,7 @@ class DocLingoApp extends ConsumerWidget {
     }
 
     return MaterialApp.router(
-      title: 'DocLingo',
+      title: 'Holkimanyus',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,

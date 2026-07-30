@@ -46,7 +46,7 @@ class JsonSerializer implements DocumentSerializer {
   Map<String, dynamic> _serializeLayout(DocumentLayout layout, SerializerParams params) {
     return {
       'version': '1.0',
-      'format': 'doclingo',
+      'format': 'holkimanyus',
       'metadata': {
         if (params.includeMetadata) ...{
           'title': layout.title,

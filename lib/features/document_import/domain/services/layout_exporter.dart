@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:archive/archive.dart';
+import 'package:flutter/services.dart'; # For loading assets
 import '../entities/document_element.dart';
 import 'document_serializers.dart';
 
@@ -38,8 +39,8 @@ class LayoutExporter {
 
       for (final element in page.elements) {
         if (element is TextBlock && element.text.trim().isNotEmpty) {
-          // Choose font based on text content
-          final font = _selectFont(element);
+          // Choose font based on text content (with Persian/Arabic support)
+          final font = await _selectFont(element);
 
           // Calculate available width
           final availableWidth = pageWidth - (margin * 2);
@@ -128,19 +129,35 @@ class LayoutExporter {
     return file.path;
   }
 
-  /// Select appropriate font based on text content.
-  static PdfFont _selectFont(TextBlock element) {
+  // Cached font data
+  static Map<double, PdfFont> _cachedPersianFonts = {};
+
+  /// Select appropriate font based on text content (supports Persian/Arabic).
+  static Future<PdfFont> _selectFont(TextBlock element) async {
     final isBold = element.fontWeight == 'bold';
     final isItalic = element.fontStyle == 'italic';
     final size = element.fontSize.clamp(8.0, 24.0);
 
-    PdfFontStyle style = PdfFontStyle.regular;
-    if (isBold) style = PdfFontStyle.bold;
-    if (isItalic) style = PdfFontStyle.italic;
+    // Check if text is predominantly Persian/Arabic
+    final hasRtlChars = RegExp(r'[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]').hasMatch(element.text);
 
-    // Use Helvetica (supports basic Latin) — for Persian, would need a custom font
-    return PdfStandardFont(PdfFontFamily.helvetica, size, style: style);
-  }
+    if (hasRtlChars) {
+      if (_cachedPersianFonts.containsKey(size)) {
+        return _cachedPersianFonts[size]!;
+      }
+      // Load NotoSansArabic font from assets
+      final fontData = await rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf');
+      final font = PdfTrueTypeFont(fontData.buffer.asUint8List(), size);
+      _cachedPersianFonts[size] = font;
+      return font;
+    } else {
+      // Fallback to standard Latin font
+      PdfFontStyle style = PdfFontStyle.regular;
+      if (isBold) style = PdfFontStyle.bold;
+      if (isItalic) style = PdfFontStyle.italic;
+      return PdfStandardFont(PdfFontFamily.helvetica, size, style: style);
+    }
+  } 
 
   /// Word-wrap text to fit within a given width.
   static List<String> _wrapText(String text, PdfFont font, double fontSize, double maxWidth) {
@@ -333,7 +350,7 @@ class LayoutExporter {
         '<package xmlns="http://www.idpf.org/2007/opf" version="2.0">\n'
         '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n'
         '  <dc:title>${_esc(title)}</dc:title>\n  <dc:language>en</dc:language>\n'
-        '  <dc:identifier>doclingo-${DateTime.now().millisecondsSinceEpoch}</dc:identifier>\n'
+        '  <dc:identifier>holkimanyus-\${DateTime.now().millisecondsSinceEpoch}</dc:identifier>\n'
         '</metadata>\n<manifest>\n'
         '  <item id="content" href="content.xhtml" media-type="application/xhtml+xml"/>\n');
     for (int i = 0; i < imgs.length; i++) {
