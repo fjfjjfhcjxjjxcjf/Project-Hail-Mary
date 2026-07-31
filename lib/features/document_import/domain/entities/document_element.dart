@@ -82,7 +82,70 @@ enum DocItemLabel {
   checkbox,
   form,
   keyValueRegion,
+  balloon,
+  panel,
+  effect,
   unknown,
+}
+
+/// Shape of a speech balloon (manga/comics).
+enum BalloonShape {
+  oval,
+  rectangle,
+  cloud,
+  thought,
+  shout,
+  custom,
+}
+
+/// Type of visual effect (manga/comics).
+enum EffectType {
+  sfx,         // Sound effect (BOOM, BAM)
+  thought,     // Thought bubble
+  narration,   // Narrator box
+  emotion,     // Emotional indicator (sweat, anger marks)
+  action,      // Action lines
+}
+
+/// Polygon with multiple vertices (for non-rectangular regions).
+class Polygon {
+  final List<Point> points;
+  
+  const Polygon({required this.points});
+  
+  /// Get bounding box that contains all points.
+  BoundingBox get boundingBox {
+    if (points.isEmpty) return const BoundingBox(left: 0, top: 0, width: 0, height: 0);
+    double minX = points.first.x, maxX = points.first.x;
+    double minY = points.first.y, maxY = points.first.y;
+    for (final p in points) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    return BoundingBox(left: minX, top: minY, width: maxX - minX, height: maxY - minY);
+  }
+  
+  /// Check if point is inside polygon (ray casting algorithm).
+  bool containsPoint(Point point) {
+    bool inside = false;
+    for (int i = 0, j = points.length - 1; i < points.length; j = i++) {
+      if ((points[i].y > point.y) != (points[j].y > point.y) &&
+          point.x < (points[j].x - points[i].x) * (point.y - points[i].y) / (points[j].y - points[i].y) + points[i].x) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  }
+}
+
+/// A 2D point.
+class Point {
+  final double x;
+  final double y;
+  
+  const Point({required this.x, required this.y});
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -145,6 +208,60 @@ class DocumentElement with _$DocumentElement {
     @Default(0) int readingOrder,
   }) = TableBlock;
 
+  /// Balloon/speech bubble (manga/comics).
+  const factory DocumentElement.balloonBlock({
+    required String text,
+    String? orig,
+    @Default(0.0) double x,
+    @Default(0.0) double y,
+    @Default(0.0) double width,
+    @Default(0.0) double height,
+    @Default(BalloonShape.oval) BalloonShape shape,
+    @Default([]) List<Point> boundary, // Polygon vertices
+    @Default(12.0) double fontSize,
+    @Default('normal') String fontWeight,
+    @Default('normal') String fontStyle,
+    @Default('serif') String fontFamily,
+    @Default(0xFF000000) int color,
+    @Default('') String language,
+    @Default(DocItemLabel.balloon) DocItemLabel label,
+    @Default(ContentLayer.body) ContentLayer contentLayer,
+    @Default('') String selfRef,
+    @Default(0) int readingOrder,
+    @Default('') String characterName, // Which character is speaking
+  }) = BalloonBlock;
+
+  /// Panel (comic/manga frame).
+  const factory DocumentElement.panelBlock({
+    @Default(0.0) double x,
+    @Default(0.0) double y,
+    @Default(0.0) double width,
+    @Default(0.0) double height,
+    @Default(0) int panelIndex, // Reading order within page
+    @Default([]) List<DocumentElement> children, // Elements inside panel
+    @Default(DocItemLabel.panel) DocItemLabel label,
+    @Default(ContentLayer.body) ContentLayer contentLayer,
+    @Default('') String selfRef,
+    @Default(0) int readingOrder,
+  }) = PanelBlock;
+
+  /// Visual effect (sound effects, emotions, etc.).
+  const factory DocumentElement.effectBlock({
+    required String text,
+    @Default(EffectType.sfx) EffectType effectType,
+    @Default(0.0) double x,
+    @Default(0.0) double y,
+    @Default(0.0) double width,
+    @Default(0.0) double height,
+    @Default(12.0) double fontSize,
+    @Default('bold') String fontWeight,
+    @Default(0xFF000000) int color,
+    @Default(DocItemLabel.effect) DocItemLabel label,
+    @Default(ContentLayer.body) ContentLayer contentLayer,
+    @Default('') String selfRef,
+    @Default(0) int readingOrder,
+  }) = EffectBlock;
+
   /// Get provenance for this element.
   ProvenanceItem? get provenance {
     final bbox = BoundingBox(left: x, top: y, width: width, height: height);
@@ -186,6 +303,18 @@ class PageLayout with _$PageLayout {
   /// Get text elements only.
   List<TextBlock> get textBlocks =>
       elements.whereType<TextBlock>().toList();
+
+  /// Get balloon elements only.
+  List<BalloonBlock> get balloonBlocks =>
+      elements.whereType<BalloonBlock>().toList();
+
+  /// Get panel elements only.
+  List<PanelBlock> get panelBlocks =>
+      elements.whereType<PanelBlock>().toList();
+
+  /// Get effect elements only.
+  List<EffectBlock> get effectBlocks =>
+      elements.whereType<EffectBlock>().toList();
 
   /// Get image elements only.
   List<ImageBlock> get imageBlocks =>
