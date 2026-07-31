@@ -151,7 +151,7 @@ extension _DocumentElementCopy on DocumentElement {
         height: img.height,
         mimeType: img.mimeType,
         altText: img.altText,
-        label: label ?? (img.label as DocItemLabel? ?? DocItemLabel.text), // Default to text if null
+        label: label ?? img.label,
         contentLayer: img.contentLayer,
         selfRef: img.selfRef,
         readingOrder: img.readingOrder,
