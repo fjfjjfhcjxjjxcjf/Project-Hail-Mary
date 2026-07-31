@@ -57,6 +57,10 @@ GoRouter appRouter(AppRouterRef ref) {
           return PromptEditorScreen(templateId: templateId);
         },
       ),
+      GoRoute(
+        path: '/translate',
+        builder: (_, __) => const TranslationScreen(),
+      ),
     ],
   );
 }

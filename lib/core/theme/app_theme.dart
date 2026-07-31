@@ -9,7 +9,7 @@ class AppTheme {
   static const Color primary = Color(0xFF3B2617);      // Dark walnut
   static const Color secondary = Color(0xFF7B5A39);     // Leather brown
   static const Color accent = Color(0xFFC89B4A);        // Brass gold
-  static const Color paper = Color(0xFFF2E6D3);         // Parchment
+  static const Color paper = Color(0xFFEDE0C8);         // Parchment
   static const Color ivory = Color(0xFFFFF8F0);         // Warm ivory
   static const Color leather = Color(0xFF5C3A1E);       // Dark leather
   static const Color leatherLight = Color(0xFF8B6B4A);  // Light leather
@@ -19,8 +19,8 @@ class AppTheme {
   static const Color brassDark = Color(0xFFA07830);     // Dark brass
   static const Color parchment = Color(0xFFF5ECD7);     // Card bg
   static const Color parchmentDark = Color(0xFFE8D5B8); // Darker parchment
-  static const Color textPrimary = Color(0xFFF2E6D3);   // Warm ivory text
-  static const Color textSecondary = Color(0xFFBFA97A); // Muted gold text
+  static const Color textPrimary = Color(0xFFFFF5E6);   // Bright warm text
+  static const Color textSecondary = Color(0xFFE8D5A0); // Bright gold text
   static const Color textDark = Color(0xFF2A1A0E);      // Dark text on parchment
   static const Color divider = Color(0xFF5C3A1E);       // Leather divider
   static const Color shadow = Color(0x40000000);        // Shadow
@@ -72,7 +72,7 @@ class AppTheme {
     fontFamily: bodyFont,
     fontSize: size,
     fontWeight: FontWeight.w400,
-    color: color ?? textSecondary,
+    color: color ?? textPrimary,
     letterSpacing: 0.2,
   );
 

@@ -82,7 +82,7 @@ class HomeScreen extends ConsumerWidget {
                       _ActionChip(
                         icon: Icons.description,
                         label: 'Document',
-                        onTap: () => context.push('/document-translation'),
+                        onTap: () => context.push('/document'),
                       ),
                       const SizedBox(width: 8),
                       _ActionChip(
@@ -137,7 +137,7 @@ class HomeScreen extends ConsumerWidget {
         title: titles[i % titles.length],
         author: authors[i % authors.length],
         progress: (i * 0.25).clamp(0.0, 1.0),
-        onTap: () => context.push('/document-translation'),
+        onTap: () => context.push('/document'),
       );
     });
   }

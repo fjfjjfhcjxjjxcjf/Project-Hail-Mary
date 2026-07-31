@@ -291,13 +291,41 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['cbz', 'cbr', 'zip', 'rar', 'pdf', 'epub'],
+        allowedExtensions: ['cbz', 'cbr', 'zip', 'rar', 'pdf', 'epub', 'png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp'],
       );
 
       if (result == null || result.files.isEmpty) return;
 
       final file = result.files.first;
       if (file.path == null) return;
+
+      // If it's an image file, route to image import logic
+      final ext = file.name.toLowerCase().split('.').last;
+      if (['png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp'].contains(ext)) {
+        // Treat single image as image import
+        final bytes = await File(file.path!).readAsBytes();
+        final pages = <DocumentPage>[
+          DocumentPage(
+            pageNumber: 1,
+            text: '',
+            images: [DocumentImage(label: file.name, bytes: bytes)],
+          ),
+        ];
+        setState(() {
+          _importedFileName = file.name;
+          _importedContent = DocumentContent(
+            extractedText: '',
+            pages: pages,
+            metadata: DocumentMetadata(
+              title: file.name,
+              parserUsed: 'image_import',
+              importedAt: DateTime.now(),
+            ),
+          );
+          _importing = false,
+        });
+        return;
+      }
 
       setState(() {
         _importing = true;
