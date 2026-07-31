@@ -3,7 +3,7 @@
 ## v6.16.0 — Professional Document Reconstruction Engine
 
 ### Date: 2026-07-31
-### Status: Phase 1-4 Complete ✅
+### Status: ✅ CI PASSED
 
 ---
 
@@ -15,23 +15,23 @@ Input
    ↓
 Document Loader (PDF, EPUB, DOCX, TXT, CBZ, Image)
    ↓
-Page Analyzer (DPI, orientation, direction)          ← NEW
+Page Analyzer (DPI, orientation, direction)
    ↓
-Layout Analysis (block detection, grouping)          ← NEW
+Layout Analysis (block detection, grouping)
    ↓
-Text Region Detection (text location)                ← NEW
+Text Region Detection (text location)
    ↓
 OCR (text extraction)
    ↓
-Language Detection (per-block language)              ← NEW
+Language Detection (per-block language)
    ↓
 Translation (with TM leverage)
    ↓
-Typography Engine (font matching)                    ← NEW
+Typography Engine (font matching)
    ↓
-Layout Reconstruction (text fitting)                 ← NEW
+Layout Reconstruction (text fitting)
    ↓
-Renderer (output generation)                         ← NEW
+Renderer (output generation)
    ↓
 Output
 ```
@@ -63,6 +63,7 @@ Output
 - `PageLayout.balloonBlocks` — Get balloon elements
 - `PageLayout.panelBlocks` — Get panel elements
 - `PageLayout.effectBlocks` — Get effect elements
+- `BoundingBox.containsPoint` — Point-in-bounding-box test
 
 ---
 
@@ -166,6 +167,7 @@ Output
 - Consistency: Same source → same translation
 - Export/Import JSON
 - Statistics
+- Compatible with TranslationOrchestrator (getCached/cache methods)
 
 **Output:** `TmEntry`, `FuzzyMatch`, `TmStats` classes
 
@@ -231,6 +233,7 @@ Output
 - Shape detection (oval, rectangle, cloud)
 - Polygon boundary detection
 - Character association (placeholder)
+- Compatible with DocumentElement model
 
 **Output:** `DetectedBalloon` class
 
@@ -284,7 +287,27 @@ Output
 ```
 ✅ lib/features/document_import/domain/entities/document_element.dart (v2)
 ✅ lib/features/document_import/domain/services/pipeline_stages.dart (+LayoutAnalysisStage)
+✅ lib/features/translation/domain/services/translation_memory_service.dart (+getCached/cache)
 ```
+
+---
+
+## CI Status
+
+### v6.16.0 (Professional Pipeline Architecture v2)
+- Status: ✅ **PASSED**
+- Download: https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/download/v6.16.0/app-release.apk
+- Fixes applied:
+  - Added `containsPoint` to `BoundingBox`
+  - Fixed type casts (`num` → `double`)
+  - Fixed import aliases for `ReadingOrderStage`
+  - Fixed `TmEntry` → `TermEntry` in terminology service
+  - Added `getCached`/`cache` methods to TranslationMemoryService
+  - Removed font file from Android `drawable/` folder
+
+### v6.15.1 (Crash Fix + Icon)
+- Status: ✅ Passed
+- Download: https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/download/v6.15.1/app-release.apk
 
 ---
 
@@ -301,55 +324,17 @@ Output
 
 ---
 
-## CI Status
-
-### v6.15.1 (Crash Fix + Icon)
-- Status: ✅ Passed
-- Download: https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/download/v6.15.1/app-release.apk
-
-### v6.16.0 (Professional Pipeline)
-- Status: Pending CI
-- Changes: Professional Pipeline Architecture v2
-
----
-
-## Next Steps
-
-1. **Push v6.16.0 to CI** — Build and test
-2. **Integrate with existing pipeline** — Connect new stages to document translation flow
-3. **UI implementation** — Settings for TM, Terminology, etc.
-4. **Testing** — Test with real PDFs, manga, comics
-5. **Performance** — Optimize for large documents
-
----
-
-## Technical Notes
-
-### Dependencies Added
-- None (all implementations use existing packages)
-
-### Breaking Changes
-- `DocumentElement` now has new factory constructors (BalloonBlock, PanelBlock, EffectBlock)
-- Freezed files need regeneration (CI handles this)
-
-### Performance Considerations
-- Language detection: O(n) per character
-- Fuzzy matching: O(n*m) where n = TM entries, m = text length
-- Layout reconstruction: O(n) per text block
-
----
-
 ## Update History
 
 | Version | Date | Changes |
 |---------|------|---------|
-| v6.16.0 | 2026-07-31 | Professional Pipeline Architecture v2 (Phase 1-4) |
-| v6.15.1 | 2026-07-31 | Crash fix (MainActivity package) + new icon |
-| v6.15.0 | 2026-07-31 | Edge-aware inpainting, table extraction, chart detection |
-| v6.14.0 | 2026-07-31 | Library theme UI |
-| v6.13.0 | 2026-07-31 | Manga translation pipeline |
+| v6.16.0 | 2026-07-31 | Professional Pipeline Architecture v2 (Phase 1-4) ✅ |
+| v6.15.1 | 2026-07-31 | Crash fix (MainActivity package) + new icon ✅ |
+| v6.15.0 | 2026-07-31 | Edge-aware inpainting, table extraction, chart detection ✅ |
+| v6.14.0 | 2026-07-31 | Library theme UI ✅ |
+| v6.13.0 | 2026-07-31 | Manga translation pipeline ✅ |
 
 ---
 
-**Last Updated:** 2026-07-31 05:30 UTC
+**Last Updated:** 2026-07-31 08:15 UTC
 **Author:** Hermes Agent
