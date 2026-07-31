@@ -90,13 +90,13 @@ class ImageEditor {
       for (int dy = -1; dy <= 1; dy++) {
         if (dx == 0 && dy == 0) continue;
         try {
-          img.drawString(image, text, font: img.arial24, x: max(0, textX + dx), y: max(0, textY + dy), color: outlineColor);
+          img.drawString(image, text, font: img.arial24, x: max(0, (textX + dx).toInt()), y: max(0, (textY + dy).toInt()), color: outlineColor);
         } catch (_) {}
       }
     }
     // Main text
     try {
-      img.drawString(image, text, font: img.arial24, x: max(0, textX), y: max(0, textY), color: textColor);
+      img.drawString(image, text, font: img.arial24, x: max(0, textX.toInt()), y: max(0, textY.toInt()), color: textColor);
     } catch (_) {}
   }
 
