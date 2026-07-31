@@ -76,7 +76,7 @@ class HomeScreen extends ConsumerWidget {
                       _ActionChip(
                         icon: Icons.text_fields,
                         label: 'Text',
-                        onTap: () => context.push('/text-translation'),
+                        onTap: () => context.push('/text'),
                       ),
                       const SizedBox(width: 8),
                       _ActionChip(
@@ -88,7 +88,7 @@ class HomeScreen extends ConsumerWidget {
                       _ActionChip(
                         icon: Icons.menu_book,
                         label: 'Manga',
-                        onTap: () => context.push('/manga-translation'),
+                        onTap: () => context.push('/manga'),
                       ),
                     ],
                   ),
