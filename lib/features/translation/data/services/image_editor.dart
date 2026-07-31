@@ -196,9 +196,9 @@ class ImageEditor {
       for (int x = xStart; x < xEnd; x++) {
         if (x < region.left || x >= region.right || y < region.top || y >= region.bottom) {
           final pixel = image.getPixel(x, y);
-          r += pixel.r.toInt();
-          g += pixel.g.toInt();
-          b += pixel.b.toInt();
+          r += pixel.r;
+          g += pixel.g;
+          b += pixel.b;
           count++;
         }
       }
