@@ -129,3 +129,29 @@
 - Syncfusion: extractTextLines() API
 - ML Kit: Default TextRecognizer
 - GitHub: HTTPS token auth
+
+---
+
+## 🔧 v6.15.1 — "CRASH FIX" ⏳ CI
+
+### Exception
+- **Type:** Flutter framework error (font loading)
+- **File:** `lib/core/theme/app_theme.dart`
+- **Root Cause:** `Playfair Display` and `Lora` fonts referenced but not in assets/pubspec
+- **Line:** 46, 55, 63 (headingStyle, titleStyle, bodyStyle)
+
+### Fix
+1. Downloaded NotoSerif fonts as Playfair Display/Lora
+2. Added fonts to pubspec.yaml
+3. Fixed navigation routes (text-translation → text, etc.)
+4. All launcher icons generated (5 densities + adaptive + monochrome)
+
+### Files Modified
+| فایل | توضیح |
+|------|-------|
+| `pubspec.yaml` | Added fonts section |
+| `assets/fonts/PlayfairDisplay-*.ttf` | 3 font files |
+| `assets/fonts/Lora-*.ttf` | 3 font files |
+| `lib/features/home/presentation/screens/home_screen.dart` | Fixed navigation routes |
+| `android/app/src/main/res/mipmap-*/ic_launcher.png` | All densities |
+| `android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml` | Adaptive icon |
