@@ -118,7 +118,7 @@ class SettingsScreen extends ConsumerWidget {
           Center(
             child: Column(
               children: [
-                Icon(Icons.auto_stories, size: 32, color: AppTheme.brass.withOpacity(0.6)),
+                Icon(Icons.auto_stories, size: 32, color: AppTheme.brass.withValues(alpha: 0.6)),
                 const SizedBox(height: 8),
                 Text('Holkimanyus', style: AppTheme.headingStyle(size: 18, color: AppTheme.brass)),
                 Text('v6.13.0', style: AppTheme.captionStyle(size: 12, color: AppTheme.textSecondary)),

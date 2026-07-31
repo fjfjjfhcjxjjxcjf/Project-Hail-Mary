@@ -16,7 +16,7 @@ class BrassOrnament extends StatelessWidget {
               gradient: LinearGradient(
                 colors: [
                   Colors.transparent,
-                  AppTheme.brass.withOpacity(0.6),
+                  AppTheme.brass.withValues(alpha: 0.6),
                 ],
               ),
             ),
@@ -35,7 +35,7 @@ class BrassOrnament extends StatelessWidget {
             ),
             boxShadow: [
               BoxShadow(
-                color: AppTheme.brass.withOpacity(0.3),
+                color: AppTheme.brass.withValues(alpha: 0.3),
                 blurRadius: 6,
               ),
             ],
@@ -52,7 +52,7 @@ class BrassOrnament extends StatelessWidget {
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  AppTheme.brass.withOpacity(0.6),
+                  AppTheme.brass.withValues(alpha: 0.6),
                   Colors.transparent,
                 ],
               ),
@@ -88,13 +88,13 @@ class ParchmentCard extends StatelessWidget {
         border: Border.all(color: AppTheme.leatherLight, width: 1),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.2),
+            color: Colors.black.withValues(alpha: 0.2),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
           // Inner paper texture effect
           BoxShadow(
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
             blurRadius: 1,
             offset: const Offset(0, 1),
           ),
@@ -141,7 +141,7 @@ class LeatherButton extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.3),
+            color: Colors.black.withValues(alpha: 0.3),
             blurRadius: 4,
             offset: const Offset(0, 2),
           ),

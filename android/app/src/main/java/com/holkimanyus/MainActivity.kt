@@ -1,4 +1,4 @@
-package com.doclingo
+package com.holkimanyus
 
 import io.flutter.embedding.android.FlutterActivity
 
