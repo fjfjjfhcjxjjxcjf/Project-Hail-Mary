@@ -258,6 +258,34 @@ class TranslationMemoryService {
     return null;
   }
   
+  /// Get cached translation (alias for leverage).
+  Future<String?> getCached({
+    required String sourceText,
+    required String sourceLang,
+    required String targetLang,
+  }) async {
+    return leverage(
+      sourceText: sourceText,
+      sourceLang: sourceLang,
+      targetLang: targetLang,
+    );
+  }
+  
+  /// Cache a translation (alias for store).
+  Future<void> cache({
+    required String sourceText,
+    required String sourceLang,
+    required String targetLang,
+    required String translation,
+  }) async {
+    await store(
+      sourceText: sourceText,
+      targetText: translation,
+      sourceLang: sourceLang,
+      targetLang: targetLang,
+    );
+  }
+  
   /// Get statistics about the translation memory.
   TmStats getStats() {
     int totalEntries = 0;

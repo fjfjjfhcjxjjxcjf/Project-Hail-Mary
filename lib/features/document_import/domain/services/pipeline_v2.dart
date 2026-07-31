@@ -3,9 +3,10 @@ import 'pipeline_stages.dart';
 import 'page_analyzer.dart';
 import 'text_region_detector.dart';
 import 'language_detector.dart';
-import 'reading_order_engine.dart';
+import 'reading_order_engine.dart' as ro;
 import 'typography_engine.dart';
 import 'layout_reconstructor.dart';
+import 'ocr_classification_stages.dart';
 
 /// Professional-grade pipeline architecture v2.
 /// Matches industry standard: Input → Analysis → Translation → Reconstruction → Export
@@ -109,7 +110,7 @@ PipelineV2 createProfessionalPipeline({
   }
   
   // Phase 4: Pre-translation
-  pipeline.addStage(ReadingOrderStage(direction: direction));
+  pipeline.addStage(ro.ReadingOrderStage(direction: direction));
   
   // Phase 5: Typography (analysis only - reconstruction happens after translation)
   if (enableTypographyAnalysis) {
@@ -125,6 +126,6 @@ PipelineV2 createQuickPipeline({String direction = 'ltr'}) {
   final pipeline = PipelineV2();
   pipeline.addStage(PagePreprocessingStage());
   pipeline.addStage(LayoutPostprocessStage());
-  pipeline.addStage(ReadingOrderStage(direction: direction));
+  pipeline.addStage(ro.ReadingOrderStage(direction: direction));
   return pipeline;
 }

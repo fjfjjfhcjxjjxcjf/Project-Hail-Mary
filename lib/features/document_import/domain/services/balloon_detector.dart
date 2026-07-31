@@ -107,8 +107,8 @@ class BalloonDetector {
   }
   
   /// Convert detected balloons to DocumentElement balloon blocks.
-  List<BalloonBlock> toBalloonBlocks(List<DetectedBalloon> balloons, List<TextBlock> textBlocks) {
-    final blocks = <BalloonBlock>[];
+  List<DocumentElement> toBalloonBlocks(List<DetectedBalloon> balloons, List<TextBlock> textBlocks) {
+    final blocks = <DocumentElement>[];
     
     for (final balloon in balloons) {
       // Find text block inside this balloon
@@ -133,7 +133,7 @@ class BalloonDetector {
         height: balloon.bbox.height,
         shape: balloon.shape,
         boundary: balloon.boundary.points,
-        characterName: balloon.characterName,
+        characterName: balloon.characterName ?? '',
         readingOrder: balloon.id,
       ));
     }

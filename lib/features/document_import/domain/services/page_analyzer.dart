@@ -75,7 +75,7 @@ class PageAnalyzerStage extends PipelineStage {
       }
     }
     
-    final textDensity = totalArea > 0 ? textArea / totalArea : 0;
+    final textDensity = totalArea > 0 ? (textArea / totalArea).toDouble() : 0.0;
     
     // Detect reading direction from text blocks
     final direction = _detectReadingDirection(page);
@@ -139,7 +139,7 @@ class PageAnalyzerStage extends PipelineStage {
       if (xPositions.length > 1) {
         final minX = xPositions.reduce((a, b) => a < b ? a : b);
         final maxX = xPositions.reduce((a, b) => a > b ? a : b);
-        final spread = maxX - minX;
+        final spread = (maxX - minX).toDouble();
         
         if (spread > page.pageWidth * 0.4) {
           return LayoutType.multiColumn;

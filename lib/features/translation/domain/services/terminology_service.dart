@@ -313,7 +313,7 @@ class TerminologyService {
     if (json == null) return null;
     
     try {
-      return TmEntry.fromJson(jsonDecode(json) as Map<String, dynamic>);
+      return TermEntry.fromJson(jsonDecode(json) as Map<String, dynamic>);
     } catch (e) {
       return null;
     }

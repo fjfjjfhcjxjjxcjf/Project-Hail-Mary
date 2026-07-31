@@ -278,7 +278,7 @@ class LayoutReconstructionStage extends PipelineStage {
     return lines * lineHeight;
   }
   
-  TextBlock _createReconstructedBlock(TextBlock original, String text, TypographyProfile? profile) {
+  DocumentElement _createReconstructedBlock(TextBlock original, String text, TypographyProfile? profile) {
     return DocumentElement.textBlock(
       text: text,
       orig: original.orig,

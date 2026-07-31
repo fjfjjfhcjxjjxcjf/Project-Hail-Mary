@@ -31,6 +31,11 @@ class BoundingBox {
       top < other.bottom &&
       bottom > other.top;
 
+  /// Check if point is inside bounding box.
+  bool containsPoint(Point point) =>
+      point.x >= left && point.x <= right &&
+      point.y >= top && point.y <= bottom;
+
   /// Merge two bboxes into one that contains both.
   BoundingBox merge(BoundingBox other) => BoundingBox(
         left: left < other.left ? left : other.left,
