@@ -291,7 +291,10 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['cbz', 'cbr', 'zip', 'rar', 'pdf', 'epub', 'png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp'],
+        allowedExtensions: [
+          'cbz', 'cbr', 'zip', 'rar', 'pdf', 'epub',
+          'png', 'jpg', 'jpeg', 'webp', 'bmp', 'tiff',
+        ],
       );
 
       if (result == null || result.files.isEmpty) return;
@@ -299,10 +302,17 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
       final file = result.files.first;
       if (file.path == null) return;
 
-      // If it's an image file, route to image import logic
-      final ext = file.name.toLowerCase().split('.').last;
-      if (['png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp'].contains(ext)) {
-        // Treat single image as image import
+      setState(() {
+        _importing = true;
+        _importedFileName = file.name;
+      });
+
+      // Check if the file is an image — route to image import instead of text pipeline
+      final ext = file.extension?.toLowerCase() ?? file.name.split('.').last.toLowerCase();
+      final imageExtensions = ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'tiff', 'tif', 'gif'];
+
+      if (imageExtensions.contains(ext)) {
+        // Import as single image using _importImages logic
         final bytes = await File(file.path!).readAsBytes();
         final pages = <DocumentPage>[
           DocumentPage(
@@ -317,20 +327,20 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
             extractedText: '',
             pages: pages,
             metadata: DocumentMetadata(
-              title: file.name,
+              title: 'Imported Image',
               parserUsed: 'image_import',
               importedAt: DateTime.now(),
             ),
           );
-          _importing = false,
+          _importing = false;
         });
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Imported image: ${file.name}')),
+          );
+        }
         return;
       }
-
-      setState(() {
-        _importing = true;
-        _importedFileName = file.name;
-      });
 
       final pipeline = DocumentImportPipeline();
       final importResult = await pipeline.importDocument(file.path!);

@@ -93,20 +93,20 @@ class _BookshelfBookState extends State<BookshelfBook>
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: _isHovered ? 0.6 : 0.3),
+                  color: Colors.black.withOpacity(_isHovered ? 0.6 : 0.3),
                   blurRadius: _isHovered ? 8 : 4,
                   offset: Offset(_isHovered ? 2 : 1, _isHovered ? 4 : 2),
                 ),
                 // Inner highlight (left edge light)
                 BoxShadow(
-                  color: Colors.white.withValues(alpha: 0.1),
+                  color: Colors.white.withOpacity(0.1),
                   blurRadius: 1,
                   offset: const Offset(-1, 0),
                   spreadRadius: -2,
                 ),
               ],
               border: Border.all(
-                color: AppTheme.brassDark.withValues(alpha: 0.4),
+                color: AppTheme.brassDark.withOpacity(0.4),
                 width: 0.5,
               ),
             ),
@@ -161,13 +161,13 @@ class _BookshelfBookState extends State<BookshelfBook>
                   top: 14,
                   left: 4,
                   right: 4,
-                  child: Container(height: 1, color: AppTheme.brass.withValues(alpha: 0.5)),
+                  child: Container(height: 1, color: AppTheme.brass.withOpacity(0.5)),
                 ),
                 Positioned(
                   bottom: 10,
                   left: 4,
                   right: 4,
-                  child: Container(height: 1, color: AppTheme.brass.withValues(alpha: 0.5)),
+                  child: Container(height: 1, color: AppTheme.brass.withOpacity(0.5)),
                 ),
 
                 // Book spine text (rotated)
@@ -219,7 +219,7 @@ class _BookshelfBookState extends State<BookshelfBook>
                       child: LinearProgressIndicator(
                         value: widget.progress,
                         minHeight: 3,
-                        backgroundColor: Colors.black.withValues(alpha: 0.3),
+                        backgroundColor: Colors.black.withOpacity(0.3),
                         valueColor: AlwaysStoppedAnimation<Color>(AppTheme.brass),
                       ),
                     ),

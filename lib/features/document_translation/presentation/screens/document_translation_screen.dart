@@ -369,7 +369,8 @@ class _DocumentTranslationScreenState extends ConsumerState<DocumentTranslationS
                 provider: provider,
               );
               newElements.add(DocumentElement.textBlock(
-                text: translated, x: element.x, y: element.y,
+                text: translated, orig: element.text,
+                x: element.x, y: element.y,
                 width: element.width, height: element.height,
                 fontSize: element.fontSize, fontWeight: element.fontWeight,
                 fontStyle: element.fontStyle, fontFamily: element.fontFamily,

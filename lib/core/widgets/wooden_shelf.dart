@@ -34,7 +34,7 @@ class WoodenShelf extends StatelessWidget {
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: AppTheme.brass.withValues(alpha: 0.3),
+                        color: AppTheme.brass.withOpacity(0.3),
                         blurRadius: 4,
                       ),
                     ],
@@ -52,7 +52,7 @@ class WoodenShelf extends StatelessWidget {
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         colors: [
-                          AppTheme.brassDark.withValues(alpha: 0.5),
+                          AppTheme.brassDark.withOpacity(0.5),
                           Colors.transparent,
                         ],
                       ),
@@ -94,13 +94,13 @@ class WoodenShelf extends StatelessWidget {
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.4),
+                color: Colors.black.withOpacity(0.4),
                 blurRadius: 6,
                 offset: const Offset(0, 4),
               ),
               // Highlight on top edge
               BoxShadow(
-                color: Colors.white.withValues(alpha: 0.08),
+                color: Colors.white.withOpacity(0.08),
                 blurRadius: 1,
                 offset: const Offset(0, -1),
                 spreadRadius: -1,

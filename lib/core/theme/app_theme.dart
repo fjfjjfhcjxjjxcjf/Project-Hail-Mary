@@ -201,7 +201,7 @@ class AppTheme {
       activeTrackColor: accent,
       inactiveTrackColor: leatherLight,
       thumbColor: brass,
-      overlayColor: accent.withValues(alpha: 0.2),
+      overlayColor: accent.withOpacity(0.2),
     ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(
       color: accent,
