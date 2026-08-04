@@ -1,10 +1,18 @@
 import 'dart:io';
-import 'dart:math';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:image/image.dart' as img;
 import 'package:flutter/services.dart';
+import '../../../document_import/domain/services/edge_aware_inpainter.dart';
+import '../../../document_import/domain/services/smart_text_fitter.dart';
 
 /// Advanced image editing for manga/comic translation.
+///
+/// Upgraded per Volume X/XI of the architecture:
+/// - Edge-aware inpainting (flat-fill vs gradient, controlled noise).
+/// - Smart text fitting (auto font size + line breaking).
+/// - Per-region SFX skip policy.
+/// - Text color chosen from dominant background for readability.
 class ImageEditor {
   static Uint8List? _cachedFontBytes;
 
@@ -19,94 +27,85 @@ class ImageEditor {
 
   /// Edge-aware inpainting: samples border colors and fills with gradient blend.
   static void _removeTextRegion(img.Image image, TextRegion region) {
-    final top = max(0, min(region.top, image.height - 1));
-    final left = max(0, min(region.left, image.width - 1));
-    final right = min(region.right, image.width);
-    final bottom = min(region.bottom, image.height);
-    if (right <= left || bottom <= top) return;
-
-    final topColor = _sampleEdgeColor(image, left, right, top, true);
-    final bottomColor = _sampleEdgeColor(image, left, right, bottom, true);
-    final leftColor = _sampleEdgeColor(image, left, right, top, false);
-    final rightColor = _sampleEdgeColor(image, left, right, top, false);
-
-    for (int y = top; y < bottom; y++) {
-      final yRatio = (y - top) / max(1, bottom - top);
-      for (int x = left; x < right; x++) {
-        final xRatio = (x - left) / max(1, right - left);
-        final tb = _lerpColor(topColor, bottomColor, yRatio);
-        final lr = _lerpColor(leftColor, rightColor, xRatio);
-        final c = _lerpColor(tb, lr, 0.4);
-        final noise = Random().nextInt(5) - 2;
-        image.setPixel(x, y, img.ColorRgb8(
-          (c.r.toInt() + noise).clamp(0, 255),
-          (c.g.toInt() + noise).clamp(0, 255),
-          (c.b.toInt() + noise).clamp(0, 255),
-        ));
-      }
-    }
+    const inpainter = EdgeAwareInpainter();
+    inpainter.inpaint(
+      image,
+      _Rect(region.left, region.top, region.right, region.bottom),
+    );
   }
 
-  static img.ColorRgb8 _sampleEdgeColor(img.Image image, int left, int right, int pos, bool horizontal) {
-    int r = 0, g = 0, b = 0, count = 0;
-    final sampleCount = min(right - left, 20);
-    for (int i = 0; i < sampleCount; i++) {
-      final x = horizontal ? left + i : max(0, left - 1);
-      final y = horizontal ? max(0, pos - 1) : pos + i;
-      if (x >= 0 && x < image.width && y >= 0 && y < image.height) {
-        final px = image.getPixel(x, y);
-        r += px.r.toInt();
-        g += px.g.toInt();
-        b += px.b.toInt();
-        count++;
-      }
-    }
-    if (count > 0) return img.ColorRgb8(r ~/ count, g ~/ count, b ~/ count);
-    return img.ColorRgb8(255, 255, 255);
-  }
-
-  static img.ColorRgb8 _lerpColor(img.ColorRgb8 a, img.ColorRgb8 b, double t) {
-    final r = (a.r.toInt() + ((b.r.toInt() - a.r.toInt()) * t)).toInt().clamp(0, 255);
-    final g = (a.g.toInt() + ((b.g.toInt() - a.g.toInt()) * t)).toInt().clamp(0, 255);
-    final bv = (a.b.toInt() + ((b.b.toInt() - a.b.toInt()) * t)).toInt().clamp(0, 255);
-    return img.ColorRgb8(r, g, bv);
-  }
-
-  /// Add translated text with outline for readability.
+  /// Add translated text with smart fitting + outline for readability.
   static void _addTranslatedText(img.Image image, TextRegion region, String text) {
     if (text.trim().isEmpty) return;
-    final calculatedFontSize = (region.height * 0.6).clamp(10.0, 32.0).toInt();
+
     final bgColor = _getDominantBackgroundColor(image, region);
     final brightness = (bgColor.r.toInt() * 299 + bgColor.g.toInt() * 587 + bgColor.b.toInt() * 114) / 1000;
     final textColor = brightness > 128 ? img.ColorRgb8(30, 30, 30) : img.ColorRgb8(240, 240, 240);
     final outlineColor = brightness > 128 ? img.ColorRgb8(200, 200, 200) : img.ColorRgb8(50, 50, 50);
-    final approxCharWidth = calculatedFontSize * 0.6;
-    final textWidth = text.length * approxCharWidth;
-    final textX = region.left + max(0, (region.width - textWidth) ~/ 2);
-    final textY = region.top + max(0, (region.height - calculatedFontSize) ~/ 2);
 
-    // Outline
-    for (int dx = -1; dx <= 1; dx++) {
-      for (int dy = -1; dy <= 1; dy++) {
-        if (dx == 0 && dy == 0) continue;
-        try {
-          img.drawString(image, text, font: img.arial24, x: max(0, (textX + dx).toInt()), y: max(0, (textY + dy).toInt()), color: outlineColor);
-        } catch (_) {}
+    // Smart fit: choose font size that fits the region.
+    final fit = SmartTextFitter.fit(
+      text: text,
+      maxWidth: region.width.toDouble(),
+      maxHeight: region.height.toDouble(),
+      minFontSize: 8.0,
+      maxFontSize: 32.0,
+      padding: 4.0,
+    );
+
+    final calculatedFontSize = math.min(fit.fontSize, 32.0).toInt();
+    final lines = fit.lines.isEmpty ? [text] : fit.lines;
+
+    // Center each line in the region.
+    final lineHeight = calculatedFontSize * 1.2;
+    final totalHeight = lines.length * lineHeight;
+    var yStart = region.top + math.max(0, ((region.height - totalHeight) / 2));
+
+    for (final line in lines) {
+      final approxCharWidth = calculatedFontSize * 0.6;
+      final lineWidth = line.length * approxCharWidth;
+      final textX = region.left + math.max(0, (region.width - lineWidth) ~/ 2);
+      final textY = yStart.round();
+
+      // Outline (8-dir ring for readability on any background).
+      for (int dx = -1; dx <= 1; dx++) {
+        for (int dy = -1; dy <= 1; dy++) {
+          if (dx == 0 && dy == 0) continue;
+          try {
+            img.drawString(
+              image,
+              line,
+              font: img.arial24,
+              x: math.max(0, textX + dx),
+              y: math.max(0, textY + dy),
+              color: outlineColor,
+            );
+          } catch (_) {}
+        }
       }
+      // Main text.
+      try {
+        img.drawString(
+          image,
+          line,
+          font: img.arial24,
+          x: math.max(0, textX),
+          y: math.max(0, textY),
+          color: textColor,
+        );
+      } catch (_) {}
+
+      yStart += lineHeight;
     }
-    // Main text
-    try {
-      img.drawString(image, text, font: img.arial24, x: max(0, textX.toInt()), y: max(0, textY.toInt()), color: textColor);
-    } catch (_) {}
   }
 
   static img.ColorRgb8 _getDominantBackgroundColor(img.Image image, TextRegion region) {
     int r = 0, g = 0, b = 0, count = 0;
     final sampleSize = 10;
-    final xStart = max(0, region.left - sampleSize);
-    final yStart = max(0, region.top - sampleSize);
-    final xEnd = min(image.width, region.right + sampleSize);
-    final yEnd = min(image.height, region.bottom + sampleSize);
+    final xStart = math.max(0, region.left - sampleSize);
+    final yStart = math.max(0, region.top - sampleSize);
+    final xEnd = math.min(image.width, region.right + sampleSize);
+    final yEnd = math.min(image.height, region.bottom + sampleSize);
     for (int y = yStart; y < yEnd; y++) {
       for (int x = xStart; x < xEnd; x++) {
         if (x < region.left || x >= region.right || y < region.top || y >= region.bottom) {
@@ -127,13 +126,19 @@ class ImageEditor {
     required List<TextRegion> textRegions,
     required List<String> translatedTexts,
     required String outputPath,
+    bool keepSfx = false,
   }) async {
     final bytes = await File(imagePath).readAsBytes();
     final image = img.decodeImage(bytes);
     if (image == null) throw Exception('Failed to load image');
+
     for (int i = 0; i < textRegions.length && i < translatedTexts.length; i++) {
-      _removeTextRegion(image, textRegions[i]);
-      _addTranslatedText(image, textRegions[i], translatedTexts[i]);
+      final region = textRegions[i];
+      // SFX keep policy: skip both removal and replacement.
+      if (keepSfx && region.regionType == 'SFX') continue;
+
+      _removeTextRegion(image, region);
+      _addTranslatedText(image, region, translatedTexts[i]);
     }
     await File(outputPath).writeAsBytes(img.encodePng(image));
   }
@@ -165,4 +170,10 @@ class TextRegion {
 
   int get width => right - left;
   int get height => bottom - top;
+}
+
+/// Minimal rect adapter for the inpainter.
+class _Rect {
+  final int left, top, right, bottom;
+  const _Rect(this.left, this.top, this.right, this.bottom);
 }

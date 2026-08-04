@@ -1,26 +1,31 @@
 import 'dart:io';
 import 'dart:ui';
-import 'dart:math';
+import 'dart:math' as math;
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image/image.dart' as img;
 import '../../data/services/image_editor.dart';
+import 'manga_region_classifier.dart';
+import 'smart_text_fitter.dart';
+import 'edge_aware_inpainter.dart';
 
-/// Complete manga/comic translation pipeline:
-/// 1. Detect text regions (bubble, character, background)
-/// 2. OCR to extract original text
-/// 3. Clean images (remove original text via inpainting)
-/// 4. Place translated text back at exact positions
+/// Complete manga/comic translation pipeline (spec §3, Volume I).
+///
+/// Upgraded:
+/// - Region classification via [MangaRegionClassifier] (bubble/thought/
+///   narration/SFX/sign/handwriting).
+/// - Smart text fitting via [SmartTextFitter] (auto font size, wrapping).
+/// - Edge-aware inpainting via [EdgeAwareInpainter].
+/// - SFX policy: skip/keep/translate per region kind.
 class MangaTranslator {
   static TextRecognizer? _textRecognizer;
   static bool _initialized = false;
 
+  static const MangaRegionClassifier _classifier = MangaRegionClassifier();
+
   /// Initialize ML Kit text recognizer.
-  /// Uses the default (Latin) script which works on most devices.
   static Future<void> _ensureInitialized() async {
     if (_initialized && _textRecognizer != null) return;
-
     try {
-      // Use default script — most reliable across all devices
       _textRecognizer = TextRecognizer();
       _initialized = true;
     } catch (e) {
@@ -29,12 +34,10 @@ class MangaTranslator {
   }
 
   /// Analyze a manga page and extract all text regions with their content.
-  /// Returns empty analysis on failure instead of crashing.
   static Future<MangaPageAnalysis> analyzePage(String imagePath) async {
     try {
       await _ensureInitialized();
 
-      // Verify file exists and is readable
       final file = File(imagePath);
       if (!await file.exists()) {
         return MangaPageAnalysis(
@@ -52,19 +55,21 @@ class MangaTranslator {
       final originalTexts = <String>[];
 
       for (final block in recognizedText.blocks) {
-        // Safely get bounding box
         final rect = block.boundingBox;
         if (rect == null) continue;
 
-        // Skip empty or whitespace-only text
         final text = block.text.trim();
         if (text.isEmpty) continue;
-
-        // Skip very small regions (likely noise)
         if (rect.width < 10 || rect.height < 10) continue;
 
-        // Classify the text region type
-        final regionType = _classifyRegion(text, rect);
+        // Classify with the upgraded region classifier.
+        final kind = classifyMangaRegion(
+          text: text,
+          left: rect.left,
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+        );
 
         regions.add(TextRegion(
           left: rect.left.toInt(),
@@ -72,7 +77,7 @@ class MangaTranslator {
           right: rect.right.toInt(),
           bottom: rect.bottom.toInt(),
           detectedText: text,
-          regionType: regionType,
+          regionType: mangaRegionKindLabel(kind),
         ));
 
         originalTexts.add(text);
@@ -85,8 +90,6 @@ class MangaTranslator {
         totalRegions: regions.length,
       );
     } catch (e) {
-      // Return empty analysis on failure instead of crashing
-      print('MangaTranslator.analyzePage error: $e');
       return MangaPageAnalysis(
         imagePath: imagePath,
         regions: [],
@@ -94,31 +97,6 @@ class MangaTranslator {
         totalRegions: 0,
       );
     }
-  }
-
-  /// Classify the type of text region.
-  static String _classifyRegion(String text, Rect rect) {
-    final width = rect.right - rect.left;
-    final height = rect.bottom - rect.top;
-    final ratio = width / (height > 0 ? height : 1);
-
-    // Short text in a square-ish region → likely speech bubble
-    if (text.length < 30 && ratio > 0.5 && ratio < 2.0) {
-      return 'bubble';
-    }
-
-    // Very short text → likely character name or sound effect
-    if (text.length < 10) {
-      return 'name';
-    }
-
-    // Long horizontal text → likely narration
-    if (ratio > 3.0) {
-      return 'narration';
-    }
-
-    // Default
-    return 'bubble';
   }
 
   /// Clean a manga page by removing all text regions.
@@ -135,17 +113,20 @@ class MangaTranslator {
   }
 
   /// Replace text in a manga page with translations.
+  /// Regions classified as SFX with `keepOriginalSfx` are skipped.
   static Future<void> replaceText({
     required String imagePath,
     required List<TextRegion> regions,
     required List<String> translatedTexts,
     required String outputPath,
+    bool keepSfx = false,
   }) async {
     await ImageEditor.replaceTextInImage(
       imagePath: imagePath,
       textRegions: regions,
       translatedTexts: translatedTexts,
       outputPath: outputPath,
+      keepSfx: keepSfx,
     );
   }
 
@@ -154,12 +135,12 @@ class MangaTranslator {
     required List<String> pagePaths,
     required Future<List<String>> Function(List<String> originalTexts) translator,
     void Function(int current, int total, String status)? onProgress,
+    bool keepSfx = false,
   }) async {
     final processedPages = <String>[];
     final allOriginalTexts = <String>[];
     final allTranslatedTexts = <String>[];
 
-    // Step 1: Analyze all pages
     onProgress?.call(0, pagePaths.length, 'Analyzing pages...');
     final analyses = <MangaPageAnalysis>[];
     for (final pagePath in pagePaths) {
@@ -168,14 +149,12 @@ class MangaTranslator {
       allOriginalTexts.addAll(analysis.originalTexts);
     }
 
-    // Step 2: Translate all texts at once (batch translation)
     if (allOriginalTexts.isNotEmpty) {
       onProgress?.call(0, 1, 'Translating ${allOriginalTexts.length} text regions...');
       final translatedTexts = await translator(allOriginalTexts);
       allTranslatedTexts.addAll(translatedTexts);
     }
 
-    // Step 3: Process each page
     int textIndex = 0;
     for (int i = 0; i < pagePaths.length; i++) {
       final pagePath = pagePaths[i];
@@ -184,34 +163,30 @@ class MangaTranslator {
       onProgress?.call(i + 1, pagePaths.length, 'Processing page ${i + 1}...');
 
       if (analysis.totalRegions == 0) {
-        // No text found, keep original
         processedPages.add(pagePath);
         continue;
       }
 
-      // Get translations for this page
       final pageTranslations = allTranslatedTexts.sublist(
         textIndex,
-        min(textIndex + analysis.totalRegions, allTranslatedTexts.length),
+        math.min(textIndex + analysis.totalRegions, allTranslatedTexts.length),
       );
       textIndex += analysis.totalRegions;
 
-      // Clean and replace text
       final outputPath = '${pagePath}_translated.png';
 
-      // First clean the page (remove original text)
       await cleanPage(
         imagePath: pagePath,
         regions: analysis.regions,
         outputPath: outputPath,
       );
 
-      // Then add translated text
       await replaceText(
         imagePath: outputPath,
         regions: analysis.regions,
         translatedTexts: pageTranslations,
         outputPath: outputPath,
+        keepSfx: keepSfx,
       );
 
       processedPages.add(outputPath);

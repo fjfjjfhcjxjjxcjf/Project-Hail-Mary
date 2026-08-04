@@ -194,38 +194,14 @@ text-align: center;
     required double availableHeight,
     required bool vertical,
   }) {
-    // Start with a reasonable size and reduce until it fits
-    double fontSize = 24.0;
-    final minFontSize = 8.0;
-    
-    while (fontSize > minFontSize) {
-      final charWidth = fontSize * 0.6;
-      final lineHeight = fontSize * 1.2;
-      
-      if (vertical) {
-        // Vertical text: height is width, width is height
-        final textHeight = text.length * charWidth;
-        final lines = (textHeight / availableWidth).ceil();
-        final textWidth = lines * lineHeight;
-        
-        if (textWidth <= availableHeight) {
-          return fontSize;
-        }
-      } else {
-        // Horizontal text
-        final textWidth = text.length * charWidth;
-        final lines = (textWidth / availableWidth).ceil();
-        final textHeight = lines * lineHeight;
-        
-        if (textWidth <= availableWidth && textHeight <= availableHeight) {
-          return fontSize;
-        }
-      }
-      
-      fontSize -= 1.0;
-    }
-    
-    return minFontSize;
+    final fit = SmartTextFitter.fit(
+      text: text,
+      maxWidth: availableWidth,
+      maxHeight: availableHeight,
+      minFontSize: 8.0,
+      maxFontSize: 32.0,
+    );
+    return fit.fontSize;
   }
   
   String _colorToHex(int color) {
