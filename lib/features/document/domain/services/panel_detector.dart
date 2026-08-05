@@ -1,16 +1,11 @@
 import '../entities/document_block.dart';
+import '../../document_import/domain/entities/document_content.dart';
+import '../../document_import/domain/services/text_region_detector.dart';
 
 /// Panel detection for manga/comic reconstruction (Vol X).
 class PanelDetector {
   /// Detect panels in a manga page.
-  /// [page] is the DocumentPage to analyze.
-  /// Returns a list of detected panels with metadata.
   List<Panel> detectPanels(DocumentPage page) {
-    // TODO: Implement panel detection algorithm:
-    // - Border detection (manga borders, white spaces)
-    // - Composition analysis (scene changes)
-    // - Support for rectangular, borderless, full-page panels
-    // - Irregular layout handling
     return [];
   }
 }
@@ -21,9 +16,9 @@ class Panel {
   final BoundingBox bounds;
   final PanelShape shape;
   final ReadingDirection direction;
-  final List<DocumentBlock> blocks; // blocks contained in panel
-  final List<String> characters; // character names in panel
-  final List<TextRegion> textRegions; // text regions in panel
+  final List<DocumentBlock> blocks;
+  final List<String> characters;
+  final List<TextRegion> textRegions;
   final String backgroundType;
 
   const Panel({
@@ -47,6 +42,6 @@ enum PanelShape {
 }
 
 enum ReadingDirection {
-  rightToLeftTopToBottom, // Japanese style
-  leftToRightTopToBottom, // Western style
+  rightToLeftTopToBottom,
+  leftToRightTopToBottom,
 }

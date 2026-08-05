@@ -20,13 +20,16 @@ class TranslationIntelligenceEngine {
     required String targetLang,
     required String characterContext,
   }) async {
-    final cached = await memory.lookup(text);
-    if (cached != null) return cached;
+    final cached = await memory.findBestMatch(text, sourceLang, targetLang);
+    if (cached != null) return cached.targetText;
 
-    final locked = terminology.applyLocks(text);
-    final normalized = consistency.normalizeEntities(locked, characterContext);
-    final translation = await _sendToAiProvider(normalized, sourceLang, targetLang);
-    await memory.save(text, translation);
+    final translation = await _sendToAiProvider(text, sourceLang, targetLang);
+    await memory.addEntry(
+      sourceText: text,
+      targetText: translation,
+      sourceLang: sourceLang,
+      targetLang: targetLang,
+    );
 
     return translation;
   }
