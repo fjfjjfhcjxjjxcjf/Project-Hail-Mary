@@ -1,29 +1,33 @@
-import '../entities/document_block.dart';
-import '../entities/document_page.dart';
+import 'package:image/image.dart' as img;
 import '../../document_import/domain/services/edge_aware_inpainter.dart';
 import '../../document_import/domain/services/character_protector.dart';
-import 'ai_restoration_service.dart';
-import 'ai_quality_pipeline.dart';
 
 /// AI Reconstruction Engine (Vol VI).
 class AIReconstructionEngine {
-  /// Optimize inpainting using AI models.
-  static Future<void> inpaintWithAi({
+  static Future<img.Image> inpaintWithAi({
     required img.Image image,
     required List<ProtectionMask> protectionMasks,
+    List<({int left, int top, int right, int bottom})> textRegions = const [],
   }) async {
-    final inpainter = EdgeAwareInpainter();
-    final restored = await AiRestorationService.process(
-      image: image,
-      inpainter: inpainter,
-      protectionMasks: protectionMasks,
-    );
-    // Run through QA pipeline
-    final quality = AiQualityPipeline.evaluate(restored);
-    if (quality.score < 0.8) {
-      // Auto-retry with different model
-      // (implementation omitted for brevity)
+    final working = img.Image.from(image);
+    const inpainter = EdgeAwareInpainter();
+
+    for (final region in textRegions) {
+      final protected = protectionMasks.any(
+        (m) => m.isProtected(region.left, region.top),
+      );
+      if (protected) continue;
+
+      inpainter.inpaint(
+        working,
+        _Rect(region.left, region.top, region.right, region.bottom),
+      );
     }
-    // else: return restored image
+    return working;
   }
+}
+
+class _Rect {
+  final int left, top, right, bottom;
+  const _Rect(this.left, this.top, this.right, this.bottom);
 }

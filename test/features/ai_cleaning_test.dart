@@ -1,4 +1,4 @@
-import 'package:test/test.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:holkimanyus/features/document/domain/services/ai_cleaning_engine.dart';
 

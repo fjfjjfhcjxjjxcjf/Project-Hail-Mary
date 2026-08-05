@@ -1,28 +1,14 @@
 import 'dart:io';
-import 'dart:ui';
 import 'dart:math' as math;
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
-import 'package:image/image.dart' as img;
-import '../../data/services/image_editor.dart';
-import 'manga_region_classifier.dart';
-import 'smart_text_fitter.dart';
-import 'edge_aware_inpainter.dart';
+import 'image_editor.dart';
+import '../../../document_import/domain/services/manga_region_classifier.dart';
 
 /// Complete manga/comic translation pipeline (spec §3, Volume I).
-///
-/// Upgraded:
-/// - Region classification via [MangaRegionClassifier] (bubble/thought/
-///   narration/SFX/sign/handwriting).
-/// - Smart text fitting via [SmartTextFitter] (auto font size, wrapping).
-/// - Edge-aware inpainting via [EdgeAwareInpainter].
-/// - SFX policy: skip/keep/translate per region kind.
 class MangaTranslator {
   static TextRecognizer? _textRecognizer;
   static bool _initialized = false;
 
-  static const MangaRegionClassifier _classifier = MangaRegionClassifier();
-
-  /// Initialize ML Kit text recognizer.
   static Future<void> _ensureInitialized() async {
     if (_initialized && _textRecognizer != null) return;
     try {
@@ -33,15 +19,14 @@ class MangaTranslator {
     }
   }
 
-  /// Analyze a manga page and extract all text regions with their content.
   static Future<MangaPageAnalysis> analyzePage(String imagePath) async {
     try {
       await _ensureInitialized();
 
       final file = File(imagePath);
       if (!await file.exists()) {
-        return MangaPageAnalysis(
-          imagePath: imagePath,
+        return const MangaPageAnalysis(
+          imagePath: '',
           regions: [],
           originalTexts: [],
           totalRegions: 0,
@@ -56,19 +41,17 @@ class MangaTranslator {
 
       for (final block in recognizedText.blocks) {
         final rect = block.boundingBox;
-        if (rect == null) continue;
 
         final text = block.text.trim();
         if (text.isEmpty) continue;
         if (rect.width < 10 || rect.height < 10) continue;
 
-        // Classify with the upgraded region classifier.
         final kind = classifyMangaRegion(
           text: text,
-          left: rect.left,
-          top: rect.top,
-          right: rect.right,
-          bottom: rect.bottom,
+          left: rect.left.toDouble(),
+          top: rect.top.toDouble(),
+          right: rect.right.toDouble(),
+          bottom: rect.bottom.toDouble(),
         );
 
         regions.add(TextRegion(
@@ -89,17 +72,16 @@ class MangaTranslator {
         originalTexts: originalTexts,
         totalRegions: regions.length,
       );
-    } catch (e) {
+    } catch (_) {
       return MangaPageAnalysis(
         imagePath: imagePath,
-        regions: [],
-        originalTexts: [],
+        regions: const [],
+        originalTexts: const [],
         totalRegions: 0,
       );
     }
   }
 
-  /// Clean a manga page by removing all text regions.
   static Future<void> cleanPage({
     required String imagePath,
     required List<TextRegion> regions,
@@ -112,8 +94,6 @@ class MangaTranslator {
     );
   }
 
-  /// Replace text in a manga page with translations.
-  /// Regions classified as SFX with `keepOriginalSfx` are skipped.
   static Future<void> replaceText({
     required String imagePath,
     required List<TextRegion> regions,
@@ -130,7 +110,6 @@ class MangaTranslator {
     );
   }
 
-  /// Process a complete manga chapter (multiple pages).
   static Future<MangaChapterResult> processChapter({
     required List<String> pagePaths,
     required Future<List<String>> Function(List<String> originalTexts) translator,
@@ -201,7 +180,6 @@ class MangaTranslator {
     );
   }
 
-  /// Dispose ML Kit resources.
   static void dispose() {
     _textRecognizer?.close();
     _textRecognizer = null;
@@ -209,7 +187,6 @@ class MangaTranslator {
   }
 }
 
-/// Analysis result for a single manga page.
 class MangaPageAnalysis {
   final String imagePath;
   final List<TextRegion> regions;
@@ -224,7 +201,6 @@ class MangaPageAnalysis {
   });
 }
 
-/// Result of processing a complete manga chapter.
 class MangaChapterResult {
   final List<String> processedPages;
   final int totalOriginalTexts;
