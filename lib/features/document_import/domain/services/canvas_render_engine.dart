@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show rootBundle, FontLoader;
 import 'package:image/image.dart' as img;
 import 'manga_text_layout.dart';
 import 'text_render_engine.dart';
@@ -29,7 +29,7 @@ class CanvasRenderEngine implements TextRenderEngine {
     if (_fontRegistered) return;
     try {
       final data = await rootBundle.load(_arabicFontAsset);
-      final loader = ui.FontLoader(_arabicFontFamily)
+      final loader = FontLoader(_arabicFontFamily)
         ..addFont(Future.value(data));
       await loader.load();
       _fontRegistered = true;

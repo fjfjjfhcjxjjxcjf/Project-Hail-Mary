@@ -101,7 +101,20 @@ class ImageEditor {
     await File(outputPath).writeAsBytes(encoded);
   }
 
-  Future<void> cleanImage({
+  /// Clean image (inpaint text regions).
+  static Future<void> cleanImage({
+    required String imagePath,
+    required List<TextRegion> textRegions,
+    required String outputPath,
+  }) {
+    return ImageEditor()._cleanImage(
+      imagePath: imagePath,
+      textRegions: textRegions,
+      outputPath: outputPath,
+    );
+  }
+
+  Future<void> _cleanImage({
     required String imagePath,
     required List<TextRegion> textRegions,
     required String outputPath,
