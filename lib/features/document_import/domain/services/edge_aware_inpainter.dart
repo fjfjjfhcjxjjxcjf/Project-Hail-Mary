@@ -168,7 +168,7 @@ class EdgeAwareInpainter {
     );
   }
 
-  int _clamp(double v) => v.round().clamp(0, 255);
+  int _clamp(num v) => v.round().clamp(0, 255);
 
   int _noise(double amount) {
     if (amount <= 0) return 0;

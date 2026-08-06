@@ -19,7 +19,7 @@ class MangaReconstructionEngine {
     final panels = panelDetector.detectPanels(page);
 
     // 2. Detect Balloons (polygon-based)
-    final imageBytes = page.images.isEmpty ? Uint8List(0) : Uint8List(
+    final imageBytes = page.images.isEmpty ? Uint8List(0) : Uint8List.fromList(
       page.images.first.imagePath.codeUnits,
     );
     final balloons = balloonDetector.detectBalloons(

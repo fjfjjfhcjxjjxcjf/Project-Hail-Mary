@@ -26,9 +26,3 @@ class AIReconstructionEngine {
     return working;
   }
 }
-
-/// Rect used by the inpainter — public so it can cross libraries.
-class InpaintRegion {
-  final int left, top, right, bottom;
-  const InpaintRegion(this.left, this.top, this.right, this.bottom);
-}
