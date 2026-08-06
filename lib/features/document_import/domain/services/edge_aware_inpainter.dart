@@ -114,15 +114,19 @@ class EdgeAwareInpainter {
     final colors = <img.ColorRgb8>[];
     final pad = 1;
 
+    img.ColorRgb8 toRgb(img.Pixel p) {
+      return img.ColorRgb8(p.r.toInt(), p.g.toInt(), p.b.toInt());
+    }
+
     for (int x = x0 - pad; x <= x1 + pad; x++) {
       if (x < 0 || x >= image.width) continue;
-      if (y0 - pad >= 0) colors.add(image.getPixel(x, y0 - pad) as img.ColorRgb8);
-      if (y1 + pad < image.height) colors.add(image.getPixel(x, y1 + pad) as img.ColorRgb8);
+      if (y0 - pad >= 0) colors.add(toRgb(image.getPixel(x, y0 - pad)));
+      if (y1 + pad < image.height) colors.add(toRgb(image.getPixel(x, y1 + pad)));
     }
     for (int y = y0 - pad; y <= y1 + pad; y++) {
       if (y < 0 || y >= image.height) continue;
-      if (x0 - pad >= 0) colors.add(image.getPixel(x0 - pad, y) as img.ColorRgb8);
-      if (x1 + pad < image.width) colors.add(image.getPixel(x1 + pad, y) as img.ColorRgb8);
+      if (x0 - pad >= 0) colors.add(toRgb(image.getPixel(x0 - pad, y)));
+      if (x1 + pad < image.width) colors.add(toRgb(image.getPixel(x1 + pad, y)));
     }
     return colors.isEmpty ? [img.ColorRgb8(255, 255, 255)] : colors;
   }

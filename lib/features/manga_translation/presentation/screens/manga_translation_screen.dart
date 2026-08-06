@@ -15,7 +15,6 @@ import '../../../document_import/domain/entities/document_content.dart';
 import '../../../document_import/domain/services/document_import_pipeline.dart';
 import '../../../translation/data/services/manga_translator.dart';
 import '../../../translation/data/services/image_editor.dart';
-
 /// Dedicated screen for manga/comic/image translation.
 /// Import images or CBZ files, OCR text, translate, and replace.
 class MangaTranslationScreen extends ConsumerStatefulWidget {
@@ -28,6 +27,12 @@ class MangaTranslationScreen extends ConsumerStatefulWidget {
 class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen> {
   late String _sourceLanguage;
   late String _targetLanguage;
+
+  /// True when the target language is a right-to-left script (Persian, Arabic).
+  bool get _isRtlTarget {
+    const rtlCodes = {'fa', 'ar', 'he', 'ur', 'ps'};
+    return rtlCodes.contains(_targetLanguage.toLowerCase());
+  }
   TranslationProfile _selectedProfile = TranslationProfile.manga;
   String? _selectedProviderId;
   bool _initializedFromSettings = false;
@@ -261,22 +266,30 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
             ),
             const SizedBox(height: 8),
 
-            // Result preview
+            // Result preview: show the translated page image (real output)
             Expanded(
               flex: 1,
               child: Container(
                 margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: colorScheme.surfaceContainerHigh,
                   borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: colorScheme.outlineVariant),
                 ),
-                child: translatedText.isNotEmpty
-                    ? SelectableText(translatedText)
+                child: _processedImages.isNotEmpty
+                    ? _ProcessedImageGallery(images: _processedImages)
                     : Center(
-                        child: Text(
-                          'Translation will appear here',
-                          style: TextStyle(color: colorScheme.onSurfaceVariant),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.image_search,
+                                size: 40, color: colorScheme.onSurfaceVariant),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Translated pages will appear here',
+                              style: TextStyle(color: colorScheme.onSurfaceVariant),
+                            ),
+                          ],
                         ),
                       ),
               ),
@@ -534,6 +547,7 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
               textRegions: pageRegions,
               translatedTexts: pageTexts,
               outputPath: outputPath,
+              rtl: _isRtlTarget,
             );
             processedImages.add(outputPath);
           } else {
@@ -656,6 +670,39 @@ class _LanguageChip extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Displays the translated manga pages as image thumbnails.
+class _ProcessedImageGallery extends StatelessWidget {
+  final List<String> images;
+
+  const _ProcessedImageGallery({required this.images});
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      padding: const EdgeInsets.all(12),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+        childAspectRatio: 0.7,
+      ),
+      itemCount: images.length,
+      itemBuilder: (context, index) {
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Image.file(
+            File(images[index]),
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => const Center(
+              child: Icon(Icons.broken_image, size: 28),
+            ),
+          ),
+        );
+      },
     );
   }
 }

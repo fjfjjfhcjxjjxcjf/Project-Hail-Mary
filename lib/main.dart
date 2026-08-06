@@ -7,9 +7,11 @@ import 'core/storage/local_storage_service.dart';
 import 'core/providers/storage_provider.dart';
 import 'features/settings/domain/entities/app_settings.dart';
 import 'features/settings/presentation/providers/settings_provider.dart';
+import 'features/document_import/domain/services/canvas_render_engine.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await CanvasRenderEngine.ensureFontLoaded();
   await Hive.initFlutter();
 
   final storage = LocalStorageService();
