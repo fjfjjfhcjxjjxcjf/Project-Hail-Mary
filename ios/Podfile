@@ -1,0 +1,10 @@
+# Podfile setup for iOS
+platform :ios, '13.0'
+
+target 'Runner' do
+  use_frameworks!
+  use_modular_headers!
+  
+  # OpenCV for iOS
+  pod 'OpenCV', '4.9.0'
+end
