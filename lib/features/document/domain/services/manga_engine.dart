@@ -1,7 +1,6 @@
 import '../entities/document_block.dart';
 import '../entities/document_page.dart';
 import '../../../document_import/domain/services/reading_graph.dart';
-import '../../../document_import/domain/services/smart_text_fitter.dart';
 import '../../../document_import/domain/services/typography_engine.dart';
 
 /// Configuration for manga/comic processing.

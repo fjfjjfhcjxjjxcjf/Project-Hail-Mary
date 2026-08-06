@@ -1,6 +1,6 @@
 import '../entities/document_block.dart';
-import '../../document_import/domain/entities/document_content.dart';
-import '../../document_import/domain/services/text_region_detector.dart';
+import '../entities/document_page.dart';
+import '../../../document_import/domain/services/text_region_detector.dart';
 
 /// Panel detection for manga/comic reconstruction (Vol X).
 class PanelDetector {

@@ -1,13 +1,13 @@
 import 'package:image/image.dart' as img;
-import '../../document_import/domain/services/edge_aware_inpainter.dart';
-import '../../document_import/domain/services/character_protector.dart';
+import '../../../document_import/domain/services/edge_aware_inpainter.dart';
+import '../../../document_import/domain/services/character_protector.dart';
 
 /// AI Reconstruction Engine (Vol VI).
 class AIReconstructionEngine {
   static Future<img.Image> inpaintWithAi({
     required img.Image image,
     required List<ProtectionMask> protectionMasks,
-    List<({int left, int top, int right, int bottom})> textRegions = const [],
+    List<InpaintRegion> textRegions = const [],
   }) async {
     final working = img.Image.from(image);
     const inpainter = EdgeAwareInpainter();
@@ -20,14 +20,15 @@ class AIReconstructionEngine {
 
       inpainter.inpaint(
         working,
-        _Rect(region.left, region.top, region.right, region.bottom),
+        InpaintRegion(region.left, region.top, region.right, region.bottom),
       );
     }
     return working;
   }
 }
 
-class _Rect {
+/// Rect used by the inpainter — public so it can cross libraries.
+class InpaintRegion {
   final int left, top, right, bottom;
-  const _Rect(this.left, this.top, this.right, this.bottom);
+  const InpaintRegion(this.left, this.top, this.right, this.bottom);
 }

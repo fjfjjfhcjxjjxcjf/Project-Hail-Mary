@@ -1,5 +1,5 @@
-import '../entities/document_block.dart';
-import '../../document/domain/services/manga_reconstruction_engine.dart';
+import 'manga_reconstruction_engine.dart';
+import 'ocr_intelligence_service.dart';
 
 /// Complete Manga Workflow Engine (Vol XII & XIII).
 class MangaWorkflowOrchestrator {

@@ -18,12 +18,16 @@ class OcrIntelligenceService {
     for (final block in recognizedText.blocks) {
       final rect = block.boundingBox;
       if (rect == null) continue;
-      blocks.add(DocumentBlock.textBlock(
+      blocks.add(DocumentBlock(
+        id: 'block-${blocks.length}',
+        type: BlockType.paragraph,
         text: block.text,
-        x: rect.left,
-        y: rect.top,
-        width: rect.width,
-        height: rect.height,
+        boundingBox: BoundingBox(
+          x: rect.left,
+          y: rect.top,
+          width: rect.width,
+          height: rect.height,
+        ),
       ));
     }
 

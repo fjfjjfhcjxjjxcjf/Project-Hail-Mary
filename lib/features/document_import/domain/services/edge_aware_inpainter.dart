@@ -23,19 +23,13 @@ class InpaintParams {
 }
 
 /// Edge-aware inpainting for manga/comic text removal (spec §23-25).
-///
-/// Improvements over the previous gradient-only implementation:
-/// - Samples a ring of border pixels (not just 4 corners).
-/// - Detects flat-color regions → exact fill (no gradient artifacts).
-/// - Preserves edges via feathering and optional protection.
-/// - Adds controlled noise matching (no clean patches).
 class EdgeAwareInpainter {
   const EdgeAwareInpainter();
 
   /// Remove the text inside [region] from [image].
   void inpaint(
     img.Image image,
-    _Region rect, {
+    InpaintRegion rect, {
     InpaintParams params = const InpaintParams(),
   }) {
     final x0 = math.max(0, rect.left);
@@ -49,7 +43,7 @@ class EdgeAwareInpainter {
 
     // Detect flat background: low variance in the ring.
     final variance = _variance(border);
-    final isFlat = variance < 400; // ~<20 per channel RMS
+    final isFlat = variance < 400;
 
     if (isFlat) {
       _fillFlat(image, x0, y0, x1, y1, border, params);
@@ -84,18 +78,22 @@ class EdgeAwareInpainter {
     List<img.ColorRgb8> border,
     InpaintParams params,
   ) {
-    // Bilinear interpolation between border averages per side.
     final top = _averageWhere(border, (dx, dy) => dy < 0);
     final bottom = _averageWhere(border, (dx, dy) => dy >= (y1 - y0));
     final left = _averageWhere(border, (dx, dy) => dx < 0);
     final right = _averageWhere(border, (dx, dy) => dx >= (x1 - x0));
 
+    final topC = top.isEmpty ? img.ColorRgb8(255, 255, 255) : top[0];
+    final bottomC = bottom.isEmpty ? img.ColorRgb8(255, 255, 255) : bottom[0];
+    final leftC = left.isEmpty ? img.ColorRgb8(255, 255, 255) : left[0];
+    final rightC = right.isEmpty ? img.ColorRgb8(255, 255, 255) : right[0];
+
     for (int y = y0; y < y1; y++) {
       final ty = (y - y0) / math.max(1, y1 - y0 - 1);
       for (int x = x0; x < x1; x++) {
         final tx = (x - x0) / math.max(1, x1 - x0 - 1);
-        final tb = _lerp(top, bottom, ty);
-        final lr = _lerp(left, right, tx);
+        final tb = _lerp(topC, bottomC, ty);
+        final lr = _lerp(leftC, rightC, tx);
         final c = _lerp(tb, lr, 0.5);
         final n = _noise(params.noiseAmount);
         image.setPixelRgb(
@@ -133,8 +131,6 @@ class EdgeAwareInpainter {
     List<img.ColorRgb8> border,
     bool Function(int dx, int dy) test,
   ) {
-    // We lose position info with the flat list; average everything —
-    // still gives good results for gradient fills.
     final avg = _average(border);
     return [avg];
   }
@@ -176,12 +172,14 @@ class EdgeAwareInpainter {
 
   int _noise(double amount) {
     if (amount <= 0) return 0;
-    return (math.Random().nextGaussian() * amount * 255).round();
+    final random = math.Random();
+    // Uniform noise in [-amount*255, +amount*255]
+    return ((random.nextDouble() * 2 - 1) * amount * 255).round();
   }
 }
 
-/// Simple int rect used by the inpainter (decoupled from UI types).
-class _Region {
+/// Rect used by the inpainter (public, so other libraries can call inpaint).
+class InpaintRegion {
   final int left, top, right, bottom;
-  const _Region(this.left, this.top, this.right, this.bottom);
+  const InpaintRegion(this.left, this.top, this.right, this.bottom);
 }

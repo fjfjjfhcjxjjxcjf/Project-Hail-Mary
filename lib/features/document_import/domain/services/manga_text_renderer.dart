@@ -9,21 +9,28 @@ class MangaTextRenderer {
     required double fontSize,
     Color color = Colors.black,
   }) {
-    final fit = SmartTextFitter.fitText(
-      text: text,
-      targetWidth: 200,
-      targetHeight: 100,
-    );
-
     return TextPainter(
       text: TextSpan(
         text: text,
         style: TextStyle(
-          fontSize: fit.fontSize,
+          fontSize: fontSize,
           color: color,
         ),
       ),
       textDirection: TextDirection.ltr,
+    );
+  }
+
+  /// Calculate the optimal font size to fit [text] inside [maxWidth]x[maxHeight].
+  static double fitFontSize({
+    required String text,
+    required double maxWidth,
+    required double maxHeight,
+  }) {
+    return SmartTextFitter.fitFontSize(
+      text: text,
+      maxWidth: maxWidth,
+      maxHeight: maxHeight,
     );
   }
 }

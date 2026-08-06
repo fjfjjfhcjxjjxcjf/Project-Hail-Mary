@@ -26,7 +26,7 @@ class BalloonGeometry {
   /// Lazily generated from the polygon.
   Uint8List? _mask;
 
-  const BalloonGeometry({
+  BalloonGeometry({
     required this.id,
     required this.boundary,
     required this.bbox,

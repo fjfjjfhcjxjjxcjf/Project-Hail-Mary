@@ -20,15 +20,22 @@ class TranslationIntelligenceEngine {
     required String targetLang,
     required String characterContext,
   }) async {
-    final cached = await memory.findBestMatch(text, sourceLang, targetLang);
+    // Check translation memory for exact match first.
+    final cached = memory.findExact(
+      sourceText: text,
+      sourceLang: sourceLang,
+      targetLang: targetLang,
+    );
     if (cached != null) return cached.targetText;
 
     final translation = await _sendToAiProvider(text, sourceLang, targetLang);
-    await memory.addEntry(
+
+    await memory.store(
       sourceText: text,
       targetText: translation,
       sourceLang: sourceLang,
       targetLang: targetLang,
+      characterName: characterContext.isEmpty ? null : characterContext,
     );
 
     return translation;

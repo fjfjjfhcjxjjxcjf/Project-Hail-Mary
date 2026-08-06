@@ -36,7 +36,7 @@ class ImageEditor {
     for (final region in textRegions) {
       inpainter.inpaint(
         image,
-        _Region(region.left, region.top, region.right, region.bottom),
+        InpaintRegion(region.left, region.top, region.right, region.bottom),
       );
     }
 
@@ -57,9 +57,4 @@ class ImageEditor {
       outputPath: outputPath,
     );
   }
-}
-
-class _Region {
-  final int left, top, right, bottom;
-  const _Region(this.left, this.top, this.right, this.bottom);
 }
