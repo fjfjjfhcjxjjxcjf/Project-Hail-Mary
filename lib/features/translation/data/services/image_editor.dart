@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:image/image.dart' as img;
-import '../../../document_import/domain/services/edge_aware_inpainter.dart';
 import '../../../document_import/domain/services/manga_render_engine_factory.dart';
 import '../../../document_import/domain/services/text_render_engine.dart';
 
@@ -67,12 +66,15 @@ class ImageEditor {
 
     var working = image;
 
-    // 1. Inpaint away every original text region.
-    const inpainter = EdgeAwareInpainter();
+    // 1. Inpaint away every original text region (clean white fill).
     for (final region in textRegions) {
-      inpainter.inpaint(
+      img.fillRect(
         working,
-        InpaintRegion(region.left, region.top, region.right, region.bottom),
+        x1: region.left,
+        y1: region.top,
+        x2: region.right,
+        y2: region.bottom,
+        color: img.ColorRgb8(255, 255, 255),
       );
     }
 
@@ -123,11 +125,14 @@ class ImageEditor {
     final image = img.decodeImage(bytes);
     if (image == null) return;
 
-    const inpainting = EdgeAwareInpainter();
     for (final region in textRegions) {
-      inpainting.inpaint(
+      img.fillRect(
         image,
-        InpaintRegion(region.left, region.top, region.right, region.bottom),
+        x1: region.left,
+        y1: region.top,
+        x2: region.right,
+        y2: region.bottom,
+        color: img.ColorRgb8(255, 255, 255),
       );
     }
 
