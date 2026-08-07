@@ -1,4 +1,5 @@
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import '../models/manga_architecture.dart';
 
 /// Enhanced OCR engine for manga pages with advanced orientation detection
 class MangaOcrEngine {
@@ -6,11 +7,11 @@ class MangaOcrEngine {
 
   MangaOcrEngine()
       : _recognizer = TextRecognizer(
-          script: TextRecognitionScript.latinAndJapanese,
+          script: TextRecognitionScript.japanese,
         );
 
   /// Detects text regions with orientation awareness
-  Future<List<MangaTextRegion>> detectTextRegions(String imagePath) async {
+  Future<List<MangaRegion>> detectTextRegions(String imagePath) async {
     final inputImage = InputImage.fromFilePath(imagePath);
     final recognizedText = await _recognizer.processImage(inputImage);
 
@@ -18,7 +19,7 @@ class MangaOcrEngine {
       final rect = block.boundingBox;
       final isSlanted = _detectOrientation(block);
 
-      return MangaTextRegion(
+      return MangaRegion(
         id: 'ocr_${rect.left}_${rect.top}',
         type: _classifyRegion(block.text),
         x: rect.left.toDouble(),
@@ -42,8 +43,9 @@ class MangaOcrEngine {
 
   /// Estimates rotation angle for slanted text
   double _estimateAngle(TextBlock block) {
-    // Calculate average angle of all lines in the block
-    final angles = block.lines.map((line) => line.angle).toList();
+    // Calculate average angle of all lines in the block (angle is nullable)
+    final angles = block.lines.map((line) => line.angle ?? 0.0).toList();
+    if (angles.isEmpty) return 0.0;
     return angles.reduce((a, b) => a + b) / angles.length;
   }
 

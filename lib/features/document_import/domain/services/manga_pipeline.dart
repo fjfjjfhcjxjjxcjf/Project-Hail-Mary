@@ -1,8 +1,10 @@
 import 'dart:io';
 import 'package:image/image.dart' as img;
-import 'manga_architecture.dart';
+import '../models/manga_architecture.dart';
 import 'interfaces.dart';
 import 'manga_rendering_engine.dart';
+import 'opencv_inpainter.dart';
+import 'mlkit_ocr_engine.dart';
 
 /// Complete manga translation pipeline
 class MangaTranslationPipeline {
@@ -25,12 +27,13 @@ class MangaTranslationPipeline {
 
     // 2. Clean regions
     for (final region in regionsData) {
+      final box = region['box'] as List<dynamic>;
       await _inpainter.cleanRegion(
         imagePath: imagePath,
-        x: region['box'][0],
-        y: region['box'][1],
-        width: region['box'][2],
-        height: region['box'][3],
+        x: (box[0] as num).toDouble(),
+        y: (box[1] as num).toDouble(),
+        width: (box[2] as num).toDouble(),
+        height: (box[3] as num).toDouble(),
       );
     }
 

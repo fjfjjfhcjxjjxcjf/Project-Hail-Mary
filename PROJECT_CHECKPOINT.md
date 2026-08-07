@@ -336,5 +336,73 @@ Output
 
 ---
 
-**Last Updated:** 2026-07-31 08:15 UTC
+## v6.10.3 — Modular Manga Translation Pipeline (Decoupled Architecture)
+
+### Date: 2026-08-07
+### Status: ✅ CI Build + Release APK
+
+### Major Achievement: Backend-independent rendering architecture
+
+Following the "Architecture first, implementation second" directive, the rendering engine was
+decoupled from any specific OCR/inpainting backend so it can be swapped (OpenCV, TFLite,
+ML Kit, ONNX, PaddleOCR) without touching the renderer. The renderer consumes only
+`MangaRegion` objects and produces `RenderedPage` results.
+
+### New Components Created
+
+#### 1. Core Region/Render Models
+**File:** `lib/features/document_import/domain/models/manga_architecture.dart`
+- `MangaRegion` — Balloon/narration/sfx/sign region with bounding box, original + translated text, slant & rotation angle
+- `MangaRegion.fromJson` — Parse OCR box `[x,y,w,h]` output into a region
+- `RegionType` — speechBubble, narration, sfx, sign
+- `RenderedPage` — page number + output image path + regions
+
+#### 2. Backend-Agnostic Interfaces
+**File:** `lib/features/document_import/domain/services/interfaces.dart`
+- `InpaintingEngine` — `cleanRegion(imagePath, x, y, width, height)`
+- `OcrBackend` — `detectRegions(imagePath)`
+
+#### 3. Rendering Engine (independent of OCR)
+**File:** `lib/features/document_import/domain/services/manga_rendering_engine.dart`
+- Consumes `MangaRegion` list → draws RTL text via `ui.ParagraphBuilder` (fontFamily `NotoSansArabic`, fontSize 24, rtl)
+- Rotates slanted regions via `canvas.rotate(angle)`
+- Outputs `RenderedPage` PNG
+
+#### 4. Canvas Renderer (image-based text + inpainting overlay)
+**File:** `lib/features/document_import/domain/services/manga_canvas_renderer.dart`
+- `renderPageWithText(baseImage, regions)` — inpaint region to white + draw translated text with `img.drawString`
+
+#### 5. Native MethodChannel (inpainting bridge, for later backend swap)
+**File:** `lib/features/document_import/domain/services/native_image_processor.dart`
+- `NativeImageProcessor.inpaintRegion` — MethodChannel `com.holkimanyus.manga/processor`
+
+#### 6. ML Kit OCR Engines
+**Files:** `mlkit_ocr_engine.dart`, `manga_ocr_engine.dart`
+- `MLKitOcrEngine` implements `OcrBackend.detectRegions`
+- `MangaOcrEngine` — orientation-aware detection, slant/angle estimation, region classification (sfx/narration/speech)
+- Uses `TextRecognizer(script: TextRecognitionScript.japanese)` API
+
+#### 7. Inpainting Engine
+**File:** `opencv_inpainter.dart`
+- `OpenCVInpainter` implements `InpaintingEngine` (image-package fill; native OpenCV swap staged for later)
+
+#### 8. Manga Pipeline
+**File:** `lib/features/document_import/domain/services/manga_pipeline.dart`
+- `MangaTranslationPipeline` orchestrates OCR → inpainting → render
+
+### Android & iOS native scaffold
+- `android/app/build.gradle` restored to valid Gradle (was overwritten by a bad YAML-authored file in an earlier commit — this broke builds). Native OpenCV dep deliberately held out for a later phase to keep the release green.
+- `ios/Podfile` restored to the standard Flutter Podfile (invalid `pod 'OpenCV'` removed).
+- `android/.../MangaProcessorPlugin.java` + `MangaImageProcessor.java`, `ios/Classes/*.swift` — MethodChannel/OpenCV inpainting stubs present but staged for backend swap.
+
+### Static verification (this environment)
+- Files analyzed individually (whole-repo analyze OOMs the 953MB cgroup): all new architecture files report **No issues found**.
+- `flutter pub get` → exit 0.
+
+### Runtime verification
+- Android/iOS native OpenCV inpainting and device rendering **requires local execution by the user** (needs real Android device / GPU; `flutter test` image-raster on this headless host hangs).
+
+---
+
+**Last Updated:** 2026-08-07
 **Author:** Hermes Agent

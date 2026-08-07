@@ -16,8 +16,8 @@ class NativeImageProcessor {
         'box': box,
       });
     } on PlatformException catch (e) {
-      print("Native Inpainting failed: ${e.message}");
-      throw Exception("Native processing error: ${e.message}");
+      print('Native Inpainting failed: ${e.message}');
+      throw Exception('Native processing error: ${e.message}');
     }
   }
 }
