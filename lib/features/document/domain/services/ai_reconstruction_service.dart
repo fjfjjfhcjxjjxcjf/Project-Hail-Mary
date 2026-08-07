@@ -1,28 +1,18 @@
-import 'package:image/image.dart' as img;
-import '../../../document_import/domain/services/edge_aware_inpainter.dart';
-import '../../../document_import/domain/services/character_protector.dart';
+import '../../../../document_import/domain/models/manga_architecture.dart';
+import '../../../../document_import/domain/services/opencv_inpainter.dart';
 
-/// AI Reconstruction Engine (Vol VI).
 class AIReconstructionEngine {
-  static Future<img.Image> inpaintWithAi({
-    required img.Image image,
-    required List<ProtectionMask> protectionMasks,
-    List<InpaintRegion> textRegions = const [],
-  }) async {
-    final working = img.Image.from(image);
-    const inpainter = EdgeAwareInpainter();
-
-    for (final region in textRegions) {
-      final protected = protectionMasks.any(
-        (m) => m.isProtected(region.left, region.top),
-      );
-      if (protected) continue;
-
-      inpainter.inpaint(
-        working,
-        InpaintRegion(region.left, region.top, region.right, region.bottom),
+  final OpenCVInpainter _inpainter = OpenCVInpainter();
+  
+  Future<void> reconstruct(String path, List<MangaRegion> regions) async {
+    for (final region in regions) {
+      await _inpainter.cleanRegion(
+        imagePath: path,
+        x: region.x,
+        y: region.y,
+        width: region.width,
+        height: region.height,
       );
     }
-    return working;
   }
 }
