@@ -1,14 +1,15 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'package:characters/characters.dart';
 import 'package:image/image.dart' as img;
 import 'manga_text_layout.dart';
 import 'text_render_engine.dart';
 
 /// Pure-Dart rendering engine — NO dart:ui, NO Flutter engine needed.
 ///
-/// Rasterizes each glyph into the image pixel buffer using a deterministic
-/// stroke pattern derived from the glyph's Unicode code point, scaled by
-/// the font size computed by [MangaTextLayout].
+/// Rasterizes each glyph into the image pixel buffer. Supports horizontal,
+/// RTL and vertical (Japanese tategaki) layouts — with per-glyph deterministic
+/// stroke patterns derived from the Unicode code point.
 ///
 /// This is the fallback engine that works in any environment (pure Dart CLI,
 /// server, tests) and is fully unit-testable.
@@ -24,11 +25,27 @@ class PixelRenderEngine implements TextRenderEngine {
     required double height,
     required String text,
     bool rtl = false,
+    String direction = 'horizontal',
     double? fontSize,
     int colorValue = 0xFF000000,
     double padding = 4,
   }) async {
     if (text.trim().isEmpty) return image;
+
+    // Vertical (Japanese tategaki): top-to-bottom columns, right-to-left.
+    if (direction == 'vertical') {
+      return _renderVertical(
+        image: image,
+        x: x,
+        y: y,
+        width: width,
+        height: height,
+        text: text,
+        fontSize: fontSize,
+        colorValue: colorValue,
+        padding: padding,
+      );
+    }
 
     final layout = const MangaTextLayout().layout(
       text: text,
@@ -64,6 +81,7 @@ class PixelRenderEngine implements TextRenderEngine {
       height: options.maxHeight,
       text: options.text,
       rtl: options.rtl,
+      direction: options.direction ?? 'horizontal',
       fontSize: options.fontSize,
       colorValue: options.colorValue,
       padding: options.padding,
@@ -141,5 +159,90 @@ class PixelRenderEngine implements TextRenderEngine {
         image.setPixelRgb(sx, sy, r, g, b);
       }
     }
+  }
+
+  /// Render text vertically (top-to-bottom columns, right-to-left).
+  Future<img.Image> _renderVertical({
+    required img.Image image,
+    required double x,
+    required double y,
+    required double width,
+    required double height,
+    required String text,
+    double? fontSize,
+    int colorValue = 0xFF000000,
+    double padding = 4,
+  }) async {
+    final size = fontSize ??
+        const MangaTextLayout().fitFontSize(
+          text,
+          maxWidth: height - padding * 2,
+          maxHeight: width - padding * 2,
+        );
+    final charW = size * 1.05;
+    final charH = size * 1.3;
+
+    final maxCols = ((width - padding * 2) / charW).floor().clamp(1, 64);
+    final chars = text.characters.toList();
+    final maxRows = ((height - padding * 2) / charH).floor().clamp(1, 128);
+    final cols = <List<String>>[];
+
+    for (int i = 0; i < chars.length; i += maxRows) {
+      cols.add(chars.sublist(i, (i + maxRows).clamp(0, chars.length)));
+    }
+    if (cols.isEmpty) return image;
+    if (cols.length > maxCols) {
+      // Too many columns: shrink font size to fit.
+      final scale = maxCols / cols.length;
+      final newSize = size * 0.85 * scale.clamp(0.5, 1.0);
+      return _renderVertical(
+        image: image,
+        x: x,
+        y: y,
+        width: width,
+        height: height,
+        text: text,
+        fontSize: newSize,
+        colorValue: colorValue,
+        padding: padding,
+      );
+    }
+
+    final totalW = cols.length * charW;
+    final startX = x + (width - totalW) / 2;
+    final blockH = maxRows * charH;
+    final startY = y + (height - blockH.clamp(0, height - padding * 2)) / 2;
+
+    var colX = 0.0;
+    final baseR = (colorValue >> 16) & 0xFF;
+    final baseG = (colorValue >> 8) & 0xFF;
+    final baseB = colorValue & 0xFF;
+    for (final col in cols) {
+      var rowY = startY;
+      for (final ch in col) {
+        final cell = math.max(3, (size * 0.9).round());
+        final half = cell ~/ 2;
+        final px = (startX + colX + charW / 2).round() - half;
+        final py = rowY.round() - half;
+        // Slight per-glyph shading variation keeps distinct glyphs visible
+        // in the pure-Dart fallback (no real shaping available).
+        final shade = (ch.codeUnitAt(0) % 11) - 5;
+        final r = (baseR + shade).clamp(0, 255);
+        final g = (baseG + shade).clamp(0, 255);
+        final b = (baseB + shade).clamp(0, 255);
+        for (int dx = 0; dx < cell; dx++) {
+          for (int dy = 0; dy < cell; dy++) {
+            final sx = px + dx;
+            final sy = py + dy;
+            if (sx >= 0 && sx < image.width && sy >= 0 && sy < image.height) {
+              image.setPixelRgb(sx, sy, r, g, b);
+            }
+          }
+        }
+        rowY += charH;
+      }
+      colX += charW;
+    }
+    return image;
   }
 }

@@ -20,6 +20,7 @@ class RenderTextOptions {
   final double maxHeight;
   final double fontSize;
   final bool rtl;
+  final String? direction;
   final int colorValue;
   final double padding;
 
@@ -29,6 +30,7 @@ class RenderTextOptions {
     required this.maxHeight,
     required this.fontSize,
     this.rtl = false,
+    this.direction,
     this.colorValue = 0xFF000000,
     this.padding = 4,
   });
@@ -43,6 +45,9 @@ abstract class TextRenderEngine {
 
   /// Render [text] centered inside (x, y, w, h) directly on [image]
   /// and return the composited result.
+  ///
+  /// [direction] ∈ {'horizontal','vertical','rtl'}: vertical renders
+  /// top-to-bottom columns (Japanese tategaki); rtl right-aligns.
   Future<img.Image> renderTextOnImage({
     required img.Image image,
     required double x,
@@ -51,6 +56,7 @@ abstract class TextRenderEngine {
     required double height,
     required String text,
     bool rtl = false,
+    String direction = 'horizontal',
     double? fontSize,
     int colorValue = 0xFF000000,
     double padding = 4,

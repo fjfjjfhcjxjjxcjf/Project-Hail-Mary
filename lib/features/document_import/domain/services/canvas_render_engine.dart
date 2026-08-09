@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'package:characters/characters.dart';
 import 'package:flutter/services.dart' show rootBundle, FontLoader;
 import 'package:image/image.dart' as img;
 import 'manga_text_layout.dart';
@@ -170,11 +171,28 @@ class CanvasRenderEngine implements TextRenderEngine {
     required double height,
     required String text,
     bool rtl = false,
+    String direction = 'horizontal',
     double? fontSize,
     int colorValue = 0xFF000000,
     double padding = 4,
   }) async {
     if (text.trim().isEmpty) return image;
+
+    // Vertical (Japanese tategaki): render glyph column by column, top to
+    // bottom, columns advancing right-to-left.
+    if (direction == 'vertical') {
+      return _renderVertical(
+        image: image,
+        x: x,
+        y: y,
+        width: width,
+        height: height,
+        text: text,
+        fontSize: fontSize,
+        colorValue: colorValue,
+        padding: padding,
+      );
+    }
 
     final layout = const MangaTextLayout().layout(
       text: text,
@@ -193,6 +211,7 @@ class CanvasRenderEngine implements TextRenderEngine {
       maxHeight: height - padding * 2,
       fontSize: layout.fontSize,
       rtl: rtl,
+      direction: direction,
       colorValue: colorValue,
       padding: padding,
     ));
@@ -205,6 +224,121 @@ class CanvasRenderEngine implements TextRenderEngine {
       dstY: y.round(),
     );
     return result;
+  }
+
+  /// Render text vertically (top-to-bottom columns, right-to-left).
+  /// Uses a single-glyph paragraph per column via dart:ui for real shaping.
+  Future<img.Image> _renderVertical({
+    required img.Image image,
+    required double x,
+    required double y,
+    required double width,
+    required double height,
+    required String text,
+    double? fontSize,
+    int colorValue = 0xFF000000,
+    double padding = 4,
+  }) async {
+    final family = fontFamilyFor(text);
+    final size = fontSize ??
+        const MangaTextLayout().fitFontSize(
+          text,
+          maxWidth: height - padding * 2,
+          maxHeight: width - padding * 2,
+        );
+    final charW = size * 1.05;
+    final charH = size * 1.3;
+    final maxRows = ((height - padding * 2) / charH).floor().clamp(1, 128);
+    final maxCols = ((width - padding * 2) / charW).floor().clamp(1, 64);
+
+    final chars = text.characters.toList();
+    final cols = <List<String>>[];
+    for (int i = 0; i < chars.length; i += maxRows) {
+      cols.add(chars.sublist(i, (i + maxRows).clamp(0, chars.length)));
+    }
+    if (cols.isEmpty) return image;
+    if (cols.length > maxCols) {
+      final scale = maxCols / cols.length;
+      return _renderVertical(
+        image: image,
+        x: x,
+        y: y,
+        width: width,
+        height: height,
+        text: text,
+        fontSize: size * 0.85 * scale.clamp(0.5, 1.0),
+        colorValue: colorValue,
+        padding: padding,
+      );
+    }
+
+    final totalW = cols.length * charW;
+    final startX = x + (width - totalW) / 2;
+    final blockH = maxRows * charH;
+    final startY = y + (height - blockH.clamp(0, height - padding * 2)) / 2;
+
+    final result = img.Image.from(image);
+    var colX = 0.0;
+    for (final col in cols) {
+      var rowY = startY;
+      for (final ch in col) {
+        final glyphLayer = await _renderGlyph(
+          ch,
+          size,
+          colorValue,
+          family,
+        );
+        img.compositeImage(
+          result,
+          glyphLayer,
+          dstX: (startX + colX).round(),
+          dstY: rowY.round(),
+        );
+        rowY += charH;
+      }
+      colX += charW;
+    }
+    return result;
+  }
+
+  /// Render a single character into a transparent RGBA layer.
+  Future<img.Image> _renderGlyph(
+    String ch,
+    double size,
+    int colorValue,
+    String? family,
+  ) async {
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    final style = ui.ParagraphStyle(
+      textDirection: ui.TextDirection.ltr,
+      fontSize: size,
+      fontFamily: family,
+      maxLines: 1,
+    );
+    final builder = ui.ParagraphBuilder(style)
+      ..pushStyle(ui.TextStyle(
+        color: ui.Color(colorValue),
+        fontSize: size,
+        fontWeight: ui.FontWeight.bold,
+        fontFamily: family,
+      ))
+      ..addText(ch);
+    final paragraph = builder.build()
+      ..layout(const ui.ParagraphConstraints(width: 4096));
+    canvas.drawParagraph(paragraph, ui.Offset.zero);
+    final picture = recorder.endRecording();
+    final w = paragraph.width.ceil().clamp(1, 512);
+    final h = paragraph.height.ceil().clamp(1, 512);
+    final layer = await picture.toImage(w, h);
+    final byteData = await layer.toByteData(format: ui.ImageByteFormat.rawRgba);
+    final rgba = byteData!.buffer.asUint8List();
+    return img.Image.fromBytes(
+      width: w,
+      height: h,
+      bytes: rgba.buffer,
+      numChannels: 4,
+    );
   }
 
   @override

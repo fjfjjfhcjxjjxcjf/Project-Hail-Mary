@@ -12,6 +12,16 @@ class TextRegion {
   final String detectedText;
   final String regionType;
 
+  /// Text direction: 'horizontal' (default), 'vertical' (CJK tategaki),
+  /// 'rtl' (Arabic/Persian/Hebrew right-to-left).
+  final String direction;
+
+  /// Estimated dominant font size of the original text (px).
+  final double estimatedFontSize;
+
+  /// Best-guess original font family ('serif', 'sans', 'mono', or null).
+  final String? fontFamily;
+
   TextRegion({
     required this.left,
     required this.top,
@@ -19,10 +29,17 @@ class TextRegion {
     required this.bottom,
     required this.detectedText,
     this.regionType = 'speechBubble',
+    this.direction = 'horizontal',
+    this.estimatedFontSize = 0,
+    this.fontFamily,
   });
 
   int get width => right - left;
   int get height => bottom - top;
+
+  /// True when the region is substantially taller than wide — typical of
+  /// vertical Japanese manga text.
+  bool get isVertical => height > width * 1.4;
 }
 
 /// Draws translated manga text directly onto the original page image,
@@ -78,7 +95,8 @@ class ImageEditor {
       );
     }
 
-    // 2. Draw each translated text inside its balloon rectangle.
+    // 2. Draw each translated text inside its balloon rectangle at the
+    //    original position, direction and font size (from OCR analysis).
     for (int i = 0; i < textRegions.length; i++) {
       final region = textRegions[i];
       if (keepSfx && region.regionType.toLowerCase() == 'sfx') continue;
@@ -95,7 +113,11 @@ class ImageEditor {
         width: region.width.toDouble(),
         height: region.height.toDouble(),
         text: text,
-        rtl: rtl,
+        rtl: region.direction == 'rtl' || rtl,
+        direction: region.direction,
+        fontSize: region.estimatedFontSize > 0
+            ? region.estimatedFontSize
+            : null,
       );
     }
 

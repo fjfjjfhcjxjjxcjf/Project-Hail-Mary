@@ -54,9 +54,35 @@ class MangaTranslator {
         final key = '${rect.left ~/ 20}_${rect.top ~/ 20}_${rect.width ~/ 40}_${rect.height ~/ 40}';
         if (seen.contains(key)) continue;
         seen.add(key);
+
+        final text = block.text.trim();
+        // Estimate dominant font size from the median line height.
+        final lineHeights = block.lines
+            .map((l) => l.boundingBox.height)
+            .where((h) => h > 0)
+            .toList();
+        final estSize = lineHeights.isEmpty
+            ? rect.height.toDouble()
+            : lineHeights[lineHeights.length ~/ 2].toDouble();
+
+        // Direction: taller-than-wide block with CJK → vertical (tategaki);
+        // Arabic/Hebrew script → rtl; otherwise horizontal.
+        final isCjk = text.runes.any((r) =>
+            (r >= 0x3040 && r <= 0x30FF) ||
+            (r >= 0x4E00 && r <= 0x9FFF) ||
+            (r >= 0xAC00 && r <= 0xD7AF));
+        final hasRtlScript = text.runes.any((r) =>
+            (r >= 0x0590 && r <= 0x05FF) || // Hebrew
+            (r >= 0x0600 && r <= 0x06FF)); // Arabic/Persian
+        final direction = (isCjk && rect.height > rect.width * 1.4)
+            ? 'vertical'
+            : (hasRtlScript ? 'rtl' : 'horizontal');
+
         regions.add({
-          'text': block.text.trim(),
+          'text': text,
           'box': [rect.left, rect.top, rect.width, rect.height],
+          'direction': direction,
+          'fontSize': estSize,
         });
       }
     }
@@ -103,6 +129,11 @@ class MangaTranslator {
           bottom: top + height,
         );
 
+        // Direction + font size come from the OCR backend when available
+        // (ML Kit: per-block line heights + script detection).
+        final direction = (region['direction'] as String?) ?? 'horizontal';
+        final estSize = (region['fontSize'] as num?)?.toDouble() ?? 0;
+
         regions.add(TextRegion(
           left: left.round(),
           top: top.round(),
@@ -110,6 +141,8 @@ class MangaTranslator {
           bottom: (top + height).round(),
           detectedText: text,
           regionType: mangaRegionKindLabel(kind),
+          direction: direction,
+          estimatedFontSize: estSize,
         ));
 
         originalTexts.add(text);
