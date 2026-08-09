@@ -55,8 +55,12 @@ class GoogleVisionOcrEngine {
   /// Raw access to the Vision API — returns parsed text.
   Future<String> extractText(
     String imagePath, {
+    // Broad living-language hints: Vision auto-detects the rest anyway.
     List<String> languageHints = const [
-      'ja', 'en', 'zh', 'ko', 'hi', 'ar', 'fa' // most common manga languages
+      'ja', 'en', 'zh', 'ko', 'hi', 'ar', 'fa', 'th', 'vi', 'ru', 'de', 'fr',
+      'es', 'it', 'pt', 'tr', 'id', 'ms', 'uk', 'pl', 'el', 'he', 'bn', 'ta',
+      'te', 'kn', 'ml', 'mr', 'ur', 'ne', 'si', 'my', 'km', 'lo', 'ka', 'hy',
+      'am', 'ti', 'gu', 'pa', 'or', 'as', 'sd',
     ],
   }) async {
     final regions = await detectRegions(imagePath, languageHints: languageHints);
@@ -67,8 +71,11 @@ class GoogleVisionOcrEngine {
   /// Returns [] when no API key is configured (caller falls back to ML Kit).
   Future<List<VisionTextRegion>> detectRegions(
     String imagePath, {
+    // Living-language hints; Vision auto-detects anything else (40+ langs).
     List<String> languageHints = const [
-      'ja', 'ko', 'zh', 'hi', 'vi'
+      'ja', 'ko', 'zh', 'hi', 'vi', 'th', 'ar', 'fa', 'ru', 'uk', 'el', 'he',
+      'bn', 'ta', 'te', 'kn', 'ml', 'mr', 'gu', 'pa', 'si', 'my', 'km', 'lo',
+      'ka', 'hy', 'am', 'ne', 'ur',
     ],
   }) async {
     final key = _apiKeyProvider();

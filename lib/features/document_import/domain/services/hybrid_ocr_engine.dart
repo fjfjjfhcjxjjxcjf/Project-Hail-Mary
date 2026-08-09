@@ -1,5 +1,28 @@
 import '../../../../core/debug/debug_log.dart';
 import 'google_vision_ocr_engine.dart';
+import 'interfaces.dart';
+
+/// Adapter exposing the hybrid engine through the [OcrBackend] interface,
+/// so pipelines that only know [OcrBackend] also get Lens-style coverage:
+/// cloud Vision when an API key is set, otherwise all 5 on-device ML Kit
+/// scripts (free, no key).
+class HybridOcrAdapter implements OcrBackend {
+  final HybridOcrEngine _engine;
+
+  HybridOcrAdapter({
+    GoogleVisionOcrEngine? vision,
+    required Future<List<Map<String, dynamic>>> Function(String path)
+        onDeviceOcr,
+  }) : _engine = HybridOcrEngine(
+          vision: vision,
+          onDeviceOcr: onDeviceOcr,
+        );
+
+  @override
+  Future<List<Map<String, dynamic>>> detectRegions(String imagePath) {
+    return _engine.detectRegions(imagePath);
+  }
+}
 
 /// Hybrid OCR: tries Google Cloud Vision (the engine behind Google Lens)
 /// first; when no API key is configured or the network call fails, falls

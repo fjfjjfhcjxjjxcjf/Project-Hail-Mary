@@ -5,6 +5,7 @@ import 'interfaces.dart';
 import 'manga_rendering_engine.dart';
 import 'opencv_inpainter.dart';
 import 'mlkit_ocr_engine.dart';
+import 'hybrid_ocr_engine.dart';
 
 /// Complete manga translation pipeline
 class MangaTranslationPipeline {
@@ -18,7 +19,10 @@ class MangaTranslationPipeline {
     OcrBackend? ocr,
   })  : _renderer = renderer ?? MangaRenderingEngine(),
         _inpainter = inpainter ?? OpenCVInpainter(),
-        _ocr = ocr ?? MLKitOcrEngine();
+        _ocr = ocr ??
+            HybridOcrAdapter(
+              onDeviceOcr: (path) => MLKitOcrEngine().detectRegions(path),
+            );
 
   /// Processes a manga page through the full pipeline
   Future<RenderedPage> processPage(String imagePath) async {
