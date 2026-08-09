@@ -11,14 +11,46 @@ class MangaTextLayout {
   const MangaTextLayout();
 
   /// Estimated advance width (fraction of fontSize) for a single rune.
+  /// Covers living-language scripts so balloon fit works worldwide.
   static double advanceFor(int rune) {
     if (rune == 0x20) return 0.35; // space
-    if (rune >= 0x0600 && rune <= 0x06FF) return 0.72; // Arabic/Persian
-    if (rune >= 0xFB50 && rune <= 0xFDFF) return 0.72; // Arabic presentation
-    if (rune >= 0xFE70 && rune <= 0xFEFF) return 0.72; // Arabic presentation-B
-    if (rune >= 0x4E00 && rune <= 0x9FFF) return 1.0; // CJK ideographs
-    if (rune >= 0x3040 && rune <= 0x30FF) return 1.0; // Kana
-    if (rune >= 0xAC00 && rune <= 0xD7AF) return 1.0; // Hangul
+    // Arabic / Persian / Urdu
+    if (rune >= 0x0600 && rune <= 0x06FF) return 0.72;
+    if (rune >= 0x0750 && rune <= 0x077F) return 0.72;
+    if (rune >= 0x08A0 && rune <= 0x08FF) return 0.72;
+    if (rune >= 0xFB50 && rune <= 0xFDFF) return 0.72;
+    if (rune >= 0xFE70 && rune <= 0xFEFF) return 0.72;
+    // Hebrew
+    if (rune >= 0x0590 && rune <= 0x05FF) return 0.62;
+    // CJK
+    if (rune >= 0x4E00 && rune <= 0x9FFF) return 1.0;
+    if (rune >= 0x3400 && rune <= 0x4DBF) return 1.0;
+    if (rune >= 0x3040 && rune <= 0x30FF) return 1.0;
+    if (rune >= 0xAC00 && rune <= 0xD7AF) return 1.0;
+    if (rune >= 0x1100 && rune <= 0x11FF) return 1.0;
+    // Indic
+    if (rune >= 0x0900 && rune <= 0x097F) return 0.85; // Devanagari
+    if (rune >= 0x0980 && rune <= 0x09FF) return 0.85; // Bengali
+    if (rune >= 0x0A00 && rune <= 0x0A7F) return 0.85; // Gurmukhi
+    if (rune >= 0x0A80 && rune <= 0x0AFF) return 0.85; // Gujarati
+    if (rune >= 0x0B80 && rune <= 0x0BFF) return 0.85; // Tamil
+    if (rune >= 0x0C00 && rune <= 0x0C7F) return 0.90; // Telugu
+    if (rune >= 0x0C80 && rune <= 0x0CFF) return 0.90; // Kannada
+    if (rune >= 0x0D00 && rune <= 0x0D7F) return 0.90; // Malayalam
+    if (rune >= 0x0D80 && rune <= 0x0DFF) return 0.90; // Sinhala
+    // SE Asia
+    if (rune >= 0x0E00 && rune <= 0x0E7F) return 0.70; // Thai
+    if (rune >= 0x0E80 && rune <= 0x0EFF) return 0.70; // Lao
+    if (rune >= 0x1000 && rune <= 0x109F) return 0.85; // Myanmar
+    if (rune >= 0x1780 && rune <= 0x17FF) return 0.85; // Khmer
+    // Caucasus / Africa
+    if (rune >= 0x10A0 && rune <= 0x10FF) return 0.70; // Georgian
+    if (rune >= 0x0530 && rune <= 0x058F) return 0.70; // Armenian
+    if (rune >= 0x1200 && rune <= 0x137F) return 0.85; // Ethiopic
+    // Cyrillic / Greek / Latin extended
+    if (rune >= 0x0400 && rune <= 0x04FF) return 0.60;
+    if (rune >= 0x0370 && rune <= 0x03FF) return 0.60;
+    if (rune >= 0x00C0 && rune <= 0x024F) return 0.58;
     return 0.58; // Latin default
   }
 

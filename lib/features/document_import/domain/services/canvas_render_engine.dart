@@ -7,14 +7,10 @@ import 'text_render_engine.dart';
 
 /// Production rendering engine backed by dart:ui text shaping.
 ///
-/// Uses [ui.ParagraphBuilder] for real Persian/Arabic/Devanagari/Thai/CJK
-/// shaping + RTL and rasterizes the paragraph into an RGBA layer via
-/// PictureRecorder.
-///
-/// Bundled Noto fonts cover: Arabic/Persian, Japanese, Korean, Chinese,
-/// Devanagari (Hindi), Thai, Hebrew, Bengali, Tamil — plus Latin via the
-/// default family. The correct font is picked per-script at render time,
-/// so translated text renders in the right script for every language.
+/// Bundled Noto fonts cover living-language scripts used worldwide:
+/// Latin/Cyrillic/Greek, Arabic/Persian, CJK (JP/KR/SC), major Indic,
+/// SE-Asian, Hebrew, Georgian, Armenian, Ethiopic — with automatic
+/// per-script font selection at render time.
 ///
 /// NOTE: rasterization (Picture.toImage) requires a running Flutter engine
 /// (device or flutter_tester); it is NOT available in pure `dart` CLI.
@@ -22,22 +18,34 @@ class CanvasRenderEngine implements TextRenderEngine {
   const CanvasRenderEngine();
 
   static const _fontAssets = <String, String>{
+    'NotoSans': 'assets/fonts/NotoSans.ttf',
     'NotoSansArabic': 'assets/fonts/NotoSansArabic-Regular.ttf',
     'NotoSansJP': 'assets/fonts/NotoSansJP.ttf',
     'NotoSansKR': 'assets/fonts/NotoSansKR.ttf',
     'NotoSansSC': 'assets/fonts/NotoSansSC.ttf',
     'NotoSansDevanagari': 'assets/fonts/NotoSansDevanagari.ttf',
-    'NotoSansThai': 'assets/fonts/NotoSansThai.ttf',
-    'NotoSansHebrew': 'assets/fonts/NotoSansHebrew.ttf',
     'NotoSansBengali': 'assets/fonts/NotoSansBengali.ttf',
+    'NotoSansGujarati': 'assets/fonts/NotoSansGujarati.ttf',
+    'NotoSansGurmukhi': 'assets/fonts/NotoSansGurmukhi.ttf',
     'NotoSansTamil': 'assets/fonts/NotoSansTamil.ttf',
+    'NotoSansTelugu': 'assets/fonts/NotoSansTelugu.ttf',
+    'NotoSansKannada': 'assets/fonts/NotoSansKannada.ttf',
+    'NotoSansMalayalam': 'assets/fonts/NotoSansMalayalam.ttf',
+    'NotoSansSinhala': 'assets/fonts/NotoSansSinhala.ttf',
+    'NotoSansThai': 'assets/fonts/NotoSansThai.ttf',
+    'NotoSansLao': 'assets/fonts/NotoSansLao.ttf',
+    'NotoSansMyanmar': 'assets/fonts/NotoSansMyanmar.ttf',
+    'NotoSansKhmer': 'assets/fonts/NotoSansKhmer.ttf',
+    'NotoSansHebrew': 'assets/fonts/NotoSansHebrew.ttf',
+    'NotoSansGeorgian': 'assets/fonts/NotoSansGeorgian.ttf',
+    'NotoSansArmenian': 'assets/fonts/NotoSansArmenian.ttf',
+    'NotoSansEthiopic': 'assets/fonts/NotoSansEthiopic.ttf',
   };
 
   static final Set<String> _loadedFamilies = {};
   static bool _registeredOnce = false;
 
   /// Register all bundled fonts with the Flutter engine (idempotent).
-  /// Call once at app startup (e.g. main()).
   static Future<void> ensureFontLoaded() async {
     if (_registeredOnce) return;
     _registeredOnce = true;
@@ -54,48 +62,88 @@ class CanvasRenderEngine implements TextRenderEngine {
     }
   }
 
+  /// Whether [rune] is in any of the inclusive ranges.
+  static bool _inAny(int rune, List<(int, int)> ranges) {
+    for (final r in ranges) {
+      if (rune >= r.$1 && rune <= r.$2) return true;
+    }
+    return false;
+  }
+
   /// Pick the font family for [text] based on the dominant script.
   static String? fontFamilyFor(String text) {
-    var arabic = 0, cjkJ = 0, cjkK = 0, cjkC = 0;
-    var dev = 0, thai = 0, heb = 0, ben = 0, tam = 0;
+    final scores = <String, int>{
+      for (final k in _fontAssets.keys) k: 0,
+    };
+
     for (final rune in text.runes) {
-      if (rune >= 0x0600 && rune <= 0x06FF ||
-          rune >= 0x0750 && rune <= 0x077F ||
-          rune >= 0xFB50 && rune <= 0xFDFF ||
-          rune >= 0xFE70 && rune <= 0xFEFF) {
-        arabic++;
-      } else if (rune >= 0x3040 && rune <= 0x30FF || rune == 0x3005 || rune == 0x3006) {
-        cjkJ++; // Hiragana + Katakana
-      } else if (rune >= 0xAC00 && rune <= 0xD7AF) {
-        cjkK++; // Hangul
-      } else if (rune >= 0x4E00 && rune <= 0x9FFF ||
-          rune >= 0x3400 && rune <= 0x4DBF) {
-        // CJK ideographs: ambiguous (shared by JP/KR/SC). Prefer JP font
-        // which also contains most ideographs used in Japanese manga.
-        cjkJ++;
-      } else if (rune >= 0x0900 && rune <= 0x097F) {
-        dev++;
-      } else if (rune >= 0x0E00 && rune <= 0x0E7F) {
-        thai++;
-      } else if (rune >= 0x0590 && rune <= 0x05FF) {
-        heb++;
-      } else if (rune >= 0x0980 && rune <= 0x09FF) {
-        ben++;
-      } else if (rune >= 0x0B80 && rune <= 0x0BFF) {
-        tam++;
+      if (_inAny(rune, const [
+        (0x0600, 0x06FF),
+        (0x0750, 0x077F),
+        (0x08A0, 0x08FF),
+        (0xFB50, 0xFDFF),
+        (0xFE70, 0xFEFF),
+      ])) {
+        scores['NotoSansArabic'] = scores['NotoSansArabic']! + 1;
+      } else if (_inAny(rune, const [(0x3040, 0x30FF)]) ||
+          rune == 0x3005 ||
+          rune == 0x3006) {
+        scores['NotoSansJP'] = scores['NotoSansJP']! + 1;
+      } else if (_inAny(rune, const [(0xAC00, 0xD7AF), (0x1100, 0x11FF)])) {
+        scores['NotoSansKR'] = scores['NotoSansKR']! + 1;
+      } else if (_inAny(rune, const [
+        (0x4E00, 0x9FFF),
+        (0x3400, 0x4DBF),
+      ])) {
+        // Shared CJK ideographs — JP font covers most manga usage.
+        scores['NotoSansJP'] = scores['NotoSansJP']! + 1;
+      } else if (_inAny(rune, const [(0x0900, 0x097F)])) {
+        scores['NotoSansDevanagari'] = scores['NotoSansDevanagari']! + 1;
+      } else if (_inAny(rune, const [(0x0980, 0x09FF)])) {
+        scores['NotoSansBengali'] = scores['NotoSansBengali']! + 1;
+      } else if (_inAny(rune, const [(0x0A00, 0x0A7F)])) {
+        scores['NotoSansGurmukhi'] = scores['NotoSansGurmukhi']! + 1;
+      } else if (_inAny(rune, const [(0x0A80, 0x0AFF)])) {
+        scores['NotoSansGujarati'] = scores['NotoSansGujarati']! + 1;
+      } else if (_inAny(rune, const [(0x0B80, 0x0BFF)])) {
+        scores['NotoSansTamil'] = scores['NotoSansTamil']! + 1;
+      } else if (_inAny(rune, const [(0x0C00, 0x0C7F)])) {
+        scores['NotoSansTelugu'] = scores['NotoSansTelugu']! + 1;
+      } else if (_inAny(rune, const [(0x0C80, 0x0CFF)])) {
+        scores['NotoSansKannada'] = scores['NotoSansKannada']! + 1;
+      } else if (_inAny(rune, const [(0x0D00, 0x0D7F)])) {
+        scores['NotoSansMalayalam'] = scores['NotoSansMalayalam']! + 1;
+      } else if (_inAny(rune, const [(0x0D80, 0x0DFF)])) {
+        scores['NotoSansSinhala'] = scores['NotoSansSinhala']! + 1;
+      } else if (_inAny(rune, const [(0x0E00, 0x0E7F)])) {
+        scores['NotoSansThai'] = scores['NotoSansThai']! + 1;
+      } else if (_inAny(rune, const [(0x0E80, 0x0EFF)])) {
+        scores['NotoSansLao'] = scores['NotoSansLao']! + 1;
+      } else if (_inAny(rune, const [(0x1000, 0x109F), (0xA9E0, 0xA9FF)])) {
+        scores['NotoSansMyanmar'] = scores['NotoSansMyanmar']! + 1;
+      } else if (_inAny(rune, const [(0x1780, 0x17FF), (0x19E0, 0x19FF)])) {
+        scores['NotoSansKhmer'] = scores['NotoSansKhmer']! + 1;
+      } else if (_inAny(rune, const [(0x0590, 0x05FF)])) {
+        scores['NotoSansHebrew'] = scores['NotoSansHebrew']! + 1;
+      } else if (_inAny(rune, const [(0x10A0, 0x10FF), (0x1C90, 0x1CBF)])) {
+        scores['NotoSansGeorgian'] = scores['NotoSansGeorgian']! + 1;
+      } else if (_inAny(rune, const [(0x0530, 0x058F), (0xFB13, 0xFB17)])) {
+        scores['NotoSansArmenian'] = scores['NotoSansArmenian']! + 1;
+      } else if (_inAny(rune, const [(0x1200, 0x137F), (0x1380, 0x139F), (0x2D80, 0x2DDF)])) {
+        scores['NotoSansEthiopic'] = scores['NotoSansEthiopic']! + 1;
+      } else if (_inAny(rune, const [
+        // Latin extended, Cyrillic, Greek, Vietnamese diacritics
+        (0x00C0, 0x024F),
+        (0x0370, 0x03FF),
+        (0x0400, 0x04FF),
+        (0x0500, 0x052F),
+        (0x1E00, 0x1EFF),
+        (0x2C60, 0x2C7F),
+      ])) {
+        scores['NotoSans'] = scores['NotoSans']! + 1;
       }
     }
-    final scores = <String, int>{
-      'NotoSansArabic': arabic,
-      'NotoSansJP': cjkJ,
-      'NotoSansKR': cjkK,
-      'NotoSansSC': cjkC,
-      'NotoSansDevanagari': dev,
-      'NotoSansThai': thai,
-      'NotoSansHebrew': heb,
-      'NotoSansBengali': ben,
-      'NotoSansTamil': tam,
-    };
+
     String? best;
     var bestScore = 0;
     scores.forEach((family, score) {
@@ -104,7 +152,13 @@ class CanvasRenderEngine implements TextRenderEngine {
         bestScore = score;
       }
     });
-    return best; // null → default (Latin)
+    // Pure Latin ASCII → NotoSans for consistent metrics; empty → null.
+    if (bestScore == 0) {
+      final hasLatin = text.runes.any((r) =>
+          (r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A));
+      return hasLatin ? 'NotoSans' : null;
+    }
+    return best;
   }
 
   @override
@@ -158,8 +212,7 @@ class CanvasRenderEngine implements TextRenderEngine {
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
 
-    final family = fontFamilyFor(options.text);
-    final fontFamily = family;
+    final fontFamily = fontFamilyFor(options.text);
 
     final style = ui.ParagraphStyle(
       textDirection: options.rtl ? ui.TextDirection.rtl : ui.TextDirection.ltr,
@@ -189,8 +242,8 @@ class CanvasRenderEngine implements TextRenderEngine {
     );
 
     final picture = recorder.endRecording();
-    final w = options.maxWidth.ceil();
-    final h = options.maxHeight.ceil();
+    final w = math.max(1, options.maxWidth.ceil());
+    final h = math.max(1, options.maxHeight.ceil());
     final layer = await picture.toImage(w, h);
     final byteData = await layer.toByteData(format: ui.ImageByteFormat.rawRgba);
     final rgba = byteData!.buffer.asUint8List();
