@@ -9,14 +9,13 @@ import '../../../../core/debug/debug_log.dart';
 
 /// Complete manga/comic translation pipeline (spec §3, Volume I).
 class MangaTranslator {
-  /// Latin/English recognizer (also covers most roman scripts).
-  static TextRecognizer? _latinRecognizer;
-  /// Japanese recognizer — Kanji/Hiragana/Katakana (like Google Lens).
-  static TextRecognizer? _japaneseRecognizer;
+  /// On-device recognizers — one per ML Kit script (free, like Google Lens
+  /// offline). Covers Latin, Chinese, Devanagari, Japanese, Korean.
+  static final Map<TextRecognitionScript, TextRecognizer> _recognizers = {};
   static bool _initialized = false;
 
-  /// Hybrid OCR: Google Cloud Vision first (handwriting, 40+ languages),
-  /// then on-device ML Kit as fallback. Mirrors Google Lens behaviour.
+  /// Hybrid OCR: Google Vision (cloud) when an API key is set, otherwise
+  /// the 5-script on-device ML Kit engines (always free, no key needed).
   static HybridOcrEngine? _hybridOcr;
 
   static HybridOcrEngine get _ocr => _hybridOcr ??= HybridOcrEngine(
@@ -26,20 +25,24 @@ class MangaTranslator {
   static Future<void> _ensureInitialized() async {
     if (_initialized) return;
     try {
-      _latinRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
-      _japaneseRecognizer = TextRecognizer(script: TextRecognitionScript.japanese);
+      for (final script in TextRecognitionScript.values) {
+        _recognizers[script] = TextRecognizer(script: script);
+      }
       _initialized = true;
     } catch (e) {
       throw Exception('ML Kit text recognition not available: $e');
     }
   }
 
-  /// On-device detection using both Latin + Japanese recognizers.
+  /// On-device detection: run ALL free ML Kit scripts in parallel
+  /// (latin, chinese, devanagiri, japanese, korean) and deduplicate
+  /// overlapping blocks — mirrors Google Lens offline coverage.
   static Future<List<Map<String, dynamic>>> _detectWithMlKit(String imagePath) async {
     final inputImage = InputImage.fromFilePath(imagePath);
+
     final results = await Future.wait([
-      _latinRecognizer!.processImage(inputImage),
-      _japaneseRecognizer!.processImage(inputImage),
+      for (final recognizer in _recognizers.values)
+        recognizer.processImage(inputImage),
     ]);
 
     final seen = <String>{};
@@ -229,10 +232,10 @@ class MangaTranslator {
   }
 
   static void dispose() {
-    _latinRecognizer?.close();
-    _japaneseRecognizer?.close();
-    _latinRecognizer = null;
-    _japaneseRecognizer = null;
+    for (final recognizer in _recognizers.values) {
+      recognizer.close();
+    }
+    _recognizers.clear();
     _initialized = false;
   }
 }
