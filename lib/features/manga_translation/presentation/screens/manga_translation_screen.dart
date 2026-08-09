@@ -57,6 +57,14 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
     _targetLanguage = settings.targetLanguage;
   }
 
+  /// The dropdown value: the manually-selected provider if still active,
+  /// otherwise the first active provider (Google Free by default).
+  String? _providerDropdownValue(List<AiProvider> activeProviders) {
+    if (activeProviders.isEmpty) return null;
+    final selected = activeProviders.where((p) => p.id == _selectedProviderId).firstOrNull;
+    return selected?.id ?? activeProviders.first.id;
+  }
+
   @override
   Widget build(BuildContext context) {
     _initFromSettings();
@@ -152,6 +160,46 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
               ],
             ),
           ),
+
+          // Provider selector — same registry as document translation:
+          // Google Free (built-in) + every provider configured in Settings
+          // (Gemini, OpenAI, OpenRouter, Claude, DeepSeek, custom...).
+          if (activeProviders.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  Icon(Icons.key, size: 16, color: colorScheme.onSurfaceVariant),
+                  const SizedBox(width: 8),
+                  const Text('Engine: ', style: TextStyle(fontSize: 12)),
+                  Expanded(
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      value: _providerDropdownValue(activeProviders),
+                      underline: const SizedBox.shrink(),
+                      items: [
+                        for (final p in activeProviders)
+                          DropdownMenuItem(
+                            value: p.id,
+                            child: Text(
+                              p.type == ProviderType.googleFree
+                                  ? 'Google Free (built-in)'
+                                  : p.name,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                      ],
+                      onChanged: (id) {
+                        if (id != null) {
+                          setState(() => _selectedProviderId = id);
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
           const SizedBox(height: 8),
 
           // Import area
@@ -488,7 +536,7 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
 
     final activeProviders = ref.read(activeProvidersProvider);
     final provider = activeProviders.firstWhere(
-      (p) => p.id == _selectedProviderId,
+      (p) => p.id == _providerDropdownValue(activeProviders),
       orElse: () => activeProviders.first,
     );
 
