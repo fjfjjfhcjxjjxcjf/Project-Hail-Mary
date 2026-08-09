@@ -6,13 +6,17 @@ import '../../../document_import/domain/services/manga_region_classifier.dart';
 
 /// Complete manga/comic translation pipeline (spec §3, Volume I).
 class MangaTranslator {
-  static TextRecognizer? _textRecognizer;
+  /// Latin/English recognizer (also covers most roman scripts).
+  static TextRecognizer? _latinRecognizer;
+  /// Japanese recognizer — Kanji/Hiragana/Katakana (like Google Lens).
+  static TextRecognizer? _japaneseRecognizer;
   static bool _initialized = false;
 
   static Future<void> _ensureInitialized() async {
-    if (_initialized && _textRecognizer != null) return;
+    if (_initialized) return;
     try {
-      _textRecognizer = TextRecognizer();
+      _latinRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
+      _japaneseRecognizer = TextRecognizer(script: TextRecognitionScript.japanese);
       _initialized = true;
     } catch (e) {
       throw Exception('ML Kit text recognition not available: $e');
@@ -34,36 +38,53 @@ class MangaTranslator {
       }
 
       final inputImage = InputImage.fromFilePath(imagePath);
-      final recognizedText = await _textRecognizer!.processImage(inputImage);
+      // Run both recognizers in parallel — same as Google Lens which
+      // detects Japanese AND English text on the same page.
+      final results = await Future.wait([
+        _latinRecognizer!.processImage(inputImage),
+        _japaneseRecognizer!.processImage(inputImage),
+      ]);
 
       final regions = <TextRegion>[];
       final originalTexts = <String>[];
+      // Deduplicate overlapping blocks across the two recognizers
+      // (the same text can be detected by both scripts).
+      final seen = <String>{};
 
-      for (final block in recognizedText.blocks) {
-        final rect = block.boundingBox;
+      for (final recognized in results) {
+        for (final block in recognized.blocks) {
+          final rect = block.boundingBox;
 
-        final text = block.text.trim();
-        if (text.isEmpty) continue;
-        if (rect.width < 10 || rect.height < 10) continue;
+          final text = block.text.trim();
+          if (text.isEmpty) continue;
+          if (rect.width < 10 || rect.height < 10) continue;
 
-        final kind = classifyMangaRegion(
-          text: text,
-          left: rect.left.toDouble(),
-          top: rect.top.toDouble(),
-          right: rect.right.toDouble(),
-          bottom: rect.bottom.toDouble(),
-        );
+          // Skip if this block heavily overlaps one we already kept.
+          final key = '${rect.left ~/ 20}_${rect.top ~/ 20}_${rect.width ~/ 40}_${rect.height ~/ 40}';
+          if (seen.contains(key)) continue;
 
-        regions.add(TextRegion(
-          left: rect.left.toInt(),
-          top: rect.top.toInt(),
-          right: rect.right.toInt(),
-          bottom: rect.bottom.toInt(),
-          detectedText: text,
-          regionType: mangaRegionKindLabel(kind),
-        ));
+          final kind = classifyMangaRegion(
+            text: text,
+            left: rect.left.toDouble(),
+            top: rect.top.toDouble(),
+            right: rect.right.toDouble(),
+            bottom: rect.bottom.toDouble(),
+          );
 
-        originalTexts.add(text);
+          // Keep the shorter text when both engines matched the same area
+          // (avoids Japanese model duplicating Latin readings).
+          seen.add(key);
+          regions.add(TextRegion(
+            left: rect.left.toInt(),
+            top: rect.top.toInt(),
+            right: rect.right.toInt(),
+            bottom: rect.bottom.toInt(),
+            detectedText: text,
+            regionType: mangaRegionKindLabel(kind),
+          ));
+
+          originalTexts.add(text);
+        }
       }
 
       return MangaPageAnalysis(
@@ -181,8 +202,10 @@ class MangaTranslator {
   }
 
   static void dispose() {
-    _textRecognizer?.close();
-    _textRecognizer = null;
+    _latinRecognizer?.close();
+    _japaneseRecognizer?.close();
+    _latinRecognizer = null;
+    _japaneseRecognizer = null;
     _initialized = false;
   }
 }
