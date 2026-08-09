@@ -3,6 +3,9 @@ import 'dart:math' as math;
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'image_editor.dart';
 import '../../../document_import/domain/services/manga_region_classifier.dart';
+import '../../../document_import/domain/services/google_vision_ocr_engine.dart';
+import '../../../document_import/domain/services/hybrid_ocr_engine.dart';
+import '../../../../core/debug/debug_log.dart';
 
 /// Complete manga/comic translation pipeline (spec §3, Volume I).
 class MangaTranslator {
@@ -11,6 +14,14 @@ class MangaTranslator {
   /// Japanese recognizer — Kanji/Hiragana/Katakana (like Google Lens).
   static TextRecognizer? _japaneseRecognizer;
   static bool _initialized = false;
+
+  /// Hybrid OCR: Google Cloud Vision first (handwriting, 40+ languages),
+  /// then on-device ML Kit as fallback. Mirrors Google Lens behaviour.
+  static HybridOcrEngine? _hybridOcr;
+
+  static HybridOcrEngine get _ocr => _hybridOcr ??= HybridOcrEngine(
+        onDeviceOcr: _detectWithMlKit,
+      );
 
   static Future<void> _ensureInitialized() async {
     if (_initialized) return;
@@ -21,6 +32,32 @@ class MangaTranslator {
     } catch (e) {
       throw Exception('ML Kit text recognition not available: $e');
     }
+  }
+
+  /// On-device detection using both Latin + Japanese recognizers.
+  static Future<List<Map<String, dynamic>>> _detectWithMlKit(String imagePath) async {
+    final inputImage = InputImage.fromFilePath(imagePath);
+    final results = await Future.wait([
+      _latinRecognizer!.processImage(inputImage),
+      _japaneseRecognizer!.processImage(inputImage),
+    ]);
+
+    final seen = <String>{};
+    final regions = <Map<String, dynamic>>[];
+    for (final recognized in results) {
+      for (final block in recognized.blocks) {
+        final rect = block.boundingBox;
+        if (rect.width < 10 || rect.height < 10) continue;
+        final key = '${rect.left ~/ 20}_${rect.top ~/ 20}_${rect.width ~/ 40}_${rect.height ~/ 40}';
+        if (seen.contains(key)) continue;
+        seen.add(key);
+        regions.add({
+          'text': block.text.trim(),
+          'box': [rect.left, rect.top, rect.width, rect.height],
+        });
+      }
+    }
+    return regions;
   }
 
   static Future<MangaPageAnalysis> analyzePage(String imagePath) async {
@@ -37,63 +74,53 @@ class MangaTranslator {
         );
       }
 
-      final inputImage = InputImage.fromFilePath(imagePath);
-      // Run both recognizers in parallel — same as Google Lens which
-      // detects Japanese AND English text on the same page.
-      final results = await Future.wait([
-        _latinRecognizer!.processImage(inputImage),
-        _japaneseRecognizer!.processImage(inputImage),
-      ]);
+      // Google Lens-style hybrid detection: Vision cloud OCR first,
+      // ML Kit (latin + japanese) as offline fallback.
+      final detected = await _ocr.detectRegions(imagePath);
 
       final regions = <TextRegion>[];
       final originalTexts = <String>[];
-      // Deduplicate overlapping blocks across the two recognizers
-      // (the same text can be detected by both scripts).
-      final seen = <String>{};
 
-      for (final recognized in results) {
-        for (final block in recognized.blocks) {
-          final rect = block.boundingBox;
+      for (final region in detected) {
+        final text = (region['text'] as String? ?? '').trim();
+        if (text.isEmpty) continue;
 
-          final text = block.text.trim();
-          if (text.isEmpty) continue;
-          if (rect.width < 10 || rect.height < 10) continue;
+        final box = region['box'] as List<dynamic>;
+        final left = (box[0] as num).toDouble();
+        final top = (box[1] as num).toDouble();
+        final width = (box[2] as num).toDouble();
+        final height = (box[3] as num).toDouble();
+        if (width < 10 || height < 10) continue;
 
-          // Skip if this block heavily overlaps one we already kept.
-          final key = '${rect.left ~/ 20}_${rect.top ~/ 20}_${rect.width ~/ 40}_${rect.height ~/ 40}';
-          if (seen.contains(key)) continue;
+        final kind = classifyMangaRegion(
+          text: text,
+          left: left,
+          top: top,
+          right: left + width,
+          bottom: top + height,
+        );
 
-          final kind = classifyMangaRegion(
-            text: text,
-            left: rect.left.toDouble(),
-            top: rect.top.toDouble(),
-            right: rect.right.toDouble(),
-            bottom: rect.bottom.toDouble(),
-          );
+        regions.add(TextRegion(
+          left: left.round(),
+          top: top.round(),
+          right: (left + width).round(),
+          bottom: (top + height).round(),
+          detectedText: text,
+          regionType: mangaRegionKindLabel(kind),
+        ));
 
-          // Keep the shorter text when both engines matched the same area
-          // (avoids Japanese model duplicating Latin readings).
-          seen.add(key);
-          regions.add(TextRegion(
-            left: rect.left.toInt(),
-            top: rect.top.toInt(),
-            right: rect.right.toInt(),
-            bottom: rect.bottom.toInt(),
-            detectedText: text,
-            regionType: mangaRegionKindLabel(kind),
-          ));
-
-          originalTexts.add(text);
-        }
+        originalTexts.add(text);
       }
 
+      dlog('MANGA', 'analyzePage: ${regions.length} regions (hybrid OCR)');
       return MangaPageAnalysis(
         imagePath: imagePath,
         regions: regions,
         originalTexts: originalTexts,
         totalRegions: regions.length,
       );
-    } catch (_) {
+    } catch (e) {
+      dlog('MANGA', 'analyzePage error: $e');
       return MangaPageAnalysis(
         imagePath: imagePath,
         regions: const [],
