@@ -13,6 +13,64 @@ import '../../domain/entities/glossary.dart';
 import '../../data/repositories/translation_repository.dart';
 import '../../data/sources/translation_data_source.dart';
 import 'ai_providers_provider.dart';
+import '../../../../core/queue/translation_queue_service.dart';
+
+/// Provider for TranslationQueueService
+final translationQueueServiceProvider = Provider<TranslationQueueService>((ref) {
+  return TranslationQueueService();
+});
+
+/// Progress UI state wrapper
+class TranslationQueueProgressState {
+  final double progressPercent;
+  final String progressBarString;
+  final String statusMessage;
+
+  const TranslationQueueProgressState({
+    required this.progressPercent,
+    required this.progressBarString,
+    required this.statusMessage,
+  });
+}
+
+/// Provider that monitors TranslationQueueService and exposes visual progress.
+final translationQueueProgressProvider = Provider<TranslationQueueProgressState>((ref) {
+  final queueService = ref.watch(translationQueueServiceProvider);
+  final stats = queueService.getStats();
+  final pending = stats['pending'] ?? 0;
+  final running = stats['running'] ?? 0;
+  final completed = stats['completed'] ?? 0;
+  final failed = stats['failed'] ?? 0;
+  final total = stats['total'] ?? 0;
+
+  double percent = 0.0;
+  if (total > 0) {
+    percent = completed / total;
+  }
+
+  // Build progress bar string e.g. [██████░░░░] 60%
+  const int barLength = 10;
+  int filled = (percent * barLength).round().clamp(0, barLength);
+  int empty = barLength - filled;
+  String bar = '[${'█' * filled}${'░' * empty}] ${(percent * 100).toStringAsFixed(0)}%';
+
+  String status = 'Idle';
+  if (running > 0) {
+    status = 'Running';
+  } else if (failed > 0) {
+    status = 'Backoff Retry / Failed';
+  } else if (pending > 0) {
+    status = 'Paused / Pending';
+  } else if (completed > 0 && completed == total) {
+    status = 'Completed';
+  }
+
+  return TranslationQueueProgressState(
+    progressPercent: percent,
+    progressBarString: bar,
+    statusMessage: status,
+  );
+});
 
 const _uuid = Uuid();
 
