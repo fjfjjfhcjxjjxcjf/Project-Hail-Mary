@@ -464,7 +464,7 @@ class EpubParser extends DocumentParser {
     );
   }
 
-  /// Recursively extract text and images from XML elements.
+  /// Recursively extract text and images from XML elements (DOM isolation approach).
   void _extractTextFromElement(
     XmlElement element,
     StringBuffer text,
@@ -474,74 +474,48 @@ class EpubParser extends DocumentParser {
     for (final child in element.childElements) {
       final tag = child.name.local.toLowerCase();
 
-      // Skip decorative/interactive elements
-      if (['script', 'style', 'head', 'meta', 'link'].contains(tag)) {
+      // Isolate non-translatable metadata
+      if (['script', 'style', 'head', 'meta', 'link', 'nav'].contains(tag)) {
         continue;
       }
 
-      // Handle images
-      if (tag == 'img') {
-        final src = child.getAttribute('src');
+      if (tag == 'img' || tag == 'image') {
+        final src = child.getAttribute('src') ?? child.getAttribute('xlink:href');
         if (src != null) {
           final imgPath = _resolveRelativePath(basePath, src);
           images.add(DocumentImage(
-            label: child.getAttribute('alt'),
-            bytes: [], // Bytes filled later if needed
+            label: child.getAttribute('alt') ?? 'Image',
+            bytes: [], // Bytes loaded later in pipeline
             pageNumber: null,
           ));
         }
         continue;
       }
 
-      // Handle line breaks
-      if (tag == 'br' || tag == 'hr') {
-        text.write('\n');
-        continue;
+      // Preserve block isolation for Calibre-style typesetting
+      final isBlockLevel = ['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'li', 'tr'].contains(tag);
+      
+      if (isBlockLevel && text.isNotEmpty && !text.toString().endsWith('\n\n')) {
+        text.write('\n\n');
       }
 
-      // Handle block elements - add paragraph spacing
-      if (['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-          'blockquote', 'li', 'tr'].contains(tag)) {
-        if (text.isNotEmpty && !text.toString().endsWith('\n')) {
-          text.write('\n');
-        }
-      }
-
-      // Add heading markers
       if (tag.startsWith('h') && tag.length == 2) {
         final level = tag.substring(1);
-        text.write('\n${'#' * (int.tryParse(level) ?? 1)} ');
+        text.write('${'#' * (int.tryParse(level) ?? 1)} ');
       }
 
-      // Handle inline formatting
-      if (['strong', 'b'].contains(tag)) {
-        text.write('**');
-      }
-      if (['em', 'i'].contains(tag)) {
-        text.write('*');
-      }
-
-      // Recurse into children
       if (child.childElements.isNotEmpty) {
         _extractTextFromElement(child, text, images, basePath);
       } else {
-        // Leaf node - extract text
-        final leafText = child.innerText.trim();
+        final leafText = child.innerText.replaceAll(RegExp(r'\s+'), ' ').trim();
         if (leafText.isNotEmpty) {
           text.write(leafText);
         }
       }
 
-      // Close inline formatting
-      if (['strong', 'b'].contains(tag)) {
-        text.write('**');
-      }
-      if (['em', 'i'].contains(tag)) {
-        text.write('*');
-      }
-
-      // Add space after inline elements
-      if (['span', 'a', 'strong', 'b', 'em', 'i'].contains(tag)) {
+      if (isBlockLevel) {
+        text.write('\n\n');
+      } else if (['span', 'a', 'strong', 'b', 'em', 'i'].contains(tag)) {
         text.write(' ');
       }
     }
