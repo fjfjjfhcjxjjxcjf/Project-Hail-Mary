@@ -6,65 +6,57 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:archive/archive.dart';
-import 'package:flutter/services.dart'; // For loading assets
+import 'package:flutter/services.dart';
+import 'package:arabic_reshaper/arabic_reshaper.dart';
+import 'package:bidi/bidi.dart';
 import '../entities/document_element.dart';
 import 'document_serializers.dart';
 
-/// Layout-aware exporter: places translated text at original positions
-/// and embeds images from the original document.
 class LayoutExporter {
+  static final Map<double, PdfFont> _cachedPersianFonts = {};
 
-  /// Export DocumentLayout to PDF with text at original positions.
-  /// Handles RTL, text wrapping, and proper margins.
   static Future<String> exportToPdf({
     required DocumentLayout layout,
     required String fileName,
     String direction = 'ltr',
   }) async {
     final document = PdfDocument();
-    document.pageSettings.margins.all = 36; // 0.5 inch margins
-
+    document.pageSettings.margins.all = 36;
     final isRtl = direction == 'rtl';
 
     for (final page in layout.pages) {
       final pdfPage = document.pages.add();
       final graphics = pdfPage.graphics;
-
-      // Get usable page area
       final pageWidth = pdfPage.getClientSize().width;
       final pageHeight = pdfPage.getClientSize().height;
       final margin = 36.0;
-
       double currentY = margin;
 
       for (final element in page.elements) {
         if (element is TextBlock && element.text.trim().isNotEmpty) {
-          // Choose font based on text content (with Persian/Arabic support)
           final font = await _selectFont(element);
-
-          // Calculate available width
           final availableWidth = pageWidth - (margin * 2);
+          
+          // Apply Arabic Shaping and Bidi for proper RTL rendering
+          String processedText = element.text;
+          if (_hasRtlChars(element.text)) {
+            processedText = Bidi.bidi(ArabicReshaper.reshape(element.text));
+          }
 
-          // Word-wrap the text
-          final lines = _wrapText(element.text, font, element.fontSize, availableWidth);
+          final lines = _wrapText(processedText, font, element.fontSize, availableWidth);
           final lineHeight = element.fontSize * 1.4;
 
           for (final line in lines) {
-            if (currentY + lineHeight > pageHeight - margin) {
-              break; // Don't overflow page
-            }
+            if (currentY + lineHeight > pageHeight - margin) break;
 
-            // Calculate position
             double x = margin;
             if (isRtl) {
-              // For RTL: right-align
               final textWidth = font.measureString(line).width;
               x = pageWidth - margin - textWidth;
             } else if (element.x > margin) {
               x = element.x;
             }
 
-            // Clamp x to page bounds
             x = x.clamp(margin, pageWidth - margin);
 
             try {
@@ -74,16 +66,15 @@ class LayoutExporter {
                 bounds: Rect.fromLTWH(x, currentY, availableWidth, lineHeight),
                 format: PdfStringFormat(
                   alignment: isRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
+                  textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
                 ),
               );
-            } catch (_) {
-              // Skip unrenderable characters
+            } catch (e) {
+              print('PDF Render Error on line: $line - Error: $e');
             }
-
             currentY += lineHeight;
           }
-
-          currentY += 4; // Small gap between paragraphs
+          currentY += 4;
         } else if (element is ImageBlock) {
           try {
             final image = PdfBitmap(element.imageBytes);
@@ -91,32 +82,10 @@ class LayoutExporter {
             final imgHeight = element.height.clamp(50.0, pageHeight - currentY - margin).toDouble();
 
             if (currentY + imgHeight <= pageHeight - margin) {
-              graphics.drawImage(
-                image,
-                Rect.fromLTWH(margin, currentY, imgWidth, imgHeight),
-              );
+              graphics.drawImage(image, Rect.fromLTWH(margin, currentY, imgWidth, imgHeight));
               currentY += imgHeight + 8;
             }
           } catch (_) {}
-        } else if (element is TableBlock) {
-          // Render table as text
-          for (final row in element.rows) {
-            final rowText = row.join(' | ');
-            final font = PdfStandardFont(PdfFontFamily.courier, 9);
-
-            if (currentY + 14 > pageHeight - margin) break;
-
-            try {
-              graphics.drawString(
-                rowText,
-                font,
-                bounds: Rect.fromLTWH(margin, currentY, pageWidth - margin * 2, 14),
-              );
-            } catch (_) {}
-
-            currentY += 14;
-          }
-          currentY += 4;
         }
       }
     }
@@ -129,37 +98,34 @@ class LayoutExporter {
     return file.path;
   }
 
-  // Cached font data
-  static Map<double, PdfFont> _cachedPersianFonts = {};
+  static bool _hasRtlChars(String text) {
+    return RegExp(r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]').hasMatch(text);
+  }
 
-  /// Select appropriate font based on text content (supports Persian/Arabic).
   static Future<PdfFont> _selectFont(TextBlock element) async {
-    final isBold = element.fontWeight == 'bold';
-    final isItalic = element.fontStyle == 'italic';
     final size = element.fontSize.clamp(8.0, 24.0);
-
-    // Check if text is predominantly Persian/Arabic
-    final hasRtlChars = RegExp(r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]').hasMatch(element.text);
-
-    if (hasRtlChars) {
-      if (_cachedPersianFonts.containsKey(size)) {
-        return _cachedPersianFonts[size]!;
+    if (_hasRtlChars(element.text)) {
+      if (_cachedPersianFonts.containsKey(size)) return _cachedPersianFonts[size]!;
+      
+      // Load Vazirmatn or NotoSansArabic
+      ByteData fontData;
+      try {
+        fontData = await rootBundle.load('assets/fonts/Vazirmatn-Regular.ttf');
+      } catch (_) {
+        fontData = await rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf');
       }
-      // Load NotoSansArabic font from assets
-      final fontData = await rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf');
+      
       final font = PdfTrueTypeFont(fontData.buffer.asUint8List(), size);
       _cachedPersianFonts[size] = font;
       return font;
     } else {
-      // Fallback to standard Latin font
       PdfFontStyle style = PdfFontStyle.regular;
-      if (isBold) style = PdfFontStyle.bold;
-      if (isItalic) style = PdfFontStyle.italic;
+      if (element.fontWeight == 'bold') style = PdfFontStyle.bold;
+      if (element.fontStyle == 'italic') style = PdfFontStyle.italic;
       return PdfStandardFont(PdfFontFamily.helvetica, size, style: style);
     }
-  } 
+  }
 
-  /// Word-wrap text to fit within a given width.
   static List<String> _wrapText(String text, PdfFont font, double fontSize, double maxWidth) {
     final words = text.split(' ');
     final lines = <String>[];
@@ -167,20 +133,14 @@ class LayoutExporter {
 
     for (final word in words) {
       final testLine = currentLine.isEmpty ? word : '$currentLine $word';
-      final metrics = font.measureString(testLine);
-
-      if (metrics.width > maxWidth && currentLine.isNotEmpty) {
+      if (font.measureString(testLine).width > maxWidth && currentLine.isNotEmpty) {
         lines.add(currentLine);
         currentLine = word;
       } else {
         currentLine = testLine;
       }
     }
-
-    if (currentLine.isNotEmpty) {
-      lines.add(currentLine);
-    }
-
+    if (currentLine.isNotEmpty) lines.add(currentLine);
     return lines.isEmpty ? [''] : lines;
   }
 
@@ -193,7 +153,6 @@ class LayoutExporter {
     final archive = Archive();
     final images = <_ImgRef>[];
 
-    // Collect all images
     int imgIdx = 0;
     for (final page in layout.pages) {
       for (final el in page.elements) {
@@ -206,23 +165,18 @@ class LayoutExporter {
       }
     }
 
-    // [Content_Types].xml
     final ct = utf8.encode(_buildContentTypeXml(images));
     archive.add(ArchiveFile('[Content_Types].xml', ct.length, ct));
 
-    // _rels/.rels
     final rels = utf8.encode(_buildRelsXml());
     archive.add(ArchiveFile('_rels/.rels', rels.length, rels));
 
-    // word/document.xml
     final doc = utf8.encode(_buildDocumentXml(layout, images, direction));
     archive.add(ArchiveFile('word/document.xml', doc.length, doc));
 
-    // word/_rels/document.xml.rels
     final dRels = utf8.encode(_buildDocRelsXml(images));
     archive.add(ArchiveFile('word/_rels/document.xml.rels', dRels.length, dRels));
 
-    // Images
     for (final img in images) {
       archive.add(ArchiveFile(img.path, img.bytes.length, img.bytes));
     }
@@ -350,7 +304,7 @@ class LayoutExporter {
         '<package xmlns="http://www.idpf.org/2007/opf" version="2.0">\n'
         '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n'
         '  <dc:title>${_esc(title)}</dc:title>\n  <dc:language>en</dc:language>\n'
-        '  <dc:identifier>holkimanyus-\${DateTime.now().millisecondsSinceEpoch}</dc:identifier>\n'
+        '  <dc:identifier>holkimanyus-${DateTime.now().millisecondsSinceEpoch}</dc:identifier>\n'
         '</metadata>\n<manifest>\n'
         '  <item id="content" href="content.xhtml" media-type="application/xhtml+xml"/>\n');
     for (int i = 0; i < imgs.length; i++) {
@@ -383,8 +337,6 @@ class LayoutExporter {
     return b.toString();
   }
 
-  // ── JSON Export ──
-
   static Future<String> exportToJson({
     required DocumentLayout layout,
     required String fileName,
@@ -401,8 +353,6 @@ class LayoutExporter {
     return path;
   }
 
-  // ── HTML Export ──
-
   static Future<String> exportToHtml({
     required DocumentLayout layout,
     required String fileName,
@@ -418,8 +368,6 @@ class LayoutExporter {
     return path;
   }
 
-  // ── Markdown Export ──
-
   static Future<String> exportToMarkdown({
     required DocumentLayout layout,
     required String fileName,
@@ -431,8 +379,6 @@ class LayoutExporter {
     await File(path).writeAsString(md);
     return path;
   }
-
-  // ── Share helpers ──
 
   static Future<void> shareFile(String path, String name) async {
     await Share.shareXFiles([XFile(path)], text: 'Translated: $name');

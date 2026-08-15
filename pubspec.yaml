@@ -33,6 +33,8 @@ dependencies:
   syncfusion_flutter_pdf: ^28.1.0
   archive: ^4.0.9
   xml: ^6.5.0
+  arabic_reshaper: ^2.1.2
+  bidi: ^1.0.1
 
 dev_dependencies:
   flutter_test:
