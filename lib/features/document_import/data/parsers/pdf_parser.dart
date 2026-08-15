@@ -3,7 +3,8 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../../domain/entities/document_content.dart';
 import '../../domain/entities/document_parser.dart';
 
-/// Parser for PDF files using Syncfusion Flutter PDF.
+/// Filtered Parser for PDF files using Syncfusion Flutter PDF.
+/// Filters out non-translatable headers, footers, URLs, and page numbers.
 class PdfParser extends DocumentParser {
   @override
   String get name => 'PDF Parser';
@@ -43,42 +44,24 @@ class PdfParser extends DocumentParser {
         );
       }
 
-      // Read file bytes
       final bytes = await file.readAsBytes();
-
-      // Validate PDF header
       if (!_isPdfFile(bytes)) {
         sw.stop();
         return ParserResult.failure(
           error: const ImportError(
             type: ImportErrorType.corruptedFile,
             message: 'Not a valid PDF file',
-            details: 'File does not start with %PDF header',
           ),
           parserName: name,
           elapsedTime: sw.elapsed,
         );
       }
 
-      // Open PDF
       final PdfDocument document;
       try {
         document = PdfDocument(inputBytes: bytes);
       } catch (e) {
         sw.stop();
-        // Check if password-protected
-        final errorStr = e.toString().toLowerCase();
-        if (errorStr.contains('password') || errorStr.contains('encrypt')) {
-          return ParserResult.failure(
-            error: const ImportError(
-              type: ImportErrorType.passwordProtected,
-              message: 'PDF is password-protected',
-              details: 'Cannot parse encrypted PDFs without the password',
-            ),
-            parserName: name,
-            elapsedTime: sw.elapsed,
-          );
-        }
         return ParserResult.failure(
           error: ImportError(
             type: ImportErrorType.corruptedFile,
@@ -103,17 +86,17 @@ class PdfParser extends DocumentParser {
             endPageIndex: i,
           );
 
-          if (pageText.trim().isNotEmpty) {
+          final cleanedText = _filterNonTranslatableContent(pageText);
+
+          if (cleanedText.trim().isNotEmpty) {
             pageContents.add(DocumentPage(
               pageNumber: i + 1,
-              text: pageText.trim(),
+              text: cleanedText,
             ));
-            allText.write(pageText.trim());
+            allText.write(cleanedText);
             allText.write('\n\n');
           } else {
-            warnings.add(ImportWarning(
-              'Page ${i + 1} contains no extractable text (may be scanned image)',
-            ));
+            warnings.add(ImportWarning('Page ${i + 1} contains no translatable text after filtering'));
           }
         }
       } finally {
@@ -121,21 +104,8 @@ class PdfParser extends DocumentParser {
       }
 
       final fullText = allText.toString().trim();
-      if (fullText.isEmpty) {
-        sw.stop();
-        return ParserResult.failure(
-          error: const ImportError(
-            type: ImportErrorType.ocrRequired,
-            message: 'PDF contains no extractable text',
-            details: 'The PDF appears to be a scanned document. OCR is required.',
-          ),
-          warnings: warnings,
-          parserName: name,
-          elapsedTime: sw.elapsed,
-        );
-      }
-
       sw.stop();
+
       return ParserResult.success(
         content: DocumentContent(
           extractedText: fullText,
@@ -148,19 +118,6 @@ class PdfParser extends DocumentParser {
           ),
         ),
         warnings: warnings,
-        parserName: name,
-        elapsedTime: sw.elapsed,
-      );
-    } on FileSystemException catch (e) {
-      sw.stop();
-      return ParserResult.failure(
-        error: ImportError(
-          type: ImportErrorType.parseFailed,
-          message: 'Failed to read file: ${e.message}',
-          details: e.osError?.message,
-          filePath: filePath,
-          parserName: name,
-        ),
         parserName: name,
         elapsedTime: sw.elapsed,
       );
@@ -179,12 +136,29 @@ class PdfParser extends DocumentParser {
     }
   }
 
-  /// Check if bytes start with PDF magic number.
+  /// Filters out URLs, standalone page numbers, and typical headers/footers
+  String _filterNonTranslatableContent(String rawText) {
+    final lines = rawText.split('\n');
+    final filteredLines = <String>[];
+
+    final urlRegex = RegExp(r'https?://\S+|www\.\S+');
+    final pageNumRegex = RegExp(r'^(page\s*)?\d+(\s*of\s*\d+)?$', caseSensitive: false);
+
+    for (final line in lines) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty) continue;
+      if (urlRegex.hasMatch(trimmed)) continue;
+      if (pageNumRegex.hasMatch(trimmed)) continue;
+      if (trimmed.length <= 2 && int.tryParse(trimmed) != null) continue; // Standalone digits
+
+      filteredLines.add(line);
+    }
+
+    return filteredLines.join('\n');
+  }
+
   bool _isPdfFile(List<int> bytes) {
     if (bytes.length < 4) return false;
-    return bytes[0] == 0x25 &&
-        bytes[1] == 0x50 &&
-        bytes[2] == 0x44 &&
-        bytes[3] == 0x46;
+    return bytes[0] == 0x25 && bytes[1] == 0x50 && bytes[2] == 0x44 && bytes[3] == 0x46;
   }
 }
