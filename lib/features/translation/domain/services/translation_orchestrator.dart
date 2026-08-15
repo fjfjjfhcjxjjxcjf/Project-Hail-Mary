@@ -1,22 +1,21 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:math' as math;
 import 'package:logger/logger.dart';
 import '../entities/translation_job.dart';
 import '../entities/ai_provider.dart';
 import '../../data/sources/provider_data_source.dart';
 import '../services/translation_memory_service.dart';
 
-/// Orchestrates parallel translation for performance.
+/// Orchestrates parallel translation with Exponential Backoff for resilience.
 class TranslationOrchestrator {
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
   final ProviderDataSource _dataSource;
   final TranslationMemoryService? _memoryService;
 
   TranslationOrchestrator(this._dataSource, {TranslationMemoryService? memoryService})
-      // ignore: prefer_initializing_formals
       : _memoryService = memoryService;
 
-  /// Translate multiple chunks in parallel.
   Future<List<TranslatedChunk>> translateParallel({
     required List<TranslatedChunk> chunks,
     required AiProvider provider,
@@ -36,62 +35,63 @@ class TranslationOrchestrator {
 
       futures.add(semaphore.acquire().then((_) async {
         try {
-          // Check translation memory first
           if (_memoryService != null) {
-            final cached = await _memoryService.getCached(
-              sourceText: chunk.originalText,
-              sourceLang: sourceLang,
-              targetLang: targetLang,
+            final cached = await _memoryService!.getCached(
+              sourceText: chunk.originalText, sourceLang: sourceLang, targetLang: targetLang,
             );
             if (cached != null) {
               completedChunks[index] = TranslatedChunk(
-                id: chunk.id,
-                index: chunk.index,
-                originalText: chunk.originalText,
-                translatedText: cached,
-                isComplete: true,
+                id: chunk.id, index: chunk.index, originalText: chunk.originalText,
+                translatedText: cached, isComplete: true,
               );
               onProgress?.call(completedChunks.length, chunks.length);
               return;
             }
           }
 
-          // Translate the chunk
-          final translated = await _dataSource.translate(
-            text: chunk.originalText,
-            sourceLang: sourceLang,
-            targetLang: targetLang,
-            provider: provider,
-          );
+          // Exponential Backoff Retry Logic
+          int retries = 0;
+          const int maxRetries = 5;
+          String translated = '';
+          bool success = false;
 
-          // Cache the translation
-          if (_memoryService != null) {
-            await _memoryService.cache(
-              sourceText: chunk.originalText,
-              sourceLang: sourceLang,
-              targetLang: targetLang,
-              translation: translated,
+          while (!success && retries <= maxRetries) {
+            try {
+              translated = await _dataSource.translate(
+                text: chunk.originalText, sourceLang: sourceLang, targetLang: targetLang, provider: provider,
+              );
+              success = true;
+            } catch (e) {
+              final errorStr = e.toString().toLowerCase();
+              if (errorStr.contains('429') || errorStr.contains('503') || errorStr.contains('timeout')) {
+                retries++;
+                if (retries > maxRetries) rethrow;
+                final delaySeconds = math.pow(2, retries).toInt();
+                _logger.w('[Rate Limit/Network Error] Retrying chunk $index in $delaySeconds seconds (Attempt $retries/$maxRetries)...');
+                await Future.delayed(Duration(seconds: delaySeconds));
+              } else {
+                rethrow; // Fatal error, do not retry
+              }
+            }
+          }
+
+          if (_memoryService != null && success) {
+            await _memoryService!.cache(
+              sourceText: chunk.originalText, sourceLang: sourceLang, targetLang: targetLang, translation: translated,
             );
           }
 
           completedChunks[index] = TranslatedChunk(
-            id: chunk.id,
-            index: chunk.index,
-            originalText: chunk.originalText,
-            translatedText: translated,
-            isComplete: true,
+            id: chunk.id, index: chunk.index, originalText: chunk.originalText,
+            translatedText: translated, isComplete: true,
           );
-
           onProgress?.call(completedChunks.length, chunks.length);
+
         } catch (e) {
-          _logger.e('Chunk $index translation failed: $e');
+          _logger.e('Chunk $index translation failed permanently: $e');
           completedChunks[index] = TranslatedChunk(
-            id: chunk.id,
-            index: chunk.index,
-            originalText: chunk.originalText,
-            translatedText: '[Translation failed: $e]',
-            isComplete: false,
-            errorMessage: e.toString(),
+            id: chunk.id, index: chunk.index, originalText: chunk.originalText,
+            translatedText: '[Translation failed: $e]', isComplete: false, errorMessage: e.toString(),
           );
           onProgress?.call(completedChunks.length, chunks.length);
         } finally {
@@ -101,14 +101,11 @@ class TranslationOrchestrator {
     }
 
     await Future.wait(futures);
-
-    // Sort by index and return
     final sortedKeys = completedChunks.keys.toList()..sort();
     return sortedKeys.map((k) => completedChunks[k]!).toList();
   }
 }
 
-/// Simple semaphore for limiting concurrent operations.
 class _Semaphore {
   final int _maxCount;
   int _currentCount = 0;
@@ -121,7 +118,6 @@ class _Semaphore {
       _currentCount++;
       return Future.value();
     }
-
     final completer = Completer<void>();
     _queue.add(_CompleterWrapper(completer));
     return completer.future;
