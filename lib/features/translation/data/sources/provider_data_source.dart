@@ -176,41 +176,55 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
       return _translateWithGoogleFree(text, sourceLang, targetLang);
     }
 
-    final client = _buildClient(provider);
-    try {
-      final response = await client.post<Map<String, dynamic>>('/chat/completions', data: {
-        'model': provider.selectedModel,
-        'messages': [
-          {
-            'role': 'system',
-            'content': 'Translate from $sourceLang to $targetLang. Preserve formatting and tone.',
-          },
-          {
-            'role': 'user',
-            'content': text,
-          },
-        ],
-        'temperature': temperature ?? 0.7,
-        'max_tokens': maxTokens ?? 4096,
-      });
+    const int maxRetries = 3;
+    Duration delay = const Duration(seconds: 2);
 
-      final data = response.data;
-      if (data == null) throw Exception('Empty response');
+    for (int attempt = 1; attempt <= maxRetries; attempt++) {
+      final client = _buildClient(provider);
+      try {
+        final response = await client.post<Map<String, dynamic>>('/chat/completions', data: {
+          'model': provider.selectedModel,
+          'messages': [
+            {
+              'role': 'system',
+              'content': 'Translate from $sourceLang to $targetLang. Preserve formatting and tone.',
+            },
+            {
+              'role': 'user',
+              'content': text,
+            },
+          ],
+          'temperature': temperature ?? 0.7,
+          'max_tokens': maxTokens ?? 4096,
+        });
 
-      final choices = data['choices'] as List? ?? [];
-      if (choices.isEmpty) throw Exception('No choices in response');
+        final data = response.data;
+        if (data == null) throw Exception('Empty response');
 
-      final message = choices[0]['message'];
-      if (message is! Map) throw Exception('Invalid message format');
+        final choices = data['choices'] as List? ?? [];
+        if (choices.isEmpty) throw Exception('No choices in response');
 
-      final content = message['content'] as String? ?? '';
-      return content;
-    } on DioException catch (e) {
-      _logger.e('Translate error: ${e.message}');
-      throw mapDioException(e);
-    } finally {
-      client.dispose();
+        final message = choices[0]['message'];
+        if (message is! Map) throw Exception('Invalid message format');
+
+        final content = message['content'] as String? ?? '';
+        return content;
+      } on DioException catch (e) {
+        final statusCode = e.response?.statusCode;
+        // Check for rate limit (429) or server error (503 / 502 / 500)
+        if ((statusCode == 429 || (statusCode != null && statusCode >= 500)) && attempt < maxRetries) {
+          _logger.w('API error $statusCode encountered. Retrying in ${delay.inSeconds}s (Attempt $attempt/$maxRetries)...');
+          await Future.delayed(delay);
+          delay *= 2; // Exponential backoff
+          continue;
+        }
+        _logger.e('Translate error: ${e.message}');
+        throw mapDioException(e);
+      } finally {
+        client.dispose();
+      }
     }
+    throw Exception('Translation failed after $maxRetries attempts due to network/rate-limit errors.');
   }
 
   /// Translate using Google Free API (no API key required)
