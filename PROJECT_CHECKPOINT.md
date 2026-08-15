@@ -8,19 +8,18 @@
 
 ## 🎯 Recent Milestones Completed
 
-### Calibre-Style Batched Translation & DOM Block Isolation
-1. **`LayoutTranslationPipeline` (`lib/features/document_import/domain/services/layout_translation_pipeline.dart`)**:
-   - Implemented context-aware batched translation using block separators (`---BLOCK---`).
-   - Drastically reduces LLM API calls and maintains context across paragraphs on each page.
-   - **Commit:** `ae1d8c9` (pushed to `origin main`).
+### Enterprise-Grade Resilience & Crash Recovery
+1. **`TranslationOrchestrator` (`lib/features/translation/domain/services/translation_orchestrator.dart`)**:
+   - Implemented exponential backoff retry logic (up to 5 attempts with `math.pow(2, retries)` delay) for network errors, rate limits (`429`), and server errors (`503`).
+   - **Commit:** `bb288e8` (pushed to `origin main`).
 
-2. **`EpubParser` (`lib/features/document_import/data/parsers/epub_parser.dart`)**:
-   - Updated `_extractTextFromElement` to perform Calibre-style DOM isolation.
-   - Isolates non-translatable tags (`script`, `style`, `head`, `meta`, `link`, `nav`) and maintains paragraph boundary spacing (`\n\n`) to prevent DOM structural collapse.
-   - **Commit:** `09907c8` (pushed to `origin main`).
+2. **`TranslationQueueService` (`lib/core/queue/translation_queue_service.dart`)**:
+   - Implemented local JSON state persistence (`translation_queue_state.json`) for crash recovery.
+   - Automatically restores queue state and re-queues tasks that were running during an unexpected app termination or restart.
+   - **Commit:** `bb288e8` (pushed to `origin main`).
 
 ---
 
 ## 🚀 Next Steps / Plan
-1. Validate end-to-end Manga page typesetting with the native Android `TextPaint` engine.
-2. Verify batch translation output on large multi-chapter EPUB and PDF documents.
+1. Final verification of end-to-end document import, batched translation, and state persistence.
+2. Monitor background tasks and rate-limiting resilience in production.
