@@ -4,6 +4,8 @@ import '../../domain/entities/ai_provider.dart';
 import '../../../../core/errors/error_handler.dart';
 import '../../../../core/network/api_client.dart';
 import '../../domain/services/ai_provider_interface.dart';
+import '../../domain/services/profile_engine.dart';
+import '../../domain/services/prompt_template_engine.dart';
 
 abstract class ProviderDataSource {
   Future<List<String>> fetchModels(AiProvider provider);
@@ -14,6 +16,7 @@ abstract class ProviderDataSource {
     required String sourceLang,
     required String targetLang,
     required AiProvider provider,
+    required TranslationProfileConfig profile,
     String? glossaryId,
     double? temperature,
     int? maxTokens,
@@ -167,6 +170,7 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
     required String sourceLang,
     required String targetLang,
     required AiProvider provider,
+    required TranslationProfileConfig profile,
     String? glossaryId,
     double? temperature,
     int? maxTokens,
@@ -182,19 +186,26 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
     for (int attempt = 1; attempt <= maxRetries; attempt++) {
       final client = _buildClient(provider);
       try {
+        final systemPrompt = PromptTemplateEngine.buildSystemPrompt(
+          contentType: 'novels',
+          sourceLang: sourceLang,
+          targetLang: targetLang,
+          profile: profile,
+        );
+
         final response = await client.post<Map<String, dynamic>>('/chat/completions', data: {
           'model': provider.selectedModel,
           'messages': [
             {
               'role': 'system',
-              'content': 'Translate from $sourceLang to $targetLang. Preserve formatting and tone.',
+              'content': systemPrompt,
             },
             {
               'role': 'user',
               'content': text,
             },
           ],
-          'temperature': temperature ?? 0.7,
+          'temperature': temperature ?? profile.defaultTemperature,
           'max_tokens': maxTokens ?? 4096,
         });
 

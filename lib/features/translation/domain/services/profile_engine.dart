@@ -19,23 +19,27 @@ class TranslationProfileConfig {
   final bool reviewTranslation;
   final String terminologyStrategy; // strict, relaxed, adaptive
   final Map<String, String> styleGuidelines;
+  
+  // NEW: Enterprise AI Feature Flags
+  final bool enableAiFootnotes;
+  final bool enableBilingualMode;
+  final bool generateAiSummary;
+  final String localizationLevel; // e.g., 'literal', 'fluent', 'localized'
 
   const TranslationProfileConfig({
-    required this.id,
-    required this.name,
-    required this.description,
-    this.icon = '📖',
-    required this.systemPrompt,
-    this.userPromptPrefix = '',
-    this.userPromptSuffix = '',
-    this.defaultTemperature = 0.3,
-    this.defaultChunkSize = 2000,
-    this.preserveFormatting = true,
-    this.enforceGlossary = true,
-    this.useContextAwareness = true,
-    this.reviewTranslation = false,
-    this.terminologyStrategy = 'adaptive',
+    required this.id, required this.name, required this.description,
+    this.icon = '📖', required this.systemPrompt, this.userPromptPrefix = '',
+    this.userPromptSuffix = '', this.defaultTemperature = 0.3,
+    this.defaultChunkSize = 2000, this.preserveFormatting = true,
+    this.enforceGlossary = true, this.useContextAwareness = true,
+    this.reviewTranslation = false, this.terminologyStrategy = 'adaptive',
     this.styleGuidelines = const {},
+    
+    // Default to false to keep it white-label and optional
+    this.enableAiFootnotes = false,
+    this.enableBilingualMode = false,
+    this.generateAiSummary = false,
+    this.localizationLevel = 'fluent', 
   });
 }
 
