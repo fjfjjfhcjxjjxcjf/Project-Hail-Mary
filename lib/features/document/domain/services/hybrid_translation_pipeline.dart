@@ -36,6 +36,7 @@ class StageResult {
 
 /// Hybrid Translation Pipeline.
 /// Supports multiple providers in one workflow.
+@Deprecated('Use LayoutTranslationPipeline in features/document_import instead')
 class HybridTranslationPipeline {
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
   final SmartProviderRouter _router;
