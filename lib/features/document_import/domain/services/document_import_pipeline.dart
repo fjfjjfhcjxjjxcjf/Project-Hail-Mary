@@ -10,33 +10,19 @@ import '../../data/parsers/epub_parser.dart';
 import '../../data/parsers/docx_parser.dart';
 import '../../data/parsers/comic_parser.dart';
 
-/// Progress callback for import operations.
 typedef ImportProgressCallback = void Function(ImportProgress progress);
 
-/// Current progress of an import operation.
 class ImportProgress {
-  final int currentPage;
-  final int totalPages;
+  final int currentPage, totalPages;
   final String statusMessage;
-
-  const ImportProgress({
-    required this.currentPage,
-    required this.totalPages,
-    required this.statusMessage,
-  });
-
-  double get fraction => totalPages > 0 ? currentPage / totalPages : 0.0;
-  bool get isComplete => currentPage >= totalPages && totalPages > 0;
+  const ImportProgress({required this.currentPage, required this.totalPages, required this.statusMessage});
 }
 
-/// Central pipeline that routes files to the correct parser.
-/// Supports progress reporting and cancellation.
 class DocumentImportPipeline {
-  final ParserRegistry _registry;
-
+  final ParserRegistry _registry = ParserRegistry();
   CancellationToken? _activeToken;
 
-  DocumentImportPipeline() : _registry = ParserRegistry() {
+  DocumentImportPipeline() {
     _registry.register(TxtParser());
     _registry.register(PdfParser());
     _registry.register(EpubParser());
@@ -44,152 +30,42 @@ class DocumentImportPipeline {
     _registry.register(ComicParser());
   }
 
-  ParserRegistry get registry => _registry;
-
-  List<String> get supportedExtensions => _registry.supportedExtensions;
-
-  bool isSupported(String extension) {
-    final ext = extension.toLowerCase();
-    final format = FileTypeDetector.extToFormat[ext];
-    return format != null && _registry.supports(format);
-  }
-
-  /// Import a document with optional progress and cancellation.
-  Future<ParserResult> importDocument(
-    String filePath, {
-    ImportProgressCallback? onProgress,
-    CancellationToken? token,
-  }) async {
+  Stream<ParserResult> importDocumentStream(String filePath, {ImportProgressCallback? onProgress, CancellationToken? token}) async* {
+    _activeToken = token;
     final stopwatch = Stopwatch()..start();
-
-    if (filePath.isEmpty) {
+    if (filePath.isEmpty || !(await File(filePath).exists())) {
       stopwatch.stop();
-      return ParserResult.failure(
-        error: const ImportError(
-          type: ImportErrorType.fileNotFound,
-          message: 'No file path provided',
-        ),
-        parserName: 'pipeline',
-        elapsedTime: stopwatch.elapsed,
-      );
+      yield ParserResult.failure(error: const ImportError(type: ImportErrorType.fileNotFound, message: 'Invalid file'), parserName: 'pipeline', elapsedTime: stopwatch.elapsed);
+      return;
     }
 
     final detection = await _registry.detectFileType(filePath);
-    if (detection.confidence == DetectionConfidence.none) {
-      stopwatch.stop();
-      return ParserResult.failure(
-        error: ImportError(
-          type: ImportErrorType.unsupportedFormat,
-          message: 'Unable to determine file type: ${filePath.split('.').last}',
-          filePath: filePath,
-        ),
-        parserName: 'pipeline',
-        elapsedTime: stopwatch.elapsed,
-      );
-    }
-
     final parser = _registry.findParser(detection.detectedFormat);
     if (parser == null) {
       stopwatch.stop();
-      return ParserResult.failure(
-        error: ImportError(
-          type: ImportErrorType.unsupportedFormat,
-          message: 'No parser for format: ${detection.detectedFormat}',
-          filePath: filePath,
-        ),
-        parserName: 'pipeline',
-        elapsedTime: stopwatch.elapsed,
-      );
+      yield ParserResult.failure(error: ImportError(type: ImportErrorType.unsupportedFormat, message: 'No parser'), parserName: 'pipeline', elapsedTime: stopwatch.elapsed);
+      return;
     }
-
-    if (token?.isCancelled == true) {
-      stopwatch.stop();
-      return ParserResult.failure(
-        error: const ImportError(
-          type: ImportErrorType.cancelled,
-          message: 'Import cancelled by user',
-        ),
-        parserName: parser.name,
-        elapsedTime: stopwatch.elapsed,
-      );
-    }
-
-    final file = File(filePath);
-    if (!await file.exists()) {
-      stopwatch.stop();
-      return ParserResult.failure(
-        error: ImportError(
-          type: ImportErrorType.fileNotFound,
-          message: 'File not found',
-          filePath: filePath,
-        ),
-        parserName: parser.name,
-        elapsedTime: stopwatch.elapsed,
-      );
-    }
-
-    final fileSize = await file.length();
-    if (fileSize == 0) {
-      stopwatch.stop();
-      return ParserResult.failure(
-        error: ImportError(
-          type: ImportErrorType.fileEmpty,
-          message: 'File is empty',
-          filePath: filePath,
-        ),
-        parserName: parser.name,
-        elapsedTime: stopwatch.elapsed,
-      );
-    }
-
-    onProgress?.call(ImportProgress(
-      currentPage: 0,
-      totalPages: 0,
-      statusMessage: 'Parsing ${detection.detectedFormat.toUpperCase()}...',
-    ));
 
     try {
       final result = await parser.parse(filePath);
       stopwatch.stop();
-
-      if (result.isSuccess) {
-        return ParserResult.success(
-          content: result.content,
-          warnings: result.warnings,
-          parserName: parser.name,
-          elapsedTime: stopwatch.elapsed,
-        );
+      if (_activeToken?.isCancelled == true) {
+        yield ParserResult.failure(error: const ImportError(type: ImportErrorType.cancelled, message: 'Cancelled'), parserName: parser.name, elapsedTime: stopwatch.elapsed);
       } else {
-        return ParserResult.failure(
-          error: result.error,
-          warnings: result.warnings,
-          parserName: parser.name,
-          elapsedTime: stopwatch.elapsed,
-        );
+        yield result;
       }
     } catch (e) {
       stopwatch.stop();
-      return ParserResult.failure(
-        error: ImportError(
-          type: ImportErrorType.parseFailed,
-          message: '${parser.name} failed: $e',
-          filePath: filePath,
-          parserName: parser.name,
-        ),
-        parserName: parser.name,
-        elapsedTime: stopwatch.elapsed,
-      );
+      yield ParserResult.failure(error: ImportError(type: ImportErrorType.parseFailed, message: 'Parse failed: $e'), parserName: parser.name, elapsedTime: stopwatch.elapsed);
     }
   }
 
-  void cancelActiveImport() {
-    _activeToken?.cancel();
-  }
+  void cancelActiveImport() => _activeToken?.cancel();
 }
 
 class CancellationToken {
   bool _cancelled = false;
   bool get isCancelled => _cancelled;
   void cancel() => _cancelled = true;
-  void reset() => _cancelled = false;
 }
