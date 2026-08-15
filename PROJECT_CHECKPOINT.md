@@ -8,19 +8,16 @@
 
 ## 🎯 Recent Milestones Completed
 
-### RTL Arabic Shaping/Bidi & Glossary Extraction
-1. **`pubspec.yaml`**:
-   - Added dependencies: `arabic_reshaper: ^2.1.2` and `bidi: ^1.0.1`.
-2. **`LayoutExporter` (`lib/features/document_import/domain/services/layout_exporter.dart`)**:
-   - Integrated Arabic reshaping (`ArabicReshaper.reshape`) and bidirectional text algorithm (`Bidi.bidi`) to resolve blank PDF exports and reversed character rendering.
-   - Configured `PdfTextDirection.rightToLeft` and font loading from assets (`Vazirmatn`, `NotoSansArabic`).
-3. **`TranslationMemoryService` (`lib/features/translation/domain/services/translation_memory_service.dart`)**:
-   - Added `isGlossaryTerm` flag to `TmEntry`.
-   - Added `getGlossaryTerms(sourceLang, targetLang)` method to extract glossary pairs and character names for prompt injection.
-- **Commit:** `c8e182d` (pushed to `origin main`).
+### Dynamic AI Feature Flags & Prompt Engine Refactoring
+1. **`TranslationProfileConfig` (`lib/features/translation/domain/services/profile_engine.dart`)**:
+   - Added enterprise AI feature flags (`enableAiFootnotes`, `enableBilingualMode`, `generateAiSummary`, `localizationLevel`), defaulting to optional/false to preserve white-label architecture.
+2. **`PromptTemplateEngine` (`lib/features/translation/domain/services/prompt_template_engine.dart`)**:
+   - Updated `buildSystemPrompt` to dynamically inject rules for bilingual mode, footnotes format (`[FOOTNOTE: term - explanation]`), and localization level based on `TranslationProfileConfig`.
+3. **`ProviderDataSource` (`lib/features/translation/data/sources/provider_data_source.dart`)**:
+   - Updated `translate` method signature and API call payload to accept `TranslationProfileConfig` and pass dynamic prompts into LLM requests.
+- **Commit:** `67244bb` (pushed to `origin main`).
 
 ---
 
 ## 🚀 Next Steps / Plan
-1. Validate PDF output rendering with bidirectional text.
-2. Inject glossary entries into LLM system prompts during translation jobs.
+1. End-to-end verification of dynamic prompt generation and optional AI enhancements.
