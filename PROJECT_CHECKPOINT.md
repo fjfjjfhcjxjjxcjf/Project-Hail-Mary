@@ -8,16 +8,17 @@
 
 ## 🎯 Recent Milestones Completed
 
-### Enterprise Manga Typesetting & Multi-Format Exporter
-1. **`MangaTypesetter` (`lib/features/manga/domain/services/manga_typesetter.dart`)**:
-   - Uses Flutter Canvas API to render translated text with outlines/strokes, rotation for SFX, and RTL support.
-2. **`MangaExporter` (`lib/features/manga/domain/services/manga_exporter.dart`)**:
-   - Handles multi-format packaging: CBZ, PDF, and raw images.
-- **Commit:** `dfb7eb6` (pushed to `origin main`).
+### AI Notes & Footnotes PDF Rendering
+1. **`LayoutExporter` (`lib/features/document_import/domain/services/layout_exporter.dart`)**:
+   - Added regex parsing for `[FOOTNOTE: term - explanation]` tags.
+   - Implemented dynamic bottom margin space reservation, divider line drawing, and numbered footnote rendering.
+   - Added support for generating an optional AI Foreword/Summary page at the start of the document.
+- **Commit:** `a17ebb4` (pushed to `origin main`).
 
 ---
 
 ## 🚀 Next Steps / Plan
-1. Integration and end-to-end testing of the complete Manga pipeline (OCR -> Translation -> Inpainting -> Typesetting -> Export).
+1. End-to-end integration testing of AI notes, glossary injection, and multi-format document/manga exports.
+
 
 
