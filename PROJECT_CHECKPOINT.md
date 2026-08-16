@@ -8,17 +8,16 @@
 
 ## 🎯 Recent Milestones Completed
 
-### AI Notes & Footnotes PDF Rendering
-1. **`LayoutExporter` (`lib/features/document_import/domain/services/layout_exporter.dart`)**:
-   - Added regex parsing for `[FOOTNOTE: term - explanation]` tags.
-   - Implemented dynamic bottom margin space reservation, divider line drawing, and numbered footnote rendering.
-   - Added support for generating an optional AI Foreword/Summary page at the start of the document.
-- **Commit:** `a17ebb4` (pushed to `origin main`).
+### UI Settings & Prompt Editor Inspection
+1. **`PromptEditorScreen` (`lib/features/translation/presentation/screens/prompt_editor_screen.dart`)**:
+   - Inspected and reviewed the prompt template editor UI in preparation for adding enterprise AI toggles (`enableAiFootnotes`, `enableBilingualMode`, `generateAiSummary`, `localizationLevel`).
+- **Commit:** `fd11c66` (pushed to `origin main`).
 
 ---
 
 ## 🚀 Next Steps / Plan
-1. End-to-end integration testing of AI notes, glossary injection, and multi-format document/manga exports.
+1. Integrate enterprise AI feature switches and localization level dropdown into the prompt/translation settings UI.
+
 
 
 
