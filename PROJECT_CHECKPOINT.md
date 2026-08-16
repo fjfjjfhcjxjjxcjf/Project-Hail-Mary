@@ -1,23 +1,24 @@
 # PROJECT_CHECKPOINT.md — Project Hail Mary (DocLingo)
 
 ## Current Status: ✅ Active Development
-### Date: 2026-08-15
+### Date: 2026-08-16
 ### Repository: fjfjjfhcjxjjxcjf/Project-Hail-Mary
 
 ---
 
 ## 🎯 Recent Milestones Completed
 
-### Dynamic AI Feature Flags & Prompt Engine Refactoring
-1. **`TranslationProfileConfig` (`lib/features/translation/domain/services/profile_engine.dart`)**:
-   - Added enterprise AI feature flags (`enableAiFootnotes`, `enableBilingualMode`, `generateAiSummary`, `localizationLevel`), defaulting to optional/false to preserve white-label architecture.
-2. **`PromptTemplateEngine` (`lib/features/translation/domain/services/prompt_template_engine.dart`)**:
-   - Updated `buildSystemPrompt` to dynamically inject rules for bilingual mode, footnotes format (`[FOOTNOTE: term - explanation]`), and localization level based on `TranslationProfileConfig`.
-3. **`ProviderDataSource` (`lib/features/translation/data/sources/provider_data_source.dart`)**:
-   - Updated `translate` method signature and API call payload to accept `TranslationProfileConfig` and pass dynamic prompts into LLM requests.
-- **Commit:** `67244bb` (pushed to `origin main`).
+### Enterprise Manga Pipeline & Generative Inpainting Upgrade
+1. **`MangaRegion` (`lib/features/manga/domain/entities/manga_region.dart`)**:
+   - Added enterprise spatial and typographic metadata: `rotationAngle`, `isVertical`, `fontWeight`, and `inferredBackgroundPrompt`.
+2. **`MangaTranslationPipeline` (`lib/features/manga/domain/services/manga_translation_pipeline.dart`)**:
+   - Upgraded to handle format agnosticism (PDF, CBZ, images).
+   - Integrated `GenerativeInpainterClient` with robust fallback to local OpenCV for texture reconstruction and text removal.
+   - Set up structure for precise rotated and stylized typesetting.
+- **Commit:** `af92e49` (pushed to `origin main`).
 
 ---
 
 ## 🚀 Next Steps / Plan
-1. End-to-end verification of dynamic prompt generation and optional AI enhancements.
+1. End-to-end verification of manga region extraction and generative texture inpainting.
+
