@@ -18,6 +18,10 @@ class PromptTemplate with _$PromptTemplate {
     @Default([]) List<String> tags,
     required DateTime createdAt,
     DateTime? updatedAt,
+    @Default(false) bool enableAiFootnotes,
+    @Default(false) bool enableBilingualMode,
+    @Default(false) bool generateAiSummary,
+    @Default('fluent') String localizationLevel,
   }) = _PromptTemplate;
 
   factory PromptTemplate.fromJson(Map<String, dynamic> json) => _$PromptTemplateFromJson(json);

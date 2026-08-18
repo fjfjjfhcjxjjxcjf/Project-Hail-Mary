@@ -20,6 +20,12 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
   String _category = 'Custom';
   bool _isEditing = false;
 
+  // Enterprise AI Features State
+  bool _enableAiFootnotes = false;
+  bool _enableBilingualMode = false;
+  bool _generateAiSummary = false;
+  String _localizationLevel = 'fluent';
+
   @override
   void initState() {
     super.initState();
@@ -41,6 +47,12 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
             _userCtrl.text = template.userPromptTemplate;
             _temperature = template.temperature;
             _category = template.category;
+            
+            // Map enterprise features
+            _enableAiFootnotes = template.enableAiFootnotes;
+            _enableBilingualMode = template.enableBilingualMode;
+            _generateAiSummary = template.generateAiSummary;
+            _localizationLevel = template.localizationLevel;
           });
         }
       });
@@ -184,6 +196,52 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
             ),
           ),
           const SizedBox(height: 16),
+          // Enterprise AI Features Section
+          const Text('Advanced Publishing Features', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Card(
+            elevation: 0,
+            shape: RoundedRectangleBorder(side: BorderSide(color: colorScheme.outlineVariant), borderRadius: BorderRadius.circular(12)),
+            child: Column(
+              children: [
+                SwitchListTile(
+                  title: const Text('Smart AI Footnotes'),
+                  subtitle: const Text('Auto-generate footnotes for cultural references and complex terms.'),
+                  value: _enableAiFootnotes,
+                  onChanged: (v) => setState(() => _enableAiFootnotes = v),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  title: const Text('Bilingual Mode'),
+                  subtitle: const Text('Render output with both original and translated text side-by-side.'),
+                  value: _enableBilingualMode,
+                  onChanged: (v) => setState(() => _enableBilingualMode = v),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  title: const Text('Generate AI Foreword'),
+                  subtitle: const Text('Automatically write a professional summary and foreword page.'),
+                  value: _generateAiSummary,
+                  onChanged: (v) => setState(() => _generateAiSummary = v),
+                ),
+                const Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: DropdownButtonFormField<String>(
+                    value: _localizationLevel,
+                    items: const [
+                      DropdownMenuItem(value: 'literal', child: Text('Literal (Strictly accurate)')),
+                      DropdownMenuItem(value: 'fluent', child: Text('Fluent (Natural reading)')),
+                      DropdownMenuItem(value: 'localized', child: Text('Localized (Culturally adapted)')),
+                    ],
+                    onChanged: (v) => setState(() => _localizationLevel = v ?? 'fluent'),
+                    decoration: const InputDecoration(labelText: 'Localization Level', border: OutlineInputBorder()),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 32),
           const Text('User Prompt Template', style: TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
           Text(
@@ -248,7 +306,7 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
     }
 
     final template = PromptTemplate(
-      id: widget.templateId ?? '',
+      id: widget.templateId ?? DateTime.now().millisecondsSinceEpoch.toString(),
       name: _nameCtrl.text,
       description: _descCtrl.text,
       systemPrompt: _systemCtrl.text,
@@ -256,6 +314,10 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
       temperature: _temperature,
       category: _category,
       createdAt: DateTime.now(),
+      enableAiFootnotes: _enableAiFootnotes,
+      enableBilingualMode: _enableBilingualMode,
+      generateAiSummary: _generateAiSummary,
+      localizationLevel: _localizationLevel,
     );
 
     if (widget.templateId != null) {
