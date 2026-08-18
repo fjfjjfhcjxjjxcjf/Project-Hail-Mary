@@ -8,12 +8,11 @@
 
 ## 🎯 Recent Milestones Completed
 
-### Smart Dashboard & Real-time Queue Terminal
-1. **`TranslationScreen` (`lib/features/translation/presentation/screens/translation_screen.dart`)**:
-   - Upgraded main dashboard UI to support Enterprise Smart File Routing (`.cbz`, `.zip`, images, docs).
-   - Integrated dynamic profile selection from `PromptTemplatesProvider`.
-   - Added real-time Queue Terminal progress monitor.
-- **Commit:** `2739737` (pushed to `origin main`).
+### Glossary Management Loop & UI
+1. **`GlossaryManagementScreen` (`lib/features/translation/presentation/screens/glossary_management_screen.dart`) & Provider (`lib/features/translation/presentation/providers/glossary_provider.dart`)**:
+   - Inspected glossary management UI and state provider.
+   - Fully supports adding, editing, and deleting strict terminology rules and glossary entries.
+- **Commit:** `ca91fb6` (pushed to `origin main`).
 
 ---
 
