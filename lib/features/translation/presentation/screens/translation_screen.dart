@@ -16,6 +16,8 @@ import '../providers/translation_job_provider.dart';
 import '../providers/ai_providers_provider.dart';
 import '../providers/prompt_templates_provider.dart';
 import '../../data/services/export_service.dart';
+import '../../../subtitles/domain/services/subtitle_pipeline.dart';
+import '../providers/translation_orchestrator_provider.dart';
 
 class TranslationScreen extends ConsumerStatefulWidget {
   const TranslationScreen({super.key});
@@ -63,13 +65,17 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
     _loadedFileName = fileName;
     final ext = filePath.split('.').last.toLowerCase();
+    
     final imageExtensions = ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'tiff'];
     final mangaExtensions = ['cbz', 'zip'];
+    final subtitleExtensions = ['srt']; // NEW: Subtitle support
 
     if (mangaExtensions.contains(ext)) {
       _importManga(filePath);
     } else if (imageExtensions.contains(ext)) {
       _extractTextFromImage(filePath);
+    } else if (subtitleExtensions.contains(ext)) {
+      _importSubtitle(filePath); // NEW: Route to subtitle pipeline
     } else {
       _importDocument(filePath);
     }
@@ -95,12 +101,12 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
       final result = await pipeline.importDocument(filePath);
 
       if (result.isError) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import failed: \${result.error!.message}')));
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import failed: ${result.error!.message}')));
         return;
       }
       _sourceTextController.text = result.content!.extractedText;
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import error: \$e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import error: $e')));
     } finally {
       if (mounted) setState(() => _loadingFile = false);
     }
@@ -110,6 +116,60 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     setState(() => _loadingFile = true);
     await Future.delayed(const Duration(milliseconds: 500));
     if (mounted) setState(() => _loadingFile = false);
+  }
+
+  // NEW: Subtitle Import Handler
+  Future<void> _importSubtitle(String filePath) async {
+    setState(() => _loadingFile = true);
+    try {
+      if (_selectedProfile == null || _selectedProviderId == null) {
+        throw Exception('Please select a Translation Profile and AI Engine first.');
+      }
+      
+      final activeProviders = ref.read(activeProvidersProvider);
+      final provider = activeProviders.firstWhere((p) => p.id == _selectedProviderId);
+      final orchestrator = ref.read(translationOrchestratorProvider);
+
+      final pipeline = SubtitlePipeline(orchestrator);
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Processing Subtitle: $_loadedFileName...')),
+        );
+      }
+
+      final newPath = await pipeline.processSrtFile(
+        filePath: filePath,
+        sourceLang: _sourceLanguage,
+        targetLang: _targetLanguage,
+        aiProvider: provider,
+        profileId: _selectedProfile!.id,
+      );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Subtitle translated successfully! Saved to: $newPath'),
+            duration: const Duration(seconds: 5),
+            action: SnackBarAction(
+              label: 'OK',
+              onPressed: () {},
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Subtitle translation failed: $e'),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loadingFile = false);
+    }
   }
 
   void _translate() {
