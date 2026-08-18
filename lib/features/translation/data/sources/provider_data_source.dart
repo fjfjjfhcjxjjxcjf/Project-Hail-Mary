@@ -283,7 +283,7 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
     return translatedChunks.join();
   }
 
-  /// Single Google Translate request with retry logic
+  /// Single Google Translate request using the internal RPC Batchexecute API (Calibre Method)
   Future<String> _googleTranslateSingle(String text, String sourceCode, String targetCode) async {
     final client = Dio(BaseOptions(
       connectTimeout: const Duration(seconds: 15),
@@ -291,42 +291,68 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
     ));
 
     try {
-      final response = await client.get(
-        'https://translate.googleapis.com/translate_a/single',
-        queryParameters: {
-          'client': 'gtx',
-          'sl': sourceCode,
-          'tl': targetCode,
-          'dt': 't',
-          'q': text,
-        },
+      // 1. Construct the inner payload array
+      final innerArray = [
+        [text, sourceCode, targetCode, true],
+        [1] // [1] preserves basic formatting
+      ];
+      final innerJson = jsonEncode(innerArray);
+
+      // 2. Construct the outer Batchexecute envelope
+      final outerArray = [
+        [
+          ["MkEWBc", innerJson, null, "generic"]
+        ]
+      ];
+      final outerJson = jsonEncode(outerArray);
+
+      // 3. Send the request as form URL-encoded
+      final response = await client.post(
+        'https://translate.google.com/_/TranslateWebserverUi/data/batchexecute',
+        data: 'f.req=${Uri.encodeComponent(outerJson)}',
         options: Options(
           headers: {
+            'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8',
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
             'Accept': '*/*',
-            'Accept-Language': 'en-US,en;q=0.9',
           },
         ),
       );
 
-      if (response.data is List) {
-        final List<dynamic> data = response.data;
-        if (data.isNotEmpty && data[0] is List) {
-          final translations = data[0] as List;
-          return translations
-              .where((item) => item != null && item[0] != null)
-              .map((item) => item[0].toString())
-              .join();
+      // 4. Clean the anti-hijacking prefix )]}'
+      final rawData = response.data.toString();
+      final cleanData = rawData.replaceFirst(RegExp(r"^\)\]\}'\s*"), '');
+
+      // 5. Parse the deeply nested JSON response
+      final parsedOuter = jsonDecode(cleanData) as List;
+      final innerPayloadString = parsedOuter[0][2] as String;
+      final parsedInner = jsonDecode(innerPayloadString) as List;
+
+      // 6. Extract the translated segments robustly
+      final buffer = StringBuffer();
+      
+      try {
+        final segments = parsedInner[1][0][0][5] as List;
+        for (final segment in segments) {
+          if (segment != null && segment is List && segment.isNotEmpty) {
+            buffer.write(segment[0].toString());
+          }
         }
+      } catch (e) {
+        // Fallback for extremely short texts or alternative JSON structures
+        buffer.write(parsedInner[1][0][0][0].toString());
       }
 
-      throw Exception('Invalid response format from Google Translate');
+      return buffer.toString().trim();
+    } catch (e) {
+      _logger.e('Google RPC Batchexecute Error: $e');
+      throw Exception('Failed to parse Google RPC response. Engine structure may have changed.');
     } finally {
       client.close();
     }
   }
 
-  /// Split text into chunks respecting paragraph boundaries
+    /// Split text into chunks respecting paragraph boundaries
   List<String> _splitTextForGoogle(String text, int maxChunkSize) {
     if (text.length <= maxChunkSize) return [text];
 
