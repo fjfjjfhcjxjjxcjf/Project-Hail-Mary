@@ -1,5 +1,3 @@
-import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -101,12 +99,12 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
       final result = await pipeline.importDocument(filePath);
 
       if (result.isError) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import failed: ${result.error!.message}')));
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import failed: \${result.error!.message}')));
         return;
       }
       _sourceTextController.text = result.content!.extractedText;
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import error: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import error: \$e')));
     } finally {
       if (mounted) setState(() => _loadingFile = false);
     }
@@ -126,7 +124,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
         throw Exception('Please select a Translation Profile and AI Engine first.');
       }
       
-      final activeProviders = ref.read(activeProvidersProvider);
+      final activeProviders = ref.read(aiProvidersProvider);
       final provider = activeProviders.firstWhere((p) => p.id == _selectedProviderId);
       final orchestrator = ref.read(translationOrchestratorProvider);
 
@@ -149,7 +147,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Subtitle translated successfully! Saved to: $newPath'),
+            content: Text('Subtitle translated successfully! Saved to: \$newPath'),
             duration: const Duration(seconds: 5),
             action: SnackBarAction(
               label: 'OK',
@@ -162,7 +160,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Subtitle translation failed: $e'),
+            content: Text('Subtitle translation failed: \$e'),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
@@ -176,7 +174,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     final text = _sourceTextController.text.trim();
     if (text.isEmpty || _selectedProfile == null) return;
 
-    final activeProviders = ref.read(activeProvidersProvider);
+    final activeProviders = ref.read(aiProvidersProvider);
     final providerId = _selectedProviderId ?? activeProviders.firstOrNull?.id;
     if (providerId == null) return;
 
@@ -193,7 +191,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
   Widget build(BuildContext context) {
     _initFromSettings();
     final colorScheme = Theme.of(context).colorScheme;
-    final activeProviders = ref.watch(activeProvidersProvider);
+    final activeProviders = ref.watch(aiProvidersProvider);
     final templates = ref.watch(promptTemplatesProvider);
     
     if (_selectedProfile == null && templates.isNotEmpty) {

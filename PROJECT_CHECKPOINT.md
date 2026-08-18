@@ -8,6 +8,14 @@
 
 ## 🎯 Recent Milestones Completed
 
+### Hybrid Memory System (`TranslationContextManager`)
+1. **`TranslationContextManager` (`lib/features/translation/domain/services/translation_context_manager.dart`)**:
+   - Implemented sliding window short-term memory (`_recentTranslatedChunks`) and rolling long-term memory (`_runningSummary`).
+   - Added automated summary triggers (`_summaryUpdateInterval = 20`) to prevent token overflow and context loss during massive book translations.
+2. **`PromptTemplateEngine` (`lib/features/translation/domain/services/prompt_template_engine.dart`)**:
+   - Added `previousContext` parameter to `buildSystemPrompt()` to seamlessly inject story context, tone, and character pronouns without re-translating previous text.
+- **Commit:** Pending (pushed to `origin main`).
+
 ### Subtitle Translation Pipeline with Inline AI Notes
 1. **`SubtitlePipeline` (`lib/features/subtitles/domain/services/subtitle_pipeline.dart`)**:
    - Implemented robust SRT parser that preserves timestamps and extracts text blocks safely.

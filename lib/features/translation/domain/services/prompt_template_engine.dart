@@ -18,6 +18,7 @@ class PromptTemplateEngine {
     required TranslationProfileConfig profile,
     Map<String, String> glossary = const {},
     Map<String, String> characterNames = const {},
+    String? previousContext, // NEW: Context Injection
   }) {
     final buffer = StringBuffer();
 
@@ -36,6 +37,12 @@ class PromptTemplateEngine {
     buffer.writeln('Source language: $sourceLang');
     buffer.writeln('Target language: $targetLang');
     buffer.writeln('Localization Level: ${profile.localizationLevel}');
+
+    // Inject Context Memory
+    if (previousContext != null && previousContext.isNotEmpty) {
+      buffer.writeln(previousContext);
+      buffer.writeln('\nCRITICAL INSTRUCTION: Use the above context ONLY to understand the story, tone, and character pronouns. DO NOT re-translate the previous text. ONLY translate the new text provided below.');
+    }
 
     // 4. Terminology
     if (characterNames.isNotEmpty && profile.enforceGlossary) {
