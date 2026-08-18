@@ -8,10 +8,12 @@
 
 ## 🎯 Recent Milestones Completed
 
-### Provider Data Source Inspection
+### Google Translate Batchexecute RPC Integration
 1. **`ProviderDataSourceImpl` (`lib/features/translation/data/sources/provider_data_source.dart`)**:
-   - Inspected provider data source implementation supporting multiple official providers, custom endpoints, and Google Free translation via gtx endpoint.
-- **Commit:** `e144dfe` (pushed to `origin main`).
+   - Replaced basic Google `gtx` single endpoint with internal RPC Batchexecute API (Calibre Method).
+   - Added nested `MkEWBc` payload envelope and deep JSON response segment extraction.
+   - Handled anti-hijacking `)]}'` header parsing and segment assembly.
+- **Commit:** `f03fdd8` (pushed to `origin main`).
 
 ---
 
