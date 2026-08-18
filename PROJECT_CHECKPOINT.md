@@ -8,11 +8,12 @@
 
 ## 🎯 Recent Milestones Completed
 
-### Prompt Editor & Enterprise Publishing Features
-1. **`PromptEditorScreen` (`lib/features/translation/presentation/screens/prompt_editor_screen.dart`) & Entity (`lib/features/translation/domain/entities/prompt_template.dart`)**:
-   - Redesigned `PromptEditorScreen` with an advanced publishing section.
-   - Added `enableAiFootnotes`, `enableBilingualMode`, `generateAiSummary`, and `localizationLevel` options.
-- **Commit:** `7830ac5` (pushed to `origin main`).
+### Smart Dashboard & Real-time Queue Terminal
+1. **`TranslationScreen` (`lib/features/translation/presentation/screens/translation_screen.dart`)**:
+   - Upgraded main dashboard UI to support Enterprise Smart File Routing (`.cbz`, `.zip`, images, docs).
+   - Integrated dynamic profile selection from `PromptTemplatesProvider`.
+   - Added real-time Queue Terminal progress monitor.
+- **Commit:** `2739737` (pushed to `origin main`).
 
 ---
 
