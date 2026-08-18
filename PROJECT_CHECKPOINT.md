@@ -8,10 +8,11 @@
 
 ## 🎯 Recent Milestones Completed
 
-### UI Settings & Prompt Editor Inspection
-1. **`PromptEditorScreen` (`lib/features/translation/presentation/screens/prompt_editor_screen.dart`)**:
-   - Inspected and reviewed the prompt template editor UI in preparation for adding enterprise AI toggles (`enableAiFootnotes`, `enableBilingualMode`, `generateAiSummary`, `localizationLevel`).
-- **Commit:** `fd11c66` (pushed to `origin main`).
+### Prompt Editor & Enterprise Publishing Features
+1. **`PromptEditorScreen` (`lib/features/translation/presentation/screens/prompt_editor_screen.dart`) & Entity (`lib/features/translation/domain/entities/prompt_template.dart`)**:
+   - Redesigned `PromptEditorScreen` with an advanced publishing section.
+   - Added `enableAiFootnotes`, `enableBilingualMode`, `generateAiSummary`, and `localizationLevel` options.
+- **Commit:** `7830ac5` (pushed to `origin main`).
 
 ---
 
