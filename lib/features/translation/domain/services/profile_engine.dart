@@ -17,14 +17,18 @@ class TranslationProfileConfig {
   final bool enforceGlossary;
   final bool useContextAwareness;
   final bool reviewTranslation;
-  final String terminologyStrategy; // strict, relaxed, adaptive
+  final String terminologyStrategy;
   final Map<String, String> styleGuidelines;
   
-  // NEW: Enterprise AI Feature Flags
+  // Enterprise AI Feature Flags
   final bool enableAiFootnotes;
   final bool enableBilingualMode;
   final bool generateAiSummary;
-  final String localizationLevel; // e.g., 'literal', 'fluent', 'localized'
+  final String localizationLevel;
+  
+  // NEW: Tone & Uncensored Flags
+  final bool isUncensored;
+  final String tone; // 'basic', 'academic', 'poetry', 'literary'
 
   const TranslationProfileConfig({
     required this.id, required this.name, required this.description,
@@ -34,15 +38,13 @@ class TranslationProfileConfig {
     this.enforceGlossary = true, this.useContextAwareness = true,
     this.reviewTranslation = false, this.terminologyStrategy = 'adaptive',
     this.styleGuidelines = const {},
+    this.enableAiFootnotes = false, this.enableBilingualMode = false,
+    this.generateAiSummary = false, this.localizationLevel = 'fluent',
     
-    // Default to false to keep it white-label and optional
-    this.enableAiFootnotes = false,
-    this.enableBilingualMode = false,
-    this.generateAiSummary = false,
-    this.localizationLevel = 'fluent', 
+    this.isUncensored = false,
+    this.tone = 'basic',
   });
 }
-
 class ProfileEngine {
   static final Map<String, TranslationProfileConfig> _builtInProfiles = {
     'novel': const TranslationProfileConfig(
