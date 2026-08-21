@@ -3,7 +3,7 @@
 ## Current Status: ✅ Active Development
 ### Date: 2026-08-21
 ### Repository: fjfjjfhcjxjjxcjf/Project-Hail-Mary
-### Latest Commit: `4e401b9`
+### Latest Commit: `69dc893`
 
 ---
 
@@ -30,6 +30,21 @@
    - Added `previousContext` parameter to `buildSystemPrompt()`
    - Injects story context, tone, and character pronouns seamlessly
    - Prevents re-translation of previous text
+
+### Rich Text & Formatting Preservation ✅
+**Commit:** `69dc893` (pushed to `origin main`)
+
+1. **`PromptTemplateEngine`** — Added Formatting Constraints:
+   - When `profile.preserveFormatting = true`, adds explicit instruction to preserve Markdown tags
+   - Instructs AI to keep `**bold**`, `*italic*`, `# headers` in translation output
+
+2. **`LayoutExporter`** — Markdown Rendering:
+   - Added bold font caching (`_cachedBoldFonts`)
+   - Added Markdown parsing regex (`_markdownBoldRegex`, `_markdownItalicRegex`, `_markdownHeaderRegex`)
+   - Detects `**bold**` and applies bold font style
+   - Detects `# headers` and increases font size by 1.5x
+   - Strips Markdown syntax before PDF rendering
+   - Uses Lora-Bold.ttf for Persian bold text
 
 ---
 
