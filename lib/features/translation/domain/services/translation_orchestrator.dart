@@ -110,11 +110,11 @@ class TranslationOrchestrator {
 
       // Cache if memory service is available
       if (_memoryService != null && translatedText.isNotEmpty) {
-        await _memoryService!.cache(
+        await _memoryService!.store(
           sourceText: chunk.originalText,
+          targetText: translatedText,
           sourceLang: sourceLang,
           targetLang: targetLang,
-          translation: translatedText,
         );
       }
 
