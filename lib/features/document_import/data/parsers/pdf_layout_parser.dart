@@ -74,15 +74,17 @@ class PdfLayoutParser implements LayoutParser {
       }
 
       // Intelligently sort blocks for two-column academic layouts
-      pageElements = _sortBlocksLayoutAware(pageElements, pageWidth);
+      final layoutSortedElements = _sortBlocksLayoutAware(List<DocumentElement>.from(pageElements), pageWidth);
+      pageElements.clear();
+      pageElements.addAll(layoutSortedElements);
 
       // Detect large gaps as potential image regions
       // If there's a gap > 100pt between text blocks, mark it as potential image area
-      final sortedElements = List<DocumentElement>.from(pageElements)
+      final spatialSortedElements = List<DocumentElement>.from(pageElements)
         ..sort((a, b) => a.y.compareTo(b.y));
 
       double lastBottom = 0;
-      for (final el in sortedElements) {
+      for (final el in spatialSortedElements) {
         if (el.y - lastBottom > 100) {
           // Large gap — likely an image or figure
           pageElements.add(DocumentElement.imageBlock(
@@ -138,10 +140,15 @@ class PdfLayoutParser implements LayoutParser {
     final fullWidth = <DocumentElement>[]; // Titles, abstracts, and wide images
 
     for (final block in blocks) {
+      // Use runtime type checking via dynamic cast to access x, y, width properties
+      final blockX = (block as dynamic).x as double;
+      final blockWidth = (block as dynamic).width as double;
+      final blockY = (block as dynamic).y as double;
+      
       // If a block spans significantly across the midpoint, it's a full-width block (like a main title)
-      if (block.x < midPoint && (block.x + block.width) > (midPoint + (pageWidth * 0.15))) {
+      if (blockX < midPoint && (blockX + blockWidth) > (midPoint + (pageWidth * 0.15))) {
         fullWidth.add(block);
-      } else if (block.x < midPoint) {
+      } else if (blockX < midPoint) {
         leftColumn.add(block);
       } else {
         rightColumn.add(block);
@@ -149,9 +156,21 @@ class PdfLayoutParser implements LayoutParser {
     }
 
     // Sort vertically (top to bottom) within each group
-    fullWidth.sort((a, b) => a.y.compareTo(b.y));
-    leftColumn.sort((a, b) => a.y.compareTo(b.y));
-    rightColumn.sort((a, b) => a.y.compareTo(b.y));
+    fullWidth.sort((a, b) {
+      final aY = (a as dynamic).y as double;
+      final bY = (b as dynamic).y as double;
+      return aY.compareTo(bY);
+    });
+    leftColumn.sort((a, b) {
+      final aY = (a as dynamic).y as double;
+      final bY = (b as dynamic).y as double;
+      return aY.compareTo(bY);
+    });
+    rightColumn.sort((a, b) {
+      final aY = (a as dynamic).y as double;
+      final bY = (b as dynamic).y as double;
+      return aY.compareTo(bY);
+    });
 
     // Reconstruct the logical reading order: 
     // Top-level headers -> Entire Left Column -> Entire Right Column
