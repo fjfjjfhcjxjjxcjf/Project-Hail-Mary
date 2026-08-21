@@ -10,7 +10,12 @@ import '../entities/document_element.dart';
 
 class LayoutExporter {
   static final Map<double, PdfFont> _cachedPersianFonts = {};
+  static final Map<double, PdfFont> _cachedBoldFonts = {};
+  static final Map<double, PdfFont> _cachedItalicFonts = {};
   static final RegExp _footnoteRegex = RegExp(r'\[FOOTNOTE:\s*(.*?)\s*-\s*(.*?)\]');
+  static final RegExp _markdownBoldRegex = RegExp(r'\*\*(.*?)\*\*');
+  static final RegExp _markdownItalicRegex = RegExp(r'\*(.*?)\*');
+  static final RegExp _markdownHeaderRegex = RegExp(r'^#{1,6}\s+(.*)');
 
   static Future<String> exportToPdf({
     required DocumentLayout layout,
@@ -56,12 +61,24 @@ class LayoutExporter {
       // 4. Render Main Content
       for (final element in page.elements) {
         if (element is TextBlock && element.text.trim().isNotEmpty) {
-          final font = await _selectFont(element);
+          // Parse Markdown formatting
+          final isHeader = _markdownHeaderRegex.hasMatch(element.text);
+          final isBold = _markdownBoldRegex.hasMatch(element.text);
+          
+          double renderSize = isHeader ? element.fontSize * 1.5 : element.fontSize;
+          final font = await _getStandardFont(renderSize, isRtl, isBold: isBold);
           final availableWidth = pageWidth - (margin * 2);
           
-          String processedText = _applyRtlShaping(element.text);
-          final lines = _wrapText(processedText, font, element.fontSize, availableWidth);
-          final lineHeight = element.fontSize * 1.4;
+          // Clean text for display (remove Markdown syntax)
+          String displayText = element.text
+              .replaceAll(_markdownBoldRegex, r'$1')
+              .replaceAll(_markdownItalicRegex, r'$1')
+              .replaceAll(_markdownHeaderRegex, r'$1')
+              .trim();
+          
+          String processedText = _applyRtlShaping(displayText);
+          final lines = _wrapText(processedText, font, renderSize, availableWidth);
+          final lineHeight = renderSize * 1.4;
 
           for (final line in lines) {
             if (currentY + lineHeight > maxMainTextY) break; // Don't overflow into footnotes
@@ -169,24 +186,31 @@ class LayoutExporter {
     return text;
   }
 
-  static Future<PdfFont> _getStandardFont(double size, bool isRtl) async {
-    if (!isRtl) return PdfStandardFont(PdfFontFamily.helvetica, size);
-    if (_cachedPersianFonts.containsKey(size)) return _cachedPersianFonts[size]!;
+  static Future<PdfFont> _getStandardFont(double size, bool isRtl, {bool isBold = false}) async {
+    if (!isRtl) return PdfStandardFont(PdfFontFamily.helvetica, size, style: isBold ? PdfFontStyle.bold : PdfFontStyle.regular);
+    
+    final cache = isBold ? _cachedBoldFonts : _cachedPersianFonts;
+    
+    if (cache.containsKey(size)) return cache[size]!;
     
     ByteData fontData;
     try {
-      fontData = await rootBundle.load('assets/fonts/Vazirmatn-Regular.ttf');
+      // Load specific font weights if available
+      String fontPath = isBold ? 'assets/fonts/Lora-Bold.ttf' : 'assets/fonts/Lora-Regular.ttf';
+      fontData = await rootBundle.load(fontPath);
     } catch (_) {
       fontData = await rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf');
     }
+    
     final font = PdfTrueTypeFont(fontData.buffer.asUint8List(), size);
-    _cachedPersianFonts[size] = font;
+    cache[size] = font;
     return font;
   }
 
   static Future<PdfFont> _selectFont(TextBlock element) async {
     final size = element.fontSize.clamp(8.0, 24.0);
-    return await _getStandardFont(size, _applyRtlShaping(element.text) != element.text);
+    final isBold = _markdownBoldRegex.hasMatch(element.text);
+    return await _getStandardFont(size, _applyRtlShaping(element.text) != element.text, isBold: isBold);
   }
 
   static List<String> _wrapText(String text, PdfFont font, double fontSize, double maxWidth) {

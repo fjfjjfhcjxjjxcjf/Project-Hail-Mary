@@ -44,7 +44,13 @@ class PromptTemplateEngine {
       buffer.writeln('\nCRITICAL INSTRUCTION: Use the above context ONLY to understand the story, tone, and character pronouns. DO NOT re-translate the previous text. ONLY translate the new text provided below.');
     }
 
-    // 4. Terminology
+    // 4. Formatting Constraints
+    if (profile.preserveFormatting) {
+      buffer.writeln('\n--- Formatting Constraints ---');
+      buffer.writeln('CRITICAL: The source text contains Markdown formatting (e.g., **bold**, *italic*, # headers). You MUST preserve these exact Markdown tags in your translation. Do not lose the formatting.');
+    }
+
+    // 5. Terminology
     if (characterNames.isNotEmpty && profile.enforceGlossary) {
       buffer.writeln('\n--- Character/Entity Names (MUST use exact spelling) ---');
       characterNames.forEach((original, translated) {
@@ -59,7 +65,7 @@ class PromptTemplateEngine {
       });
     }
 
-    // 5. Output Constraints (Bilingual & Footnotes)
+    // 6. Output Constraints (Bilingual & Footnotes)
     buffer.writeln('\n--- Output Constraints ---');
     if (profile.enableBilingualMode) {
       buffer.writeln('BILINGUAL MODE: Return the translation in this format: [Original Text] \n [Translated Text]');
