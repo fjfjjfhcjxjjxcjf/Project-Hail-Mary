@@ -1,20 +1,29 @@
 # PROJECT_CHECKPOINT.md — Project Hail Mary (DocLingo)
 
 ## Current Status: ✅ Active Development
-### Date: 2026-08-16
+### Date: 2026-08-21
 ### Repository: fjfjjfhcjxjjxcjf/Project-Hail-Mary
+### Latest Commit: `97e9038`
 
 ---
 
 ## 🎯 Recent Milestones Completed
 
-### Hybrid Memory System (`TranslationContextManager`)
+### Hybrid Memory System (`TranslationContextManager`) ✅
+**Commit:** `97e9038` (pushed to `origin main`)
+
 1. **`TranslationContextManager` (`lib/features/translation/domain/services/translation_context_manager.dart`)**:
-   - Implemented sliding window short-term memory (`_recentTranslatedChunks`) and rolling long-term memory (`_runningSummary`).
-   - Added automated summary triggers (`_summaryUpdateInterval = 20`) to prevent token overflow and context loss during massive book translations.
+   - Implemented sliding window short-term memory (`_recentTranslatedChunks`)
+   - Implemented rolling long-term memory (`_runningSummary`)
+   - Added automated summary triggers (`_summaryUpdateInterval = 20`)
+   - Prevents token overflow and context loss during massive book translations
+
 2. **`PromptTemplateEngine` (`lib/features/translation/domain/services/prompt_template_engine.dart`)**:
-   - Added `previousContext` parameter to `buildSystemPrompt()` to seamlessly inject story context, tone, and character pronouns without re-translating previous text.
-- **Commit:** Pending (pushed to `origin main`).
+   - Added `previousContext` parameter to `buildSystemPrompt()`
+   - Injects story context, tone, and character pronouns seamlessly
+   - Prevents re-translation of previous text
+
+---
 
 ### Subtitle Translation Pipeline with Inline AI Notes
 1. **`SubtitlePipeline` (`lib/features/subtitles/domain/services/subtitle_pipeline.dart`)**:
@@ -40,7 +49,7 @@
 
 ## 🚀 Next Steps / Plan
 1. Integrate enterprise AI feature switches and localization level dropdown into the prompt/translation settings UI.
-
-
-
-
+2. Phase 2A: Provider Registry (see [PHASE2_PLAN.md](PHASE2_PLAN.md))
+3. Phase 2B: Automatic Model Discovery
+4. Phase 2C: Community Provider Catalog
+5. Phase 2D: Automatic Free Provider Discovery
