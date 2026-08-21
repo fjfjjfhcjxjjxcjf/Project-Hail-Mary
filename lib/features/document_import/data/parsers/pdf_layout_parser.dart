@@ -73,6 +73,9 @@ class PdfLayoutParser implements LayoutParser {
         ));
       }
 
+      // Intelligently sort blocks for two-column academic layouts
+      pageElements = _sortBlocksLayoutAware(pageElements, pageWidth);
+
       // Detect large gaps as potential image regions
       // If there's a gap > 100pt between text blocks, mark it as potential image area
       final sortedElements = List<DocumentElement>.from(pageElements)
@@ -121,5 +124,37 @@ class PdfLayoutParser implements LayoutParser {
   String _extractTitle(String filePath) {
     final name = filePath.split('/').last;
     return name.replaceAll(RegExp(r'\.[^.]+$'), '');
+  }
+
+  /// Intelligently sorts text blocks based on spatial coordinates to handle two-column academic layouts naturally.
+  List<DocumentElement> _sortBlocksLayoutAware(List<DocumentElement> blocks, double pageWidth) {
+    if (blocks.isEmpty) return blocks;
+
+    // The horizontal midpoint of the page
+    final midPoint = pageWidth / 2;
+    
+    final leftColumn = <DocumentElement>[];
+    final rightColumn = <DocumentElement>[];
+    final fullWidth = <DocumentElement>[]; // Titles, abstracts, and wide images
+
+    for (final block in blocks) {
+      // If a block spans significantly across the midpoint, it's a full-width block (like a main title)
+      if (block.x < midPoint && (block.x + block.width) > (midPoint + (pageWidth * 0.15))) {
+        fullWidth.add(block);
+      } else if (block.x < midPoint) {
+        leftColumn.add(block);
+      } else {
+        rightColumn.add(block);
+      }
+    }
+
+    // Sort vertically (top to bottom) within each group
+    fullWidth.sort((a, b) => a.y.compareTo(b.y));
+    leftColumn.sort((a, b) => a.y.compareTo(b.y));
+    rightColumn.sort((a, b) => a.y.compareTo(b.y));
+
+    // Reconstruct the logical reading order: 
+    // Top-level headers -> Entire Left Column -> Entire Right Column
+    return [...fullWidth, ...leftColumn, ...rightColumn];
   }
 }
