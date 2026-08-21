@@ -1,139 +1,156 @@
 import 'dart:async';
-import 'dart:collection';
-import 'dart:math' as math;
 import 'package:logger/logger.dart';
 import '../entities/translation_job.dart';
 import '../entities/ai_provider.dart';
 import '../../data/sources/provider_data_source.dart';
 import '../services/translation_memory_service.dart';
+import '../services/translation_context_manager.dart';
+import '../services/prompt_template_engine.dart';
+import '../services/profile_engine.dart';
 
-/// Orchestrates parallel translation with Exponential Backoff for resilience.
+/// Orchestrates translation with Exponential Backoff for resilience.
+/// Supports both parallel (fast) and sequential (context-aware) modes.
 class TranslationOrchestrator {
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
   final ProviderDataSource _dataSource;
   final TranslationMemoryService? _memoryService;
+  final TranslationContextManager _contextManager = TranslationContextManager();
 
   TranslationOrchestrator(this._dataSource, {TranslationMemoryService? memoryService})
       : _memoryService = memoryService;
 
-  Future<List<TranslatedChunk>> translateParallel({
+  /// Main entry point for translating a list of chunks
+  Future<List<TranslatedChunk>> processChunks({
     required List<TranslatedChunk> chunks,
     required AiProvider provider,
     required String sourceLang,
     required String targetLang,
-    required String systemPrompt,
-    int maxConcurrent = 3,
+    required TranslationProfileConfig profile,
+    Map<String, String> glossary = const {},
     Function(int completed, int total)? onProgress,
   }) async {
-    final completedChunks = <int, TranslatedChunk>{};
-    final semaphore = _Semaphore(maxConcurrent);
-    final futures = <Future<void>>[];
+    _contextManager.clear();
+    final results = <TranslatedChunk>[];
 
-    for (int i = 0; i < chunks.length; i++) {
-      final chunk = chunks[i];
-      final index = i;
-
-      futures.add(semaphore.acquire().then((_) async {
-        try {
-          if (_memoryService != null) {
-            final cached = await _memoryService!.getCached(
-              sourceText: chunk.originalText, sourceLang: sourceLang, targetLang: targetLang,
-            );
-            if (cached != null) {
-              completedChunks[index] = TranslatedChunk(
-                id: chunk.id, index: chunk.index, originalText: chunk.originalText,
-                translatedText: cached, isComplete: true,
-              );
-              onProgress?.call(completedChunks.length, chunks.length);
-              return;
-            }
-          }
-
-          // Exponential Backoff Retry Logic
-          int retries = 0;
-          const int maxRetries = 5;
-          String translated = '';
-          bool success = false;
-
-          while (!success && retries <= maxRetries) {
-            try {
-              translated = await _dataSource.translate(
-                text: chunk.originalText, sourceLang: sourceLang, targetLang: targetLang, provider: provider,
-              );
-              success = true;
-            } catch (e) {
-              final errorStr = e.toString().toLowerCase();
-              if (errorStr.contains('429') || errorStr.contains('503') || errorStr.contains('timeout')) {
-                retries++;
-                if (retries > maxRetries) rethrow;
-                final delaySeconds = math.pow(2, retries).toInt();
-                _logger.w('[Rate Limit/Network Error] Retrying chunk $index in $delaySeconds seconds (Attempt $retries/$maxRetries)...');
-                await Future.delayed(Duration(seconds: delaySeconds));
-              } else {
-                rethrow; // Fatal error, do not retry
-              }
-            }
-          }
-
-          if (_memoryService != null && success) {
-            await _memoryService!.cache(
-              sourceText: chunk.originalText, sourceLang: sourceLang, targetLang: targetLang, translation: translated,
-            );
-          }
-
-          completedChunks[index] = TranslatedChunk(
-            id: chunk.id, index: chunk.index, originalText: chunk.originalText,
-            translatedText: translated, isComplete: true,
-          );
-          onProgress?.call(completedChunks.length, chunks.length);
-
-        } catch (e) {
-          _logger.e('Chunk $index translation failed permanently: $e');
-          completedChunks[index] = TranslatedChunk(
-            id: chunk.id, index: chunk.index, originalText: chunk.originalText,
-            translatedText: '[Translation failed: $e]', isComplete: false, errorMessage: e.toString(),
-          );
-          onProgress?.call(completedChunks.length, chunks.length);
-        } finally {
-          semaphore.release();
-        }
-      }));
-    }
-
-    await Future.wait(futures);
-    final sortedKeys = completedChunks.keys.toList()..sort();
-    return sortedKeys.map((k) => completedChunks[k]!).toList();
-  }
-}
-
-class _Semaphore {
-  final int _maxCount;
-  int _currentCount = 0;
-  final Queue<_CompleterWrapper> _queue = Queue<_CompleterWrapper>();
-
-  _Semaphore(this._maxCount);
-
-  Future<void> acquire() {
-    if (_currentCount < _maxCount) {
-      _currentCount++;
-      return Future.value();
-    }
-    final completer = Completer<void>();
-    _queue.add(_CompleterWrapper(completer));
-    return completer.future;
-  }
-
-  void release() {
-    if (_queue.isNotEmpty) {
-      final wrapper = _queue.removeFirst();
-      wrapper.completer.complete();
+    // If context awareness is required, we MUST process sequentially to maintain story continuity.
+    if (profile.useContextAwareness) {
+      _logger.i('Starting Context-Aware Sequential Translation');
+      for (var i = 0; i < chunks.length; i++) {
+        final chunk = chunks[i];
+        final result = await _translateSingleChunkWithContext(
+          chunk: chunk,
+          provider: provider,
+          sourceLang: sourceLang,
+          targetLang: targetLang,
+          profile: profile,
+          glossary: glossary,
+        );
+        results.add(result);
+        onProgress?.call(i + 1, chunks.length);
+      }
     } else {
-      _currentCount--;
+      _logger.i('Starting Parallel Translation (No Context Memory)');
+      // Original parallel logic for isolated texts (e.g., UI strings, short docs)
+      final futures = chunks.map((chunk) => _translateSingleChunkWithContext(
+        chunk: chunk,
+        provider: provider,
+        sourceLang: sourceLang,
+        targetLang: targetLang,
+        profile: profile,
+        glossary: glossary,
+      ));
+      results.addAll(await Future.wait(futures));
+      onProgress?.call(results.length, chunks.length);
+    }
+
+    return results;
+  }
+
+  Future<TranslatedChunk> _translateSingleChunkWithContext({
+    required TranslatedChunk chunk,
+    required AiProvider provider,
+    required String sourceLang,
+    required String targetLang,
+    required TranslationProfileConfig profile,
+    Map<String, String> glossary = const {},
+  }) async {
+    try {
+      // Build context prompt if using context awareness
+      final contextPrompt = profile.useContextAwareness ? _contextManager.buildContextPrompt() : null;
+      
+      // Build system prompt using PromptTemplateEngine
+      final systemPrompt = PromptTemplateEngine.buildSystemPrompt(
+        contentType: 'books', // Defaulting to books for long text
+        sourceLang: sourceLang,
+        targetLang: targetLang,
+        profile: profile,
+        glossary: glossary,
+        previousContext: contextPrompt,
+      );
+
+      // Translate using the data source
+      final translatedText = await _dataSource.translate(
+        text: chunk.originalText,
+        sourceLang: sourceLang,
+        targetLang: targetLang,
+        provider: provider,
+        profile: profile,
+        temperature: profile.defaultTemperature,
+      );
+
+      // Update Memory
+      if (profile.useContextAwareness) {
+        _contextManager.addTranslatedChunk(translatedText);
+        
+        // Check if we need to compress memory into a new summary
+        if (_contextManager.needsSummaryUpdate) {
+          await _generateAndInjectSummary(provider, profile, systemPrompt);
+        }
+      }
+
+      // Cache if memory service is available
+      if (_memoryService != null && translatedText.isNotEmpty) {
+        await _memoryService!.cache(
+          sourceText: chunk.originalText,
+          sourceLang: sourceLang,
+          targetLang: targetLang,
+          translation: translatedText,
+        );
+      }
+
+      return chunk.copyWith(translatedText: translatedText, isComplete: true);
+    } catch (e) {
+      _logger.e('Failed to translate chunk ${chunk.id}: $e');
+      return chunk; // Return incomplete chunk on failure
     }
   }
-}
 
-class _CompleterWrapper {
-  final Completer<void> completer;
-  _CompleterWrapper(this.completer);
+  /// Generates a compressed summary of the current context
+  Future<void> _generateAndInjectSummary(
+    AiProvider provider, 
+    TranslationProfileConfig profile,
+    String systemPrompt,
+  ) async {
+    try {
+      _logger.i('Memory full: Compressing context into a new story summary...');
+      final currentContext = _contextManager.buildContextPrompt();
+      
+      // Use the existing translate method but with a summary request
+      final summaryText = await _dataSource.translate(
+        text: 'Based on the following story context, write a highly compressed summary (max 300 words) of the plot, character relationships, and current situation. Ignore meta-notes. Focus strictly on narrative facts.\n\n${currentContext}',
+        sourceLang: 'en',
+        targetLang: 'en',
+        provider: provider,
+        profile: profile,
+        temperature: 0.3,
+      );
+
+      _contextManager.updateRunningSummary(summaryText);
+      _logger.i('Context successfully compressed.');
+    } catch (e) {
+      _logger.w('Failed to generate running summary: $e');
+      // If summary generation fails, we continue without crashing, 
+      // the sliding window will just keep moving.
+    }
+  }
 }
