@@ -9,47 +9,42 @@
 
 ## 🎯 Recent Milestones Completed
 
+### Phase 4: UI/UX Enhancements ✅
+**Commit:** (pending)
+
+1. **`ThemeService`** (`lib/features/settings/presentation/providers/theme_provider.dart`):
+   - Light/Dark/System theme modes
+   - Material 3 theme data
+   - Google Fonts integration
+   - Riverpod state management
+
+2. **`OnboardingScreen`** (`lib/features/onboarding/presentation/screens/`):
+   - 4-page walkthrough
+   - Page indicators
+   - Skip/Back/Next navigation
+   - Animated icons and text
+   - Smooth page transitions
+
+3. **`DashboardScreen`** (`lib/features/dashboard/presentation/screens/`):
+   - Stats grid (Total, Active, Available, Free)
+   - Quick actions (Translate, Providers, History)
+   - Recent translations list
+   - App bar with gradient
+
+4. **`Main Navigation`** (`lib/main.dart`):
+   - Bottom navigation with 4 tabs
+   - Theme gate for onboarding
+   - Settings screen for theme selection
+
+5. **`SettingsScreen`**:
+   - Theme mode selection
+   - Light/Dark/System options
+   - About section
+
+---
+
 ### Phase 3: Translation Pipeline Integration ✅
-**Commits:** (pending)
-
-1. **`TranslationProgress`** (`lib/features/translation/domain/entities/`):
-   - Freezed entity for translation progress
-   - Progress event types (starting, chunk, complete, error, cancelled)
-   - Factory constructors for easy creation
-
-2. **`TranslationProgressTracker`** (`lib/features/translation/domain/services/`):
-   - Track progress for multiple jobs
-   - Stream-based progress updates
-   - Start, update, complete, error, cancel methods
-   - In-memory progress storage
-
-3. **`TranslationState Provider`** (`lib/features/translation/presentation/providers/`):
-   - Riverpod providers for progress tracking
-   - Single progress provider by job ID
-   - Stream provider for real-time updates
-   - All progress provider for history
-
-4. **`TranslationProgressWidget`** (`lib/features/translation/presentation/widgets/`):
-   - Progress bar with percentage
-   - Status icons (starting, running, completed, error, cancelled)
-   - Chunk details display
-   - Error message display
-   - Retry button for errors
-
-5. **`TranslationHistoryScreen`** (`lib/features/translation/presentation/screens/`):
-   - List of completed/failed translations
-   - Sort by most recent
-   - Progress details modal
-   - Clear history option
-   - Status indicators
-
-6. **`TranslationScreen`** (Updated):
-   - Integration with progress widget
-   - History button in app bar
-   - Provider selection dropdown
-   - Language pickers
-   - Text input field
-   - Translate button with loading state
+**Commits:** `4aa1fb3`, `0c7367f`
 
 ---
 
@@ -90,6 +85,29 @@
 
 ## 📊 Architecture Status
 
+### App Architecture
+```
+DocLingoApp
+    ↓
+_OnboardingGate (checks if onboarding completed)
+    ↓
+_MainNavigation (NavigationBar with 4 tabs)
+    ├── DashboardScreen
+    ├── TranslationScreen
+    ├── ProviderManagementScreen
+    └── SettingsScreen
+```
+
+### Theme System
+```
+ThemeService
+    ↓
+themeModeProvider (Riverpod)
+themeDataProvider (Riverpod)
+    ↓
+AppThemeMode (light/dark/system)
+```
+
 ### Translation Pipeline (Complete)
 ```
 TranslationScreen
@@ -103,27 +121,21 @@ TranslationState Provider (Riverpod)
 TranslationProgress (Entity)
 ```
 
-### Provider Ecosystem (Phase 2A-2D Complete)
-```
-ProviderManagementScreen (4 Tabs)
-    ├── Registry → ProviderRegistryScreen
-    ├── Discover → ModelDiscoveryScreen
-    ├── Free → FreeProviderDiscoveryScreen
-    └── Community → CommunityCatalogScreen
-```
-
 ---
 
 ## 🚀 Next Steps / Plan
-1. **Phase 4**: UI/UX Enhancements
-2. **Phase 5**: Performance Optimization
-3. **Phase 6**: Testing & QA
+1. **Phase 5**: Performance Optimization
+2. **Phase 6**: Testing & QA
+3. **Phase 7**: Deployment Preparation
 
 ---
 
 ## 📝 Git History (Recent Commits)
 ```
-(Phase 3 commits pending)
+(pending Phase 4 commits)
+0c7367f docs: update PROJECT_CHECKPOINT.md with Phase 3
+4aa1fb3 feat(translation): implement Phase 3 Translation Pipeline Integration
+e5a7533 docs: update PROJECT_CHECKPOINT.md with Phase 2D
 21491a8 feat(providers): implement Phase 2D Automatic Free Provider Discovery
 ce9e5b5 docs: update PROJECT_CHECKPOINT.md with Phase 2C
 c8fa478 feat(providers): implement Phase 2C Community Provider Catalog
@@ -131,7 +143,4 @@ d11f116 feat(providers): implement Phase 2B Automatic Model Discovery
 3c3cd02 docs: update PROJECT_CHECKPOINT.md with Phase 2B
 4a9d70c feat(providers): implement Phase 2A Provider Registry
 b9d737d docs: update PROJECT_CHECKPOINT.md with Phase 2A
-8635693 fix(parser): resolve duplicate variable and type issues in layout sorting
-88537d3 feat(parser): add layout-aware two-column sorting for academic PDFs
-69dc893 feat(translation): add rich text & formatting preservation
 ```
