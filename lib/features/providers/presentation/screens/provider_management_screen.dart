@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'community_catalog_screen.dart';
+import 'free_provider_discovery_screen.dart';
 import 'model_discovery_screen.dart';
 import 'provider_registry_screen.dart';
 
-/// Main Provider Management Screen
+/// Main Provider Management Screen with 4 tabs
 class ProviderManagementScreen extends ConsumerWidget {
   const ProviderManagementScreen({super.key});
 
@@ -14,7 +15,7 @@ class ProviderManagementScreen extends ConsumerWidget {
     final stats = ref.watch(registryStatsProvider);
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Provider Management'),
@@ -22,6 +23,7 @@ class ProviderManagementScreen extends ConsumerWidget {
             tabs: [
               Tab(icon: Icon(Icons.storage), text: 'Registry'),
               Tab(icon: Icon(Icons.search), text: 'Discover'),
+              Tab(icon: Icon(Icons.speed), text: 'Free'),
               Tab(icon: Icon(Icons.community), text: 'Community'),
             ],
           ),
@@ -30,6 +32,7 @@ class ProviderManagementScreen extends ConsumerWidget {
           children: [
             _RegistryTab(registry: registry, stats: stats),
             const ModelDiscoveryScreen(),
+            const FreeProviderDiscoveryScreen(),
             const CommunityCatalogScreen(),
           ],
         ),
