@@ -230,4 +230,114 @@ class LayoutExporter {
     if (currentLine.isNotEmpty) lines.add(currentLine);
     return lines.isEmpty ? [''] : lines;
   }
+
+  /// Exports the translated chunks into a fully styled HTML document optimized for A5 printing.
+  /// This HTML can later be parsed by WeasyPrint for PDF generation.
+  Future<String> exportToHtmlA5({
+    required String title,
+    required List<TranslatedChunk> chunks,
+    required String outputPath,
+  }) async {
+    final buffer = StringBuffer();
+
+    // 1. Inject CSS for A5 Print Layout & RTL Typography
+    buffer.writeln('''<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<style>
+    @page {
+        size: A5;
+        margin: 20mm 15mm;
+        background-color: #faf8f5;
+    }
+    body {
+        font-family: "Tahoma", "Arial", sans-serif;
+        margin: 0;
+        padding: 0;
+        line-height: 1.8;
+        color: #2c3e50;
+        text-align: justify;
+    }
+    .title-page {
+        text-align: center;
+        page-break-after: always;
+        margin-top: 40mm;
+    }
+    h1 { font-size: 26pt; color: #1a252f; margin-bottom: 10px; }
+    .credit { margin-top: 60mm; font-size: 12pt; color: #555; font-weight: bold; }
+    .chapter { margin-top: 10mm; }
+    p { font-size: 11pt; margin-bottom: 15px; }
+    .footnote {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        border-top: 1px solid #bdc3c7;
+        padding-top: 8px;
+        font-size: 9pt;
+        color: #7f8c8d;
+    }
+</style>
+</head>
+<body>
+    <div class="title-page">
+        <h1>$title</h1>
+        <div class="credit">ترجمه و ویرایش: jellybean</div>
+    </div>
+    <div class="chapter">
+''');
+
+    // 2. Parse Chunks and Markdown (Bold/Italic/Headers)
+    for (final chunk in chunks) {
+      if (!chunk.isComplete) continue;
+
+      String text = chunk.translatedText;
+      if (text.isEmpty) continue;
+
+      // Basic Markdown to HTML conversion
+      text = text.replaceAllMapped(RegExp(r'\*\*(.*?)\*\*'), (match) => '<strong>${match.group(1)}</strong>');
+      text = text.replaceAllMapped(RegExp(r'\*(.*?)\*'), (match) => '<em>${match.group(1)}</em>');
+      text = text.replaceAllMapped(RegExp(r'^#{1,6}\s+(.*)'), (match) => '<h2>${match.group(1)}</h2>');
+
+      // Handle Footnotes
+      final footnoteRegex = RegExp(r'\\[FOOTNOTE:\s*(.*?)\s*-\s*(.*?)\\]');
+      final notes = <String>[];
+
+      text = text.replaceAllMapped(footnoteRegex, (match) {
+        notes.add('${match.group(1)} - ${match.group(2)}');
+        return '<sup>${notes.length}</sup>';
+      });
+
+      // Wrap normal text in paragraphs if not a header
+      final lines = text.split('\n');
+      for (final line in lines) {
+        final trimmed = line.trim();
+        if (trimmed.isEmpty) continue;
+
+        if (trimmed.startsWith('<h2>')) {
+          buffer.writeln(trimmed);
+        } else {
+          buffer.writeln('<p>$trimmed</p>');
+        }
+      }
+
+      // Inject Footnotes at the end of the chunk logic
+      if (notes.isNotEmpty) {
+        for (int i = 0; i < notes.length; i++) {
+          buffer.writeln('<div class="footnote">${i + 1}. ${notes[i]}</div>');
+        }
+      }
+    }
+
+    // 3. Close Document
+    buffer.writeln('''    </div>
+</body>
+</html>
+''');
+
+    final file = File(outputPath);
+    await file.writeAsString(buffer.toString());
+    return outputPath;
+  }
 }
