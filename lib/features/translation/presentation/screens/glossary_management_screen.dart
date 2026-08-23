@@ -86,8 +86,7 @@ class GlossaryManagementScreen extends ConsumerWidget {
           const Text('No glossaries yet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           Text(
-            'Create a glossary to ensure consistent
-term translation across your documents.',
+            'Create a glossary to ensure consistent term translation across your documents.',
             textAlign: TextAlign.center,
             style: TextStyle(color: colorScheme.onSurfaceVariant),
           ),
