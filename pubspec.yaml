@@ -43,7 +43,6 @@ dev_dependencies:
   freezed: ^2.5.8
   json_serializable: ^6.9.2
   riverpod_generator: ^2.6.2
-  mockito: ^5.4.5
 
 flutter:
   uses-material-design: true
