@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../providers/theme_provider.dart';
+import '../../../settings/presentation/providers/theme_provider.dart';
 
 /// Onboarding Screen
 /// Shows welcome screens and allows users to skip

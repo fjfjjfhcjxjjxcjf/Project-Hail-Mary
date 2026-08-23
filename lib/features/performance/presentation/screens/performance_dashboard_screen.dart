@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../domain/services/image_compressor.dart';
-import '../domain/services/caching_service.dart';
-import '../domain/services/background_translation_service.dart';
-import '../domain/services/memory_monitor.dart';
+import '../../domain/services/image_compressor.dart';
+import '../../domain/services/caching_service.dart';
+import '../../domain/services/background_translation_service.dart';
+import '../../domain/services/memory_monitor.dart';
 
 /// Performance Dashboard Screen
 class PerformanceDashboardScreen extends ConsumerWidget {

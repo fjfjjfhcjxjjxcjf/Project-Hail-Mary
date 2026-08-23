@@ -12,6 +12,7 @@ import '../../../translation/presentation/providers/translation_job_provider.dar
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../../document_import/domain/entities/document_content.dart';
+import '../../../document_import/domain/entities/document_parser.dart';
 import '../../../document_import/domain/services/document_import_pipeline.dart';
 import '../../../translation/data/services/manga_translator.dart';
 import '../../../translation/data/services/image_editor.dart';
@@ -404,7 +405,10 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
       }
 
       final pipeline = DocumentImportPipeline();
-      final importResult = await pipeline.importDocument(file.path!);
+      ParserResult? importResult;
+      await for (final result in pipeline.importDocumentStream(file.path!)) {
+        importResult = result;
+      }
 
       if (!mounted) return;
 
