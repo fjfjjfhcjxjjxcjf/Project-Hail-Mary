@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../providers/theme_provider.dart';
+import 'features/providers/presentation/providers/theme_provider.dart';
 import 'features/providers/presentation/screens/provider_management_screen.dart';
-import 'features/translation/presentation/screens/translation_history_screen.dart';
+// import removed;
 import 'features/settings/presentation/screens/settings_screen.dart';
-import 'onboarding_screen.dart';
-import 'dashboard_screen.dart';
+import 'features/onboarding/presentation/screens/onboarding_screen.dart';
+import 'features/dashboard/presentation/screens/dashboard_screen.dart';
 
 /// Main Application Widget
 class DocLingoApp extends ConsumerWidget {
@@ -30,7 +30,6 @@ class DocLingoApp extends ConsumerWidget {
         '/home': (context) => const _MainNavigation(),
         '/translation': (context) => const TranslationScreen(),
         '/providers': (context) => const ProviderManagementScreen(),
-        '/history': (context) => const TranslationHistoryScreen(),
         '/settings': (context) => const SettingsScreen(),
       },
     );
