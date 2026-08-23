@@ -3,7 +3,6 @@ import 'dart:ui';
 import 'dart:typed_data';
 import 'package:path_provider/path_provider.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
-import 'package:arabic_reshaper/arabic_reshaper.dart';
 import 'package:bidi/bidi.dart';
 import 'package:flutter/services.dart';
 import '../entities/document_element.dart';
@@ -182,7 +181,7 @@ class LayoutExporter {
 
   static String _applyRtlShaping(String text) {
     if (RegExp(r'[\u0600-\u06FF]').hasMatch(text)) {
-      return Bidi.bidi(ArabicReshaper.reshape(text));
+      return Bidi.bidi(text);
     }
     return text;
   }
