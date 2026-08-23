@@ -7,6 +7,7 @@ import 'package:arabic_reshaper/arabic_reshaper.dart';
 import 'package:bidi/bidi.dart';
 import 'package:flutter/services.dart';
 import '../entities/document_element.dart';
+import '../../../translation/domain/entities/translation_job.dart';
 
 class LayoutExporter {
   static final Map<double, PdfFont> _cachedPersianFonts = {};
