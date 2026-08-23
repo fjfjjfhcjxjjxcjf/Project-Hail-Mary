@@ -1,0 +1,7 @@
+// Android signing configuration
+// Place your keys in android/key.properties
+
+keyAlias=keyAliasValue
+keyPassword=keyPasswordValue
+storeFile=../key.jks
+storePassword=storePasswordValue
