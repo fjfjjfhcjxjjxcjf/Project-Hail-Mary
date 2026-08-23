@@ -59,14 +59,14 @@ class DashboardScreen extends ConsumerWidget {
               ),
               delegate: SliverChildBuilderDelegate(
                 (context, index) {
-                  final stats = [
+                  final statsData = [
                     {'label': 'Total Providers', 'value': stats['total'] ?? 0, 'icon': Icons.storage, 'color': Colors.blue},
                     {'label': 'Active', 'value': stats['active'] ?? 0, 'icon': Icons.check_circle, 'color': Colors.green},
                     {'label': 'Available', 'value': stats['available'] ?? 0, 'icon': Icons.sync, 'color': Colors.orange},
                     {'label': 'Free', 'value': stats['free'] ?? 0, 'icon': Icons.free_breakfast, 'color': Colors.purple},
                   ][index];
-                  
-                  return _buildStatCard(context, stats['label'] as String, stats['value'] as int, stats['icon'] as IconData, stats['color'] as Color);
+
+                  return _buildStatCard(context, statsData['label'] as String, statsData['value'] as int, statsData['icon'] as IconData, statsData['color'] as Color);
                 },
                 childCount: 4,
               ),

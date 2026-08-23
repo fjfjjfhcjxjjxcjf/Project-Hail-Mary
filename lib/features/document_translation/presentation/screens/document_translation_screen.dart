@@ -461,11 +461,11 @@ class _DocumentTranslationScreenState extends ConsumerState<DocumentTranslationS
   Future<String> _exportFile(String fmt, String dir, String name) async {
     switch (fmt) {
       case 'pdf': return LayoutExporter.exportToPdf(layout: _translatedLayout!, fileName: '${name}_translated.pdf', direction: dir);
-      case 'docx': return LayoutExporter.exportToDocx(layout: _translatedLayout!, fileName: '${name}_translated.docx', direction: dir);
-      case 'epub': return LayoutExporter.exportToEpub(layout: _translatedLayout!, fileName: '${name}_translated.epub', direction: dir);
+      case 'docx': return LayoutExporter.exportToDocx(layout: _translatedLayout!, fileName: '${name}_translated.docx');
+      case 'epub': return LayoutExporter.exportToEpub(layout: _translatedLayout!, fileName: '${name}_translated.epub');
       case 'json': return LayoutExporter.exportToJson(layout: _translatedLayout!, fileName: '${name}_translated');
-      case 'html': return LayoutExporter.exportToHtml(layout: _translatedLayout!, fileName: '${name}_translated');
-      case 'md': return LayoutExporter.exportToMarkdown(layout: _translatedLayout!, fileName: '${name}_translated');
+      case 'html': return LayoutExporter.toHtml(_translatedLayout!);
+      case 'md': return LayoutExporter.toMarkdown(_translatedLayout!);
       case 'txt':
         final text = _translatedLayout!.pages.expand((p) => p.elements).whereType<TextBlock>().map((e) => e.text).join('\\n\\n');
         final file = File('${(await getApplicationDocumentsDirectory()).path}/$name-translated.txt');
