@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../providers/theme_provider.dart';
+import 'features/providers/presentation/screens/provider_management_screen.dart';
+import 'features/translation/presentation/screens/translation_history_screen.dart';
+import 'features/settings/presentation/screens/settings_screen.dart';
 import 'onboarding_screen.dart';
 import 'dashboard_screen.dart';
 
@@ -155,80 +158,6 @@ class TranslationScreen extends StatelessWidget {
     return const Scaffold(
       body: Center(
         child: Text('Translation Screen'),
-      ),
-    );
-  }
-}
-
-/// Provider Management Screen (placeholder)
-class ProviderManagementScreen extends StatelessWidget {
-  const ProviderManagementScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(
-        child: Text('Provider Management'),
-      ),
-    );
-  }
-}
-
-/// Translation History Screen (placeholder)
-class TranslationHistoryScreen extends StatelessWidget {
-  const TranslationHistoryScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(
-        child: Text('Translation History'),
-      ),
-    );
-  }
-}
-
-/// Settings Screen
-class SettingsScreen extends ConsumerWidget {
-  const SettingsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final themeMode = ref.watch(themeModeProvider);
-    
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Settings'),
-      ),
-      body: ListView(
-        children: [
-          const ListTile(
-            title: Text('Theme'),
-          ),
-          RadioListTile<AppThemeMode>(
-            title: const Text('Light'),
-            value: AppThemeMode.light,
-            groupValue: themeMode,
-            onChanged: (value) => ref.read(themeModeProvider.notifier).setThemeMode(value!),
-          ),
-          RadioListTile<AppThemeMode>(
-            title: const Text('Dark'),
-            value: AppThemeMode.dark,
-            groupValue: themeMode,
-            onChanged: (value) => ref.read(themeModeProvider.notifier).setThemeMode(value!),
-          ),
-          RadioListTile<AppThemeMode>(
-            title: const Text('System'),
-            value: AppThemeMode.system,
-            groupValue: themeMode,
-            onChanged: (value) => ref.read(themeModeProvider.notifier).setThemeMode(value!),
-          ),
-          const Divider(),
-          const ListTile(
-            title: Text('About'),
-            subtitle: Text('DocLingo v1.0.0'),
-          ),
-        ],
       ),
     );
   }
