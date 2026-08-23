@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import '../entities/document_content.dart';
 import '../entities/document_element.dart';
+import '../entities/document_parser.dart';
 import '../services/document_import_pipeline.dart';
 import '../services/layout_translation_pipeline.dart';
 import '../services/layout_exporter.dart';
@@ -40,18 +41,18 @@ class DocumentTranslationService {
     onProgress?.call(0.0, 'Importing and parsing document...');
     
     // 1. Import document using robust import pipeline
-    final parserResult = await _importPipeline.importDocument(
+    ParserResult? parserResult;
+    await for (final result in _importPipeline.importDocumentStream(
       filePath,
-      onProgress: (progress) {
-        onProgress?.call(progress.fraction * 0.3, progress.statusMessage);
-      },
-    );
-
-    if (!parserResult.isSuccess || parserResult.content == null) {
-      throw Exception('Failed to import document: ${parserResult.error?.message ?? "Unknown error"}');
+    )) {
+      parserResult = result;
     }
 
-    final content = parserResult.content!;
+    if (parserResult == null || !parserResult!.isSuccess || parserResult!.content == null) {
+      throw Exception('Failed to import document: ${parserResult?.error?.message ?? "Unknown error"}');
+    }
+
+    final content = parserResult!.content!;
     onProgress?.call(0.3, 'Translating pages incrementally...');
 
     // 2. Convert DocumentContent to DocumentLayout for layout-aware translation
@@ -100,11 +101,11 @@ class DocumentTranslationService {
               provider: provider,
             );
             
-            await _memoryService.cache(
+            await _memoryService.store(
               sourceText: text,
+              targetText: translatedText,
               sourceLang: sourceLanguage,
               targetLang: targetLanguage,
-              translation: translatedText,
             );
           }
         } else {
@@ -139,10 +140,10 @@ class DocumentTranslationService {
 
     final translatedLayout = DocumentLayout(
       pages: translatedPages,
-      title: content.metadata.title,
-      author: content.metadata.author,
+      title: content.metadata.title ?? '',
+      author: content.metadata.author ?? '',
       totalPages: translatedPages.length,
-      sourceFormat: content.metadata.parserUsed,
+      sourceFormat: content.metadata.parserUsed ?? 'unknown',
     );
 
     onProgress?.call(0.8, 'Reconstructing output document...');

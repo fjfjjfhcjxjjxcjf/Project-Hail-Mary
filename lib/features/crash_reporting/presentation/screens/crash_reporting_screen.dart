@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../domain/services/crash_reporting_service.dart';
+import '../../domain/services/crash_reporting_service.dart';
 
 /// Screen to view crash history and report
 class CrashReportingScreen extends ConsumerWidget {

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
-import '../../../translation/presentation/providers/provider_registry_provider.dart';
+import '../../../providers/presentation/providers/provider_registry_provider.dart';
 
 /// Dashboard Screen
 /// Shows statistics and quick actions
