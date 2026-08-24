@@ -50,7 +50,7 @@ class DocLingoApp extends ConsumerWidget {
         centerTitle: true,
         elevation: 0,
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         elevation: 2,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
@@ -105,7 +105,7 @@ class _MainNavigation extends ConsumerWidget {
       bottomNavigationBar: NavigationBar(
         selectedIndex: currentIndex,
         onDestinationSelected: (index) {
-          ref.read(navigationIndexProvider.notifier).setState(() => index);
+          ref.read(navigationIndexProvider.notifier).setState(index);
         },
         destinations: const [
           NavigationDestination(

@@ -76,8 +76,8 @@ class CommunityCatalogService {
   Future<List<Map<String, dynamic>>> searchPacks(String query) async {
     final allPacks = await getCommunityPacks();
     return allPacks.where((pack) {
-      final name = (pack['name'] as String?).toLowerCase() ?? '';
-      final desc = (pack['description'] as String?).toLowerCase() ?? '';
+      final name = ((pack['name'] as String?) ?? '').toLowerCase();
+      final desc = ((pack['description'] as String?) ?? '').toLowerCase();
       return name.contains(query.toLowerCase()) ||
              desc.contains(query.toLowerCase());
     }).toList();
