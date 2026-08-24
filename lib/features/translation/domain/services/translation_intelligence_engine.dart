@@ -21,7 +21,7 @@ class TranslationIntelligenceEngine {
     required String characterContext,
   }) async {
     // Check translation memory for exact match first.
-    final cached = memory.findExact(
+    final cached = memory.findSimilar(
       sourceText: text,
       sourceLang: sourceLang,
       targetLang: targetLang,

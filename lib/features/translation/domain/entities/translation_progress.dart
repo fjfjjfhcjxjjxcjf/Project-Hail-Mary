@@ -93,6 +93,7 @@ class TranslationProgress with _$TranslationProgress {
   }) {
     return TranslationProgress(
       jobId: jobId,
+      documentName: documentName,
       percentage: percentage,
       currentChunk: currentChunk,
       eventType: ProgressEventType.progress,
@@ -101,10 +102,12 @@ class TranslationProgress with _$TranslationProgress {
 
   factory TranslationProgress.complete({
     required String jobId,
+    String documentName = '',
     DateTime? endTime,
   }) {
     return TranslationProgress(
       jobId: jobId,
+      documentName: documentName,
       isCompleted: true,
       isRunning: false,
       eventType: ProgressEventType.complete,
@@ -116,9 +119,11 @@ class TranslationProgress with _$TranslationProgress {
   factory TranslationProgress.error({
     required String jobId,
     required String errorMessage,
+    String documentName = '',
   }) {
     return TranslationProgress(
       jobId: jobId,
+      documentName: documentName,
       isError: true,
       isRunning: false,
       eventType: ProgressEventType.error,
@@ -145,7 +150,7 @@ class TranslationProgress with _$TranslationProgress {
 class TranslationProgressTracker {
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
   final Map<String, TranslationProgress> _progressMap = {};
-  final StreamController<TranslationProgress>? _progressStreamController;
+  late final StreamController<TranslationProgress> _progressStreamController;
 
   TranslationProgressTracker() {
     _progressStreamController = StreamController<TranslationProgress>.broadcast();
