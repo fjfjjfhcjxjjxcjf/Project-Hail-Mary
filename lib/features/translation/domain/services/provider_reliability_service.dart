@@ -3,6 +3,7 @@ import 'package:logger/logger.dart';
 import '../entities/ai_provider.dart';
 import 'provider_health_service.dart';
 import '../../data/sources/provider_data_source.dart';
+import '../../../../translation/domain/entities/translation_profile.dart';
 
 /// Handles provider reliability: fallback, retry, and health detection.
 class ProviderReliabilityService {
