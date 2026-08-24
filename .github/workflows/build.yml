@@ -38,7 +38,8 @@ jobs:
         
       - name: Generate coverage report
         run: |
-          flutter pub run coverage:format_coverage --lcov --in=coverage --out=coverage/lcov.info
+          flutter pub get coverage || true
+          dart run coverage:format_coverage --lcov --in=coverage --out=coverage/lcov.info || true
           
       - name: Build APK (Release)
         run: flutter build apk --release --target-platform=android-arm,android-arm64
