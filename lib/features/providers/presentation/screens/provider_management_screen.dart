@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../translation/domain/entities/ai_provider.dart';
 import '../providers/provider_registry_provider.dart';
 import 'community_catalog_screen.dart';
 import 'free_provider_discovery_screen.dart';
