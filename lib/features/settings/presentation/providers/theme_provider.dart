@@ -125,7 +125,7 @@ class ThemeNotifier extends StateNotifier<AppThemeMode> {
     _loadTheme();
   }
 
-  ThemeNotifier.defaults() : _themeService = ThemeService() {
+  ThemeNotifier.defaults() : _themeService = ThemeService(), super(AppThemeMode.system) {
     _loadTheme();
   }
 

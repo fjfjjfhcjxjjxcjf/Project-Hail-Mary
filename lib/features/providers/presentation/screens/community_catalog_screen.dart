@@ -6,8 +6,8 @@ import 'package:share_plus/share_plus.dart';
 import 'dart:io';
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
-import 'community_catalog_service.dart';
-import '../presentation/providers/provider_registry_provider.dart';
+import '../../domain/services/community_catalog_service.dart';
+import '../providers/provider_registry_provider.dart';
 
 /// Community Catalog Screen
 class CommunityCatalogScreen extends ConsumerStatefulWidget {
