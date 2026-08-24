@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'features/providers/presentation/providers/theme_provider.dart';
+import 'features/settings/presentation/providers/theme_provider.dart';
 import 'features/providers/presentation/screens/provider_management_screen.dart';
 // import removed;
 import 'features/settings/presentation/screens/settings_screen.dart';

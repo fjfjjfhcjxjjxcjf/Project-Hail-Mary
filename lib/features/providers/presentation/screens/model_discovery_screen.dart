@@ -4,7 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../translation/domain/entities/ai_provider.dart';
 import '../../../../translation/presentation/providers/ai_providers_provider.dart';
 import '../services/model_discovery_service.dart';
-import '../presentation/providers/provider_registry_provider.dart';
+import '../providers/provider_registry_provider.dart';
 
 const _uuid = Uuid();
 
