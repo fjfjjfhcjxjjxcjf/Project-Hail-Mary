@@ -14,18 +14,19 @@ class TranslationIntelligenceEngine {
     required this.consistency,
   });
 
-  Future<String> translate({
+  Future<String?> translate({
     required String text,
     required String sourceLang,
     required String targetLang,
     required String characterContext,
   }) async {
     // Check translation memory for exact match first.
-    final cached = memory.findSimilar(
+    final cached = await memory.getCached(
       sourceText: text,
       sourceLang: sourceLang,
       targetLang: targetLang,
     );
+    if (cached != null) return cached;
     if (cached != null) return cached.targetText;
 
     final translation = await _sendToAiProvider(text, sourceLang, targetLang);
