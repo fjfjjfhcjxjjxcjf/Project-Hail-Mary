@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:async';
@@ -47,7 +49,6 @@ class _LazyLoadingWidgetState extends ConsumerState<LazyLoadingWidget>
 
   @override
   void didChangeMetrics() {
-    // Check if widget is visible
     final renderObject = context.findRenderObject();
     if (renderObject is RenderBox) {
       final position = renderObject.localToGlobal(Offset.zero);

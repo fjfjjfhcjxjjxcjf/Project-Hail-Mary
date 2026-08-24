@@ -129,7 +129,7 @@ class _BackgroundJob {
         await Future.delayed(const Duration(milliseconds: 500));
       }
       
-      if (!_cancellationToken.isCancelled) {
+      if (_cancellationToken?.isCancelled == false) {
         _progress = 1.0;
         _logger.i('Background job completed: $jobId');
       }

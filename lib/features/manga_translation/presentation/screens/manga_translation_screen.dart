@@ -421,7 +421,7 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
       }
 
       setState(() {
-        _importedContent = importResult.content;
+        _importedContent = importResult.content ?? '';
         _importing = false;
       });
     } catch (e) {
