@@ -80,6 +80,7 @@ class ProviderReliabilityService {
           sourceLang: sourceLang,
           targetLang: targetLang,
           provider: provider,
+          profile: TranslationProfileConfig.defaultConfig(),
         );
         stopwatch.stop();
         _logger.d('Provider ${provider.name} translated in ${stopwatch.elapsedMilliseconds}ms');

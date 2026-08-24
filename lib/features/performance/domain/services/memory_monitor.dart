@@ -71,8 +71,7 @@ class MemoryMonitor {
     // Dart doesn't expose GC control directly, but we can trigger it
     // by creating and disposing of temporary objects
     for (int i = 0; i < 100; i++) {
-      final buffer = Uint8List(1024);
-      buffer.fillRange(0, buffer.length, i % 256);
+      final buffer = List<int>.filled(1024, i % 256);
     }
   }
 

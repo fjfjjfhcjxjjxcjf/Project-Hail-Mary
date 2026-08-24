@@ -59,9 +59,11 @@ class TranslationProgress with _$TranslationProgress {
   factory TranslationProgress.chunkStarted({
     required String jobId,
     required String chunkText,
+    String documentName = '',
   }) {
     return TranslationProgress(
       jobId: jobId,
+      documentName: documentName,
       eventType: ProgressEventType.chunkStarted,
       currentChunk: chunkText,
     );
@@ -71,9 +73,11 @@ class TranslationProgress with _$TranslationProgress {
     required String jobId,
     required int completedChunks,
     required int totalChunks,
+    String documentName = '',
   }) {
     return TranslationProgress(
       jobId: jobId,
+      documentName: documentName,
       completedChunks: completedChunks,
       totalChunks: totalChunks,
       percentage: totalChunks > 0 ? (completedChunks / totalChunks * 100) : 0,
@@ -85,6 +89,7 @@ class TranslationProgress with _$TranslationProgress {
     required String jobId,
     required double percentage,
     String currentChunk = '',
+    String documentName = '',
   }) {
     return TranslationProgress(
       jobId: jobId,
