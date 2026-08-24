@@ -32,7 +32,7 @@ class _ModelDiscoveryScreenState extends ConsumerState<ModelDiscoveryScreen> {
     });
 
     final registry = ref.read(providerRegistryProvider);
-    final service = ModelDiscoveryService(ref.read(providerDataSourceProvider));
+    final service = ModelDiscoveryService(ProviderDataSourceImpl());
 
     for (final provider in registry.providers) {
       if (!mounted) return;

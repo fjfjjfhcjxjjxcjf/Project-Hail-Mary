@@ -18,7 +18,7 @@ class ProviderRegistryNotifier extends StateNotifier<ProviderRegistry> {
   }
 
   /// Load providers from data source
-  Future<void> _load() async {
+  Future<void> load() async {
     try {
       final registry = _dataSource.load();
       state = registry;
