@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../translation/domain/entities/ai_provider.dart';
 import '../../../../translation/presentation/providers/ai_providers_provider.dart';
-import '../services/free_provider_discovery_service.dart';
-import '../services/free_provider_ranking_service.dart';
-import '../presentation/providers/provider_registry_provider.dart';
+import '../../domain/services/free_provider_discovery_service.dart';
+import '../../domain/services/free_provider_ranking_service.dart';
+import '../providers/provider_registry_provider.dart';
 
 /// Free Provider Discovery Screen
 class FreeProviderDiscoveryScreen extends ConsumerStatefulWidget {
