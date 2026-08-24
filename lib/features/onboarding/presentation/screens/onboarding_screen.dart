@@ -40,7 +40,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
     _OnboardingPage(
       title: 'Context Awareness',
       description: 'Smart translation that understands context for better results.',
-      icon: Icons.contextual_token,
+      icon: Icons.psychology,
       color: Colors.orange,
     ),
   ];

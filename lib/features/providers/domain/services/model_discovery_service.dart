@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
-import '../../../../translation/domain/entities/ai_provider.dart';
-import '../../../../translation/data/sources/provider_data_source.dart';
+import '../../../translation/domain/entities/ai_provider.dart';
+import '../../../translation/data/sources/provider_data_source.dart';
 
 /// Service for discovering AI models from providers.
 /// Handles fetching model lists, parsing responses, and caching results.

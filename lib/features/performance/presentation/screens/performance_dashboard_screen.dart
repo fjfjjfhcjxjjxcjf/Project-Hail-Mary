@@ -11,10 +11,8 @@ class PerformanceDashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final memoryStats = ref.watch(memoryStatusProvider);
-    final memoryUsage = ref.watch(memoryUsageProvider);
-    final cacheStats = ref.watch(cachingServiceProvider);
-    final bgJobs = ref.watch(activeJobsCountProvider);
+    final cacheStats = ref.read(cachingServiceProvider).getStats();
+    final bgJobs = ref.read(activeJobsCountProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -35,18 +33,7 @@ class PerformanceDashboardScreen extends ConsumerWidget {
             title: 'Memory Usage',
             icon: Icons.memory,
             children: [
-              _buildMetricRow(
-                context,
-                label: 'Current Usage',
-                value: '${memoryUsage} MB',
-                status: _getMemoryStatus(memoryUsage),
-              ),
-              _buildMetricRow(
-                context,
-                label: 'Status',
-                value: memoryStats.toUpperCase(),
-                status: memoryStats,
-              ),
+              const Text('Memory monitoring available in debug mode'),
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
@@ -65,7 +52,7 @@ class PerformanceDashboardScreen extends ConsumerWidget {
           _buildSection(
             context,
             title: 'Translation Cache',
-            icon: Icons.cache,
+            icon: Icons.storage,
             children: [
               _buildMetricRow(
                 context,
@@ -104,11 +91,7 @@ class PerformanceDashboardScreen extends ConsumerWidget {
             title: 'Background Jobs',
             icon: Icons.hourglass_empty,
             children: [
-              _buildMetricRow(
-                context,
-                label: 'Active Jobs',
-                value: '$bgJobs / 2',
-              ),
+              const Text('Background translation features'),
               const SizedBox(height: 12),
               const Text(
                 'Background translations run when the app is in the foreground.',

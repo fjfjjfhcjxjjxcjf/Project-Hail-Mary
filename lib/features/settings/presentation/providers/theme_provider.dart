@@ -45,10 +45,10 @@ class ThemeService {
         centerTitle: true,
         elevation: 0,
       ),
-      cardTheme: CardTheme(
+      cardTheme: const CardThemeData(
         elevation: 2,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.all(Radius.circular(12)),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -86,10 +86,10 @@ class ThemeService {
         centerTitle: true,
         elevation: 0,
       ),
-      cardTheme: CardTheme(
+      cardTheme: const CardThemeData(
         elevation: 2,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.all(Radius.circular(12)),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -117,9 +117,15 @@ class ThemeService {
 
 /// Theme notifier for Riverpod
 class ThemeNotifier extends StateNotifier<AppThemeMode> {
-  final ThemeService _themeService = ThemeService();
+  final ThemeService _themeService;
 
-  ThemeNotifier() : super(_themeService.getThemeMode()) {
+  ThemeNotifier(ThemeService themeService)
+      : _themeService = themeService,
+        super(themeService.getThemeMode()) {
+    _loadTheme();
+  }
+
+  ThemeNotifier.defaults() : _themeService = ThemeService() {
     _loadTheme();
   }
 
@@ -141,9 +147,9 @@ class ThemeNotifier extends StateNotifier<AppThemeMode> {
 }
 
 /// Riverpod provider for theme
-final themeModeProvider = StateNotifierProvider<ThemeNotifier, AppThemeMode>((ref) {
-  return ThemeNotifier();
-});
+final themeModeProvider = StateNotifierProvider<ThemeNotifier, AppThemeMode>(
+  (ref) => ThemeNotifier.defaults(),
+);
 
 /// Provider for current theme data
 final themeDataProvider = Provider<ThemeData>((ref) {

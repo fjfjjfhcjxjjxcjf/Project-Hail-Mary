@@ -1,6 +1,6 @@
 import 'package:hive_flutter/hive_flutter.dart';
 import '../../../translation/domain/entities/ai_provider.dart';
-import '../entities/provider_registry.dart';
+import '../../domain/entities/provider_registry.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Data source for persisting provider registry to Hive.

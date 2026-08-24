@@ -1,6 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:logger/logger.dart';
-import '../../translation/domain/entities/ai_provider.dart';
+import '../../../translation/domain/entities/ai_provider.dart';
 import '../entities/provider_registry.dart';
 
 /// Service for managing provider registry operations.
