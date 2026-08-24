@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
-import 'package:dio/dio.dart';
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
 import '../../domain/services/model_discovery_service.dart';
-import '../../data/sources/provider_registry_data_source.dart';
 import '../providers/provider_registry_provider.dart';
 
 const _uuid = Uuid();
@@ -32,13 +30,13 @@ class _ModelDiscoveryScreenState extends ConsumerState<ModelDiscoveryScreen> {
     });
 
     final registry = ref.read(providerRegistryProvider);
-    final dataSource = ProviderRegistryDataSource();
+    final service = ModelDiscoveryService(ref.read(providerDataSourceProvider));
 
     for (final provider in registry.providers) {
       if (!mounted) return;
-      
+
       try {
-        final models = await dataSource.fetchModels(provider);
+        final models = await service.discoverModels(provider);
         if (mounted) {
           setState(() {
             _discoveredModels[provider.id] = models;
