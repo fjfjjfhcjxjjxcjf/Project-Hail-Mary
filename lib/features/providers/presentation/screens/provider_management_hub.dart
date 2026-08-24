@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/provider_registry_provider.dart';
 import 'model_discovery_screen.dart';
 import 'provider_registry_screen.dart';
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/provider_registry_provider.dart';
 import 'community_catalog_screen.dart';
 import 'free_provider_discovery_screen.dart';
 import 'model_discovery_screen.dart';
@@ -24,7 +25,7 @@ class ProviderManagementScreen extends ConsumerWidget {
               Tab(icon: Icon(Icons.storage), text: 'Registry'),
               Tab(icon: Icon(Icons.search), text: 'Discover'),
               Tab(icon: Icon(Icons.speed), text: 'Free'),
-              Tab(icon: Icon(Icons.community), text: 'Community'),
+              Tab(icon: Icon(Icons.groups), text: 'Community'),
             ],
           ),
         ),
