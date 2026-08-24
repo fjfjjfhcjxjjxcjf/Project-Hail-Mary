@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
-import '../../../../translation/domain/entities/ai_provider.dart';
-import '../../../../translation/presentation/providers/ai_providers_provider.dart';
-import '../services/model_discovery_service.dart';
+import '../../../translation/domain/entities/ai_provider.dart';
+import '../../../translation/presentation/providers/ai_providers_provider.dart';
+import '../../domain/services/model_discovery_service.dart';
 import '../providers/provider_registry_provider.dart';
 
 const _uuid = Uuid();
