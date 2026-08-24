@@ -161,3 +161,7 @@ class TranslationScreen extends StatelessWidget {
     );
   }
 }
+
+void main() {
+  runApp(const ProviderScope(child: DocLingoApp()));
+}
