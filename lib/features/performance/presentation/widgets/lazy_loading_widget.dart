@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:async';
-import 'dart:async' show AsyncSnapshot, ConnectionState;
 
 /// Widget that only loads content when it's visible on screen
 class LazyLoadingWidget extends ConsumerStatefulWidget {
