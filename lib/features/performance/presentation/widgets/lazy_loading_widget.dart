@@ -25,7 +25,7 @@ class LazyLoadingWidget extends ConsumerStatefulWidget {
 
 class _LazyLoadingWidgetState extends ConsumerState<LazyLoadingWidget>
     with WidgetsBindingObserver {
-  dynamic _snapshot;
+  AsyncSnapshot<dynamic>? _snapshot;
   Timer? _debounceTimer;
   bool _isVisible = false;
   final _controller = StreamController<void>.broadcast();
@@ -74,7 +74,7 @@ class _LazyLoadingWidgetState extends ConsumerState<LazyLoadingWidget>
   Future<void> _loadData() async {
     if (mounted) {
       setState(() {
-        _snapshot = const AsyncSnapshot<String>(ConnectionState.waiting, null, null, false);
+        _snapshot = AsyncSnapshot.connectionState(ConnectionState.waiting);
       });
     }
 
@@ -82,14 +82,14 @@ class _LazyLoadingWidgetState extends ConsumerState<LazyLoadingWidget>
       final data = await widget.loader();
       if (mounted) {
         setState(() {
-          _snapshot = AsyncSnapshot<String>(ConnectionState.done, data, null, false);
+          _snapshot = AsyncSnapshot.hasData(data);
         });
         _controller.add(null);
       }
     } catch (e, stackTrace) {
       if (mounted) {
         setState(() {
-          _snapshot = AsyncSnapshot<String>(ConnectionState.done, null, e, stackTrace);
+          _snapshot = AsyncSnapshot.withError(e, stackTrace);
         });
         _controller.addError(e);
       }
@@ -103,7 +103,7 @@ class _LazyLoadingWidgetState extends ConsumerState<LazyLoadingWidget>
         const Center(child: CircularProgressIndicator());
     }
 
-    if (_snapshot is AsyncSnapshot && (_snapshot as AsyncSnapshot).hasError) {
+    if (_snapshot!.hasError) {
       return widget.errorWidget ??
         const Center(child: Icon(Icons.error_outline, color: Colors.red));
     }
