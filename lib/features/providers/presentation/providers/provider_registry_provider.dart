@@ -14,7 +14,7 @@ class ProviderRegistryNotifier extends StateNotifier<ProviderRegistry> {
   final ProviderRegistryDataSource _dataSource = ProviderRegistryDataSource();
 
   ProviderRegistryNotifier() : super(ProviderRegistry(providers: [])) {
-    _load();
+    load();
   }
 
   /// Load providers from data source

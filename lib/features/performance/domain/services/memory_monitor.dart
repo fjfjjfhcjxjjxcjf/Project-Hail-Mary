@@ -1,4 +1,5 @@
 import 'package:logger/logger.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Service for monitoring app memory usage
 class MemoryMonitor {

@@ -1,5 +1,3 @@
-import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:async';
@@ -76,7 +74,7 @@ class _LazyLoadingWidgetState extends ConsumerState<LazyLoadingWidget>
   Future<void> _loadData() async {
     if (mounted) {
       setState(() {
-        _snapshot = AsyncSnapshot<String>.waiting();
+        _snapshot = const AsyncSnapshot<String>(ConnectionState.waiting, null, null, false);
       });
     }
 
@@ -84,14 +82,14 @@ class _LazyLoadingWidgetState extends ConsumerState<LazyLoadingWidget>
       final data = await widget.loader();
       if (mounted) {
         setState(() {
-          _snapshot = AsyncSnapshot<String>.hasData(data);
+          _snapshot = AsyncSnapshot<String>(ConnectionState.done, data, null, false);
         });
         _controller.add(null);
       }
     } catch (e, stackTrace) {
       if (mounted) {
         setState(() {
-          _snapshot = AsyncSnapshot<String>.withError(ConnectionState.done, e);
+          _snapshot = AsyncSnapshot<String>(ConnectionState.done, null, e, stackTrace);
         });
         _controller.addError(e);
       }
