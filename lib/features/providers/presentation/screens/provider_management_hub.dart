@@ -157,7 +157,7 @@ class ProviderManagementHub extends ConsumerWidget {
   }
 
   Widget _buildProviderIcon(dynamic provider, BuildContext context) {
-    final icons = <ProviderType, IconData>{
+    final icons = <String, IconData>{
       'openai': Icons.auto_awesome,
       'gemini': Icons.wb_sunny,
       'openrouter': Icons.router,
