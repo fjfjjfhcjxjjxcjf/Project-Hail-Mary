@@ -146,7 +146,7 @@ class ProviderRegistryScreen extends ConsumerWidget {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: ListTile(
-        leading: _buildProviderIcon(provider),
+        leading: _buildProviderIcon(provider, context),
         title: Text(
           provider.name,
           style: const TextStyle(fontWeight: FontWeight.w600),
@@ -173,7 +173,7 @@ class ProviderRegistryScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildProviderIcon(AiProvider provider) {
+  Widget _buildProviderIcon(AiProvider provider, BuildContext context) {
     final icons = {
       ProviderType.openai: Icons.auto_awesome,
       ProviderType.gemini: Icons.wb_sunny,

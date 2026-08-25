@@ -171,6 +171,7 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
     required String sourceLang,
     required String targetLang,
     required AiProvider provider,
+    TranslationProfileConfig? profile,
     String? glossaryId,
     double? temperature,
     int? maxTokens,
@@ -190,7 +191,12 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
           contentType: 'novels',
           sourceLang: sourceLang,
           targetLang: targetLang,
-          profile: profile,
+          profile: profile ?? const TranslationProfileConfig(
+            id: 'default',
+            name: 'Default',
+            description: 'Default translation profile',
+            systemPrompt: '',
+          ),
         );
 
         final response = await client.post<Map<String, dynamic>>('/chat/completions', data: {
@@ -205,7 +211,7 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
               'content': text,
             },
           ],
-          'temperature': temperature ?? profile.defaultTemperature,
+          'temperature': temperature ?? (profile?.defaultTemperature ?? 0.3),
           'max_tokens': maxTokens ?? 4096,
         });
 
