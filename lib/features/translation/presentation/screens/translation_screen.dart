@@ -1,22 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../../../core/data/languages.dart';
-import '../../../../core/widgets/language_picker.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
-import '../../../document_import/domain/services/document_import_pipeline.dart';
 import '../../domain/entities/translation_job.dart';
 import '../../domain/entities/ai_provider.dart';
-import '../../domain/entities/prompt_template.dart';
 import '../providers/translation_job_provider.dart';
 import '../providers/ai_providers_provider.dart';
 import '../providers/prompt_templates_provider.dart';
 import '../providers/translation_orchestrator_provider.dart';
-
-const _uuid = Uuid();
 
 class TranslationScreen extends ConsumerStatefulWidget {
   const TranslationScreen({super.key});
@@ -31,8 +24,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
   String _sourceLanguage = 'en';
   String _targetLanguage = 'es';
   bool _isTranslating = false;
-  bool _loadingFile = false;
-  String? _loadedFileName;
 
   @override
   void initState() {
@@ -50,8 +41,8 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
   void _initFromSettings() {
     final settings = ref.read(settingsProvider);
     setState(() {
-      _sourceLanguage = settings.defaultSourceLanguage;
-      _targetLanguage = settings.defaultTargetLanguage;
+      _sourceLanguage = settings.sourceLanguage;
+      _targetLanguage = settings.targetLanguage;
     });
   }
 
@@ -95,102 +86,11 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     }
   }
 
-  Future<void> _importDocument(String filePath) async {
-    setState(() => _loadingFile = true);
-    try {
-      final pipeline = DocumentImportPipeline();
-      final result = await pipeline.parseDocument(filePath);
-
-      if (result.success && result.content != null) {
-        if (mounted) {
-          setState(() {
-            _sourceTextController.text = result.content!.extractedText;
-            _loadedFileName = filePath.split('/').last;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Imported: ${result.metadata?.pageCount ?? 0} pages')),
-          );
-        }
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Import failed: ${result.error?.message ?? "Unknown error"}')),
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _loadingFile = false);
-    }
-  }
-
-  Future<void> _extractTextFromImage(String filePath) async {
-    setState(() => _loadingFile = true);
-    try {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Image text extraction not yet implemented')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _loadingFile = false);
-    }
-  }
-
-  Future<void> _pickAndImportFile() async {
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.any,
-      );
-
-      if (result == null || result.files.isEmpty) return;
-
-      final filePath = result.files.single.path;
-      if (filePath == null) return;
-
-      await _importDocument(filePath);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
-      }
-    }
-  }
-
-  Future<void> _pickImages() async {
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        allowMultiple: true,
-      );
-
-      if (result == null || result.files.isEmpty) return;
-
-      for (final file in result.files) {
-        if (file.path != null) {
-          await _extractTextFromImage(file.path!);
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
-      }
-    }
-  }
-
   Future<void> _persistLanguages() async {
     final settings = ref.read(settingsProvider.notifier);
     await settings.updateSettings(
-      defaultSourceLanguage: _sourceLanguage,
-      defaultTargetLanguage: _targetLanguage,
+      sourceLanguage: _sourceLanguage,
+      targetLanguage: _targetLanguage,
     );
   }
 
@@ -201,18 +101,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Translate'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.file_download),
-            onPressed: _isTranslating ? null : _pickAndImportFile,
-            tooltip: 'Import Document',
-          ),
-          IconButton(
-            icon: const Icon(Icons.image),
-            onPressed: _isTranslating ? null : _pickImages,
-            tooltip: 'Import Images',
-          ),
-        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -224,11 +112,22 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
             // Source Language
             const Text('Source Language', style: TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
-            LanguagePicker(
+            DropdownButtonFormField<String>(
               value: _sourceLanguage,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+              ),
+              items: Languages.all.map((lang) {
+                return DropdownMenuItem(
+                  value: lang.code,
+                  child: Text(lang.name),
+                );
+              }).toList(),
               onChanged: (value) {
-                setState(() => _sourceLanguage = value);
-                _persistLanguages();
+                if (value != null) {
+                  setState(() => _sourceLanguage = value);
+                  _persistLanguages();
+                }
               },
             ),
             
@@ -237,11 +136,22 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
             // Target Language
             const Text('Target Language', style: TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
-            LanguagePicker(
+            DropdownButtonFormField<String>(
               value: _targetLanguage,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+              ),
+              items: Languages.all.map((lang) {
+                return DropdownMenuItem(
+                  value: lang.code,
+                  child: Text(lang.name),
+                );
+              }).toList(),
               onChanged: (value) {
-                setState(() => _targetLanguage = value);
-                _persistLanguages();
+                if (value != null) {
+                  setState(() => _targetLanguage = value);
+                  _persistLanguages();
+                }
               },
             ),
             
@@ -310,7 +220,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
                 Expanded(
                   child: OutlinedButton(
                     onPressed: () {
-                      // TODO: Share functionality
                       if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(content: Text('Share not implemented')),

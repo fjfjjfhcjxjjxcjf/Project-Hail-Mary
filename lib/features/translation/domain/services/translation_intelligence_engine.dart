@@ -27,7 +27,6 @@ class TranslationIntelligenceEngine {
       targetLang: targetLang,
     );
     if (cached != null) return cached;
-    if (cached != null) return cached.targetText;
 
     final translation = await _sendToAiProvider(text, sourceLang, targetLang);
 
