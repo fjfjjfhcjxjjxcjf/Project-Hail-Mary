@@ -114,27 +114,27 @@ class _BackgroundJob {
 
   Future<void> start() async {
     if (_isRunning) return;
-    
+
     _isRunning = true;
     _cancellationToken = CancellationToken();
-    
+
     try {
       // TODO: Implement actual background translation
       // For now, simulate progress
       for (int i = 0; i <= 100; i += 10) {
-        if (_cancellationToken!.isCancelled) break;
-        
+        if (_cancellationToken?.isCancelled == true) break;
+
         _progress = i / 100;
         onProgress?.call(_progress);
         await Future.delayed(const Duration(milliseconds: 500));
       }
-      
+
       if (_cancellationToken?.isCancelled == false) {
         _progress = 1.0;
-        _logger.i('Background job completed: $jobId');
+        print('Background job completed: $jobId');
       }
     } catch (e) {
-      _logger.e('Background job failed: $e');
+      print('Background job failed: $e');
       onError?.call(e.toString());
     } finally {
       _isRunning = false;
@@ -144,7 +144,7 @@ class _BackgroundJob {
   void cancel() {
     _cancellationToken?.cancel();
     _isRunning = false;
-    _logger.i('Background job cancelled: $jobId');
+    print('Background job cancelled: $jobId');
   }
 }
 

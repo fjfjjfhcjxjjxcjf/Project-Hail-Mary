@@ -62,8 +62,8 @@ class _ModelDiscoveryScreenState extends ConsumerState<ModelDiscoveryScreen> {
 
   /// Discover models for a single provider
   Future<void> _discoverProviderModels(AiProvider provider) async {
-    final dataSource = ProviderDataSourceImpl(Dio());
-    
+    final dataSource = ProviderDataSourceImpl();
+
     try {
       final models = await dataSource.fetchModels(provider);
       

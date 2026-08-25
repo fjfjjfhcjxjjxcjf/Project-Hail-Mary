@@ -111,7 +111,7 @@ class _CommunityCatalogScreenState extends ConsumerState<CommunityCatalogScreen>
       fileName: 'provider-pack-${DateTime.now().millisecondsSinceEpoch}.json',
       type: FileType.custom,
       allowedExtensions: ['json'],
-      data: utf8.encode(jsonString),
+      bytes: utf8.encode(jsonString),
     );
 
     if (outputFile != null && mounted) {

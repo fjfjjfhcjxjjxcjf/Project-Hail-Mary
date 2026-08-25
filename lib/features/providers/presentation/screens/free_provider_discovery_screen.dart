@@ -45,7 +45,7 @@ class _FreeProviderDiscoveryScreenState extends ConsumerState<FreeProviderDiscov
     final freeProviders = registry.providers.where((p) => p.isFreeTier).toList();
     
     // Also test known templates
-    final templates = _discoveryService.kFreeProviderTemplates.map((t) {
+    final templates = FreeProviderDiscoveryService.kFreeProviderTemplates.map((t) {
       return AiProvider(
         id: t['id'] as String,
         name: t['name'] as String,

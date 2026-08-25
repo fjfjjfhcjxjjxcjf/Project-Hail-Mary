@@ -49,7 +49,7 @@ class ProviderRegistryScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildStatsCard(Map<String, dynamic> stats) {
+  Widget _buildStatsCard(BuildContext context, Map<String, dynamic> stats) {
     return Container(
       margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.all(16),
