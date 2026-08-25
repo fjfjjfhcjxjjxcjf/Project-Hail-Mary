@@ -99,6 +99,9 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     
+    permissions:
+      contents: write
+      
     steps:
       - uses: actions/checkout@v4
       
@@ -132,6 +135,7 @@ jobs:
             ### Changes
             - Fixed analyzer errors
             - Improved code quality
+            - Added automatic release workflow
             
             ### Files
             - APK: app-release.apk (Android application package)
@@ -141,5 +145,3 @@ jobs:
             dist/aab/app-release.aab
           draft: false
           prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
