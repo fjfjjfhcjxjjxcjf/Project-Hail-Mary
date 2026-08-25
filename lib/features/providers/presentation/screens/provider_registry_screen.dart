@@ -34,7 +34,7 @@ class ProviderRegistryScreen extends ConsumerWidget {
       body: Column(
         children: [
           // Stats Summary
-          _buildStatsCard(stats),
+          _buildStatsCard(context, stats),
           
           const Divider(),
           
