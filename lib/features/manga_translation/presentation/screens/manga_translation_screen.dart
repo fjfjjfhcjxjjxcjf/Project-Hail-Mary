@@ -412,7 +412,7 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
 
       if (!mounted) return;
 
-      if (importResult == null || importResult.isError) {
+      if (importResult == null || importResult.isError || importResult.content == null) {
         setState(() => _importing = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Import failed: ${importResult?.error?.message ?? "Unknown error"}')),
