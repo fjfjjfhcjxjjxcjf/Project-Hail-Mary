@@ -171,7 +171,6 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
     required String sourceLang,
     required String targetLang,
     required AiProvider provider,
-    required TranslationProfileConfig profile,
     String? glossaryId,
     double? temperature,
     int? maxTokens,

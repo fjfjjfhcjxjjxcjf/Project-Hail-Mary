@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:convert';
 import '../../../translation/domain/services/translation_orchestrator.dart';
 import '../../../translation/domain/entities/translation_job.dart';
+import '../../../translation/domain/services/profile_engine.dart';
 
 class SubtitleBlock {
   final int index;
