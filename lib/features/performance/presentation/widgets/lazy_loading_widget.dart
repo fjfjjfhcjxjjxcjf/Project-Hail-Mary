@@ -25,7 +25,10 @@ class LazyLoadingWidget extends ConsumerStatefulWidget {
 
 class _LazyLoadingWidgetState extends ConsumerState<LazyLoadingWidget>
     with WidgetsBindingObserver {
-  AsyncSnapshot<dynamic>? _snapshot;
+  dynamic _data;
+  Object? _error;
+  StackTrace? _stackTrace;
+  bool _isLoading = false;
   Timer? _debounceTimer;
   bool _isVisible = false;
   final _controller = StreamController<void>.broadcast();
@@ -65,31 +68,34 @@ class _LazyLoadingWidgetState extends ConsumerState<LazyLoadingWidget>
   void _scheduleLoad() {
     _debounceTimer?.cancel();
     _debounceTimer = Timer(const Duration(milliseconds: 100), () {
-      if (_isVisible && _snapshot == null) {
+      if (_isVisible && !_isLoading && _data == null && _error == null) {
         _loadData();
       }
     });
   }
 
   Future<void> _loadData() async {
-    if (mounted) {
-      setState(() {
-        _snapshot = AsyncSnapshot.connectionState(ConnectionState.waiting);
-      });
-    }
+    if (!mounted) return;
+    
+    setState(() {
+      _isLoading = true;
+    });
 
     try {
       final data = await widget.loader();
       if (mounted) {
         setState(() {
-          _snapshot = AsyncSnapshot.hasData(data);
+          _data = data;
+          _isLoading = false;
         });
         _controller.add(null);
       }
     } catch (e, stackTrace) {
       if (mounted) {
         setState(() {
-          _snapshot = AsyncSnapshot.withError(e, stackTrace);
+          _error = e;
+          _stackTrace = stackTrace;
+          _isLoading = false;
         });
         _controller.addError(e);
       }
@@ -98,17 +104,17 @@ class _LazyLoadingWidgetState extends ConsumerState<LazyLoadingWidget>
 
   @override
   Widget build(BuildContext context) {
-    if (_snapshot == null) {
+    if (_isLoading) {
       return widget.placeholder ??
         const Center(child: CircularProgressIndicator());
     }
 
-    if (_snapshot!.hasError) {
+    if (_error != null) {
       return widget.errorWidget ??
         const Center(child: Icon(Icons.error_outline, color: Colors.red));
     }
 
-    return widget.builder(context, _snapshot);
+    return widget.builder(context, _data);
   }
 }
 
