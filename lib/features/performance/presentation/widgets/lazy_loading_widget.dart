@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:async';
-import 'dart:async' show AsyncSnapshot, ConnectionState;
 
 /// Widget that only loads content when it's visible on screen
 class LazyLoadingWidget extends ConsumerStatefulWidget {
@@ -53,7 +52,7 @@ class _LazyLoadingWidgetState extends ConsumerState<LazyLoadingWidget>
       final position = renderObject.localToGlobal(Offset.zero);
       final isVisible = position.dy > -widget.threshold &&
                         position.dy < (MediaQuery.of(context).size.height + widget.threshold);
-      
+
       if (isVisible != _isVisible) {
         _isVisible = isVisible;
         if (_isVisible) {
@@ -75,7 +74,7 @@ class _LazyLoadingWidgetState extends ConsumerState<LazyLoadingWidget>
   Future<void> _loadData() async {
     if (mounted) {
       setState(() {
-        _snapshot = AsyncSnapshot<String>.waiting();
+        _snapshot = const AsyncSnapshot<String>(ConnectionState.waiting, null, null, false);
       });
     }
 
@@ -83,14 +82,14 @@ class _LazyLoadingWidgetState extends ConsumerState<LazyLoadingWidget>
       final data = await widget.loader();
       if (mounted) {
         setState(() {
-          _snapshot = AsyncSnapshot<String>(ConnectionState.done, data, null, false);
+          _snapshot = const AsyncSnapshot<String>(ConnectionState.done, null, null, false);
         });
         _controller.add(null);
       }
     } catch (e, stackTrace) {
       if (mounted) {
         setState(() {
-          _snapshot = AsyncSnapshot<String>(ConnectionState.done, null, e, stackTrace);
+          _snapshot = const AsyncSnapshot<String>(ConnectionState.done, null, e, stackTrace);
         });
         _controller.addError(e);
       }
@@ -100,12 +99,12 @@ class _LazyLoadingWidgetState extends ConsumerState<LazyLoadingWidget>
   @override
   Widget build(BuildContext context) {
     if (_snapshot == null) {
-      return widget.placeholder ?? 
+      return widget.placeholder ??
         const Center(child: CircularProgressIndicator());
     }
 
     if (_snapshot is AsyncSnapshot && (_snapshot as AsyncSnapshot).hasError) {
-      return widget.errorWidget ?? 
+      return widget.errorWidget ??
         const Center(child: Icon(Icons.error_outline, color: Colors.red));
     }
 
@@ -126,7 +125,7 @@ mixin LazyLoadMixin<T extends StatefulWidget> on State<T> {
     if (_loadingFutures[key] != null) return null;
 
     _loadingFutures[key] = loader();
-    
+
     try {
       final result = await _loadingFutures[key];
       _loaded[key] = true;
