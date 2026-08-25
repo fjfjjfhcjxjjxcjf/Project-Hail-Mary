@@ -137,7 +137,7 @@ class ProviderManagementHub extends ConsumerWidget {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: ListTile(
-        leading: _buildProviderIcon(provider),
+        leading: _buildProviderIcon(provider, context),
         title: Text(
           provider.name,
           style: const TextStyle(fontWeight: FontWeight.w600),

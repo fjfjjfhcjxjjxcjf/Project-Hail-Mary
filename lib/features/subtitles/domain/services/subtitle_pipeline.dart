@@ -48,17 +48,23 @@ class SubtitlePipeline {
     )).toList();
 
     // 2. Translate in Parallel using our robust Orchestrator
-    final translatedChunks = await _orchestrator.translateParallel(
+    final translatedChunks = await _orchestrator.processChunks(
       chunks: chunks,
       provider: aiProvider,
       sourceLang: sourceLang,
       targetLang: targetLang,
-      systemPrompt: '', // Orchestrator handles system prompt via profileId
+      profile: const TranslationProfileConfig(
+        id: 'default',
+        name: 'Default',
+        description: 'Default translation profile',
+        systemPrompt: '',
+      ),
     );
 
     // 3. Reconstruct Blocks and Format AI Notes
     for (int i = 0; i < blocks.length; i++) {
-      String rawTranslation = translatedChunks.firstWhere((c) => c.id == blocks[i].index.toString()).translatedText;
+      final translatedText = translatedChunks[i].text;
+      String rawTranslation = translatedText;
       
       // Extract Footnotes and convert to on-screen Translator Notes
       final notes = <String>[];
