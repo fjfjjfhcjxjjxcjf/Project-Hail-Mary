@@ -13,23 +13,25 @@ public class MangaProcessorPlugin implements FlutterPlugin {
     @Override
     public void onAttachedToEngine(@NonNull FlutterPluginBinding binding) {
         channel = new MethodChannel(binding.getBinaryMessenger(), "com.holkimanyus.manga/processor");
-        channel.setMethodCallHandler(this::onMethodCall);
-    }
-
-    @Override
-    public void onMethodCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {
-        if (call.method.equals("processMangaPage")) {
-            String path = call.argument("path");
-            List<Map<String, Object>> blocks = call.argument("blocks");
-            if (path == null || blocks == null) {
-                result.error("INVALID_ARGS", "Missing path or blocks", null);
-                return;
+        channel.setMethodCallHandler(new MethodChannel.MethodCallHandler() {
+            @Override
+            public void onMethodCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {
+                if (call.method.equals("processMangaPage")) {
+                    String path = call.argument("path");
+                    List<Map<String, Object>> blocks = call.argument("blocks");
+                    if (path == null || blocks == null) {
+                        result.error("INVALID_ARGS", "Missing path or blocks", null);
+                        return;
+                    }
+                    new Thread(() -> {
+                        String out = MangaImageProcessor.processMangaPage(path, blocks);
+                        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> result.success(out));
+                    }).start();
+                } else {
+                    result.notImplemented();
+                }
             }
-            new Thread(() -> {
-                String out = MangaImageProcessor.processMangaPage(path, blocks);
-                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> result.success(out));
-            }).start();
-        } else { result.notImplemented(); }
+        });
     }
 
     @Override
