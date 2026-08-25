@@ -83,14 +83,14 @@ class _LazyLoadingWidgetState extends ConsumerState<LazyLoadingWidget>
       final data = await widget.loader();
       if (mounted) {
         setState(() {
-          _snapshot = AsyncSnapshot<String>.hasData(data);
+          _snapshot = AsyncSnapshot<String>(ConnectionState.done, data, null, false);
         });
         _controller.add(null);
       }
     } catch (e, stackTrace) {
       if (mounted) {
         setState(() {
-          _snapshot = AsyncSnapshot<String>.withError(e, stackTrace);
+          _snapshot = AsyncSnapshot<String>(ConnectionState.done, null, e, stackTrace);
         });
         _controller.addError(e);
       }
