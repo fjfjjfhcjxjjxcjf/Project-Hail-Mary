@@ -49,8 +49,8 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
   Future<void> _translate() async {
     if (_sourceTextController.text.isEmpty) return;
 
-    final providers = ref.read(aiProvidersProvider);
-    final activeProviders = providers.where((p) => p.isActive).toList();
+    final providers = ref.read(translationJobProvider);
+    final activeProviders = providers;
 
     if (activeProviders.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(

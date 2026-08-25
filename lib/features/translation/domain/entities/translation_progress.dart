@@ -133,9 +133,11 @@ class TranslationProgress with _$TranslationProgress {
 
   factory TranslationProgress.cancelled({
     required String jobId,
+    String documentName = '',
   }) {
     return TranslationProgress(
       jobId: jobId,
+      documentName: documentName,
       isCancelled: true,
       isRunning: false,
       eventType: ProgressEventType.cancelled,
