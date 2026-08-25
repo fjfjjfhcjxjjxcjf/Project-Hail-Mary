@@ -81,7 +81,12 @@ class ProviderReliabilityService {
           sourceLang: sourceLang,
           targetLang: targetLang,
           provider: provider,
-          profile: const TranslationProfileConfig(),
+          profile: const TranslationProfileConfig(
+            id: 'default',
+            name: 'Default',
+            description: 'Default translation profile',
+            systemPrompt: '',
+          ),
         );
         stopwatch.stop();
         _logger.d('Provider ${provider.name} translated in ${stopwatch.elapsedMilliseconds}ms');

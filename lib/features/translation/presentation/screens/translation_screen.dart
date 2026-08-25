@@ -88,10 +88,8 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
   Future<void> _persistLanguages() async {
     final settings = ref.read(settingsProvider.notifier);
-    await settings.updateSettings(
-      sourceLanguage: _sourceLanguage,
-      targetLanguage: _targetLanguage,
-    );
+    await settings.updateSourceLanguage(_sourceLanguage);
+    await settings.updateTargetLanguage(_targetLanguage);
   }
 
   @override
@@ -117,7 +115,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
               ),
-              items: Languages.all.map((lang) {
+              items: Languages.common.map((lang) {
                 return DropdownMenuItem(
                   value: lang.code,
                   child: Text(lang.name),
@@ -141,7 +139,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
               ),
-              items: Languages.all.map((lang) {
+              items: Languages.common.map((lang) {
                 return DropdownMenuItem(
                   value: lang.code,
                   child: Text(lang.name),
