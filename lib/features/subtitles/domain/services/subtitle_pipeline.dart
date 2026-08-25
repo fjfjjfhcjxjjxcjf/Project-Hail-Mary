@@ -63,7 +63,7 @@ class SubtitlePipeline {
 
     // 3. Reconstruct Blocks and Format AI Notes
     for (int i = 0; i < blocks.length; i++) {
-      final translatedText = translatedChunks[i].text;
+      final translatedText = translatedChunks[i].translatedText;
       String rawTranslation = translatedText;
       
       // Extract Footnotes and convert to on-screen Translator Notes
