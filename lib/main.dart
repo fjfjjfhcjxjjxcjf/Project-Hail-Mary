@@ -15,11 +15,11 @@ class DocLingoApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
-    final isDark = themeMode == AppThemeMode.dark || 
+    final isDark = themeMode == AppThemeMode.dark ||
                    (themeMode == AppThemeMode.system && MediaQuery.of(context).platformBrightness == Brightness.dark);
-    
+
     return MaterialApp(
-      title: 'DocLingo',
+      title: 'Holkimanyus',
       debugShowCheckedModeBanner: false,
       theme: _getTheme(isDark, true),
       darkTheme: _getTheme(true, false),

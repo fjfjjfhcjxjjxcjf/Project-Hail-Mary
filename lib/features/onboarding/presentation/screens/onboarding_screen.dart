@@ -20,7 +20,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
 
   final List<_OnboardingPage> _pages = [
     _OnboardingPage(
-      title: 'Welcome to DocLingo',
+      title: 'Welcome to Holkimanyus',
       description: 'Translate your documents with AI-powered accuracy and speed.',
       icon: Icons.translate,
       color: Colors.blue,

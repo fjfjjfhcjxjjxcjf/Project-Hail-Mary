@@ -2,7 +2,7 @@ class AppConstants {
   AppConstants._();
 
   // App info
-  static const String appName = 'DocLingo';
+  static const String appName = 'Holkimanyus';
   static const String appVersion = '2.0.0';
 
   // Storage keys

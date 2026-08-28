@@ -29,7 +29,7 @@ class ExportService {
     required ExportFormat format,
     required String sourceLanguage,
     required String targetLanguage,
-    String title = 'DocLingo Translation',
+    String title = 'Holkimanyus Translation',
   }) {
     final buffer = StringBuffer();
     buffer.writeln('<!DOCTYPE html>');
@@ -84,7 +84,7 @@ class ExportService {
     required ExportFormat format,
     required String sourceLanguage,
     required String targetLanguage,
-    String title = 'DocLingo Translation',
+    String title = 'Holkimanyus Translation',
   }) {
     final buffer = StringBuffer();
     buffer.writeln('# $title\n');

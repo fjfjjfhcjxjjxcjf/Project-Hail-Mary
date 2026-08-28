@@ -44,8 +44,8 @@ class CommunityCatalogService {
   String exportProviders(List<AiProvider> providers, {String name = 'My Providers'}) {
     final pack = {
       'name': name,
-      'description': 'Exported from DocLingo',
-      'author': 'DocLingo User',
+      'description': 'Exported from Holkimanyus',
+      'author': 'Holkimanyus User',
       'version': '1.0.0',
       'providers': providers.map((p) => p.toJson()).toList(),
     };
