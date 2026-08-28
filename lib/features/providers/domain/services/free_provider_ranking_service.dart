@@ -43,6 +43,14 @@ class FreeProviderRankingService {
 
   double _calculateScore(Map<String, dynamic> entry) {
     final healthScore = entry['health'] as bool ? 1.0 : 0.0;
+    
+    // CRITICAL FIX: If health check failed (exception/crash), force score to 0
+    // Even if responseTime is fast (e.g., 16ms for a connection refused), 
+    // a failed connection means the provider is offline/unhealthy
+    if (healthScore == 0.0) {
+      return 0.0;
+    }
+    
     final responseTime = entry['responseTime'] as int;
     final speedScore = _calculateSpeedScore(responseTime);
     final reliabilityScore = 0.8; // Default reliability

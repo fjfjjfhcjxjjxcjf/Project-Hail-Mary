@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
 import '../../../translation/domain/entities/ai_provider.dart';
@@ -30,7 +31,7 @@ class FreeProviderDiscoveryService {
   final Dio _dio = Dio();
 
   /// Known free providers to test
-  static const List<Map<String, dynamic>> kFreeProviderTemplates = [
+  static final List<Map<String, dynamic>> kFreeProviderTemplates = [
     {
       'id': 'google-free',
       'name': 'Google Translate (Free)',
@@ -59,7 +60,7 @@ class FreeProviderDiscoveryService {
       'id': 'ollama-local',
       'name': 'Ollama (Local)',
       'type': 'ollama',
-      'baseUrl': 'http://localhost:11434',
+      'baseUrl': _adjustLocalhostUrl('http://localhost:11434'),
       'isFreeTier': true,
       'testEndpoint': '/api/tags',
     },
@@ -67,7 +68,7 @@ class FreeProviderDiscoveryService {
       'id': 'lmstudio-local',
       'name': 'LM Studio (Local)',
       'type': 'lmStudio',
-      'baseUrl': 'http://localhost:1234',
+      'baseUrl': _adjustLocalhostUrl('http://localhost:1234'),
       'isFreeTier': true,
       'testEndpoint': '/v1/models',
     },
@@ -183,6 +184,17 @@ class FreeProviderDiscoveryService {
       default:
         return ProviderType.custom;
     }
+  }
+
+  /// Fix localhost URL for Android - maps 127.0.0.1/localhost to 10.0.2.2
+  /// on Android emulator to reach the host machine
+  static String _adjustLocalhostUrl(String url) {
+    if (Platform.isAndroid) {
+      return url
+          .replaceAll('http://localhost', 'http://10.0.2.2')
+          .replaceAll('http://127.0.0.1', 'http://10.0.2.2');
+    }
+    return url;
   }
 
   /// Get recommended free provider based on health checks

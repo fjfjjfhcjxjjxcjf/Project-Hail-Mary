@@ -25,8 +25,9 @@ class ProviderManagementScreen extends ConsumerWidget {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Provider Management'),
-          bottom: const TabBar(
-            tabs: [
+          bottom: TabBar(
+            isScrollable: true,
+            tabs: const [
               Tab(icon: Icon(Icons.storage), text: 'Registry'),
               Tab(icon: Icon(Icons.search), text: 'Discover'),
               Tab(icon: Icon(Icons.speed), text: 'Free'),
