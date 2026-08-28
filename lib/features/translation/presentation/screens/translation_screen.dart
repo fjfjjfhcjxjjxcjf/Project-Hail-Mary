@@ -98,7 +98,9 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     setState(() => _loadingFile = true);
     try {
       final pipeline = DocumentImportPipeline();
-      final result = await pipeline.importDocument(filePath);
+      // Use the stream-based import and collect first result
+      final stream = pipeline.importDocumentStream(filePath);
+      final result = await stream.first;
 
       if (result.isError) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import failed: ${result.error!.message}')));
@@ -180,12 +182,20 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     final providerId = _selectedProviderId ?? activeProviders.firstOrNull?.id;
     if (providerId == null) return;
 
+    // Parse profile name to enum
+    final profileName = _selectedProfile!.profileId;
+    final profile = TranslationProfile.values.firstWhere(
+      (p) => p.name == profileName,
+      orElse: () => TranslationProfile.balanced,
+    );
+
     ref.read(translationJobProvider.notifier).start(
       text: text,
       sourceLanguage: _sourceLanguage,
       targetLanguage: _targetLanguage,
-      profileId: _selectedProfile!.id,
+      profile: profile,
       providerId: providerId,
+      documentName: _loadedFileName ?? 'Text Input',
     );
   }
 
