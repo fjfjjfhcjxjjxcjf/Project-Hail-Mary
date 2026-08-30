@@ -117,14 +117,15 @@ void main() {
       });
 
       test('stream throws when no model selected', () async {
+        final stream = ds.translateChunkStream(
+          text: 'hello',
+          sourceLanguage: 'auto',
+          targetLanguage: 'fa',
+          profile: TranslationProfile.balanced,
+          provider: _openRouterProxy.copyWith(selectedModel: ''),
+        );
         expect(
-          () => ds.translateChunkStream(
-            text: 'hello',
-            sourceLanguage: 'auto',
-            targetLanguage: 'fa',
-            profile: TranslationProfile.balanced,
-            provider: _openRouterProxy.copyWith(selectedModel: ''),
-          ),
+          stream.toList(),
           throwsA(isA<AppFailure>()),
         );
       });
