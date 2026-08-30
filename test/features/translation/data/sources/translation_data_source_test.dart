@@ -4,6 +4,7 @@ import 'package:holkimanyus/features/translation/data/sources/translation_data_s
 import 'package:holkimanyus/features/translation/domain/entities/ai_provider.dart';
 import 'package:holkimanyus/features/translation/domain/entities/translation_job.dart';
 import 'package:holkimanyus/core/errors/app_failure.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 // ── Test fixtures ───────────────────────────────────────────────
 
@@ -12,7 +13,7 @@ final _openRouterProxy = AiProvider(
   name: 'OpenRouter Proxy',
   type: ProviderType.openrouter,
   baseUrl: 'https://router.bynara.id/v1',
-  apiKey: 'REDACTED',
+  apiKey: 'test-proxy-key',
   selectedModel: 'openai/gpt-4o-mini',
   models: ['openai/gpt-4o-mini'],
 );
@@ -22,7 +23,7 @@ final _openRouter = AiProvider(
   name: 'OpenRouter',
   type: ProviderType.openrouter,
   baseUrl: 'https://openrouter.ai/api/v1',
-  apiKey: 'REDACTED',
+  apiKey: 'test-openrouter-key',
   selectedModel: 'openai/gpt-4o-mini',
   models: ['openai/gpt-4o-mini'],
 );
@@ -32,7 +33,7 @@ final _googleAI = AiProvider(
   name: 'Google AI Studio',
   type: ProviderType.googleAI,
   baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-  apiKey: 'REDACTED',
+  apiKey: 'test-google-key',
   selectedModel: 'gemini-2.0-flash',
   models: ['gemini-2.0-flash'],
 );
@@ -42,7 +43,7 @@ final _openAI = AiProvider(
   name: 'OpenAI',
   type: ProviderType.openai,
   baseUrl: 'https://api.openai.com/v1',
-  apiKey: 'REDACTED',
+  apiKey: 'test-openai-key',
   selectedModel: 'gpt-4o-mini',
   models: ['gpt-4o-mini'],
 );
@@ -52,7 +53,7 @@ final _deepseek = AiProvider(
   name: 'DeepSeek',
   type: ProviderType.deepseek,
   baseUrl: 'https://api.deepseek.com/v1',
-  apiKey: 'REDACTED',
+  apiKey: 'test-deepseek-key',
   selectedModel: 'deepseek-chat',
   models: ['deepseek-chat'],
 );
@@ -62,7 +63,7 @@ final _claude = AiProvider(
   name: 'Claude',
   type: ProviderType.claude,
   baseUrl: 'https://api.anthropic.com/v1',
-  apiKey: 'REDACTED',
+  apiKey: 'test-claude-key',
   selectedModel: 'claude-sonnet-4-20250514',
   models: ['claude-sonnet-4-20250514'],
 );
@@ -72,7 +73,7 @@ final _custom = AiProvider(
   name: 'Custom',
   type: ProviderType.custom,
   baseUrl: 'https://my-proxy.example.com/v1',
-  apiKey: 'REDACTED',
+  apiKey: 'test-custom-key',
   selectedModel: 'my-model',
   models: ['my-model'],
 );
@@ -81,6 +82,14 @@ final _custom = AiProvider(
 final _openAICompatible = [_openRouterProxy, _openRouter, _googleAI, _openAI, _deepseek, _custom];
 
 void main() {
+  setUpAll(() async {
+    await Hive.initFlutter();
+  });
+
+  tearDownAll(() async {
+    await Hive.close();
+  });
+
   group('TranslationDataSourceImpl', () {
     late TranslationDataSourceImpl ds;
 
@@ -201,7 +210,7 @@ void main() {
               name: 'Gemini',
               type: ProviderType.gemini,
               baseUrl: 'https://invalid.host.test',
-              apiKey: 'REDACTED',
+              apiKey: 'test-gemini-key',
               selectedModel: 'gemini-1.5-flash',
             ),
           );
