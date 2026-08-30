@@ -87,7 +87,7 @@ void main() {
 
   setUpAll(() async {
     tempDir = await Directory.systemTemp.createTemp('hive_test_');
-    await Hive.init(tempDir.path);
+    Hive.init(tempDir.path);
   });
 
   tearDownAll(() async {
