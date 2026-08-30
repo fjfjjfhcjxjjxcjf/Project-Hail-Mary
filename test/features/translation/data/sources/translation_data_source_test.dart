@@ -5,6 +5,7 @@ import 'package:holkimanyus/features/translation/domain/entities/ai_provider.dar
 import 'package:holkimanyus/features/translation/domain/entities/translation_job.dart';
 import 'package:holkimanyus/core/errors/app_failure.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'dart:io';
 
 // ── Test fixtures ───────────────────────────────────────────────
 
@@ -82,12 +83,16 @@ final _custom = AiProvider(
 final _openAICompatible = [_openRouterProxy, _openRouter, _googleAI, _openAI, _deepseek, _custom];
 
 void main() {
+  late Directory tempDir;
+
   setUpAll(() async {
-    await Hive.initFlutter();
+    tempDir = await Directory.systemTemp.createTemp('hive_test_');
+    await Hive.init(tempDir.path);
   });
 
   tearDownAll(() async {
     await Hive.close();
+    await tempDir.delete(recursive: true);
   });
 
   group('TranslationDataSourceImpl', () {
