@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'core/storage/local_storage_service.dart';
+import 'core/providers/storage_provider.dart';
 import 'features/settings/presentation/providers/theme_provider.dart';
 import 'features/providers/presentation/screens/provider_management_screen.dart';
-// import removed;
 import 'features/settings/presentation/screens/settings_screen.dart';
 import 'features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'features/dashboard/presentation/screens/dashboard_screen.dart';
@@ -86,8 +88,6 @@ class _OnboardingGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // In a real app, check if onboarding was completed
-    // For now, always show onboarding
     return const OnboardingScreen();
   }
 }
@@ -162,6 +162,19 @@ class TranslationScreen extends StatelessWidget {
   }
 }
 
-void main() {
-  runApp(const ProviderScope(child: DocLingoApp()));
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Hive.initFlutter();
+
+  final storage = LocalStorageService();
+  await storage.init();
+
+  runApp(
+    ProviderScope(
+      overrides: [
+        localStorageServiceProvider.overrideWithValue(storage),
+      ],
+      child: const DocLingoApp(),
+    ),
+  );
 }
