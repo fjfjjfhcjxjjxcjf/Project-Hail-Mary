@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
-
 import 'core/storage/local_storage_service.dart';
 import 'core/providers/storage_provider.dart';
 import 'features/settings/presentation/providers/theme_provider.dart';
@@ -18,19 +17,15 @@ class DocLingoApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
-    final isDark =
-        themeMode == AppThemeMode.dark ||
-        (themeMode == AppThemeMode.system &&
-            MediaQuery.of(context).platformBrightness == Brightness.dark);
+    final isDark = themeMode == AppThemeMode.dark ||
+                   (themeMode == AppThemeMode.system && MediaQuery.of(context).platformBrightness == Brightness.dark);
 
     return MaterialApp(
       title: 'Holkimanyus',
       debugShowCheckedModeBanner: false,
       theme: _getTheme(isDark, true),
       darkTheme: _getTheme(true, false),
-      themeMode: themeMode == AppThemeMode.system
-          ? null
-          : (isDark ? ThemeMode.dark : ThemeMode.light),
+      themeMode: themeMode == AppThemeMode.system ? null : (isDark ? ThemeMode.dark : ThemeMode.light),
       initialRoute: '/',
       routes: {
         '/': (context) => const _OnboardingGate(),
@@ -53,13 +48,20 @@ class DocLingoApp extends ConsumerWidget {
       textTheme: GoogleFonts.interTextTheme(
         isDark ? const TextTheme() : const TextTheme(),
       ),
-      appBarTheme: const AppBarTheme(centerTitle: true, elevation: 0),
+      appBarTheme: const AppBarTheme(
+        centerTitle: true,
+        elevation: 0,
+      ),
       cardTheme: CardThemeData(
         elevation: 2,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
       ),
       inputDecorationTheme: InputDecorationTheme(
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
         filled: true,
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -97,7 +99,7 @@ class _MainNavigation extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final currentIndex = ref.watch(navigationIndexProvider);
-
+    
     return Scaffold(
       body: _screens[currentIndex],
       bottomNavigationBar: NavigationBar(
@@ -114,8 +116,14 @@ class _MainNavigation extends ConsumerWidget {
             icon: Icon(Icons.translate),
             label: 'Translate',
           ),
-          NavigationDestination(icon: Icon(Icons.storage), label: 'Providers'),
-          NavigationDestination(icon: Icon(Icons.settings), label: 'Settings'),
+          NavigationDestination(
+            icon: Icon(Icons.storage),
+            label: 'Providers',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.settings),
+            label: 'Settings',
+          ),
         ],
       ),
     );
@@ -130,10 +138,9 @@ class _MainNavigation extends ConsumerWidget {
 }
 
 /// Simple navigation index provider
-final navigationIndexProvider =
-    StateNotifierProvider<_NavigationIndexNotifier, int>((ref) {
-      return _NavigationIndexNotifier();
-    });
+final navigationIndexProvider = StateNotifierProvider<_NavigationIndexNotifier, int>((ref) {
+  return _NavigationIndexNotifier();
+});
 
 class _NavigationIndexNotifier extends StateNotifier<int> {
   _NavigationIndexNotifier() : super(0);
@@ -147,7 +154,11 @@ class TranslationScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(body: Center(child: Text('Translation Screen')));
+    return const Scaffold(
+      body: Center(
+        child: Text('Translation Screen'),
+      ),
+    );
   }
 }
 
@@ -160,7 +171,9 @@ void main() async {
 
   runApp(
     ProviderScope(
-      overrides: [localStorageServiceProvider.overrideWithValue(storage)],
+      overrides: [
+        localStorageServiceProvider.overrideWithValue(storage),
+      ],
       child: const DocLingoApp(),
     ),
   );
