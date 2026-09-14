@@ -101,3 +101,5 @@
 - 10 translation profiles (enum-based)
 - Language picker with 34 languages
 - file_picker integration
+
+- Fixed CI: adaptive icon drawables, dart format, artifact storage cleanup
