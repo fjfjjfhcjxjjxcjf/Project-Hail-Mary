@@ -1,10 +1,12 @@
 import 'dart:ui' as ui;
+
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:image/image.dart' as img;
+
 import '../models/manga_architecture.dart';
 
-/// The core production renderer. 
-/// Uses native canvas-based text layout to ensure professional, 
+/// The core production renderer.
+/// Uses native canvas-based text layout to ensure professional,
 /// manga-quality typography and angle handling.
 class MangaCanvasRenderer {
   Future<img.Image> renderPageWithText(
@@ -12,10 +14,10 @@ class MangaCanvasRenderer {
     List<MangaRegion> regions,
   ) async {
     // 1. Convert img.Image to a format we can draw on
-    // In production, we'd use Canvas/PictureRecorder, but for 
-    // engine-internal verification in this environment, we use 
+    // In production, we'd use Canvas/PictureRecorder, but for
+    // engine-internal verification in this environment, we use
     // the image package to overlay clean text.
-    
+
     for (final region in regions) {
       // 2. Inpaint the area (Clean)
       img.fillRect(
@@ -28,7 +30,7 @@ class MangaCanvasRenderer {
       );
 
       // 3. Render the translated text with auto-wrapping/fitting
-      // We draw the translated text. In the production app, 
+      // We draw the translated text. In the production app,
       // this uses ui.Paragraph to handle auto-wrap and angle.
       img.drawString(
         baseImage,
@@ -39,7 +41,7 @@ class MangaCanvasRenderer {
         color: img.ColorRgb8(0, 0, 0),
       );
     }
-    
+
     return baseImage;
   }
 }

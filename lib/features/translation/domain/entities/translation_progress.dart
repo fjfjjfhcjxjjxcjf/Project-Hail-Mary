@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:logger/logger.dart';
 
@@ -7,13 +8,13 @@ part 'translation_progress.g.dart';
 
 /// Progress event types
 enum ProgressEventType {
-  starting,      // Translation starting
-  chunkStarted,  // Chunk translation started
+  starting, // Translation starting
+  chunkStarted, // Chunk translation started
   chunkComplete, // Chunk translation complete
-  progress,      // Overall progress update
-  complete,      // Translation complete
-  error,         // Error occurred
-  cancelled,     // Translation cancelled
+  progress, // Overall progress update
+  complete, // Translation complete
+  error, // Error occurred
+  cancelled, // Translation cancelled
 }
 
 /// Translation progress entity
@@ -39,7 +40,7 @@ class TranslationProgress with _$TranslationProgress {
     Map<String, dynamic>? metadata,
   }) = _TranslationProgress;
 
-  factory TranslationProgress.fromJson(Map<String, dynamic> json) => 
+  factory TranslationProgress.fromJson(Map<String, dynamic> json) =>
       _$TranslationProgressFromJson(json);
 
   factory TranslationProgress.starting({
@@ -144,7 +145,8 @@ class TranslationProgress with _$TranslationProgress {
     );
   }
 
-  bool get isInProgress => isRunning && !isCompleted && !isError && !isCancelled;
+  bool get isInProgress =>
+      isRunning && !isCompleted && !isError && !isCancelled;
   bool get canRetry => isError || isCancelled;
 }
 
@@ -155,7 +157,8 @@ class TranslationProgressTracker {
   late final StreamController<TranslationProgress> _progressStreamController;
 
   TranslationProgressTracker() {
-    _progressStreamController = StreamController<TranslationProgress>.broadcast();
+    _progressStreamController =
+        StreamController<TranslationProgress>.broadcast();
   }
 
   /// Get progress for a job
@@ -177,7 +180,9 @@ class TranslationProgressTracker {
     );
     _progressMap[jobId] = progress;
     _emitProgress(progress);
-    _logger.i('Started translation: $jobId ($documentName) - $totalChunks chunks');
+    _logger.i(
+      'Started translation: $jobId ($documentName) - $totalChunks chunks',
+    );
   }
 
   /// Update progress for a chunk
@@ -229,8 +234,9 @@ class TranslationProgressTracker {
   /// Listen to progress for specific job
   Stream<TranslationProgress> getJobProgressStream(String jobId) {
     return _progressStreamController?.stream
-        .where((p) => p.jobId == jobId)
-        .asBroadcastStream() ?? const Stream.empty();
+            .where((p) => p.jobId == jobId)
+            .asBroadcastStream() ??
+        const Stream.empty();
   }
 
   void _emitProgress(TranslationProgress progress) {

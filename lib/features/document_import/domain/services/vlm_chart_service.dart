@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
+
 import '../../../translation/domain/entities/ai_provider.dart';
 
 /// VLM (Vision-Language Model) service for describing charts and diagrams.
@@ -18,7 +20,8 @@ class VlmChartService {
     try {
       final base64Image = base64Encode(imageBytes);
 
-      final prompt = '''Analyze this chart/diagram/image and extract ALL text content:
+      final prompt =
+          '''Analyze this chart/diagram/image and extract ALL text content:
 1. Title/heading if visible
 2. Axis labels (X and Y)
 3. Legend entries
@@ -33,15 +36,10 @@ Return the extracted content as structured text, preserving the relationships be
           {
             'role': 'user',
             'content': [
-              {
-                'type': 'text',
-                'text': prompt,
-              },
+              {'type': 'text', 'text': prompt},
               {
                 'type': 'image_url',
-                'image_url': {
-                  'url': 'data:$mimeType;base64,$base64Image',
-                },
+                'image_url': {'url': 'data:$mimeType;base64,$base64Image'},
               },
             ],
           },
@@ -64,7 +62,8 @@ Return the extracted content as structured text, preserving the relationships be
 
       if (response.statusCode == 200) {
         final data = response.data;
-        return data['choices'][0]['message']['content'] ?? 'Unable to describe chart';
+        return data['choices'][0]['message']['content'] ??
+            'Unable to describe chart';
       }
     } catch (e) {
       return 'Chart description failed: $e';

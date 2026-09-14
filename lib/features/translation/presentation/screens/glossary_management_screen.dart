@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../domain/entities/glossary.dart';
 import '../providers/glossary_provider.dart';
 
@@ -13,7 +14,10 @@ class GlossaryManagementScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Translation Glossaries', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Translation Glossaries',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.add_box),
@@ -32,10 +36,13 @@ class GlossaryManagementScreen extends ConsumerWidget {
                 return Card(
                   margin: const EdgeInsets.only(bottom: 16),
                   elevation: 2,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(16),
-                    onTap: () => _showEditGlossaryScreen(context, ref, glossary),
+                    onTap: () =>
+                        _showEditGlossaryScreen(context, ref, glossary),
                     child: Padding(
                       padding: const EdgeInsets.all(16.0),
                       child: Row(
@@ -46,25 +53,41 @@ class GlossaryManagementScreen extends ConsumerWidget {
                               color: colorScheme.primaryContainer,
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: Icon(Icons.menu_book, color: colorScheme.onPrimaryContainer),
+                            child: Icon(
+                              Icons.menu_book,
+                              color: colorScheme.onPrimaryContainer,
+                            ),
                           ),
                           const SizedBox(width: 16),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(glossary.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                Text(
+                                  glossary.name,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
                                 const SizedBox(height: 4),
                                 Text(
                                   '${glossary.sourceLanguage} → ${glossary.targetLanguage}  •  ${glossary.entries.length} terms',
-                                  style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 13),
+                                  style: TextStyle(
+                                    color: colorScheme.onSurfaceVariant,
+                                    fontSize: 13,
+                                  ),
                                 ),
                               ],
                             ),
                           ),
                           IconButton(
-                            icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-                            onPressed: () => _confirmDelete(context, ref, glossary),
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              color: Colors.redAccent,
+                            ),
+                            onPressed: () =>
+                                _confirmDelete(context, ref, glossary),
                           ),
                         ],
                       ),
@@ -76,14 +99,21 @@ class GlossaryManagementScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildEmptyState(ColorScheme colorScheme, BuildContext context, WidgetRef ref) {
+  Widget _buildEmptyState(
+    ColorScheme colorScheme,
+    BuildContext context,
+    WidgetRef ref,
+  ) {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(Icons.book_outlined, size: 64, color: colorScheme.outline),
           const SizedBox(height: 16),
-          const Text('No glossaries yet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const Text(
+            'No glossaries yet',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
           const SizedBox(height: 8),
           Text(
             'Create a glossary to ensure consistent term translation across your documents.',
@@ -113,21 +143,41 @@ class GlossaryManagementScreen extends ConsumerWidget {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Glossary Name')),
+            TextField(
+              controller: nameCtrl,
+              decoration: const InputDecoration(labelText: 'Glossary Name'),
+            ),
             const SizedBox(height: 12),
-            TextField(controller: srcCtrl, decoration: const InputDecoration(labelText: 'Source Language')),
+            TextField(
+              controller: srcCtrl,
+              decoration: const InputDecoration(labelText: 'Source Language'),
+            ),
             const SizedBox(height: 12),
-            TextField(controller: tgtCtrl, decoration: const InputDecoration(labelText: 'Target Language')),
+            TextField(
+              controller: tgtCtrl,
+              decoration: const InputDecoration(labelText: 'Target Language'),
+            ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () {
               if (nameCtrl.text.isEmpty) return;
-              ref.read(glossariesProvider.notifier).add(Glossary(
-                id: '', name: nameCtrl.text, sourceLanguage: srcCtrl.text, targetLanguage: tgtCtrl.text, createdAt: DateTime.now(),
-              ));
+              ref
+                  .read(glossariesProvider.notifier)
+                  .add(
+                    Glossary(
+                      id: '',
+                      name: nameCtrl.text,
+                      sourceLanguage: srcCtrl.text,
+                      targetLanguage: tgtCtrl.text,
+                      createdAt: DateTime.now(),
+                    ),
+                  );
               Navigator.pop(ctx);
             },
             child: const Text('Create'),
@@ -137,8 +187,16 @@ class GlossaryManagementScreen extends ConsumerWidget {
     );
   }
 
-  void _showEditGlossaryScreen(BuildContext context, WidgetRef ref, Glossary glossary) {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => _GlossaryDetailScreen(glossaryId: glossary.id)));
+  void _showEditGlossaryScreen(
+    BuildContext context,
+    WidgetRef ref,
+    Glossary glossary,
+  ) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _GlossaryDetailScreen(glossaryId: glossary.id),
+      ),
+    );
   }
 
   void _confirmDelete(BuildContext context, WidgetRef ref, Glossary glossary) {
@@ -146,9 +204,14 @@ class GlossaryManagementScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete Glossary'),
-        content: Text('Are you sure you want to delete "${glossary.name}"? This will affect AI translations relying on it.'),
+        content: Text(
+          'Are you sure you want to delete "${glossary.name}"? This will affect AI translations relying on it.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () {
@@ -168,7 +231,8 @@ class _GlossaryDetailScreen extends ConsumerStatefulWidget {
   const _GlossaryDetailScreen({required this.glossaryId});
 
   @override
-  ConsumerState<_GlossaryDetailScreen> createState() => _GlossaryDetailScreenState();
+  ConsumerState<_GlossaryDetailScreen> createState() =>
+      _GlossaryDetailScreenState();
 }
 
 class _GlossaryDetailScreenState extends ConsumerState<_GlossaryDetailScreen> {
@@ -177,15 +241,24 @@ class _GlossaryDetailScreenState extends ConsumerState<_GlossaryDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final glossaries = ref.watch(glossariesProvider);
-    final glossary = glossaries.where((g) => g.id == widget.glossaryId).firstOrNull;
+    final glossary = glossaries
+        .where((g) => g.id == widget.glossaryId)
+        .firstOrNull;
     final colorScheme = Theme.of(context).colorScheme;
 
-    if (glossary == null) return Scaffold(appBar: AppBar(title: const Text('Error')), body: const Center(child: Text('Glossary not found')));
+    if (glossary == null)
+      return Scaffold(
+        appBar: AppBar(title: const Text('Error')),
+        body: const Center(child: Text('Glossary not found')),
+      );
 
-    final filteredEntries = glossary.entries.where((e) => 
-      e.sourceTerm.toLowerCase().contains(_searchQuery.toLowerCase()) || 
-      e.targetTerm.toLowerCase().contains(_searchQuery.toLowerCase())
-    ).toList();
+    final filteredEntries = glossary.entries
+        .where(
+          (e) =>
+              e.sourceTerm.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+              e.targetTerm.toLowerCase().contains(_searchQuery.toLowerCase()),
+        )
+        .toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -200,7 +273,10 @@ class _GlossaryDetailScreenState extends ConsumerState<_GlossaryDetailScreen> {
                 prefixIcon: const Icon(Icons.search),
                 filled: true,
                 fillColor: colorScheme.surfaceContainerHighest,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
               ),
               onChanged: (val) => setState(() => _searchQuery = val),
             ),
@@ -219,23 +295,54 @@ class _GlossaryDetailScreenState extends ConsumerState<_GlossaryDetailScreen> {
                   child: ListTile(
                     title: Row(
                       children: [
-                        Expanded(child: Text(entry.sourceTerm, style: const TextStyle(fontWeight: FontWeight.bold))),
-                        Icon(Icons.arrow_forward_ios, size: 14, color: colorScheme.primary),
+                        Expanded(
+                          child: Text(
+                            entry.sourceTerm,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        Icon(
+                          Icons.arrow_forward_ios,
+                          size: 14,
+                          color: colorScheme.primary,
+                        ),
                         const SizedBox(width: 8),
-                        Expanded(child: Text(entry.targetTerm, style: TextStyle(color: colorScheme.primary, fontWeight: FontWeight.bold))),
+                        Expanded(
+                          child: Text(
+                            entry.targetTerm,
+                            style: TextStyle(
+                              color: colorScheme.primary,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
-                    subtitle: entry.context.isNotEmpty ? Text(entry.context, style: const TextStyle(fontSize: 12)) : null,
+                    subtitle: entry.context.isNotEmpty
+                        ? Text(
+                            entry.context,
+                            style: const TextStyle(fontSize: 12),
+                          )
+                        : null,
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Tooltip(
                           message: 'Strictly Enforced',
-                          child: Icon(Icons.security, size: 16, color: colorScheme.tertiary),
+                          child: Icon(
+                            Icons.security,
+                            size: 16,
+                            color: colorScheme.tertiary,
+                          ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.delete, color: Colors.redAccent),
-                          onPressed: () => ref.read(glossariesProvider.notifier).removeEntry(glossary.id, entry.id),
+                          icon: const Icon(
+                            Icons.delete,
+                            color: Colors.redAccent,
+                          ),
+                          onPressed: () => ref
+                              .read(glossariesProvider.notifier)
+                              .removeEntry(glossary.id, entry.id),
                         ),
                       ],
                     ),
@@ -265,15 +372,36 @@ class _GlossaryDetailScreenState extends ConsumerState<_GlossaryDetailScreen> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: srcCtrl, decoration: InputDecoration(labelText: 'Source (${glossary.sourceLanguage})')),
+              TextField(
+                controller: srcCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Source (${glossary.sourceLanguage})',
+                ),
+              ),
               const SizedBox(height: 12),
-              TextField(controller: tgtCtrl, decoration: InputDecoration(labelText: 'Target (${glossary.targetLanguage})')),
+              TextField(
+                controller: tgtCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Target (${glossary.targetLanguage})',
+                ),
+              ),
               const SizedBox(height: 12),
-              TextField(controller: ctxCtrl, decoration: const InputDecoration(labelText: 'Context (e.g. Character Name)')),
+              TextField(
+                controller: ctxCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Context (e.g. Character Name)',
+                ),
+              ),
               const SizedBox(height: 12),
               SwitchListTile(
-                title: const Text('Enforce Strictly', style: TextStyle(fontSize: 14)),
-                subtitle: const Text('AI must never alter this name.', style: TextStyle(fontSize: 12)),
+                title: const Text(
+                  'Enforce Strictly',
+                  style: TextStyle(fontSize: 14),
+                ),
+                subtitle: const Text(
+                  'AI must never alter this name.',
+                  style: TextStyle(fontSize: 12),
+                ),
                 value: enforceStrictly,
                 onChanged: (v) => setDialogState(() => enforceStrictly = v),
                 contentPadding: EdgeInsets.zero,
@@ -281,17 +409,25 @@ class _GlossaryDetailScreenState extends ConsumerState<_GlossaryDetailScreen> {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
             FilledButton(
               onPressed: () {
                 if (srcCtrl.text.isEmpty || tgtCtrl.text.isEmpty) return;
-                ref.read(glossariesProvider.notifier).addEntry(
-                  glossary.id,
-                  GlossaryEntry(
-                    id: '', sourceTerm: srcCtrl.text, targetTerm: tgtCtrl.text,
-                    context: ctxCtrl.text, createdAt: DateTime.now(),
-                  ),
-                );
+                ref
+                    .read(glossariesProvider.notifier)
+                    .addEntry(
+                      glossary.id,
+                      GlossaryEntry(
+                        id: '',
+                        sourceTerm: srcCtrl.text,
+                        targetTerm: tgtCtrl.text,
+                        context: ctxCtrl.text,
+                        createdAt: DateTime.now(),
+                      ),
+                    );
                 Navigator.pop(ctx);
               },
               child: const Text('Save Rule'),

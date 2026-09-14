@@ -15,7 +15,8 @@ void main(List<String> args) async {
   final endpoint = '/chat/completions';
   final fullUrl = '$baseUrl$endpoint';
   final model = 'gpt-4o-mini';
-  final systemPrompt = 'Translate the following text from English to Persian. Only return the translation, no commentary.';
+  final systemPrompt =
+      'Translate the following text from English to Persian. Only return the translation, no commentary.';
   final userText = 'hello';
 
   // Build request body (exact same as app)
@@ -70,7 +71,8 @@ void main(List<String> args) async {
 
     if (response.statusCode == 200) {
       final jsonResponse = jsonDecode(responseBody);
-      final translation = jsonResponse['choices'][0]['message']['content']?.trim();
+      final translation = jsonResponse['choices'][0]['message']['content']
+          ?.trim();
       print('Parsed Translation:');
       print('"$translation"');
       print('');
@@ -92,7 +94,9 @@ void main(List<String> args) async {
       print('==================================');
     }
   } on TimeoutException {
-    print('[${stopwatch.elapsedMilliseconds}ms] ❌ TIMEOUT: Request did not complete within 15 seconds');
+    print(
+      '[${stopwatch.elapsedMilliseconds}ms] ❌ TIMEOUT: Request did not complete within 15 seconds',
+    );
     print('Last step: Sending request');
     exit(1);
   } on Exception catch (e, s) {

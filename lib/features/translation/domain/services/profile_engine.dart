@@ -19,32 +19,43 @@ class TranslationProfileConfig {
   final bool reviewTranslation;
   final String terminologyStrategy;
   final Map<String, String> styleGuidelines;
-  
+
   // Enterprise AI Feature Flags
   final bool enableAiFootnotes;
   final bool enableBilingualMode;
   final bool generateAiSummary;
   final String localizationLevel;
-  
+
   // NEW: Tone & Uncensored Flags
   final bool isUncensored;
   final String tone; // 'basic', 'academic', 'poetry', 'literary'
 
   const TranslationProfileConfig({
-    required this.id, required this.name, required this.description,
-    this.icon = '📖', required this.systemPrompt, this.userPromptPrefix = '',
-    this.userPromptSuffix = '', this.defaultTemperature = 0.3,
-    this.defaultChunkSize = 2000, this.preserveFormatting = true,
-    this.enforceGlossary = true, this.useContextAwareness = true,
-    this.reviewTranslation = false, this.terminologyStrategy = 'adaptive',
+    required this.id,
+    required this.name,
+    required this.description,
+    this.icon = '📖',
+    required this.systemPrompt,
+    this.userPromptPrefix = '',
+    this.userPromptSuffix = '',
+    this.defaultTemperature = 0.3,
+    this.defaultChunkSize = 2000,
+    this.preserveFormatting = true,
+    this.enforceGlossary = true,
+    this.useContextAwareness = true,
+    this.reviewTranslation = false,
+    this.terminologyStrategy = 'adaptive',
     this.styleGuidelines = const {},
-    this.enableAiFootnotes = false, this.enableBilingualMode = false,
-    this.generateAiSummary = false, this.localizationLevel = 'fluent',
-    
+    this.enableAiFootnotes = false,
+    this.enableBilingualMode = false,
+    this.generateAiSummary = false,
+    this.localizationLevel = 'fluent',
+
     this.isUncensored = false,
     this.tone = 'basic',
   });
 }
+
 class ProfileEngine {
   static final Map<String, TranslationProfileConfig> _builtInProfiles = {
     'novel': const TranslationProfileConfig(
@@ -76,7 +87,11 @@ Your translations must:
       defaultTemperature: 0.4,
       defaultChunkSize: 3000,
       terminologyStrategy: 'strict',
-      styleGuidelines: {'tone': 'literary', 'register': 'mixed', 'dialogue': 'natural'},
+      styleGuidelines: {
+        'tone': 'literary',
+        'register': 'mixed',
+        'dialogue': 'natural',
+      },
     ),
     'philosophy': const TranslationProfileConfig(
       id: 'philosophy',
@@ -102,7 +117,8 @@ Your translations must:
       name: 'Academic',
       description: 'Academic papers and research',
       icon: '🎓',
-      systemPrompt: '''You are a translator specializing in academic and scholarly texts.
+      systemPrompt:
+          '''You are a translator specializing in academic and scholarly texts.
 Your translations must:
 - Maintain technical precision
 - Preserve citations, references, and footnotes exactly
@@ -172,7 +188,8 @@ Your translations must:
       name: 'Technical',
       description: 'Technical documentation and manuals',
       icon: '⚙️',
-      systemPrompt: '''You are a translator specializing in technical documentation.
+      systemPrompt:
+          '''You are a translator specializing in technical documentation.
 Your translations must:
 - Preserve all code blocks, URLs, and technical terms exactly
 - Translate explanatory text naturally
@@ -189,7 +206,8 @@ Your translations must:
       name: "Children's Books",
       description: 'Books for young readers',
       icon: '🧸',
-      systemPrompt: '''You are a translator specializing in children's literature.
+      systemPrompt:
+          '''You are a translator specializing in children's literature.
 Your translations must:
 - Use simple, clear language appropriate for the target age group
 - Maintain the playful and engaging tone
@@ -205,7 +223,8 @@ Your translations must:
       name: 'Business',
       description: 'Business documents and correspondence',
       icon: '💼',
-      systemPrompt: '''You are a translator specializing in business communication.
+      systemPrompt:
+          '''You are a translator specializing in business communication.
 Your translations must:
 - Use professional business register
 - Preserve formal tone and structure
@@ -271,7 +290,8 @@ Balance accuracy with readability. Preserve formatting and structure.
       name: 'Literary',
       description: 'High literary quality',
       icon: '✨',
-      systemPrompt: '''You are a professional literary translator with exceptional talent.
+      systemPrompt:
+          '''You are a professional literary translator with exceptional talent.
 Translate the following text with the highest literary quality.
 Focus on beautiful, flowing prose that reads as if originally written in the target language.
 Preserve tone, style, and emotional impact. Maintain chapter and paragraph structure.
@@ -317,7 +337,8 @@ Your translations must:
       name: 'Subtitle',
       description: 'Movies and TV shows',
       icon: '🎬',
-      systemPrompt: '''You are a professional subtitle translator for movies and TV shows.
+      systemPrompt:
+          '''You are a professional subtitle translator for movies and TV shows.
 Your translations must:
 - Keep translations concise and readable within display time
 - Preserve timing markers and line breaks
@@ -374,18 +395,23 @@ Your translations must:
       basePrompt = customPrompt;
     } else {
       final profile = getProfile(profileId);
-      basePrompt = profile?.systemPrompt ?? _builtInProfiles['balanced']!.systemPrompt;
+      basePrompt =
+          profile?.systemPrompt ?? _builtInProfiles['balanced']!.systemPrompt;
     }
 
     final buffer = StringBuffer(basePrompt);
     buffer.writeln('\n\n--- Translation Task ---');
     buffer.writeln('Source language: $sourceLanguage');
     buffer.writeln('Target language: $targetLanguage');
-    buffer.writeln('Return ONLY the translated text. No explanations, no notes, no commentary.');
+    buffer.writeln(
+      'Return ONLY the translated text. No explanations, no notes, no commentary.',
+    );
 
     // Entity names (character consistency)
     if (entityNames.isNotEmpty) {
-      buffer.writeln('\n--- Character/Entity Names (MUST use these exact translations) ---');
+      buffer.writeln(
+        '\n--- Character/Entity Names (MUST use these exact translations) ---',
+      );
       entityNames.forEach((original, translated) {
         buffer.writeln('  "$original" => "$translated"');
       });
@@ -414,18 +440,30 @@ Your translations must:
   /// Get the translation profile enum from a profile ID.
   static TranslationProfile toEnumProfile(String profileId) {
     switch (profileId) {
-      case 'literal': return TranslationProfile.literal;
-      case 'balanced': return TranslationProfile.balanced;
-      case 'natural': return TranslationProfile.natural;
-      case 'literary': return TranslationProfile.literary;
-      case 'academic': return TranslationProfile.academic;
-      case 'technical': return TranslationProfile.technical;
-      case 'children': return TranslationProfile.children;
-      case 'poetry': return TranslationProfile.poetry;
-      case 'novel': return TranslationProfile.novel;
-      case 'manga': return TranslationProfile.manga;
-      case 'subtitle': return TranslationProfile.subtitle;
-      default: return TranslationProfile.custom;
+      case 'literal':
+        return TranslationProfile.literal;
+      case 'balanced':
+        return TranslationProfile.balanced;
+      case 'natural':
+        return TranslationProfile.natural;
+      case 'literary':
+        return TranslationProfile.literary;
+      case 'academic':
+        return TranslationProfile.academic;
+      case 'technical':
+        return TranslationProfile.technical;
+      case 'children':
+        return TranslationProfile.children;
+      case 'poetry':
+        return TranslationProfile.poetry;
+      case 'novel':
+        return TranslationProfile.novel;
+      case 'manga':
+        return TranslationProfile.manga;
+      case 'subtitle':
+        return TranslationProfile.subtitle;
+      default:
+        return TranslationProfile.custom;
     }
   }
 }

@@ -9,7 +9,7 @@ class FootnoteStage extends PipelineStage {
   final FootnoteService _footnoteService;
 
   FootnoteStage({FootnoteService? footnoteService})
-      : _footnoteService = footnoteService ?? FootnoteService();
+    : _footnoteService = footnoteService ?? FootnoteService();
 
   @override
   String get name => 'Footnotes';
@@ -17,7 +17,8 @@ class FootnoteStage extends PipelineStage {
   @override
   Future<PageLayout> process(PageLayout page, PipelineContext context) async {
     // Only process the last page to append footnotes
-    final isLastPage = context.getState<int>('totalPages') ==
+    final isLastPage =
+        context.getState<int>('totalPages') ==
         context.getState<int>('currentPageIndex');
 
     if (!isLastPage) return page;
@@ -60,7 +61,10 @@ class FootnoteStage extends PipelineStage {
 
   /// Scan translated text for terms that might need footnotes.
   /// Call this after translation of each text block.
-  List<String> detectTermsNeedingFootnotes(String originalText, String translatedText) {
+  List<String> detectTermsNeedingFootnotes(
+    String originalText,
+    String translatedText,
+  ) {
     final terms = <String>[];
 
     // Detect capitalized words (potential proper nouns)
@@ -74,7 +78,9 @@ class FootnoteStage extends PipelineStage {
     }
 
     // Detect numbers with special formatting (dates, percentages)
-    final numberPattern = RegExp(r'\b\d{4}\b|\b\d{1,2}[/\-]\d{1,2}[/\-]\d{2,4}\b');
+    final numberPattern = RegExp(
+      r'\b\d{4}\b|\b\d{1,2}[/\-]\d{1,2}[/\-]\d{2,4}\b',
+    );
     for (final match in numberPattern.allMatches(originalText)) {
       // Numbers might need context
     }
@@ -84,16 +90,76 @@ class FootnoteStage extends PipelineStage {
 
   bool _isCommonWord(String word) {
     const common = {
-      'The', 'This', 'That', 'These', 'Those', 'When', 'Where',
-      'What', 'Which', 'Who', 'How', 'But', 'And', 'For', 'Not',
-      'All', 'Can', 'Had', 'Her', 'Was', 'One', 'Our', 'Out',
-      'Are', 'Has', 'His', 'Its', 'May', 'New', 'Now',
-      'Old', 'See', 'Way', 'Day', 'Did', 'Get', 'Let', 'Say',
-      'She', 'Too', 'Use', 'Man', 'Big', 'End', 'Why', 'Try',
-      'Ask', 'Men', 'ran', 'said', 'each', 'make', 'like',
-      'long', 'look', 'many', 'some', 'them', 'than',
-      'very', 'come', 'could', 'have', 'will', 'been',
-      'from', 'they', 'were', 'your', 'with',
+      'The',
+      'This',
+      'That',
+      'These',
+      'Those',
+      'When',
+      'Where',
+      'What',
+      'Which',
+      'Who',
+      'How',
+      'But',
+      'And',
+      'For',
+      'Not',
+      'All',
+      'Can',
+      'Had',
+      'Her',
+      'Was',
+      'One',
+      'Our',
+      'Out',
+      'Are',
+      'Has',
+      'His',
+      'Its',
+      'May',
+      'New',
+      'Now',
+      'Old',
+      'See',
+      'Way',
+      'Day',
+      'Did',
+      'Get',
+      'Let',
+      'Say',
+      'She',
+      'Too',
+      'Use',
+      'Man',
+      'Big',
+      'End',
+      'Why',
+      'Try',
+      'Ask',
+      'Men',
+      'ran',
+      'said',
+      'each',
+      'make',
+      'like',
+      'long',
+      'look',
+      'many',
+      'some',
+      'them',
+      'than',
+      'very',
+      'come',
+      'could',
+      'have',
+      'will',
+      'been',
+      'from',
+      'they',
+      'were',
+      'your',
+      'with',
     };
     return common.contains(word);
   }

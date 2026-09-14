@@ -4,9 +4,22 @@ part 'document.freezed.dart';
 part 'document.g.dart';
 
 enum DocumentFormat {
-  pdf, epub, mobi, azw3, docx, doc,
-  txt, rtf, md, markdown, html, htm,
-  csv, odt, image, unknown;
+  pdf,
+  epub,
+  mobi,
+  azw3,
+  docx,
+  doc,
+  txt,
+  rtf,
+  md,
+  markdown,
+  html,
+  htm,
+  csv,
+  odt,
+  image,
+  unknown;
 
   static DocumentFormat fromExtension(String ext) {
     final e = ext.toLowerCase().replaceAll('.', '');
@@ -32,7 +45,8 @@ class Document with _$Document {
     TranslationProgress? translationProgress,
   }) = _Document;
 
-  factory Document.fromJson(Map<String, dynamic> json) => _$DocumentFromJson(json);
+  factory Document.fromJson(Map<String, dynamic> json) =>
+      _$DocumentFromJson(json);
 }
 
 @freezed
@@ -45,7 +59,8 @@ class DocumentChapter with _$DocumentChapter {
     @Default(0) int wordCount,
   }) = _DocumentChapter;
 
-  factory DocumentChapter.fromJson(Map<String, dynamic> json) => _$DocumentChapterFromJson(json);
+  factory DocumentChapter.fromJson(Map<String, dynamic> json) =>
+      _$DocumentChapterFromJson(json);
 }
 
 @freezed
@@ -59,5 +74,6 @@ class TranslationProgress with _$TranslationProgress {
     String? errorMessage,
   }) = _TranslationProgress;
 
-  factory TranslationProgress.fromJson(Map<String, dynamic> json) => _$TranslationProgressFromJson(json);
+  factory TranslationProgress.fromJson(Map<String, dynamic> json) =>
+      _$TranslationProgressFromJson(json);
 }

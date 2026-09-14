@@ -1,4 +1,5 @@
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+
 import 'interfaces.dart';
 
 /// On-device OCR backend — runs ALL free ML Kit scripts in parallel
@@ -28,7 +29,8 @@ class MLKitOcrEngine implements OcrBackend {
       for (final block in recognized.blocks) {
         final rect = block.boundingBox;
         if (rect.width < 10 || rect.height < 10) continue;
-        final key = '${rect.left ~/ 20}_${rect.top ~/ 20}_${rect.width ~/ 40}_${rect.height ~/ 40}';
+        final key =
+            '${rect.left ~/ 20}_${rect.top ~/ 20}_${rect.width ~/ 40}_${rect.height ~/ 40}';
         if (seen.contains(key)) continue;
         seen.add(key);
         regions.add({

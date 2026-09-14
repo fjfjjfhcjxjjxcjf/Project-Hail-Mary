@@ -1,5 +1,7 @@
 import 'dart:io';
+
 import 'package:logger/logger.dart';
+
 import '../../domain/entities/document_block.dart';
 import '../../domain/entities/document_page.dart';
 import '../../domain/entities/document_analysis.dart';
@@ -25,7 +27,7 @@ class ReconstructionConfig {
 /// Each output format implements this interface.
 abstract class DocumentReconstructor {
   String get format;
-  
+
   /// Reconstruct a document from analyzed and translated blocks.
   Future<String> reconstruct({
     required DocumentAnalysis analysis,
@@ -46,13 +48,15 @@ class HtmlReconstructor implements DocumentReconstructor {
     required ReconstructionConfig config,
   }) async {
     _logger.i('Reconstructing document as HTML: ${analysis.filePath}');
-    
+
     final buffer = StringBuffer();
     buffer.writeln('<!DOCTYPE html>');
     buffer.writeln('<html lang="en">');
     buffer.writeln('<head>');
     buffer.writeln('<meta charset="UTF-8">');
-    buffer.writeln('<meta name="viewport" content="width=device-width, initial-scale=1.0">');
+    buffer.writeln(
+      '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
+    );
     buffer.writeln('<title>${analysis.filePath} - Translated</title>');
     buffer.writeln('<style>');
     buffer.writeln(_getDefaultStyles());
@@ -62,36 +66,48 @@ class HtmlReconstructor implements DocumentReconstructor {
 
     for (final page in analysis.pages) {
       buffer.writeln('<div class="page" data-page="${page.pageNumber}">');
-      
+
       for (final block in page.blocks) {
         if (block.text.trim().isEmpty) continue;
-        
+
         final displayText = config.bilingual && block.translatedText != null
             ? '${block.translatedText}<br><small>${block.text}</small>'
             : block.translatedText ?? block.text;
-        
+
         switch (block.type) {
           case BlockType.title:
-            buffer.writeln('<h1 class="block" data-id="${block.id}">$displayText</h1>');
+            buffer.writeln(
+              '<h1 class="block" data-id="${block.id}">$displayText</h1>',
+            );
             break;
           case BlockType.subtitle:
-            buffer.writeln('<h2 class="block" data-id="${block.id}">$displayText</h2>');
+            buffer.writeln(
+              '<h2 class="block" data-id="${block.id}">$displayText</h2>',
+            );
             break;
           case BlockType.caption:
-            buffer.writeln('<p class="caption block" data-id="${block.id}"><em>$displayText</em></p>');
+            buffer.writeln(
+              '<p class="caption block" data-id="${block.id}"><em>$displayText</em></p>',
+            );
             break;
           case BlockType.footer:
-            buffer.writeln('<footer class="block" data-id="${block.id}">$displayText</footer>');
+            buffer.writeln(
+              '<footer class="block" data-id="${block.id}">$displayText</footer>',
+            );
             break;
           case BlockType.header:
-            buffer.writeln('<header class="block" data-id="${block.id}">$displayText</header>');
+            buffer.writeln(
+              '<header class="block" data-id="${block.id}">$displayText</header>',
+            );
             break;
           default:
-            buffer.writeln('<p class="block" data-id="${block.id}">$displayText</p>');
+            buffer.writeln(
+              '<p class="block" data-id="${block.id}">$displayText</p>',
+            );
             break;
         }
       }
-      
+
       buffer.writeln('</div>');
     }
 
@@ -125,17 +141,17 @@ class TxtReconstructor implements DocumentReconstructor {
     required ReconstructionConfig config,
   }) async {
     final buffer = StringBuffer();
-    
+
     for (final page in analysis.pages) {
       for (final block in page.blocks) {
         if (block.text.trim().isEmpty) continue;
-        
+
         final text = block.translatedText ?? block.text;
         buffer.writeln(text);
         buffer.writeln();
       }
     }
-    
+
     return buffer.toString();
   }
 }
@@ -165,7 +181,7 @@ class DocumentReconstructionService {
     if (reconstructor == null) {
       throw UnsupportedError('No reconstructor for format: $outputFormat');
     }
-    
+
     _logger.i('Reconstructing as $outputFormat');
     return reconstructor.reconstruct(analysis: analysis, config: config);
   }
@@ -182,11 +198,11 @@ class DocumentReconstructionService {
       outputFormat: outputFormat,
       config: config,
     );
-    
+
     final file = File(outputPath);
     await file.parent.create(recursive: true);
     await file.writeAsString(content);
-    
+
     _logger.i('Saved reconstructed document to: $outputPath');
     return outputPath;
   }

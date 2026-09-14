@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:logger/logger.dart';
+
 import '../entities/translation_job.dart';
 import '../entities/ai_provider.dart';
 import '../../data/sources/provider_data_source.dart';
@@ -16,8 +18,10 @@ class TranslationOrchestrator {
   final TranslationMemoryService? _memoryService;
   final TranslationContextManager _contextManager = TranslationContextManager();
 
-  TranslationOrchestrator(this._dataSource, {TranslationMemoryService? memoryService})
-      : _memoryService = memoryService;
+  TranslationOrchestrator(
+    this._dataSource, {
+    TranslationMemoryService? memoryService,
+  }) : _memoryService = memoryService;
 
   /// Main entry point for translating a list of chunks
   Future<List<TranslatedChunk>> processChunks({
@@ -51,14 +55,16 @@ class TranslationOrchestrator {
     } else {
       _logger.i('Starting Parallel Translation (No Context Memory)');
       // Original parallel logic for isolated texts (e.g., UI strings, short docs)
-      final futures = chunks.map((chunk) => _translateSingleChunkWithContext(
-        chunk: chunk,
-        provider: provider,
-        sourceLang: sourceLang,
-        targetLang: targetLang,
-        profile: profile,
-        glossary: glossary,
-      ));
+      final futures = chunks.map(
+        (chunk) => _translateSingleChunkWithContext(
+          chunk: chunk,
+          provider: provider,
+          sourceLang: sourceLang,
+          targetLang: targetLang,
+          profile: profile,
+          glossary: glossary,
+        ),
+      );
       results.addAll(await Future.wait(futures));
       onProgress?.call(results.length, chunks.length);
     }
@@ -76,8 +82,10 @@ class TranslationOrchestrator {
   }) async {
     try {
       // Build context prompt if using context awareness
-      final contextPrompt = profile.useContextAwareness ? _contextManager.buildContextPrompt() : null;
-      
+      final contextPrompt = profile.useContextAwareness
+          ? _contextManager.buildContextPrompt()
+          : null;
+
       // Build system prompt using PromptTemplateEngine
       final systemPrompt = PromptTemplateEngine.buildSystemPrompt(
         contentType: 'books', // Defaulting to books for long text
@@ -101,7 +109,7 @@ class TranslationOrchestrator {
       // Update Memory
       if (profile.useContextAwareness) {
         _contextManager.addTranslatedChunk(translatedText);
-        
+
         // Check if we need to compress memory into a new summary
         if (_contextManager.needsSummaryUpdate) {
           await _generateAndInjectSummary(provider, profile, systemPrompt);
@@ -127,17 +135,18 @@ class TranslationOrchestrator {
 
   /// Generates a compressed summary of the current context
   Future<void> _generateAndInjectSummary(
-    AiProvider provider, 
+    AiProvider provider,
     TranslationProfileConfig profile,
     String systemPrompt,
   ) async {
     try {
       _logger.i('Memory full: Compressing context into a new story summary...');
       final currentContext = _contextManager.buildContextPrompt();
-      
+
       // Use the existing translate method but with a summary request
       final summaryText = await _dataSource.translate(
-        text: 'Based on the following story context, write a highly compressed summary (max 300 words) of the plot, character relationships, and current situation. Ignore meta-notes. Focus strictly on narrative facts.\n\n${currentContext}',
+        text:
+            'Based on the following story context, write a highly compressed summary (max 300 words) of the plot, character relationships, and current situation. Ignore meta-notes. Focus strictly on narrative facts.\n\n${currentContext}',
         sourceLang: 'en',
         targetLang: 'en',
         provider: provider,
@@ -149,7 +158,7 @@ class TranslationOrchestrator {
       _logger.i('Context successfully compressed.');
     } catch (e) {
       _logger.w('Failed to generate running summary: $e');
-      // If summary generation fails, we continue without crashing, 
+      // If summary generation fails, we continue without crashing,
       // the sliding window will just keep moving.
     }
   }

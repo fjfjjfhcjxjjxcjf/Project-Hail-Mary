@@ -1,11 +1,13 @@
 import 'package:logger/logger.dart';
+
 import '../../../translation/domain/entities/ai_provider.dart';
 import 'smart_provider_router.dart';
 
 /// A single stage in the hybrid pipeline.
 class PipelineStage {
   final String name;
-  final String type; // 'ocr', 'translation', 'editing', 'review', 'reconstruction'
+  final String
+  type; // 'ocr', 'translation', 'editing', 'review', 'reconstruction'
   final AiProvider? provider;
   final Map<String, dynamic> config;
 
@@ -44,7 +46,7 @@ class HybridTranslationPipeline {
   final List<StageResult> _results = [];
 
   HybridTranslationPipeline({SmartProviderRouter? router})
-      : _router = router ?? SmartProviderRouter();
+    : _router = router ?? SmartProviderRouter();
 
   /// Add a stage to the pipeline.
   void addStage(PipelineStage stage) {
@@ -60,8 +62,16 @@ class HybridTranslationPipeline {
   }) {
     _stages.clear();
     _stages.add(PipelineStage(name: 'OCR', type: 'ocr', provider: ocrProvider));
-    _stages.add(PipelineStage(name: 'Translation', type: 'translation', provider: translationProvider));
-    _stages.add(PipelineStage(name: 'Review', type: 'review', provider: reviewProvider));
+    _stages.add(
+      PipelineStage(
+        name: 'Translation',
+        type: 'translation',
+        provider: translationProvider,
+      ),
+    );
+    _stages.add(
+      PipelineStage(name: 'Review', type: 'review', provider: reviewProvider),
+    );
     _stages.add(PipelineStage(name: 'Reconstruction', type: 'reconstruction'));
   }
 
@@ -106,24 +116,28 @@ class HybridTranslationPipeline {
         final output = await _executeStage(stage, currentInput);
         stopwatch.stop();
 
-        _results.add(StageResult(
-          stageName: stage.name,
-          success: true,
-          output: output,
-          durationMs: stopwatch.elapsedMilliseconds,
-        ));
+        _results.add(
+          StageResult(
+            stageName: stage.name,
+            success: true,
+            output: output,
+            durationMs: stopwatch.elapsedMilliseconds,
+          ),
+        );
 
         currentInput = output;
       } catch (e) {
         stopwatch.stop();
         _logger.e('Stage ${stage.name} failed: $e');
 
-        _results.add(StageResult(
-          stageName: stage.name,
-          success: false,
-          error: e.toString(),
-          durationMs: stopwatch.elapsedMilliseconds,
-        ));
+        _results.add(
+          StageResult(
+            stageName: stage.name,
+            success: false,
+            error: e.toString(),
+            durationMs: stopwatch.elapsedMilliseconds,
+          ),
+        );
 
         // Continue to next stage on error
       }

@@ -7,15 +7,7 @@ part 'document_analysis.freezed.dart';
 part 'document_analysis.g.dart';
 
 /// Supported document formats.
-enum SupportedFormat {
-  pdf,
-  epub,
-  docx,
-  html,
-  plainText,
-  markdown,
-  unknown,
-}
+enum SupportedFormat { pdf, epub, docx, html, plainText, markdown, unknown }
 
 /// Complete analysis of a document.
 @freezed
@@ -42,7 +34,8 @@ class DocumentAnalysis with _$DocumentAnalysis {
 
   /// Total number of image blocks across all pages.
   int get totalImages => pages.fold(
-      0,
-      (sum, page) =>
-          sum + page.blocks.where((b) => b.type == BlockType.image).length);
+    0,
+    (sum, page) =>
+        sum + page.blocks.where((b) => b.type == BlockType.image).length,
+  );
 }

@@ -1,6 +1,8 @@
 import 'dart:async';
+
 import 'package:logger/logger.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../../../translation/domain/services/translation_orchestrator.dart';
 import '../../../translation/data/sources/provider_data_source.dart';
@@ -8,7 +10,7 @@ import '../../../translation/data/sources/provider_data_source.dart';
 /// Service for managing background translations
 class BackgroundTranslationService {
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
-  
+
   final Map<String, _BackgroundJob> _jobs = {};
   int _maxConcurrentJobs = 2;
   int _activeJobs = 0;
@@ -28,7 +30,7 @@ class BackgroundTranslationService {
     }
 
     _activeJobs++;
-    
+
     final job = _BackgroundJob(
       jobId: jobId,
       documentPath: documentPath,
@@ -92,7 +94,7 @@ class _BackgroundJob {
   final AiProvider provider;
   final Function(double progress)? onProgress;
   final Function(String error)? onError;
-  
+
   CancellationToken? _cancellationToken;
   bool _isRunning = false;
   double _progress = 0.0;
@@ -151,18 +153,19 @@ class _BackgroundJob {
 /// Cancel token for background operations
 class CancellationToken {
   bool _cancelled = false;
-  
+
   bool get isCancelled => _cancelled;
-  
+
   void cancel() {
     _cancelled = true;
   }
 }
 
 /// Provider for background translation service
-final backgroundTranslationServiceProvider = Provider<BackgroundTranslationService>((ref) {
-  return BackgroundTranslationService();
-});
+final backgroundTranslationServiceProvider =
+    Provider<BackgroundTranslationService>((ref) {
+      return BackgroundTranslationService();
+    });
 
 /// Provider for active job count
 final activeJobsCountProvider = Provider<int>((ref) {
@@ -171,11 +174,17 @@ final activeJobsCountProvider = Provider<int>((ref) {
 });
 
 /// Provider for job status stream
-final jobProgressStreamProvider = StreamProvider.family<double, String>((ref, jobId) {
+final jobProgressStreamProvider = StreamProvider.family<double, String>((
+  ref,
+  jobId,
+) {
   final service = ref.watch(backgroundTranslationServiceProvider);
   final job = service.getJob(jobId);
-  
+
   if (job == null) return const Stream.empty();
-  
-  return Stream.periodic(const Duration(milliseconds: 500), (_) => job.progress);
+
+  return Stream.periodic(
+    const Duration(milliseconds: 500),
+    (_) => job.progress,
+  );
 });

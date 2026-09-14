@@ -46,7 +46,7 @@ class GlossaryService {
   }) {
     final prefix = '${sourceLang}_${targetLang}_';
     final terms = <Map<String, dynamic>>[];
-    
+
     for (final key in _box.keys) {
       if (key.toString().startsWith(prefix)) {
         final entry = _box.get(key);
@@ -55,7 +55,7 @@ class GlossaryService {
         }
       }
     }
-    
+
     return terms;
   }
 
@@ -75,8 +75,10 @@ class GlossaryService {
     required String targetLang,
   }) async {
     final prefix = '${sourceLang}_${targetLang}_';
-    final keysToRemove = _box.keys.where((key) => key.toString().startsWith(prefix)).toList();
-    
+    final keysToRemove = _box.keys
+        .where((key) => key.toString().startsWith(prefix))
+        .toList();
+
     for (final key in keysToRemove) {
       await _box.delete(key);
     }
@@ -90,15 +92,15 @@ class GlossaryService {
   }) {
     String result = text;
     final terms = getAllTerms(sourceLang: sourceLang, targetLang: targetLang);
-    
+
     for (final term in terms) {
       final original = term['original'] as String;
       final translated = term['translated'] as String;
-      
+
       // Replace all occurrences (case-insensitive)
       result = result.replaceAll(original, translated);
     }
-    
+
     return result;
   }
 

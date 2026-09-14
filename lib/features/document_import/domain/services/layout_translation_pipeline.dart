@@ -21,7 +21,7 @@ class LayoutTranslationPipeline {
 
     for (int i = 0; i < layout.pages.length; i++) {
       final page = layout.pages[i];
-      
+
       // 1. Gather all translatable text nodes
       final textNodes = <String>[];
       for (final element in page.elements) {
@@ -47,8 +47,10 @@ class LayoutTranslationPipeline {
           profile: profile,
           provider: provider,
         );
-        
-        final splitTranslated = translatedBatch.split(RegExp(r'\n*\s*---BLOCK---\s*\n*'));
+
+        final splitTranslated = translatedBatch.split(
+          RegExp(r'\n*\s*---BLOCK---\s*\n*'),
+        );
         if (splitTranslated.length == textNodes.length) {
           translatedNodes.addAll(splitTranslated);
         } else {
@@ -62,38 +64,68 @@ class LayoutTranslationPipeline {
 
       for (final element in page.elements) {
         if (element is TextBlock && element.text.trim().isNotEmpty) {
-          translatedElements.add(DocumentElement.textBlock(
-            text: translatedNodes.isNotEmpty ? translatedNodes[nodeIndex++] : element.text,
-            orig: element.text,
-            x: element.x, y: element.y, width: element.width, height: element.height,
-            fontSize: element.fontSize, fontWeight: element.fontWeight,
-            fontStyle: element.fontStyle, fontFamily: element.fontFamily,
-            color: element.color, language: targetLanguage, label: element.label,
-            contentLayer: element.contentLayer, selfRef: element.selfRef, readingOrder: element.readingOrder,
-          ));
+          translatedElements.add(
+            DocumentElement.textBlock(
+              text: translatedNodes.isNotEmpty
+                  ? translatedNodes[nodeIndex++]
+                  : element.text,
+              orig: element.text,
+              x: element.x,
+              y: element.y,
+              width: element.width,
+              height: element.height,
+              fontSize: element.fontSize,
+              fontWeight: element.fontWeight,
+              fontStyle: element.fontStyle,
+              fontFamily: element.fontFamily,
+              color: element.color,
+              language: targetLanguage,
+              label: element.label,
+              contentLayer: element.contentLayer,
+              selfRef: element.selfRef,
+              readingOrder: element.readingOrder,
+            ),
+          );
         } else if (element is TableBlock) {
           final translatedRows = <List<String>>[];
           for (final row in element.rows) {
             final translatedRow = <String>[];
             for (final cell in row) {
-              translatedRow.add(cell.trim().isNotEmpty && translatedNodes.isNotEmpty ? translatedNodes[nodeIndex++] : cell);
+              translatedRow.add(
+                cell.trim().isNotEmpty && translatedNodes.isNotEmpty
+                    ? translatedNodes[nodeIndex++]
+                    : cell,
+              );
             }
             translatedRows.add(translatedRow);
           }
-          translatedElements.add(DocumentElement.tableBlock(
-            rows: translatedRows, x: element.x, y: element.y, width: element.width, height: element.height,
-            cellPositions: element.cellPositions, label: element.label, contentLayer: element.contentLayer,
-            selfRef: element.selfRef, readingOrder: element.readingOrder,
-          ));
+          translatedElements.add(
+            DocumentElement.tableBlock(
+              rows: translatedRows,
+              x: element.x,
+              y: element.y,
+              width: element.width,
+              height: element.height,
+              cellPositions: element.cellPositions,
+              label: element.label,
+              contentLayer: element.contentLayer,
+              selfRef: element.selfRef,
+              readingOrder: element.readingOrder,
+            ),
+          );
         } else {
           translatedElements.add(element);
         }
       }
 
-      translatedPages.add(PageLayout(
-        pageNumber: page.pageNumber, elements: translatedElements,
-        pageWidth: page.pageWidth, pageHeight: page.pageHeight,
-      ));
+      translatedPages.add(
+        PageLayout(
+          pageNumber: page.pageNumber,
+          elements: translatedElements,
+          pageWidth: page.pageWidth,
+          pageHeight: page.pageHeight,
+        ),
+      );
 
       onProgress?.call((i + 1) / layout.pages.length);
     }

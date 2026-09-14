@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
+
 import '../../domain/entities/ai_provider.dart';
 import '../../../../core/errors/error_handler.dart';
 import '../../../../core/network/api_client.dart';
@@ -24,9 +26,8 @@ abstract class ProviderDataSource {
   });
 }
 
-
-
-class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface {
+class ProviderDataSourceImpl
+    implements ProviderDataSource, AIProviderInterface {
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
 
   @override
@@ -60,14 +61,17 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
       if (data == null) return [];
 
       // Parse models based on provider type
-      if (provider.type == ProviderType.ollama || provider.type == ProviderType.lmStudio) {
+      if (provider.type == ProviderType.ollama ||
+          provider.type == ProviderType.lmStudio) {
         final models = data['models'] as List? ?? [];
         return models.map((m) => m['name'] as String).toList();
       }
 
       if (provider.type == ProviderType.gemini) {
         final models = data['models'] as List? ?? [];
-        return models.map((m) => (m['name'] as String).replaceAll('models/', '')).toList();
+        return models
+            .map((m) => (m['name'] as String).replaceAll('models/', ''))
+            .toList();
       }
 
       // OpenAI-compatible
@@ -97,10 +101,12 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
     try {
       // Special handling for Google Free - just test if we can reach the API
       if (provider.type == ProviderType.googleFree) {
-        final client = Dio(BaseOptions(
-          connectTimeout: const Duration(seconds: 10),
-          receiveTimeout: const Duration(seconds: 10),
-        ));
+        final client = Dio(
+          BaseOptions(
+            connectTimeout: const Duration(seconds: 10),
+            receiveTimeout: const Duration(seconds: 10),
+          ),
+        );
         try {
           final response = await client.get(
             'https://translate.googleapis.com/translate_a/single',
@@ -140,7 +146,9 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
       return TestConnectionResult(
         success: success,
         statusCode: statusCode,
-        errorMessage: success ? '' : response.data?['error']?['message'] ?? 'Unknown error',
+        errorMessage: success
+            ? ''
+            : response.data?['error']?['message'] ?? 'Unknown error',
         responseTime: stopwatch.elapsedMilliseconds,
         providerType: provider.type.name,
       );
@@ -149,7 +157,10 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
       return TestConnectionResult(
         success: false,
         statusCode: e.response?.statusCode ?? 0,
-        errorMessage: e.response?.data?['error']?['message'] ?? e.message ?? 'Network error',
+        errorMessage:
+            e.response?.data?['error']?['message'] ??
+            e.message ??
+            'Network error',
         responseTime: stopwatch.elapsedMilliseconds,
         providerType: provider.type.name,
       );
@@ -191,29 +202,28 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
           contentType: 'novels',
           sourceLang: sourceLang,
           targetLang: targetLang,
-          profile: profile ?? const TranslationProfileConfig(
-            id: 'default',
-            name: 'Default',
-            description: 'Default translation profile',
-            systemPrompt: '',
-          ),
+          profile:
+              profile ??
+              const TranslationProfileConfig(
+                id: 'default',
+                name: 'Default',
+                description: 'Default translation profile',
+                systemPrompt: '',
+              ),
         );
 
-        final response = await client.post<Map<String, dynamic>>('/chat/completions', data: {
-          'model': provider.selectedModel,
-          'messages': [
-            {
-              'role': 'system',
-              'content': systemPrompt,
-            },
-            {
-              'role': 'user',
-              'content': text,
-            },
-          ],
-          'temperature': temperature ?? (profile?.defaultTemperature ?? 0.3),
-          'max_tokens': maxTokens ?? 4096,
-        });
+        final response = await client.post<Map<String, dynamic>>(
+          '/chat/completions',
+          data: {
+            'model': provider.selectedModel,
+            'messages': [
+              {'role': 'system', 'content': systemPrompt},
+              {'role': 'user', 'content': text},
+            ],
+            'temperature': temperature ?? (profile?.defaultTemperature ?? 0.3),
+            'max_tokens': maxTokens ?? 4096,
+          },
+        );
 
         final data = response.data;
         if (data == null) throw Exception('Empty response');
@@ -229,8 +239,11 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
       } on DioException catch (e) {
         final statusCode = e.response?.statusCode;
         // Check for rate limit (429) or server error (503 / 502 / 500)
-        if ((statusCode == 429 || (statusCode != null && statusCode >= 500)) && attempt < maxRetries) {
-          _logger.w('API error $statusCode encountered. Retrying in ${delay.inSeconds}s (Attempt $attempt/$maxRetries)...');
+        if ((statusCode == 429 || (statusCode != null && statusCode >= 500)) &&
+            attempt < maxRetries) {
+          _logger.w(
+            'API error $statusCode encountered. Retrying in ${delay.inSeconds}s (Attempt $attempt/$maxRetries)...',
+          );
           await Future.delayed(delay);
           delay *= 2; // Exponential backoff
           continue;
@@ -241,11 +254,17 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
         client.dispose();
       }
     }
-    throw Exception('Translation failed after $maxRetries attempts due to network/rate-limit errors.');
+    throw Exception(
+      'Translation failed after $maxRetries attempts due to network/rate-limit errors.',
+    );
   }
 
   /// Translate using Google Free API (no API key required)
-  Future<String> _translateWithGoogleFree(String text, String sourceLang, String targetLang) async {
+  Future<String> _translateWithGoogleFree(
+    String text,
+    String sourceLang,
+    String targetLang,
+  ) async {
     const int maxRetries = 3;
     const int maxChunkSize = 4500; // Google Translate limit per request
     const Duration retryDelay = Duration(seconds: 2);
@@ -290,25 +309,31 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
   }
 
   /// Single Google Translate request using the internal RPC Batchexecute API (Calibre Method)
-  Future<String> _googleTranslateSingle(String text, String sourceCode, String targetCode) async {
-    final client = Dio(BaseOptions(
-      connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 15),
-    ));
+  Future<String> _googleTranslateSingle(
+    String text,
+    String sourceCode,
+    String targetCode,
+  ) async {
+    final client = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 15),
+      ),
+    );
 
     try {
       // 1. Construct the inner payload array
       final innerArray = [
         [text, sourceCode, targetCode, true],
-        [1] // [1] preserves basic formatting
+        [1], // [1] preserves basic formatting
       ];
       final innerJson = jsonEncode(innerArray);
 
       // 2. Construct the outer Batchexecute envelope
       final outerArray = [
         [
-          ["MkEWBc", innerJson, null, "generic"]
-        ]
+          ["MkEWBc", innerJson, null, "generic"],
+        ],
       ];
       final outerJson = jsonEncode(outerArray);
 
@@ -336,7 +361,7 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
 
       // 6. Extract the translated segments robustly
       final buffer = StringBuffer();
-      
+
       try {
         final segments = parsedInner[1][0][0][5] as List;
         for (final segment in segments) {
@@ -352,13 +377,15 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
       return buffer.toString().trim();
     } catch (e) {
       _logger.e('Google RPC Batchexecute Error: $e');
-      throw Exception('Failed to parse Google RPC response. Engine structure may have changed.');
+      throw Exception(
+        'Failed to parse Google RPC response. Engine structure may have changed.',
+      );
     } finally {
       client.close();
     }
   }
 
-    /// Split text into chunks respecting paragraph boundaries
+  /// Split text into chunks respecting paragraph boundaries
   List<String> _splitTextForGoogle(String text, int maxChunkSize) {
     if (text.length <= maxChunkSize) return [text];
 
@@ -525,7 +552,9 @@ class ProviderDataSourceImpl implements ProviderDataSource, AIProviderInterface 
     }
 
     // Add OpenRouter-specific headers
-    if (provider.type == ProviderType.openrouter || (provider.type == ProviderType.custom && baseUrl.contains('openrouter.ai'))) {
+    if (provider.type == ProviderType.openrouter ||
+        (provider.type == ProviderType.custom &&
+            baseUrl.contains('openrouter.ai'))) {
       client.setHeaders({
         'HTTP-Referer': 'https://holkimanyus.app',
         'X-Title': 'Holkimanyus',

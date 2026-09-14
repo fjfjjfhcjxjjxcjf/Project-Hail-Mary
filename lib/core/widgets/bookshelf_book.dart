@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../theme/app_theme.dart';
 
 /// A single book on the shelf, displayed as a 3D book spine.
@@ -37,9 +38,10 @@ class _BookshelfBookState extends State<BookshelfBook>
       vsync: this,
       duration: const Duration(milliseconds: 300),
     );
-    _liftAnim = Tween<double>(begin: 0, end: -12).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
-    );
+    _liftAnim = Tween<double>(
+      begin: 0,
+      end: -12,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
   }
 
   @override
@@ -50,8 +52,10 @@ class _BookshelfBookState extends State<BookshelfBook>
 
   @override
   Widget build(BuildContext context) {
-    final spineColor = widget.spineColor ??
-        AppTheme.bookSpines[widget.title.hashCode.abs() % AppTheme.bookSpines.length];
+    final spineColor =
+        widget.spineColor ??
+        AppTheme.bookSpines[widget.title.hashCode.abs() %
+            AppTheme.bookSpines.length];
 
     return MouseRegion(
       onEnter: (_) {
@@ -125,10 +129,7 @@ class _BookshelfBookState extends State<BookshelfBook>
                         topRight: Radius.circular(4),
                       ),
                       gradient: LinearGradient(
-                        colors: [
-                          AppTheme.brass,
-                          AppTheme.brassDark,
-                        ],
+                        colors: [AppTheme.brass, AppTheme.brassDark],
                       ),
                     ),
                   ),
@@ -147,10 +148,7 @@ class _BookshelfBookState extends State<BookshelfBook>
                         bottomRight: Radius.circular(2),
                       ),
                       gradient: LinearGradient(
-                        colors: [
-                          AppTheme.brassDark,
-                          AppTheme.brass,
-                        ],
+                        colors: [AppTheme.brassDark, AppTheme.brass],
                       ),
                     ),
                   ),
@@ -161,13 +159,19 @@ class _BookshelfBookState extends State<BookshelfBook>
                   top: 14,
                   left: 4,
                   right: 4,
-                  child: Container(height: 1, color: AppTheme.brass.withOpacity(0.5)),
+                  child: Container(
+                    height: 1,
+                    color: AppTheme.brass.withOpacity(0.5),
+                  ),
                 ),
                 Positioned(
                   bottom: 10,
                   left: 4,
                   right: 4,
-                  child: Container(height: 1, color: AppTheme.brass.withOpacity(0.5)),
+                  child: Container(
+                    height: 1,
+                    color: AppTheme.brass.withOpacity(0.5),
+                  ),
                 ),
 
                 // Book spine text (rotated)
@@ -220,7 +224,9 @@ class _BookshelfBookState extends State<BookshelfBook>
                         value: widget.progress,
                         minHeight: 3,
                         backgroundColor: Colors.black.withOpacity(0.3),
-                        valueColor: AlwaysStoppedAnimation<Color>(AppTheme.brass),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          AppTheme.brass,
+                        ),
                       ),
                     ),
                   ),
@@ -232,5 +238,3 @@ class _BookshelfBookState extends State<BookshelfBook>
     );
   }
 }
-
-

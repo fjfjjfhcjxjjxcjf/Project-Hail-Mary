@@ -49,12 +49,7 @@ class MangaRegion {
   }
 }
 
-enum RegionType {
-  speechBubble,
-  narration,
-  sfx,
-  sign,
-}
+enum RegionType { speechBubble, narration, sfx, sign }
 
 class RenderedPage {
   final int pageNumber;

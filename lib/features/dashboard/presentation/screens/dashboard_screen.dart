@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
 import '../../../providers/presentation/providers/provider_registry_provider.dart';
 
@@ -40,13 +41,14 @@ class DashboardScreen extends ConsumerWidget {
                   child: Icon(
                     Icons.translate,
                     size: 80,
-                    color: Theme.of(context).colorScheme.onPrimary.withOpacity(0.3),
+                    color: Theme.of(context).colorScheme.onPrimary
+                        .withOpacity(0.3),
                   ),
                 ),
               ),
             ),
           ),
-          
+
           // Stats Grid
           SliverPadding(
             padding: const EdgeInsets.all(16),
@@ -57,22 +59,45 @@ class DashboardScreen extends ConsumerWidget {
                 crossAxisSpacing: 12,
                 childAspectRatio: 1.5,
               ),
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  final statsData = [
-                    {'label': 'Total Providers', 'value': stats['total'] ?? 0, 'icon': Icons.storage, 'color': Colors.blue},
-                    {'label': 'Active', 'value': stats['active'] ?? 0, 'icon': Icons.check_circle, 'color': Colors.green},
-                    {'label': 'Available', 'value': stats['available'] ?? 0, 'icon': Icons.sync, 'color': Colors.orange},
-                    {'label': 'Free', 'value': stats['free'] ?? 0, 'icon': Icons.free_breakfast, 'color': Colors.purple},
-                  ][index];
+              delegate: SliverChildBuilderDelegate((context, index) {
+                final statsData = [
+                  {
+                    'label': 'Total Providers',
+                    'value': stats['total'] ?? 0,
+                    'icon': Icons.storage,
+                    'color': Colors.blue,
+                  },
+                  {
+                    'label': 'Active',
+                    'value': stats['active'] ?? 0,
+                    'icon': Icons.check_circle,
+                    'color': Colors.green,
+                  },
+                  {
+                    'label': 'Available',
+                    'value': stats['available'] ?? 0,
+                    'icon': Icons.sync,
+                    'color': Colors.orange,
+                  },
+                  {
+                    'label': 'Free',
+                    'value': stats['free'] ?? 0,
+                    'icon': Icons.free_breakfast,
+                    'color': Colors.purple,
+                  },
+                ][index];
 
-                  return _buildStatCard(context, statsData['label'] as String, statsData['value'] as int, statsData['icon'] as IconData, statsData['color'] as Color);
-                },
-                childCount: 4,
-              ),
+                return _buildStatCard(
+                  context,
+                  statsData['label'] as String,
+                  statsData['value'] as int,
+                  statsData['icon'] as IconData,
+                  statsData['color'] as Color,
+                );
+              }, childCount: 4),
             ),
           ),
-          
+
           // Quick Actions
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -112,9 +137,9 @@ class DashboardScreen extends ConsumerWidget {
               ),
             ),
           ),
-          
+
           const SizedBox(height: 16),
-          
+
           // Recent Translations
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -157,7 +182,13 @@ class DashboardScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildStatCard(BuildContext context, String label, int value, IconData icon, Color color) {
+  Widget _buildStatCard(
+    BuildContext context,
+    String label,
+    int value,
+    IconData icon,
+    Color color,
+  ) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),

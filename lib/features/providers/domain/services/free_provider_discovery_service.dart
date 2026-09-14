@@ -1,6 +1,8 @@
 import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
+
 import '../../../translation/domain/entities/ai_provider.dart';
 
 /// Health check result for a provider
@@ -77,7 +79,7 @@ class FreeProviderDiscoveryService {
   /// Health check a provider
   Future<ProviderHealthCheck> healthCheck(AiProvider provider) async {
     final stopwatch = Stopwatch()..start();
-    
+
     try {
       String endpoint;
       switch (provider.type) {
@@ -104,9 +106,11 @@ class FreeProviderDiscoveryService {
       );
 
       stopwatch.stop();
-      
-      _logger.i('Health check passed for ${provider.name} (${stopwatch.elapsedMilliseconds}ms)');
-      
+
+      _logger.i(
+        'Health check passed for ${provider.name} (${stopwatch.elapsedMilliseconds}ms)',
+      );
+
       return ProviderHealthCheck(
         providerId: provider.id,
         providerName: provider.name,
@@ -117,7 +121,7 @@ class FreeProviderDiscoveryService {
     } catch (e) {
       stopwatch.stop();
       _logger.e('Health check failed for ${provider.name}: $e');
-      
+
       return ProviderHealthCheck(
         providerId: provider.id,
         providerName: provider.name,
@@ -130,23 +134,25 @@ class FreeProviderDiscoveryService {
   }
 
   /// Test a list of providers
-  Future<List<ProviderHealthCheck>> testProviders(List<AiProvider> providers) async {
+  Future<List<ProviderHealthCheck>> testProviders(
+    List<AiProvider> providers,
+  ) async {
     final results = <ProviderHealthCheck>[];
-    
+
     for (final provider in providers) {
       if (!provider.isFreeTier && provider.apiKey.isEmpty) continue;
-      
+
       final result = await healthCheck(provider);
       results.add(result);
     }
-    
+
     return results;
   }
 
   /// Discover available free providers
   Future<List<AiProvider>> discoverFreeProviders() async {
     final discovered = <AiProvider>[];
-    
+
     for (final template in kFreeProviderTemplates) {
       final provider = AiProvider(
         id: template['id'] as String,
@@ -157,17 +163,19 @@ class FreeProviderDiscoveryService {
         supportsStreaming: false,
         maxContextLength: 4096,
       );
-      
+
       final health = await healthCheck(provider);
-      
+
       if (health.isHealthy) {
         discovered.add(provider);
         _logger.i('Discovered working free provider: ${provider.name}');
       } else {
-        _logger.w('Free provider not available: ${provider.name} (${health.errorMessage})');
+        _logger.w(
+          'Free provider not available: ${provider.name} (${health.errorMessage})',
+        );
       }
     }
-    
+
     return discovered;
   }
 
@@ -200,21 +208,25 @@ class FreeProviderDiscoveryService {
   /// Get recommended free provider based on health checks
   Future<AiProvider?> getRecommendedFreeProvider() async {
     final providers = await discoverFreeProviders();
-    
+
     if (providers.isEmpty) {
       _logger.w('No free providers available');
       return null;
     }
-    
+
     // Return the first healthy provider (sorted by response time would be better)
     return providers.first;
   }
 
   /// Get all tested providers with their status
-  Future<List<Map<String, dynamic>>> getProviderStatuses(List<AiProvider> providers) async {
+  Future<List<Map<String, dynamic>>> getProviderStatuses(
+    List<AiProvider> providers,
+  ) async {
     final results = <Map<String, dynamic>>[];
-    
-    for (final provider in providers.where((p) => p.isFreeTier || p.apiKey.isNotEmpty)) {
+
+    for (final provider in providers.where(
+      (p) => p.isFreeTier || p.apiKey.isNotEmpty,
+    )) {
       final health = await healthCheck(provider);
       results.add({
         'provider': provider,
@@ -223,7 +235,7 @@ class FreeProviderDiscoveryService {
         'errorMessage': health.errorMessage,
       });
     }
-    
+
     return results;
   }
 }

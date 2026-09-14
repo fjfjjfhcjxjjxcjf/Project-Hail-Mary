@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../../core/constants/app_constants.dart';
 import '../../domain/entities/document.dart';
 
@@ -21,9 +22,11 @@ class DocumentPickerScreen extends ConsumerWidget {
         padding: const EdgeInsets.all(16),
         children: [
           // Quick pick section
-          Text('Import from', style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-          )),
+          Text(
+            'Import from',
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(color: colorScheme.onSurfaceVariant),
+          ),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -54,9 +57,16 @@ class DocumentPickerScreen extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.info_outline, size: 20, color: colorScheme.primary),
+                      Icon(
+                        Icons.info_outline,
+                        size: 20,
+                        color: colorScheme.primary,
+                      ),
                       const SizedBox(width: 8),
-                      Text('Supported Formats', style: Theme.of(context).textTheme.titleSmall),
+                      Text(
+                        'Supported Formats',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -67,11 +77,16 @@ class DocumentPickerScreen extends ConsumerWidget {
                         .map((f) => f.toUpperCase())
                         .toSet()
                         .toList()
-                        .map((f) => Chip(
-                              label: Text(f, style: const TextStyle(fontSize: 11)),
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                            ))
+                        .map(
+                          (f) => Chip(
+                            label: Text(
+                              f,
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                          ),
+                        )
                         .toList(),
                   ),
                 ],
@@ -87,17 +102,23 @@ class DocumentPickerScreen extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.camera_alt_outlined, size: 20, color: colorScheme.secondary),
+                      Icon(
+                        Icons.camera_alt_outlined,
+                        size: 20,
+                        color: colorScheme.secondary,
+                      ),
                       const SizedBox(width: 8),
-                      Text('OCR Support', style: Theme.of(context).textTheme.titleSmall),
+                      Text(
+                        'OCR Support',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 8),
                   Text(
                     'Scanned PDFs and images are automatically processed with OCR to extract text.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: colorScheme.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -115,7 +136,10 @@ class DocumentPickerScreen extends ConsumerWidget {
                     children: [
                       Icon(Icons.image, size: 20, color: colorScheme.tertiary),
                       const SizedBox(width: 8),
-                      Text('Image Translation', style: Theme.of(context).textTheme.titleSmall),
+                      Text(
+                        'Image Translation',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -162,9 +186,8 @@ class DocumentPickerScreen extends ConsumerWidget {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error picking file: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Error picking file: $e')));
       }
     }
   }
@@ -205,9 +228,8 @@ class DocumentPickerScreen extends ConsumerWidget {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error picking file: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Error picking file: $e')));
       }
     }
   }
@@ -231,9 +253,8 @@ class DocumentPickerScreen extends ConsumerWidget {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error picking image: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Error picking image: $e')));
       }
     }
   }
@@ -244,7 +265,6 @@ class DocumentPickerScreen extends ConsumerWidget {
     final encodedName = Uri.encodeComponent(doc.name);
     context.go('/translate?file=$encodedPath&name=$encodedName');
   }
-
 }
 
 class _ImportCard extends StatelessWidget {
@@ -252,7 +272,11 @@ class _ImportCard extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
 
-  const _ImportCard({required this.icon, required this.label, required this.onTap});
+  const _ImportCard({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -269,10 +293,13 @@ class _ImportCard extends StatelessWidget {
             children: [
               Icon(icon, size: 32, color: colorScheme.onPrimaryContainer),
               const SizedBox(height: 8),
-              Text(label, style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: colorScheme.onPrimaryContainer,
-              )),
+              Text(
+                label,
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: colorScheme.onPrimaryContainer,
+                ),
+              ),
             ],
           ),
         ),

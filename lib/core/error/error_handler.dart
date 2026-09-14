@@ -63,7 +63,9 @@ class ErrorHandler {
         originalError: error,
       );
     }
-    if (msg.contains('format') || msg.contains('parse') || msg.contains('json')) {
+    if (msg.contains('format') ||
+        msg.contains('parse') ||
+        msg.contains('json')) {
       return AppError(
         type: ErrorType.parsing,
         message: msg,
@@ -73,11 +75,7 @@ class ErrorHandler {
     if (msg.contains('file') ||
         msg.contains('directory') ||
         msg.contains('path')) {
-      return AppError(
-        type: ErrorType.file,
-        message: msg,
-        originalError: error,
-      );
+      return AppError(type: ErrorType.file, message: msg, originalError: error);
     }
 
     return AppError(

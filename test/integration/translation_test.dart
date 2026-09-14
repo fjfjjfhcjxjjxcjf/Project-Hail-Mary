@@ -8,8 +8,12 @@ import 'package:holkimanyus/core/debug/debug_log.dart';
 // TODO: Update test for Holkimanyus UI - integration test requires real API key and Hive initialization
 // Skipping until proper test setup is implemented
 void main() {
-  testWidgets('Integration test skipped - requires API key and Hive setup', (WidgetTester tester) async {
-    print('[TEST] Skipping integration test - requires real API key and Hive initialization');
+  testWidgets('Integration test skipped - requires API key and Hive setup', (
+    WidgetTester tester,
+  ) async {
+    print(
+      '[TEST] Skipping integration test - requires real API key and Hive initialization',
+    );
     // TODO: Implement proper integration test with mocked API and Hive initialization
   });
 }

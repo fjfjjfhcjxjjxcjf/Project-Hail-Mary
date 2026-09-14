@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
 import '../../domain/services/model_discovery_service.dart';
+
 import 'package:dio/dio.dart';
+
 import '../../../translation/data/sources/provider_data_source.dart';
 import '../providers/provider_registry_provider.dart';
 
@@ -16,7 +19,8 @@ class ModelDiscoveryScreen extends ConsumerStatefulWidget {
   const ModelDiscoveryScreen({super.key});
 
   @override
-  ConsumerState<ModelDiscoveryScreen> createState() => _ModelDiscoveryScreenState();
+  ConsumerState<ModelDiscoveryScreen> createState() =>
+      _ModelDiscoveryScreenState();
 }
 
 class _ModelDiscoveryScreenState extends ConsumerState<ModelDiscoveryScreen> {
@@ -66,15 +70,15 @@ class _ModelDiscoveryScreenState extends ConsumerState<ModelDiscoveryScreen> {
 
     try {
       final models = await dataSource.fetchModels(provider);
-      
+
       // Update provider with discovered models
       final updated = provider.copyWith(
         models: models,
         selectedModel: models.isNotEmpty ? models.first : '',
       );
-      
+
       ref.read(providerRegistryProvider.notifier).updateProvider(updated);
-      
+
       if (mounted) {
         setState(() {
           _discoveredModels[provider.id] = models;
@@ -145,7 +149,9 @@ class _ModelDiscoveryScreenState extends ConsumerState<ModelDiscoveryScreen> {
               child: ElevatedButton.icon(
                 onPressed: _isDiscovering ? null : _discoverAllModels,
                 icon: const Icon(Icons.sync),
-                label: Text(_isDiscovering ? 'Discovering...' : 'Discover All Models'),
+                label: Text(
+                  _isDiscovering ? 'Discovering...' : 'Discover All Models',
+                ),
               ),
             ),
           ),
@@ -161,7 +167,8 @@ class _ModelDiscoveryScreenState extends ConsumerState<ModelDiscoveryScreen> {
                 final provider = registry.providers[index];
                 final discoveredModels = _discoveredModels[provider.id];
                 final error = _errors[provider.id];
-                final hasModels = discoveredModels != null && discoveredModels.isNotEmpty;
+                final hasModels =
+                    discoveredModels != null && discoveredModels.isNotEmpty;
                 final hasError = error != null;
 
                 return _buildProviderCard(
@@ -198,9 +205,7 @@ class _ModelDiscoveryScreenState extends ConsumerState<ModelDiscoveryScreen> {
         ),
         subtitle: Text(
           provider.type.name,
-          style: TextStyle(
-            color: Theme.of(context).textTheme.bodySmall?.color,
-          ),
+          style: TextStyle(color: Theme.of(context).textTheme.bodySmall?.color),
         ),
         trailing: _buildStatusChip(hasModels, hasError),
         children: [
@@ -314,9 +319,9 @@ class _ModelDiscoveryScreenState extends ConsumerState<ModelDiscoveryScreen> {
       ProviderType.custom: Icons.build,
       ProviderType.libreTranslate: Icons.language,
     };
-    
+
     final icon = icons[provider.type] ?? Icons.api;
-    
+
     return CircleAvatar(
       backgroundColor: Theme.of(context).colorScheme.primaryContainer,
       child: Icon(icon, color: Theme.of(context).colorScheme.primary, size: 20),
@@ -325,23 +330,25 @@ class _ModelDiscoveryScreenState extends ConsumerState<ModelDiscoveryScreen> {
 
   Widget _buildModelChip(String model, AiProvider provider) {
     final isSelected = model == provider.selectedModel;
-    
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Chip(
         label: Text(model),
-        backgroundColor: isSelected 
+        backgroundColor: isSelected
             ? Theme.of(context).colorScheme.primaryContainer
             : null,
         labelStyle: TextStyle(
-          color: isSelected 
+          color: isSelected
               ? Theme.of(context).colorScheme.onPrimaryContainer
               : null,
           fontWeight: isSelected ? FontWeight.bold : null,
         ),
-        onDeleted: isSelected ? null : () {
-          // Could add option to select model here
-        },
+        onDeleted: isSelected
+            ? null
+            : () {
+                // Could add option to select model here
+              },
       ),
     );
   }

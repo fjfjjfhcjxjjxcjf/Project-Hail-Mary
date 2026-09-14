@@ -13,7 +13,8 @@ class ComparisonResult with _$ComparisonResult {
     required DateTime createdAt,
   }) = _ComparisonResult;
 
-  factory ComparisonResult.fromJson(Map<String, dynamic> json) => _$ComparisonResultFromJson(json);
+  factory ComparisonResult.fromJson(Map<String, dynamic> json) =>
+      _$ComparisonResultFromJson(json);
 }
 
 @freezed
@@ -30,5 +31,6 @@ class TranslationCandidate with _$TranslationCandidate {
     @Default(false) bool isSelected,
   }) = _TranslationCandidate;
 
-  factory TranslationCandidate.fromJson(Map<String, dynamic> json) => _$TranslationCandidateFromJson(json);
+  factory TranslationCandidate.fromJson(Map<String, dynamic> json) =>
+      _$TranslationCandidateFromJson(json);
 }

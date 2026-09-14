@@ -1,5 +1,7 @@
 import 'dart:io';
+
 import 'package:syncfusion_flutter_pdf/pdf.dart';
+
 import '../../domain/entities/document_content.dart';
 import '../../domain/entities/document_parser.dart';
 
@@ -89,14 +91,17 @@ class PdfParser extends DocumentParser {
           final cleanedText = _filterNonTranslatableContent(pageText);
 
           if (cleanedText.trim().isNotEmpty) {
-            pageContents.add(DocumentPage(
-              pageNumber: i + 1,
-              text: cleanedText,
-            ));
+            pageContents.add(
+              DocumentPage(pageNumber: i + 1, text: cleanedText),
+            );
             allText.write(cleanedText);
             allText.write('\n\n');
           } else {
-            warnings.add(ImportWarning('Page ${i + 1} contains no translatable text after filtering'));
+            warnings.add(
+              ImportWarning(
+                'Page ${i + 1} contains no translatable text after filtering',
+              ),
+            );
           }
         }
       } finally {
@@ -142,14 +147,18 @@ class PdfParser extends DocumentParser {
     final filteredLines = <String>[];
 
     final urlRegex = RegExp(r'https?://\S+|www\.\S+');
-    final pageNumRegex = RegExp(r'^(page\s*)?\d+(\s*of\s*\d+)?$', caseSensitive: false);
+    final pageNumRegex = RegExp(
+      r'^(page\s*)?\d+(\s*of\s*\d+)?$',
+      caseSensitive: false,
+    );
 
     for (final line in lines) {
       final trimmed = line.trim();
       if (trimmed.isEmpty) continue;
       if (urlRegex.hasMatch(trimmed)) continue;
       if (pageNumRegex.hasMatch(trimmed)) continue;
-      if (trimmed.length <= 2 && int.tryParse(trimmed) != null) continue; // Standalone digits
+      if (trimmed.length <= 2 && int.tryParse(trimmed) != null)
+        continue; // Standalone digits
 
       filteredLines.add(line);
     }
@@ -159,6 +168,9 @@ class PdfParser extends DocumentParser {
 
   bool _isPdfFile(List<int> bytes) {
     if (bytes.length < 4) return false;
-    return bytes[0] == 0x25 && bytes[1] == 0x50 && bytes[2] == 0x44 && bytes[3] == 0x46;
+    return bytes[0] == 0x25 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x44 &&
+        bytes[3] == 0x46;
   }
 }

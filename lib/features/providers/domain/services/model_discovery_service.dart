@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
+
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../../../translation/data/sources/provider_data_source.dart';
 
@@ -25,13 +26,13 @@ class ModelDiscoveryService {
 
     try {
       _logger.i('Discovering models for: ${provider.name} (${provider.type})');
-      
+
       final models = await _dataSource.fetchModels(provider);
-      
+
       // Cache the result
       _modelCache[provider.id] = models;
       _cacheTimestamps[provider.id] = DateTime.now();
-      
+
       _logger.i('Discovered ${models.length} models for ${provider.name}');
       return models;
     } catch (e) {
@@ -78,12 +79,7 @@ class ModelDiscoveryService {
 }
 
 /// Status of model discovery
-enum DiscoveryStatus {
-  notStarted,
-  discovering,
-  success,
-  failed,
-}
+enum DiscoveryStatus { notStarted, discovering, success, failed }
 
 /// Result of model discovery
 class ModelDiscoveryResult {

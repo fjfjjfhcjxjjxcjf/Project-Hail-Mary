@@ -1,4 +1,5 @@
 import 'package:uuid/uuid.dart';
+
 import '../../../project/domain/entities/project.dart';
 import '../entities/translation_memory.dart';
 import '../../../../core/storage/local_storage_service.dart';
@@ -15,7 +16,8 @@ class ConsistencyEngine {
   Map<String, String> buildEntityNameMap(TranslationProject project) {
     final map = <String, String>{};
     for (final entity in project.knownEntities) {
-      if (entity.translatedName.isNotEmpty && entity.translationPolicy != 'never') {
+      if (entity.translatedName.isNotEmpty &&
+          entity.translationPolicy != 'never') {
         map[entity.name] = entity.translatedName;
         for (final alias in entity.aliases) {
           map[alias] = entity.translatedName;
@@ -35,16 +37,18 @@ class ConsistencyEngine {
 
     for (final ext in extracted) {
       if (!existingNames.contains(ext.name.toLowerCase())) {
-        merged.add(KnownEntity(
-          id: _uuid.v4(),
-          name: ext.name,
-          type: _parseEntityType(ext.type),
-          translatedName: '',
-          description: ext.context,
-          occurrenceCount: ext.occurrences,
-          aliases: ext.aliases,
-          createdAt: DateTime.now(),
-        ));
+        merged.add(
+          KnownEntity(
+            id: _uuid.v4(),
+            name: ext.name,
+            type: _parseEntityType(ext.type),
+            translatedName: '',
+            description: ext.context,
+            occurrenceCount: ext.occurrences,
+            aliases: ext.aliases,
+            createdAt: DateTime.now(),
+          ),
+        );
       } else {
         // Update occurrence count
         final idx = merged.indexWhere(
@@ -141,14 +145,22 @@ class ConsistencyEngine {
 
   EntityType _parseEntityType(String type) {
     switch (type.toLowerCase()) {
-      case 'character': return EntityType.character;
-      case 'place': return EntityType.place;
-      case 'organization': return EntityType.organization;
-      case 'skill': return EntityType.skill;
-      case 'item': return EntityType.item;
-      case 'magic_system': return EntityType.magicSystem;
-      case 'terminology': return EntityType.terminology;
-      default: return EntityType.other;
+      case 'character':
+        return EntityType.character;
+      case 'place':
+        return EntityType.place;
+      case 'organization':
+        return EntityType.organization;
+      case 'skill':
+        return EntityType.skill;
+      case 'item':
+        return EntityType.item;
+      case 'magic_system':
+        return EntityType.magicSystem;
+      case 'terminology':
+        return EntityType.terminology;
+      default:
+        return EntityType.other;
     }
   }
 }

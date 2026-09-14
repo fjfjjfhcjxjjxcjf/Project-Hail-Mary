@@ -1,5 +1,7 @@
 import 'dart:io';
+
 import 'package:image/image.dart' as img;
+
 import 'interfaces.dart';
 
 class OpenCVInpainter implements InpaintingEngine {
@@ -15,10 +17,13 @@ class OpenCVInpainter implements InpaintingEngine {
     if (image == null) return imagePath;
 
     // Simulate inpainting by filling with background color
-    img.fillRect(image, 
-      x1: x.toInt(), y1: y.toInt(), 
-      x2: (x + width).toInt(), y2: (y + height).toInt(), 
-      color: img.ColorRgb8(255, 255, 255)
+    img.fillRect(
+      image,
+      x1: x.toInt(),
+      y1: y.toInt(),
+      x2: (x + width).toInt(),
+      y2: (y + height).toInt(),
+      color: img.ColorRgb8(255, 255, 255),
     );
 
     await File(imagePath).writeAsBytes(img.encodePng(image));

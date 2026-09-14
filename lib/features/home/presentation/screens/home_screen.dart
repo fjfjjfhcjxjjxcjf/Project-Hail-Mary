@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/wooden_shelf.dart';
 import '../../../../core/widgets/bookshelf_book.dart';
@@ -23,7 +24,10 @@ class HomeScreen extends ConsumerWidget {
             pinned: true,
             backgroundColor: AppTheme.primary,
             flexibleSpace: FlexibleSpaceBar(
-              title: Text('Holkimanyus', style: AppTheme.headingStyle(size: 22)),
+              title: Text(
+                'Holkimanyus',
+                style: AppTheme.headingStyle(size: 22),
+              ),
               centerTitle: true,
               background: Container(
                 decoration: const BoxDecoration(
@@ -38,15 +42,14 @@ class HomeScreen extends ConsumerWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       const SizedBox(height: 20),
-                      Icon(
-                        Icons.auto_stories,
-                        size: 36,
-                        color: AppTheme.brass,
-                      ),
+                      Icon(Icons.auto_stories, size: 36, color: AppTheme.brass),
                       const SizedBox(height: 4),
                       Text(
                         'Your Private Library',
-                        style: AppTheme.captionStyle(size: 12, color: AppTheme.textSecondary),
+                        style: AppTheme.captionStyle(
+                          size: 12,
+                          color: AppTheme.textSecondary,
+                        ),
                       ),
                     ],
                   ),
@@ -69,7 +72,13 @@ class HomeScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Translate', style: AppTheme.titleStyle(size: 16, color: AppTheme.textDark)),
+                  Text(
+                    'Translate',
+                    style: AppTheme.titleStyle(
+                      size: 16,
+                      color: AppTheme.textDark,
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -130,7 +139,13 @@ class HomeScreen extends ConsumerWidget {
   }
 
   List<Widget> _buildDemoBooks(int count, BuildContext context) {
-    final titles = ['The Art of War', '1984', 'Dune', 'Foundation', 'Neuromancer'];
+    final titles = [
+      'The Art of War',
+      '1984',
+      'Dune',
+      'Foundation',
+      'Neuromancer',
+    ];
     final authors = ['Sun Tzu', 'Orwell', 'Herbert', 'Asimov', 'Gibson'];
     return List.generate(count, (i) {
       return BookshelfBook(
@@ -148,7 +163,11 @@ class _ActionChip extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
 
-  const _ActionChip({required this.icon, required this.label, required this.onTap});
+  const _ActionChip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -176,7 +195,10 @@ class _ActionChip extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 label,
-                style: AppTheme.bodyStyle(size: 12, color: AppTheme.textPrimary),
+                style: AppTheme.bodyStyle(
+                  size: 12,
+                  color: AppTheme.textPrimary,
+                ),
               ),
             ],
           ),

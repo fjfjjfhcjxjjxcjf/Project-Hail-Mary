@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../data/languages.dart';
 
 /// Shows a searchable language picker dialog.
@@ -67,7 +68,10 @@ class _LanguagePickerDialogState extends State<_LanguagePickerDialog> {
                   const Expanded(
                     child: Text(
                       'Select Language',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                   IconButton(
@@ -101,11 +105,17 @@ class _LanguagePickerDialogState extends State<_LanguagePickerDialog> {
                     dense: true,
                     selected: isSelected,
                     leading: isSelected
-                        ? Icon(Icons.check, color: Theme.of(context).colorScheme.primary)
+                        ? Icon(
+                            Icons.check,
+                            color: Theme.of(context).colorScheme.primary,
+                          )
                         : const SizedBox(width: 24),
                     title: Text(lang.name),
                     subtitle: lang.code != 'auto'
-                        ? Text(lang.nativeName, style: const TextStyle(fontSize: 12))
+                        ? Text(
+                            lang.nativeName,
+                            style: const TextStyle(fontSize: 12),
+                          )
                         : null,
                     onTap: () => Navigator.pop(context, lang.code),
                   );

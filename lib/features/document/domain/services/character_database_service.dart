@@ -1,5 +1,6 @@
 import 'package:uuid/uuid.dart';
 import 'package:logger/logger.dart';
+
 import '../entities/document_analysis.dart';
 
 final _uuid = Uuid();
@@ -52,7 +53,11 @@ class CharacterDatabaseService {
     for (final page in analysis.pages) {
       for (final block in page.blocks) {
         if (block.originalText.isEmpty) continue;
-        _analyzeBlock(block.originalText, block.translatedText, page.pageNumber);
+        _analyzeBlock(
+          block.originalText,
+          block.translatedText,
+          page.pageNumber,
+        );
       }
     }
 
@@ -88,7 +93,9 @@ class CharacterDatabaseService {
         final profile = CharacterProfile(
           id: _uuid.v4(),
           name: name,
-          translatedName: translated != null ? _extractFirstProperNouns(translated) ?? '' : '',
+          translatedName: translated != null
+              ? _extractFirstProperNouns(translated) ?? ''
+              : '',
           mentionCount: 1,
           firstAppearancePage: pageNumber,
           lastAppearancePage: pageNumber,
@@ -106,8 +113,11 @@ class CharacterDatabaseService {
       final word = words[i].replaceAll(RegExp(r'[^\w]'), '');
       if (word.isEmpty || word.length < 2) continue;
 
-      final isFirstWord = i == 0 || (i > 0 && words[i - 1].contains(RegExp(r'[.!?]$')));
-      if (word[0] == word[0].toUpperCase() && word[0] != word[0].toLowerCase() && !isFirstWord) {
+      final isFirstWord =
+          i == 0 || (i > 0 && words[i - 1].contains(RegExp(r'[.!?]$')));
+      if (word[0] == word[0].toUpperCase() &&
+          word[0] != word[0].toLowerCase() &&
+          !isFirstWord) {
         if (!_isCommonWord(word)) {
           terms.add(word);
         }
@@ -123,7 +133,40 @@ class CharacterDatabaseService {
   }
 
   bool _isCommonWord(String word) {
-    const common = {'The', 'This', 'That', 'There', 'Their', 'What', 'When', 'Where', 'Which', 'While', 'After', 'Before', 'Between', 'Under', 'Over', 'Into', 'With', 'From', 'About', 'Would', 'Could', 'Should', 'Have', 'Been', 'Were', 'Being', 'Will', 'Shall', 'Can', 'May', 'Might', 'Must'};
+    const common = {
+      'The',
+      'This',
+      'That',
+      'There',
+      'Their',
+      'What',
+      'When',
+      'Where',
+      'Which',
+      'While',
+      'After',
+      'Before',
+      'Between',
+      'Under',
+      'Over',
+      'Into',
+      'With',
+      'From',
+      'About',
+      'Would',
+      'Could',
+      'Should',
+      'Have',
+      'Been',
+      'Were',
+      'Being',
+      'Will',
+      'Shall',
+      'Can',
+      'May',
+      'Might',
+      'Must',
+    };
     return common.contains(word);
   }
 

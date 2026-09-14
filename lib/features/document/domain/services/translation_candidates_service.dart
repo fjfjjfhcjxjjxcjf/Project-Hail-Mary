@@ -1,5 +1,6 @@
 import 'package:logger/logger.dart';
 import 'package:uuid/uuid.dart';
+
 import '../entities/document_block.dart';
 import '../../../translation/data/sources/translation_data_source.dart';
 import '../../../translation/domain/entities/translation_job.dart';
@@ -38,12 +39,14 @@ class TranslationCandidatesService {
     required AiProvider provider,
     List<TranslationProfile>? profiles,
   }) async {
-    final targetProfiles = profiles ?? [
-      TranslationProfile.literal,
-      TranslationProfile.balanced,
-      TranslationProfile.natural,
-      TranslationProfile.literary,
-    ];
+    final targetProfiles =
+        profiles ??
+        [
+          TranslationProfile.literal,
+          TranslationProfile.balanced,
+          TranslationProfile.natural,
+          TranslationProfile.literary,
+        ];
 
     _logger.i('Generating ${targetProfiles.length} translation candidates...');
 
@@ -59,11 +62,13 @@ class TranslationCandidatesService {
           provider: provider,
         );
 
-        candidates.add(TranslationCandidate(
-          id: _uuid.v4(),
-          profile: profile,
-          text: translated,
-        ));
+        candidates.add(
+          TranslationCandidate(
+            id: _uuid.v4(),
+            profile: profile,
+            text: translated,
+          ),
+        );
       } catch (e) {
         _logger.e('Failed to generate candidate for ${profile.name}: $e');
       }

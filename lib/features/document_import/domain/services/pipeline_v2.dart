@@ -10,7 +10,7 @@ import 'ocr_classification_stages.dart';
 
 /// Professional-grade pipeline architecture v2.
 /// Matches industry standard: Input → Analysis → Translation → Reconstruction → Export
-/// 
+///
 /// Pipeline Flow:
 /// ```
 /// Input
@@ -41,25 +41,25 @@ import 'ocr_classification_stages.dart';
 /// ```
 class PipelineV2 {
   final List<PipelineStage> _stages = [];
-  
+
   /// Add a stage to the pipeline.
   void addStage(PipelineStage stage) {
     _stages.add(stage);
   }
-  
+
   /// Get all registered stages.
   List<PipelineStage> get stages => List.unmodifiable(_stages);
-  
+
   /// Process all pages through all stages.
   Future<DocumentLayout> process(DocumentLayout input) async {
     final context = PipelineContext(originalLayout: input);
     context.totalStages = _stages.length;
-    
+
     final processedPages = <PageLayout>[];
-    
+
     for (final page in input.pages) {
       var currentPage = page;
-      
+
       for (int i = 0; i < _stages.length; i++) {
         context.currentStageIndex = i;
         try {
@@ -69,10 +69,10 @@ class PipelineV2 {
           // Continue with the page as-is from previous stage
         }
       }
-      
+
       processedPages.add(currentPage);
     }
-    
+
     return DocumentLayout(
       pages: processedPages,
       title: input.title,
@@ -93,30 +93,30 @@ PipelineV2 createProfessionalPipeline({
   bool enableTypographyAnalysis = true,
 }) {
   final pipeline = PipelineV2();
-  
+
   // Phase 1: Analysis
   pipeline.addStage(PageAnalyzerStage());
   pipeline.addStage(LayoutAnalysisStage());
   pipeline.addStage(TextRegionDetectionStage());
-  
+
   // Phase 2: Extraction
   if (enableOCR) {
     pipeline.addStage(OcrStage());
   }
-  
+
   // Phase 3: Intelligence
   if (enableLanguageDetection) {
     pipeline.addStage(LanguageDetectionStage());
   }
-  
+
   // Phase 4: Pre-translation
   pipeline.addStage(ro.ReadingOrderStage(direction: direction));
-  
+
   // Phase 5: Typography (analysis only - reconstruction happens after translation)
   if (enableTypographyAnalysis) {
     pipeline.addStage(TypographyAnalysisStage());
   }
-  
+
   return pipeline;
 }
 

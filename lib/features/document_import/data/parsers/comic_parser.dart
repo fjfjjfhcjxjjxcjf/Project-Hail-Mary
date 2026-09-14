@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:math';
+
 import 'package:archive/archive.dart';
+
 import '../../domain/entities/document_content.dart';
 import '../../domain/entities/document_parser.dart';
 
@@ -86,10 +88,9 @@ class ComicParser extends DocumentParser {
         );
       }
 
-      final imageFiles = archive.files
-          .where((f) => f.isFile && _isImageFile(f.name))
-          .toList()
-        ..sort((a, b) => _naturalCompare(a.name, b.name));
+      final imageFiles =
+          archive.files.where((f) => f.isFile && _isImageFile(f.name)).toList()
+            ..sort((a, b) => _naturalCompare(a.name, b.name));
 
       if (imageFiles.isEmpty) {
         sw.stop();
@@ -119,20 +120,26 @@ class ComicParser extends DocumentParser {
             );
             allImages.add(image);
 
-            pages.add(DocumentPage(
-              pageNumber: i + 1,
-              text: '[Page ${i + 1}: ${imgFile.name.split('/').last}]',
-              images: [image],
-            ));
+            pages.add(
+              DocumentPage(
+                pageNumber: i + 1,
+                text: '[Page ${i + 1}: ${imgFile.name.split('/').last}]',
+                images: [image],
+              ),
+            );
 
-            textBuffer.write('[Page ${i + 1}: ${imgFile.name.split('/').last}]\n');
+            textBuffer.write(
+              '[Page ${i + 1}: ${imgFile.name.split('/').last}]\n',
+            );
           }
         } catch (e) {
           warnings.add(ImportWarning('Failed to extract ${imgFile.name}: $e'));
         }
       }
 
-      final isRtl = _detectRtlFromFilenames(imageFiles.map((f) => f.name).toList());
+      final isRtl = _detectRtlFromFilenames(
+        imageFiles.map((f) => f.name).toList(),
+      );
       sw.stop();
 
       return ParserResult.success(
@@ -143,7 +150,9 @@ class ComicParser extends DocumentParser {
           metadata: DocumentMetadata(
             pageCount: pages.length,
             fileSizeBytes: fileSize,
-            readingDirection: isRtl ? DocumentReadingDirection.rtl : DocumentReadingDirection.ltr,
+            readingDirection: isRtl
+                ? DocumentReadingDirection.rtl
+                : DocumentReadingDirection.ltr,
             parserUsed: name,
             importedAt: DateTime.now(),
           ),
@@ -168,15 +177,26 @@ class ComicParser extends DocumentParser {
   }
 
   bool _isZipFile(List<int> bytes) =>
-      bytes.length >= 4 && bytes[0] == 0x50 && bytes[1] == 0x4B && bytes[2] == 0x03 && bytes[3] == 0x04;
+      bytes.length >= 4 &&
+      bytes[0] == 0x50 &&
+      bytes[1] == 0x4B &&
+      bytes[2] == 0x03 &&
+      bytes[3] == 0x04;
 
   bool _isRarFile(List<int> bytes) =>
-      bytes.length >= 4 && bytes[0] == 0x52 && bytes[1] == 0x61 && bytes[2] == 0x72 && bytes[3] == 0x21;
+      bytes.length >= 4 &&
+      bytes[0] == 0x52 &&
+      bytes[1] == 0x61 &&
+      bytes[2] == 0x72 &&
+      bytes[3] == 0x21;
 
   bool _isImageFile(String name) {
     final lower = name.toLowerCase();
-    return lower.endsWith('.jpg') || lower.endsWith('.jpeg') || lower.endsWith('.png') ||
-        lower.endsWith('.webp') || lower.endsWith('.bmp');
+    return lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.png') ||
+        lower.endsWith('.webp') ||
+        lower.endsWith('.bmp');
   }
 
   int _naturalCompare(String a, String b) {
@@ -216,7 +236,9 @@ class ComicParser extends DocumentParser {
   bool _detectRtlFromFilenames(List<String> filenames) {
     for (final name in filenames) {
       for (final char in name.codeUnits) {
-        if ((char >= 0x4E00 && char <= 0x9FFF) || (char >= 0x3040 && char <= 0x30FF)) return true;
+        if ((char >= 0x4E00 && char <= 0x9FFF) ||
+            (char >= 0x3040 && char <= 0x30FF))
+          return true;
       }
     }
     return false;

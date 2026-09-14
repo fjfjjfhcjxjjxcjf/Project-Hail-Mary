@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:syncfusion_flutter_pdf/pdf.dart';
+
 import '../../domain/entities/document_element.dart';
 import '../../domain/entities/layout_parser.dart';
 
@@ -55,26 +57,31 @@ class PdfLayoutParser implements LayoutParser {
           label = DocItemLabel.listItem;
         }
 
-        pageElements.add(DocumentElement.textBlock(
-          text: lineText.trim(),
-          orig: lineText.trim(),
-          x: bounds.left,
-          y: bounds.top,
-          width: bounds.width,
-          height: bounds.height,
-          fontSize: line.fontSize,
-          fontWeight: line.fontStyle.contains('bold') ? 'bold' : 'normal',
-          fontStyle: line.fontStyle.contains('italic') ? 'italic' : 'normal',
-          fontFamily: line.fontName,
-          label: label,
-          contentLayer: ContentLayer.body,
-          selfRef: '#/p$pageNumber/t${pageElements.length}',
-          readingOrder: globalReadingOrder++,
-        ));
+        pageElements.add(
+          DocumentElement.textBlock(
+            text: lineText.trim(),
+            orig: lineText.trim(),
+            x: bounds.left,
+            y: bounds.top,
+            width: bounds.width,
+            height: bounds.height,
+            fontSize: line.fontSize,
+            fontWeight: line.fontStyle.contains('bold') ? 'bold' : 'normal',
+            fontStyle: line.fontStyle.contains('italic') ? 'italic' : 'normal',
+            fontFamily: line.fontName,
+            label: label,
+            contentLayer: ContentLayer.body,
+            selfRef: '#/p$pageNumber/t${pageElements.length}',
+            readingOrder: globalReadingOrder++,
+          ),
+        );
       }
 
       // Intelligently sort blocks for two-column academic layouts
-      final layoutSortedElements = _sortBlocksLayoutAware(List<DocumentElement>.from(pageElements), pageWidth);
+      final layoutSortedElements = _sortBlocksLayoutAware(
+        List<DocumentElement>.from(pageElements),
+        pageWidth,
+      );
       pageElements.clear();
       pageElements.addAll(layoutSortedElements);
 
@@ -87,26 +94,30 @@ class PdfLayoutParser implements LayoutParser {
       for (final el in spatialSortedElements) {
         if (el.y - lastBottom > 100) {
           // Large gap — likely an image or figure
-          pageElements.add(DocumentElement.imageBlock(
-            imageBytes: Uint8List(0), // Placeholder
-            x: 36,
-            y: lastBottom + 10,
-            width: pageWidth - 72,
-            height: el.y - lastBottom - 20,
-            label: DocItemLabel.picture,
-            selfRef: '#/p$pageNumber/img${pageElements.length}',
-            readingOrder: globalReadingOrder++,
-          ));
+          pageElements.add(
+            DocumentElement.imageBlock(
+              imageBytes: Uint8List(0), // Placeholder
+              x: 36,
+              y: lastBottom + 10,
+              width: pageWidth - 72,
+              height: el.y - lastBottom - 20,
+              label: DocItemLabel.picture,
+              selfRef: '#/p$pageNumber/img${pageElements.length}',
+              readingOrder: globalReadingOrder++,
+            ),
+          );
         }
         lastBottom = el.y + el.height;
       }
 
-      pages.add(PageLayout(
-        pageNumber: pageNumber,
-        elements: pageElements,
-        pageWidth: pageWidth,
-        pageHeight: pageHeight,
-      ));
+      pages.add(
+        PageLayout(
+          pageNumber: pageNumber,
+          elements: pageElements,
+          pageWidth: pageWidth,
+          pageHeight: pageHeight,
+        ),
+      );
     }
 
     // Get metadata
@@ -129,12 +140,15 @@ class PdfLayoutParser implements LayoutParser {
   }
 
   /// Intelligently sorts text blocks based on spatial coordinates to handle two-column academic layouts naturally.
-  List<DocumentElement> _sortBlocksLayoutAware(List<DocumentElement> blocks, double pageWidth) {
+  List<DocumentElement> _sortBlocksLayoutAware(
+    List<DocumentElement> blocks,
+    double pageWidth,
+  ) {
     if (blocks.isEmpty) return blocks;
 
     // The horizontal midpoint of the page
     final midPoint = pageWidth / 2;
-    
+
     final leftColumn = <DocumentElement>[];
     final rightColumn = <DocumentElement>[];
     final fullWidth = <DocumentElement>[]; // Titles, abstracts, and wide images
@@ -144,9 +158,10 @@ class PdfLayoutParser implements LayoutParser {
       final blockX = (block as dynamic).x as double;
       final blockWidth = (block as dynamic).width as double;
       final blockY = (block as dynamic).y as double;
-      
+
       // If a block spans significantly across the midpoint, it's a full-width block (like a main title)
-      if (blockX < midPoint && (blockX + blockWidth) > (midPoint + (pageWidth * 0.15))) {
+      if (blockX < midPoint &&
+          (blockX + blockWidth) > (midPoint + (pageWidth * 0.15))) {
         fullWidth.add(block);
       } else if (blockX < midPoint) {
         leftColumn.add(block);
@@ -172,7 +187,7 @@ class PdfLayoutParser implements LayoutParser {
       return aY.compareTo(bY);
     });
 
-    // Reconstruct the logical reading order: 
+    // Reconstruct the logical reading order:
     // Top-level headers -> Entire Left Column -> Entire Right Column
     return [...fullWidth, ...leftColumn, ...rightColumn];
   }

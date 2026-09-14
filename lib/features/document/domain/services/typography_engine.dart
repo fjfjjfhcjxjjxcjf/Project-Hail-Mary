@@ -121,8 +121,9 @@ class TypographyEngine {
     final direction = config.direction == TextDirection.auto
         ? detectDirection(languageCode)
         : config.direction;
-    final font =
-        config.fontFamily.isEmpty ? getBestFont(languageCode) : config.fontFamily;
+    final font = config.fontFamily.isEmpty
+        ? getBestFont(languageCode)
+        : config.fontFamily;
 
     final buffer = StringBuffer();
     buffer.write('font-family: "$font", sans-serif;');
@@ -153,7 +154,8 @@ class TypographyEngine {
   }) {
     final direction = detectDirection(targetLanguage);
     final font = getBestFont(targetLanguage);
-    final resolvedConfig = config ??
+    final resolvedConfig =
+        config ??
         TypographyConfig(
           fontFamily: font,
           fontSize: 14.0,
@@ -166,8 +168,9 @@ class TypographyEngine {
       languageCode: targetLanguage,
     );
     metadata['textDirection'] = getCssDirection(direction);
-    metadata['fontFamily'] =
-        resolvedConfig.fontFamily.isEmpty ? font : resolvedConfig.fontFamily;
+    metadata['fontFamily'] = resolvedConfig.fontFamily.isEmpty
+        ? font
+        : resolvedConfig.fontFamily;
 
     return block.copyWith(metadata: metadata);
   }

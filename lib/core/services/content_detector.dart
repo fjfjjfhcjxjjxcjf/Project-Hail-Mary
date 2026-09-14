@@ -17,8 +17,14 @@ class ContentDetector {
   ];
 
   static final _watermarkPatterns = [
-    RegExp(r'(?:watermark|sample|draft|preview|copy\s*protected)', caseSensitive: false),
-    RegExp(r'(?:do\s*not\s*copy|all\s*rights\s*reserved)', caseSensitive: false),
+    RegExp(
+      r'(?:watermark|sample|draft|preview|copy\s*protected)',
+      caseSensitive: false,
+    ),
+    RegExp(
+      r'(?:do\s*not\s*copy|all\s*rights\s*reserved)',
+      caseSensitive: false,
+    ),
   ];
 
   /// Check if a line is decorative (should not be translated).
@@ -44,8 +50,9 @@ class ContentDetector {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return false;
     // Must have at least some alphabetic characters
-    final letterCount = RegExp(r'[a-zA-Z\u0600-\u06FF\u0400-\u04FF\u4E00-\u9FFF]')
-        .allMatches(trimmed).length;
+    final letterCount = RegExp(
+      r'[a-zA-Z\u0600-\u06FF\u0400-\u04FF\u4E00-\u9FFF]',
+    ).allMatches(trimmed).length;
     return letterCount >= 3;
   }
 

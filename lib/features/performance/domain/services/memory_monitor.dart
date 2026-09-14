@@ -4,10 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// Service for monitoring app memory usage
 class MemoryMonitor {
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
-  
+
   static const int _warningThresholdMB = 200;
   static const int _criticalThresholdMB = 400;
-  
+
   int _lastCheckedUsageMB = 0;
   DateTime? _lastCheckTime;
 
@@ -29,12 +29,12 @@ class MemoryMonitor {
   Map<String, dynamic> checkMemory() {
     final usageMB = getMemoryUsageMB();
     final now = DateTime.now();
-    
+
     _lastCheckedUsageMB = usageMB;
     _lastCheckTime = now;
-    
+
     _logger.d('Memory usage: ${usageMB}MB');
-    
+
     if (usageMB > _criticalThresholdMB) {
       _logger.w('CRITICAL: Memory usage is high: ${usageMB}MB');
       return {
@@ -52,7 +52,7 @@ class MemoryMonitor {
         'message': 'Memory usage is elevated. Monitor for issues.',
       };
     }
-    
+
     return {
       'status': 'normal',
       'usageMB': usageMB,

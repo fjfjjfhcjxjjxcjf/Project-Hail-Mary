@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+
 import '../entities/document_content.dart';
 import '../entities/document_element.dart';
 import '../entities/document_parser.dart';
@@ -24,9 +25,10 @@ class DocumentTranslationService {
     LayoutTranslationPipeline? layoutTranslationPipeline,
     TranslationMemoryService? memoryService,
     required TranslationDataSource dataSource,
-  })  : _importPipeline = importPipeline ?? DocumentImportPipeline(),
-        _layoutTranslationPipeline = layoutTranslationPipeline ?? LayoutTranslationPipeline(dataSource),
-        _memoryService = memoryService;
+  }) : _importPipeline = importPipeline ?? DocumentImportPipeline(),
+       _layoutTranslationPipeline =
+           layoutTranslationPipeline ?? LayoutTranslationPipeline(dataSource),
+       _memoryService = memoryService;
 
   /// Translate a document file with memory-safe chunking/streaming per page.
   Future<String> translateDocument({
@@ -39,17 +41,19 @@ class DocumentTranslationService {
     void Function(double progress, String status)? onProgress,
   }) async {
     onProgress?.call(0.0, 'Importing and parsing document...');
-    
+
     // 1. Import document using robust import pipeline
     ParserResult? parserResult;
-    await for (final result in _importPipeline.importDocumentStream(
-      filePath,
-    )) {
+    await for (final result in _importPipeline.importDocumentStream(filePath)) {
       parserResult = result;
     }
 
-    if (parserResult == null || !parserResult!.isSuccess || parserResult!.content == null) {
-      throw Exception('Failed to import document: ${parserResult?.error?.message ?? "Unknown error"}');
+    if (parserResult == null ||
+        !parserResult!.isSuccess ||
+        parserResult!.content == null) {
+      throw Exception(
+        'Failed to import document: ${parserResult?.error?.message ?? "Unknown error"}',
+      );
     }
 
     final content = parserResult!.content!;
@@ -70,9 +74,12 @@ class DocumentTranslationService {
 
       // Extract elements for this page
       final List<DocumentElement> pageElements = [];
-      
+
       // Split page text into paragraphs/blocks safely
-      final paragraphs = pageInfo.text.split('\n\n').where((t) => t.trim().isNotEmpty).toList();
+      final paragraphs = pageInfo.text
+          .split('\n\n')
+          .where((t) => t.trim().isNotEmpty)
+          .toList();
       if (paragraphs.isEmpty && pageInfo.text.trim().isNotEmpty) {
         paragraphs.add(pageInfo.text.trim());
       }
@@ -100,7 +107,7 @@ class DocumentTranslationService {
               profile: profile,
               provider: provider,
             );
-            
+
             await _memoryService.store(
               sourceText: text,
               targetText: translatedText,
@@ -118,24 +125,28 @@ class DocumentTranslationService {
           );
         }
 
-        pageElements.add(DocumentElement.textBlock(
-          text: translatedText,
-          orig: text,
-          x: 0.0,
-          y: 0.0,
-          width: 500.0,
-          height: 50.0,
-          fontSize: 14.0,
-          language: targetLanguage,
-        ));
+        pageElements.add(
+          DocumentElement.textBlock(
+            text: translatedText,
+            orig: text,
+            x: 0.0,
+            y: 0.0,
+            width: 500.0,
+            height: 50.0,
+            fontSize: 14.0,
+            language: targetLanguage,
+          ),
+        );
       }
 
-      translatedPages.add(PageLayout(
-        pageNumber: pageNum,
-        elements: pageElements,
-        pageWidth: pageInfo.layoutInfo?.width ?? 600.0,
-        pageHeight: pageInfo.layoutInfo?.height ?? 800.0,
-      ));
+      translatedPages.add(
+        PageLayout(
+          pageNumber: pageNum,
+          elements: pageElements,
+          pageWidth: pageInfo.layoutInfo?.width ?? 600.0,
+          pageHeight: pageInfo.layoutInfo?.height ?? 800.0,
+        ),
+      );
     }
 
     final translatedLayout = DocumentLayout(
@@ -150,7 +161,8 @@ class DocumentTranslationService {
 
     // 3. Reconstruct and export document
     String exportedResult;
-    if (outputFormat.toLowerCase() == 'markdown' || outputFormat.toLowerCase() == 'md') {
+    if (outputFormat.toLowerCase() == 'markdown' ||
+        outputFormat.toLowerCase() == 'md') {
       exportedResult = LayoutExporter.toMarkdown(translatedLayout);
     } else {
       exportedResult = await LayoutExporter.toHtml(translatedLayout);
@@ -171,7 +183,13 @@ class DocumentTranslationService {
       final singlePageLayout = PageLayout(
         pageNumber: 1,
         elements: [
-          DocumentElement.textBlock(text: text, x: 0, y: 0, width: 100, height: 20)
+          DocumentElement.textBlock(
+            text: text,
+            x: 0,
+            y: 0,
+            width: 100,
+            height: 20,
+          ),
         ],
         pageWidth: 100,
         pageHeight: 100,
@@ -191,7 +209,8 @@ class DocumentTranslationService {
         provider: provider,
       );
 
-      if (translated.pages.isNotEmpty && translated.pages.first.elements.isNotEmpty) {
+      if (translated.pages.isNotEmpty &&
+          translated.pages.first.elements.isNotEmpty) {
         final elem = translated.pages.first.elements.first;
         if (elem is TextBlock) {
           return elem.text;

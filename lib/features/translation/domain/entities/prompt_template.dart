@@ -24,5 +24,6 @@ class PromptTemplate with _$PromptTemplate {
     @Default('fluent') String localizationLevel,
   }) = _PromptTemplate;
 
-  factory PromptTemplate.fromJson(Map<String, dynamic> json) => _$PromptTemplateFromJson(json);
+  factory PromptTemplate.fromJson(Map<String, dynamic> json) =>
+      _$PromptTemplateFromJson(json);
 }

@@ -1,4 +1,5 @@
 import 'package:hive_flutter/hive_flutter.dart';
+
 import '../../features/translation/domain/entities/ai_provider.dart';
 import '../../features/translation/domain/entities/translation_job.dart';
 import '../../features/translation/domain/entities/glossary.dart';
@@ -18,7 +19,8 @@ class LocalStorageService {
 
   /// Recursively convert Hive's dynamic values to JSON-compatible types.
   static dynamic _deepConvert(dynamic v) {
-    if (v is Map) return v.map((k, val) => MapEntry(k.toString(), _deepConvert(val)));
+    if (v is Map)
+      return v.map((k, val) => MapEntry(k.toString(), _deepConvert(val)));
     if (v is List) return v.map(_deepConvert).toList();
     return v; // primitives pass through
   }
@@ -71,12 +73,16 @@ class LocalStorageService {
     final json = _providers.get(id);
     if (json == null) return null;
     final provider = AiProvider.fromJson(_asJsonMap(json));
-    print('[Hive] Loaded provider $id (${provider.name}) with type ${provider.type}');
+    print(
+      '[Hive] Loaded provider $id (${provider.name}) with type ${provider.type}',
+    );
     return provider;
   }
 
   Future<void> saveProvider(AiProvider provider) async {
-    print('[Hive] Saving provider ${provider.id} (${provider.name}) with type ${provider.type}');
+    print(
+      '[Hive] Saving provider ${provider.id} (${provider.name}) with type ${provider.type}',
+    );
     await _providers.put(provider.id, provider.toJson());
   }
 
@@ -108,7 +114,12 @@ class LocalStorageService {
     // Known double fields
     const doubleKeys = {'temperature'};
     // Known bool fields
-    const boolKeys = {'offlineMode', 'autoSave', 'backgroundTranslation', 'notifications'};
+    const boolKeys = {
+      'offlineMode',
+      'autoSave',
+      'backgroundTranslation',
+      'notifications',
+    };
     // Known list fields
     const listKeys = {'providerPriority'};
 

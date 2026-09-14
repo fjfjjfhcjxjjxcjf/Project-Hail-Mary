@@ -61,16 +61,77 @@ class MangaRegionClassifier {
   const MangaRegionClassifier();
 
   static const Set<String> _sfxTokens = {
-    'boom', 'bam', 'bang', 'pow', 'crash', 'thud', 'smash', 'whoosh',
-    'wham', 'zap', 'crack', 'pop', 'ding', 'gong', 'clang', 'snap',
-    'fwoosh', 'kaboom', 'buzz', 'hum', 'slam', 'clash', 'stomp',
-    'gasp', 'sigh', 'sob', 'huff', 'puff', 'grr', 'argh', 'ugh',
-    'ドン', 'バン', 'ガン', 'ゴゴゴ', 'ドドド', 'ギャ', 'ボン', 'ズズ', 'ドス', 'バキ',
-    'パン', 'グワッ', 'ピシ', 'バチ', 'カチ', 'ザザ', 'ゴゴ', 'ドド', 'バリ', 'メキ',
-    'どん', 'ばん', 'がん', 'ごごご', 'どどど', 'ぎゃ', 'ぼん', 'ずず',
+    'boom',
+    'bam',
+    'bang',
+    'pow',
+    'crash',
+    'thud',
+    'smash',
+    'whoosh',
+    'wham',
+    'zap',
+    'crack',
+    'pop',
+    'ding',
+    'gong',
+    'clang',
+    'snap',
+    'fwoosh',
+    'kaboom',
+    'buzz',
+    'hum',
+    'slam',
+    'clash',
+    'stomp',
+    'gasp',
+    'sigh',
+    'sob',
+    'huff',
+    'puff',
+    'grr',
+    'argh',
+    'ugh',
+    'ドン',
+    'バン',
+    'ガン',
+    'ゴゴゴ',
+    'ドドド',
+    'ギャ',
+    'ボン',
+    'ズズ',
+    'ドス',
+    'バキ',
+    'パン',
+    'グワッ',
+    'ピシ',
+    'バチ',
+    'カチ',
+    'ザザ',
+    'ゴゴ',
+    'ドド',
+    'バリ',
+    'メキ',
+    'どん',
+    'ばん',
+    'がん',
+    'ごごご',
+    'どどど',
+    'ぎゃ',
+    'ぼん',
+    'ずず',
   };
 
-  static const Set<String> _punctuation = {'.', ',', '!', '?', '。', '！', '？', '、'};
+  static const Set<String> _punctuation = {
+    '.',
+    ',',
+    '!',
+    '?',
+    '。',
+    '！',
+    '？',
+    '、',
+  };
 
   /// Classify a region based on its features.
   MangaRegionKind classify(RegionFeatures features) {
@@ -94,7 +155,9 @@ class MangaRegionClassifier {
 
     // ── Long text: narration vs speech ──
     // Narration boxes are typically wide rectangles with dense text.
-    if (features.textLength >= 25 && features.isWide && features.solidity > 0.85) {
+    if (features.textLength >= 25 &&
+        features.isWide &&
+        features.solidity > 0.85) {
       return MangaRegionKind.narrationBox;
     }
 
@@ -111,7 +174,11 @@ class MangaRegionClassifier {
     final lower = text.toLowerCase();
 
     // Katakana/Hiragana run → likely SFX (or a name in Japanese).
-    final kanaCount = text.runes.where((r) => (r >= 0x30A0 && r <= 0x30FF) || (r >= 0x3040 && r <= 0x309F)).length;
+    final kanaCount = text.runes
+        .where(
+          (r) => (r >= 0x30A0 && r <= 0x30FF) || (r >= 0x3040 && r <= 0x309F),
+        )
+        .length;
     final totalRunes = text.runes.length;
     if (kanaCount > 0 && kanaCount >= totalRunes * 0.7) {
       return true;
@@ -131,7 +198,9 @@ class MangaRegionClassifier {
     if (_hasRepeatedChar(text, minRepeat: 3)) return true;
 
     // Non-word characters (stars, hearts, symbols) → stylized SFX.
-    final wordChars = RegExp(r'[a-zA-Z\u3040-\u30FF\u4E00-\u9FFF]').allMatches(text).length;
+    final wordChars = RegExp(r'[a-zA-Z\u3040-\u30FF\u4E00-\u9FFF]')
+        .allMatches(text)
+        .length;
     if (wordChars == 0 && totalRunes >= 2) return true;
 
     return false;
@@ -208,31 +277,45 @@ MangaRegionKind classifyMangaRegion({
   // Rectangular OCR boxes: solidity approximated as 1.0.
   final solidity = 1.0;
 
-  return const MangaRegionClassifier().classify(RegionFeatures(
-    width: width,
-    height: height,
-    area: area,
-    aspectRatio: aspectRatio,
-    solidity: solidity,
-    text: text,
-    confidence: confidence,
-  ));
+  return const MangaRegionClassifier().classify(
+    RegionFeatures(
+      width: width,
+      height: height,
+      area: area,
+      aspectRatio: aspectRatio,
+      solidity: solidity,
+      text: text,
+      confidence: confidence,
+    ),
+  );
 }
 
 /// Human-readable label for UI.
 String mangaRegionKindLabel(MangaRegionKind kind) {
   switch (kind) {
-    case MangaRegionKind.speechBalloon: return 'speech balloon';
-    case MangaRegionKind.thoughtBalloon: return 'thought balloon';
-    case MangaRegionKind.narrationBox: return 'narration box';
-    case MangaRegionKind.caption: return 'caption';
-    case MangaRegionKind.sfx: return 'SFX';
-    case MangaRegionKind.sign: return 'sign';
-    case MangaRegionKind.name: return 'name tag';
-    case MangaRegionKind.ui: return 'UI';
-    case MangaRegionKind.handwriting: return 'handwriting';
-    case MangaRegionKind.decorative: return 'decorative';
-    case MangaRegionKind.background: return 'background';
-    case MangaRegionKind.unknown: return 'unknown';
+    case MangaRegionKind.speechBalloon:
+      return 'speech balloon';
+    case MangaRegionKind.thoughtBalloon:
+      return 'thought balloon';
+    case MangaRegionKind.narrationBox:
+      return 'narration box';
+    case MangaRegionKind.caption:
+      return 'caption';
+    case MangaRegionKind.sfx:
+      return 'SFX';
+    case MangaRegionKind.sign:
+      return 'sign';
+    case MangaRegionKind.name:
+      return 'name tag';
+    case MangaRegionKind.ui:
+      return 'UI';
+    case MangaRegionKind.handwriting:
+      return 'handwriting';
+    case MangaRegionKind.decorative:
+      return 'decorative';
+    case MangaRegionKind.background:
+      return 'background';
+    case MangaRegionKind.unknown:
+      return 'unknown';
   }
 }

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:image/image.dart' as img;
+
 import '../../../document_import/domain/services/manga_render_engine_factory.dart';
 import '../../../document_import/domain/services/text_render_engine.dart';
 
@@ -46,7 +48,7 @@ class TextRegion {
 /// keeping the original artwork intact and preserving the balloon shape.
 class ImageEditor {
   ImageEditor({TextRenderEngine? engine})
-      : _engine = engine ?? MangaRenderEngineFactory.engine;
+    : _engine = engine ?? MangaRenderEngineFactory.engine;
 
   final TextRenderEngine _engine;
 

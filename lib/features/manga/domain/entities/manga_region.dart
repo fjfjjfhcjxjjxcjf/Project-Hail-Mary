@@ -5,10 +5,11 @@ class MangaRegion {
   final Rect boundingBox;
   final String originalText;
   final String? translatedText;
-  
+
   // NEW: Enterprise Spatial & Typographic Data
   final double rotationAngle; // Determines if text is slanted (e.g., SFX)
-  final bool isVertical; // True for traditional Japanese right-to-left vertical text
+  final bool
+  isVertical; // True for traditional Japanese right-to-left vertical text
   final FontWeight fontWeight;
   final String? inferredBackgroundPrompt; // e.g., "screentone, spiky hair, explosion" for AI generation
 
@@ -38,7 +39,8 @@ class MangaRegion {
       rotationAngle: rotationAngle ?? this.rotationAngle,
       isVertical: isVertical ?? this.isVertical,
       fontWeight: fontWeight ?? this.fontWeight,
-      inferredBackgroundPrompt: inferredBackgroundPrompt ?? this.inferredBackgroundPrompt,
+      inferredBackgroundPrompt:
+          inferredBackgroundPrompt ?? this.inferredBackgroundPrompt,
     );
   }
 }

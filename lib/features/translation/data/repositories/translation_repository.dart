@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:dio/dio.dart';
+
 import '../../domain/entities/translation_job.dart';
 import '../../domain/entities/ai_provider.dart';
 import '../../domain/entities/glossary.dart';
@@ -22,7 +24,10 @@ class TranslationRepository {
     String previousContext = '',
     CancelToken? cancelToken,
   }) {
-    dlog('REPO', 'translateChunk ENTRY — provider=${provider.name}, text=${text.length} chars');
+    dlog(
+      'REPO',
+      'translateChunk ENTRY — provider=${provider.name}, text=${text.length} chars',
+    );
     return _dataSource.translateChunk(
       text: text,
       sourceLanguage: sourceLanguage,
@@ -71,7 +76,10 @@ class TranslationRepository {
   }
 
   List<String> chunkText(String text, int chunkSize) {
-    dlog('REPO', 'chunkText ENTRY — text=${text.length} chars, chunkSize=$chunkSize');
+    dlog(
+      'REPO',
+      'chunkText ENTRY — text=${text.length} chars, chunkSize=$chunkSize',
+    );
     if (text.length <= chunkSize) {
       dlog('REPO', '  single chunk');
       return [text];
@@ -95,14 +103,16 @@ class TranslationRepository {
         // Step 3: Split large paragraph by sentences
         final sentences = _splitBySentenceBoundaries(paragraph, chunkSize);
         for (final sentence in sentences) {
-          if (currentChunk.length + sentence.length + 1 > chunkSize && currentChunk.isNotEmpty) {
+          if (currentChunk.length + sentence.length + 1 > chunkSize &&
+              currentChunk.isNotEmpty) {
             chunks.add(currentChunk.toString().trim());
             currentChunk = StringBuffer();
           }
           if (currentChunk.isNotEmpty) currentChunk.write(' ');
           currentChunk.write(sentence);
         }
-      } else if (currentChunk.length + paragraph.length + 2 > chunkSize && currentChunk.isNotEmpty) {
+      } else if (currentChunk.length + paragraph.length + 2 > chunkSize &&
+          currentChunk.isNotEmpty) {
         // Step 4: Adding this paragraph would exceed limit
         chunks.add(currentChunk.toString().trim());
         currentChunk = StringBuffer();

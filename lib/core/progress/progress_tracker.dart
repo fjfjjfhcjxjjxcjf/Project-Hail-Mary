@@ -1,7 +1,15 @@
 import 'package:flutter/foundation.dart';
 
 /// Types of progress operations.
-enum ProgressType { import, ocr, translation, export, download, providerTest, queue }
+enum ProgressType {
+  import,
+  ocr,
+  translation,
+  export,
+  download,
+  providerTest,
+  queue,
+}
 
 /// Progress state.
 enum ProgressState { idle, running, paused, completed, failed, cancelled }

@@ -33,7 +33,8 @@ class BookAnalysis with _$BookAnalysis {
     String? errorMessage,
   }) = _BookAnalysis;
 
-  factory BookAnalysis.fromJson(Map<String, dynamic> json) => _$BookAnalysisFromJson(json);
+  factory BookAnalysis.fromJson(Map<String, dynamic> json) =>
+      _$BookAnalysisFromJson(json);
 }
 
 @freezed
@@ -46,7 +47,8 @@ class ExtractedEntity with _$ExtractedEntity {
     @Default('') String context,
   }) = _ExtractedEntity;
 
-  factory ExtractedEntity.fromJson(Map<String, dynamic> json) => _$ExtractedEntityFromJson(json);
+  factory ExtractedEntity.fromJson(Map<String, dynamic> json) =>
+      _$ExtractedEntityFromJson(json);
 }
 
 @freezed
@@ -58,7 +60,8 @@ class ExtractedTerm with _$ExtractedTerm {
     @Default('') String context,
   }) = _ExtractedTerm;
 
-  factory ExtractedTerm.fromJson(Map<String, dynamic> json) => _$ExtractedTermFromJson(json);
+  factory ExtractedTerm.fromJson(Map<String, dynamic> json) =>
+      _$ExtractedTermFromJson(json);
 }
 
 @freezed
@@ -71,5 +74,6 @@ class ChapterSummary with _$ChapterSummary {
     @Default(0) int imageCount,
   }) = _ChapterSummary;
 
-  factory ChapterSummary.fromJson(Map<String, dynamic> json) => _$ChapterSummaryFromJson(json);
+  factory ChapterSummary.fromJson(Map<String, dynamic> json) =>
+      _$ChapterSummaryFromJson(json);
 }

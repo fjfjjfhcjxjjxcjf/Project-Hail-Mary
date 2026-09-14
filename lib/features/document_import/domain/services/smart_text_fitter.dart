@@ -68,8 +68,11 @@ class SmartTextFitter {
 
       // Check if it's CJK-heavy (per-char breaking).
       final cjkCount = trimmed.runes
-          .where((r) => RegExp(r'[\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]')
-              .hasMatch(String.fromCharCode(r)))
+          .where(
+            (r) =>
+                RegExp(r'[\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]')
+                    .hasMatch(String.fromCharCode(r)),
+          )
           .length;
       final isCjk = cjkCount > trimmed.runes.length * 0.5;
 
@@ -100,7 +103,11 @@ class SmartTextFitter {
     return lines;
   }
 
-  static List<String> _wrapLatin(String text, double maxWidth, double fontSize) {
+  static List<String> _wrapLatin(
+    String text,
+    double maxWidth,
+    double fontSize,
+  ) {
     final words = text.split(RegExp(r'\s+'));
     final lines = <String>[];
     String current = '';
@@ -123,7 +130,11 @@ class SmartTextFitter {
     return lines;
   }
 
-  static List<String> _hardBreak(String word, double maxWidth, double fontSize) {
+  static List<String> _hardBreak(
+    String word,
+    double maxWidth,
+    double fontSize,
+  ) {
     final lines = <String>[];
     String current = '';
     for (final rune in word.runes) {
@@ -206,7 +217,8 @@ class SmartTextFitter {
       text: text,
       lines: lines,
       fontSize: size,
-      fits: maxLineWidth <= availableWidth + 0.5 &&
+      fits:
+          maxLineWidth <= availableWidth + 0.5 &&
           totalHeight <= availableHeight + 0.5,
     );
   }

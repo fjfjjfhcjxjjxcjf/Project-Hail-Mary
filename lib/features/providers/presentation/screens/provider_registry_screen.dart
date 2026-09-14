@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../providers/provider_registry_provider.dart';
 
@@ -35,9 +36,9 @@ class ProviderRegistryScreen extends ConsumerWidget {
         children: [
           // Stats Summary
           _buildStatsCard(context, stats),
-          
+
           const Divider(),
-          
+
           // Provider List
           Expanded(
             child: registry.providers.isEmpty
@@ -74,15 +75,9 @@ class ProviderRegistryScreen extends ConsumerWidget {
       children: [
         Text(
           value.toString(),
-          style: const TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
-          ),
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
         ),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 12, color: Colors.grey),
-        ),
+        Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
       ],
     );
   }
@@ -124,15 +119,11 @@ class ProviderRegistryScreen extends ConsumerWidget {
       itemCount: registry.providers.length,
       itemBuilder: (context, index) {
         final provider = registry.providers[index];
-        final isAvailable = provider.isActive && 
-                           (provider.isFreeTier || provider.apiKey.isNotEmpty);
-        
-        return _buildProviderCard(
-          context,
-          ref,
-          provider,
-          isAvailable,
-        );
+        final isAvailable =
+            provider.isActive &&
+            (provider.isFreeTier || provider.apiKey.isNotEmpty);
+
+        return _buildProviderCard(context, ref, provider, isAvailable);
       },
     );
   }
@@ -187,9 +178,9 @@ class ProviderRegistryScreen extends ConsumerWidget {
       ProviderType.custom: Icons.build,
       ProviderType.libreTranslate: Icons.language,
     };
-    
+
     final icon = icons[provider.type] ?? Icons.api;
-    
+
     return CircleAvatar(
       backgroundColor: Theme.of(context).colorScheme.primaryContainer,
       child: Icon(icon, color: Theme.of(context).colorScheme.primary),
@@ -248,10 +239,7 @@ class ProviderRegistryScreen extends ConsumerWidget {
     );
   }
 
-  void _showAddProviderSheet(
-    BuildContext context,
-    WidgetRef? ref,
-  ) {
+  void _showAddProviderSheet(BuildContext context, WidgetRef? ref) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -289,7 +277,7 @@ class _AddProviderSheet extends ConsumerWidget {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 16),
-              
+
               TextField(
                 controller: nameCtrl,
                 decoration: const InputDecoration(
@@ -298,7 +286,7 @@ class _AddProviderSheet extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              
+
               TextField(
                 controller: urlCtrl,
                 decoration: const InputDecoration(
@@ -308,7 +296,7 @@ class _AddProviderSheet extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              
+
               TextField(
                 controller: keyCtrl,
                 decoration: const InputDecoration(
@@ -318,7 +306,7 @@ class _AddProviderSheet extends ConsumerWidget {
                 obscureText: true,
               ),
               const SizedBox(height: 12),
-              
+
               TextField(
                 controller: modelCtrl,
                 decoration: const InputDecoration(
@@ -328,21 +316,23 @@ class _AddProviderSheet extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 24),
-              
+
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
                   onPressed: () {
                     final name = nameCtrl.text.trim();
                     final baseUrl = urlCtrl.text.trim();
-                    
+
                     if (name.isEmpty || baseUrl.isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Please fill in all required fields')),
+                        const SnackBar(
+                          content: Text('Please fill in all required fields'),
+                        ),
                       );
                       return;
                     }
-                    
+
                     final provider = AiProvider(
                       id: _uuid.v4(),
                       name: name,
@@ -350,20 +340,22 @@ class _AddProviderSheet extends ConsumerWidget {
                       baseUrl: baseUrl,
                       apiKey: keyCtrl.text.trim(),
                       selectedModel: modelCtrl.text.trim(),
-                      models: modelCtrl.text.trim().isNotEmpty 
-                          ? [modelCtrl.text.trim()] 
+                      models: modelCtrl.text.trim().isNotEmpty
+                          ? [modelCtrl.text.trim()]
                           : [],
                       isFreeTier: keyCtrl.text.trim().isEmpty,
                       supportsStreaming: true,
                     );
-                    
-                    ref.read(providerRegistryProvider.notifier).addProvider(provider);
+
+                    ref
+                        .read(providerRegistryProvider.notifier)
+                        .addProvider(provider);
                     Navigator.pop(ctx);
                   },
                   child: const Text('Add Provider'),
                 ),
               ),
-              
+
               const SizedBox(height: 16),
             ],
           ),
@@ -376,7 +368,7 @@ class _AddProviderSheet extends ConsumerWidget {
 /// Provider Detail Sheet
 class _ProviderDetailSheet extends ConsumerWidget {
   final AiProvider provider;
-  
+
   const _ProviderDetailSheet({required this.provider});
 
   @override
@@ -397,7 +389,7 @@ class _ProviderDetailSheet extends ConsumerWidget {
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 16),
-          
+
           // API Key Field
           TextField(
             decoration: const InputDecoration(
@@ -408,11 +400,13 @@ class _ProviderDetailSheet extends ConsumerWidget {
             controller: TextEditingController(text: provider.apiKey),
             onChanged: (value) {
               final updated = provider.copyWith(apiKey: value);
-              ref.read(providerRegistryProvider.notifier).updateProvider(updated);
+              ref
+                  .read(providerRegistryProvider.notifier)
+                  .updateProvider(updated);
             },
           ),
           const SizedBox(height: 12),
-          
+
           // Model Field
           TextField(
             decoration: const InputDecoration(
@@ -422,18 +416,21 @@ class _ProviderDetailSheet extends ConsumerWidget {
             controller: TextEditingController(text: provider.selectedModel),
             onChanged: (value) {
               final updated = provider.copyWith(selectedModel: value);
-              ref.read(providerRegistryProvider.notifier).updateProvider(updated);
+              ref
+                  .read(providerRegistryProvider.notifier)
+                  .updateProvider(updated);
             },
           ),
           const SizedBox(height: 24),
-          
+
           // Actions
           Row(
             children: [
               Expanded(
                 child: OutlinedButton(
                   onPressed: () {
-                    ref.read(providerRegistryProvider.notifier)
+                    ref
+                        .read(providerRegistryProvider.notifier)
                         .toggleProviderActive(provider.id);
                     Navigator.pop(context);
                   },
@@ -444,19 +441,18 @@ class _ProviderDetailSheet extends ConsumerWidget {
               Expanded(
                 child: OutlinedButton(
                   onPressed: () {
-                    ref.read(providerRegistryProvider.notifier)
+                    ref
+                        .read(providerRegistryProvider.notifier)
                         .removeProvider(provider.id);
                     Navigator.pop(context);
                   },
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.red,
-                  ),
+                  style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
                   child: const Text('Delete'),
                 ),
               ),
             ],
           ),
-          
+
           const SizedBox(height: 16),
         ],
       ),

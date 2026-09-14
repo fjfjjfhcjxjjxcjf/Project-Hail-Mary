@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../domain/services/book_analysis_service.dart';
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
 
@@ -31,7 +32,9 @@ class _BookAnalysisScreenState extends ConsumerState<BookAnalysisScreen> {
   Future<void> _analyze() async {
     final activeProviders = ref.read(activeProvidersProvider);
     if (activeProviders.isEmpty) {
-      setState(() => _error = 'No AI provider configured. Add an API key in Settings.');
+      setState(
+        () => _error = 'No AI provider configured. Add an API key in Settings.',
+      );
       return;
     }
 
@@ -74,27 +77,29 @@ class _BookAnalysisScreenState extends ConsumerState<BookAnalysisScreen> {
                   SizedBox(height: 16),
                   Text('Analyzing document...'),
                   SizedBox(height: 8),
-                  Text('Extracting characters, terms, and structure',
-                      style: TextStyle(fontSize: 12)),
+                  Text(
+                    'Extracting characters, terms, and structure',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ],
               ),
             )
           : _error != null
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.error_outline, size: 48, color: colorScheme.error),
-                      const SizedBox(height: 16),
-                      Text(_error!),
-                      const SizedBox(height: 16),
-                      FilledButton(onPressed: _analyze, child: const Text('Retry')),
-                    ],
-                  ),
-                )
-              : _result != null
-                  ? _buildResults(colorScheme)
-                  : const SizedBox(),
+          ? Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.error_outline, size: 48, color: colorScheme.error),
+                  const SizedBox(height: 16),
+                  Text(_error!),
+                  const SizedBox(height: 16),
+                  FilledButton(onPressed: _analyze, child: const Text('Retry')),
+                ],
+              ),
+            )
+          : _result != null
+          ? _buildResults(colorScheme)
+          : const SizedBox(),
     );
   }
 
@@ -116,7 +121,13 @@ class _BookAnalysisScreenState extends ConsumerState<BookAnalysisScreen> {
                     children: [
                       Icon(Icons.analytics, color: colorScheme.primary),
                       const SizedBox(width: 8),
-                      const Text('Document Summary', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                      const Text(
+                        'Document Summary',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -132,7 +143,14 @@ class _BookAnalysisScreenState extends ConsumerState<BookAnalysisScreen> {
 
           // Summary text
           if (r.summary.isNotEmpty) ...[
-            Text('Summary', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colorScheme.primary)),
+            Text(
+              'Summary',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: colorScheme.primary,
+              ),
+            ),
             const SizedBox(height: 8),
             Text(r.summary),
             const SizedBox(height: 16),
@@ -140,34 +158,57 @@ class _BookAnalysisScreenState extends ConsumerState<BookAnalysisScreen> {
 
           // Characters
           if (r.characters.isNotEmpty) ...[
-            Text('Characters & Entities (${r.characters.length})',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colorScheme.primary)),
-            const SizedBox(height: 8),
-            ...r.characters.map((c) => Card(
-              margin: const EdgeInsets.only(bottom: 4),
-              child: ListTile(
-                dense: true,
-                leading: Icon(_iconForType(c.type), size: 20),
-                title: Text(c.name),
-                subtitle: Text('${c.type}  *  ${c.occurrences} occurrences'
-                    '${c.aliases.isNotEmpty ? '  *  Aliases: ${c.aliases.join(", ")}' : ''}'),
+            Text(
+              'Characters & Entities (${r.characters.length})',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: colorScheme.primary,
               ),
-            )),
+            ),
+            const SizedBox(height: 8),
+            ...r.characters.map(
+              (c) => Card(
+                margin: const EdgeInsets.only(bottom: 4),
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(_iconForType(c.type), size: 20),
+                  title: Text(c.name),
+                  subtitle: Text(
+                    '${c.type}  *  ${c.occurrences} occurrences'
+                    '${c.aliases.isNotEmpty ? '  *  Aliases: ${c.aliases.join(", ")}' : ''}',
+                  ),
+                ),
+              ),
+            ),
             const SizedBox(height: 16),
           ],
 
           // Terms
           if (r.terms.isNotEmpty) ...[
-            Text('Terminology (${r.terms.length})',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: colorScheme.primary)),
+            Text(
+              'Terminology (${r.terms.length})',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: colorScheme.primary,
+              ),
+            ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 4,
-              children: r.terms.map((t) => Chip(
-                label: Text('${t.term} (${t.occurrences}x)', style: const TextStyle(fontSize: 12)),
-                visualDensity: VisualDensity.compact,
-              )).toList(),
+              children: r.terms
+                  .map(
+                    (t) => Chip(
+                      label: Text(
+                        '${t.term} (${t.occurrences}x)',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  )
+                  .toList(),
             ),
             const SizedBox(height: 16),
           ],
@@ -203,14 +244,22 @@ class _BookAnalysisScreenState extends ConsumerState<BookAnalysisScreen> {
 
   IconData _iconForType(String type) {
     switch (type) {
-      case 'character': return Icons.person;
-      case 'place': return Icons.place;
-      case 'organization': return Icons.business;
-      case 'skill': return Icons.auto_awesome;
-      case 'item': return Icons.inventory_2;
-      case 'magic_system': return Icons.bolt;
-      case 'terminology': return Icons.menu_book;
-      default: return Icons.label;
+      case 'character':
+        return Icons.person;
+      case 'place':
+        return Icons.place;
+      case 'organization':
+        return Icons.business;
+      case 'skill':
+        return Icons.auto_awesome;
+      case 'item':
+        return Icons.inventory_2;
+      case 'magic_system':
+        return Icons.bolt;
+      case 'terminology':
+        return Icons.menu_book;
+      default:
+        return Icons.label;
     }
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../theme/app_theme.dart';
 
 /// Decorative brass ornament divider.
@@ -14,10 +15,7 @@ class BrassOrnament extends StatelessWidget {
             height: 1,
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [
-                  Colors.transparent,
-                  AppTheme.brass.withOpacity(0.6),
-                ],
+                colors: [Colors.transparent, AppTheme.brass.withOpacity(0.6)],
               ),
             ),
           ),
@@ -34,27 +32,17 @@ class BrassOrnament extends StatelessWidget {
               colors: [AppTheme.brass, AppTheme.brassDark],
             ),
             boxShadow: [
-              BoxShadow(
-                color: AppTheme.brass.withOpacity(0.3),
-                blurRadius: 6,
-              ),
+              BoxShadow(color: AppTheme.brass.withOpacity(0.3), blurRadius: 6),
             ],
           ),
-          child: const Icon(
-            Icons.auto_awesome,
-            size: 14,
-            color: AppTheme.wood,
-          ),
+          child: const Icon(Icons.auto_awesome, size: 14, color: AppTheme.wood),
         ),
         Expanded(
           child: Container(
             height: 1,
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [
-                  AppTheme.brass.withOpacity(0.6),
-                  Colors.transparent,
-                ],
+                colors: [AppTheme.brass.withOpacity(0.6), Colors.transparent],
               ),
             ),
           ),

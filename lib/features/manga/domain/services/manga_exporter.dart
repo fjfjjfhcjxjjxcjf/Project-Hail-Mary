@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:archive/archive.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -40,15 +41,13 @@ class MangaExporter {
 
   Future<String> _exportToPdf(List<Uint8List> pages, String path) async {
     final pdf = pw.Document();
-    
+
     for (final pageBytes in pages) {
       final image = pw.MemoryImage(pageBytes);
       pdf.addPage(
         pw.Page(
           build: (pw.Context context) {
-            return pw.Center(
-              child: pw.Image(image, fit: pw.BoxFit.contain),
-            );
+            return pw.Center(child: pw.Image(image, fit: pw.BoxFit.contain));
           },
         ),
       );
@@ -59,7 +58,10 @@ class MangaExporter {
     return path;
   }
 
-  Future<String> _exportToImageFolder(List<Uint8List> pages, String folderPath) async {
+  Future<String> _exportToImageFolder(
+    List<Uint8List> pages,
+    String folderPath,
+  ) async {
     final directory = Directory(folderPath);
     if (!await directory.exists()) {
       await directory.create(recursive: true);

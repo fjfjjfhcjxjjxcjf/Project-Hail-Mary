@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../../domain/entities/provider_registry.dart';
 import '../../domain/services/provider_registry_service.dart';
@@ -104,7 +105,8 @@ class ProviderRegistryNotifier extends StateNotifier<ProviderRegistry> {
   }
 
   /// Get available providers
-  List<AiProvider> get availableProviders => _service.getAvailableProviders(state);
+  List<AiProvider> get availableProviders =>
+      _service.getAvailableProviders(state);
 
   /// Get registry statistics
   Map<String, dynamic> get stats => _service.getRegistryStats(state);
@@ -119,8 +121,8 @@ class ProviderRegistryNotifier extends StateNotifier<ProviderRegistry> {
 /// Riverpod provider for the provider registry
 final providerRegistryProvider =
     StateNotifierProvider<ProviderRegistryNotifier, ProviderRegistry>((ref) {
-  return ProviderRegistryNotifier();
-});
+      return ProviderRegistryNotifier();
+    });
 
 /// Provider for getting available providers
 final availableProvidersProvider = Provider<List<AiProvider>>((ref) {

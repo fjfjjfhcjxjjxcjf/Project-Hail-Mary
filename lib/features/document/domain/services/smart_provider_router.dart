@@ -1,4 +1,5 @@
 import 'package:logger/logger.dart';
+
 import '../../../translation/domain/entities/ai_provider.dart';
 
 /// Provider routing configuration.
@@ -62,9 +63,9 @@ class SmartProviderRouter {
       if (rule != null && rule.preferredProviders.isNotEmpty) {
         // Use configured preference
         for (final pref in rule.preferredProviders) {
-          selected = availableProviders.where((p) =>
-            p.name.toLowerCase().contains(pref.toLowerCase())
-          ).firstOrNull;
+          selected = availableProviders
+              .where((p) => p.name.toLowerCase().contains(pref.toLowerCase()))
+              .firstOrNull;
           if (selected != null) break;
         }
       }
@@ -73,11 +74,9 @@ class SmartProviderRouter {
       selected ??= _autoSelectProvider(availableProviders, stage);
 
       if (selected != null) {
-        routes.add(ProviderRoute(
-          stageName: stage,
-          provider: selected,
-          priority: i,
-        ));
+        routes.add(
+          ProviderRoute(stageName: stage, provider: selected, priority: i),
+        );
       }
     }
 
@@ -95,11 +94,15 @@ class SmartProviderRouter {
     switch (stage.toLowerCase()) {
       case 'ocr':
         // Prefer local/free OCR
-        return providers.where((p) => p.type == ProviderType.googleFree).firstOrNull ??
+        return providers
+                .where((p) => p.type == ProviderType.googleFree)
+                .firstOrNull ??
             providers.firstOrNull;
       case 'translation':
         // Prefer best quality provider
-        return providers.where((p) => p.type != ProviderType.googleFree).firstOrNull ??
+        return providers
+                .where((p) => p.type != ProviderType.googleFree)
+                .firstOrNull ??
             providers.firstOrNull;
       case 'review':
         // Prefer highest quality provider

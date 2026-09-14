@@ -35,7 +35,8 @@ class TermEntry with _$TermEntry {
     @Default({}) Map<String, String> metadata,
   }) = _TermEntry;
 
-  factory TermEntry.fromJson(Map<String, dynamic> json) => _$TermEntryFromJson(json);
+  factory TermEntry.fromJson(Map<String, dynamic> json) =>
+      _$TermEntryFromJson(json);
 }
 
 /// Complete terminology glossary.
@@ -51,7 +52,8 @@ class TerminologyGlossary with _$TerminologyGlossary {
     DateTime? updatedAt,
   }) = _TerminologyGlossary;
 
-  factory TerminologyGlossary.fromJson(Map<String, dynamic> json) => _$TerminologyGlossaryFromJson(json);
+  factory TerminologyGlossary.fromJson(Map<String, dynamic> json) =>
+      _$TerminologyGlossaryFromJson(json);
 }
 
 /// Result of terminology consistency check.
@@ -64,7 +66,8 @@ class TerminologyReport with _$TerminologyReport {
     @Default(0) int inconsistentTerms,
   }) = _TerminologyReport;
 
-  factory TerminologyReport.fromJson(Map<String, dynamic> json) => _$TerminologyReportFromJson(json);
+  factory TerminologyReport.fromJson(Map<String, dynamic> json) =>
+      _$TerminologyReportFromJson(json);
 }
 
 /// A detected inconsistency.
@@ -77,5 +80,6 @@ class TermInconsistency with _$TermInconsistency {
     @Default('') String suggestedFix,
   }) = _TermInconsistency;
 
-  factory TermInconsistency.fromJson(Map<String, dynamic> json) => _$TermInconsistencyFromJson(json);
+  factory TermInconsistency.fromJson(Map<String, dynamic> json) =>
+      _$TermInconsistencyFromJson(json);
 }

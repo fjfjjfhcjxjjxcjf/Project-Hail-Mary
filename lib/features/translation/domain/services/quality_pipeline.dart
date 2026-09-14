@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:logger/logger.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../../core/network/api_client.dart';
 import '../entities/ai_provider.dart';
 import '../entities/quality_report.dart';
@@ -42,7 +44,8 @@ class QualityPipeline {
       sourceLanguage: sourceLanguage,
       targetLanguage: targetLanguage,
       provider: provider,
-      prompt: '''Review this translation for accuracy and naturalness.
+      prompt:
+          '''Review this translation for accuracy and naturalness.
 Source ($sourceLanguage): $sourceText
 Translation ($targetLanguage): $translatedText
 
@@ -62,7 +65,8 @@ Score 0-100 for quality. Return JSON: {"score": <number>, "feedback": "<brief fe
         sourceLanguage: sourceLanguage,
         targetLanguage: targetLanguage,
         provider: provider,
-        prompt: '''Check if these character/entity names are used consistently:
+        prompt:
+            '''Check if these character/entity names are used consistently:
 $entityList
 
 Translation: $translatedText
@@ -80,9 +84,16 @@ Return JSON: {"score": <0-100>, "feedback": "<feedback>", "issues": [{"message":
 
     final allIssues = <QualityIssue>[];
     for (final check in checks) {
-      allIssues.addAll(check.feedback.isNotEmpty
-          ? [QualityIssue(message: check.feedback, severity: IssueSeverity.low)]
-          : []);
+      allIssues.addAll(
+        check.feedback.isNotEmpty
+            ? [
+                QualityIssue(
+                  message: check.feedback,
+                  severity: IssueSeverity.low,
+                ),
+              ]
+            : [],
+      );
     }
 
     return QualityReport(
@@ -114,7 +125,11 @@ Return JSON: {"score": <0-100>, "feedback": "<feedback>", "issues": [{"message":
         data: {
           'model': provider.selectedModel,
           'messages': [
-            {'role': 'system', 'content': 'You are a translation quality reviewer. Return only JSON.'},
+            {
+              'role': 'system',
+              'content':
+                  'You are a translation quality reviewer. Return only JSON.',
+            },
             {'role': 'user', 'content': prompt},
           ],
           'temperature': 0.1,
@@ -123,25 +138,32 @@ Return JSON: {"score": <0-100>, "feedback": "<feedback>", "issues": [{"message":
       );
 
       final data = response.data;
-      if (data == null) return (QualityCheck(type: checkType, score: 0), <QualityIssue>[]);
+      if (data == null)
+        return (QualityCheck(type: checkType, score: 0), <QualityIssue>[]);
 
-      final content = (data['choices'] as List?)?.firstOrNull?['message']?['content'] as String? ?? '';
+      final content =
+          (data['choices'] as List?)?.firstOrNull?['message']?['content']
+              as String? ??
+          '';
       String jsonStr = content;
       if (content.contains('```')) {
-        final match = RegExp(r'```(?:json)?\s*([\s\S]*?)```').firstMatch(content);
+        final match = RegExp(r'```(?:json)?\s*([\s\S]*?)```')
+            .firstMatch(content);
         if (match != null) jsonStr = match.group(1)!.trim();
       }
 
       final parsed = jsonDecode(jsonStr) as Map<String, dynamic>;
       final issues = <QualityIssue>[];
       for (final issue in (parsed['issues'] as List? ?? [])) {
-        issues.add(QualityIssue(
-          message: issue['message'] ?? '',
-          severity: IssueSeverity.values.firstWhere(
-            (s) => s.name == issue['severity'],
-            orElse: () => IssueSeverity.medium,
+        issues.add(
+          QualityIssue(
+            message: issue['message'] ?? '',
+            severity: IssueSeverity.values.firstWhere(
+              (s) => s.name == issue['severity'],
+              orElse: () => IssueSeverity.medium,
+            ),
           ),
-        ));
+        );
       }
 
       return (
@@ -155,7 +177,10 @@ Return JSON: {"score": <0-100>, "feedback": "<feedback>", "issues": [{"message":
       );
     } catch (e) {
       _logger.e('Quality check error: $e');
-      return (QualityCheck(type: checkType, score: 0, feedback: 'Check failed: $e'), <QualityIssue>[]);
+      return (
+        QualityCheck(type: checkType, score: 0, feedback: 'Check failed: $e'),
+        <QualityIssue>[],
+      );
     } finally {
       client.dispose();
     }

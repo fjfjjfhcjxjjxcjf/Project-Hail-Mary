@@ -25,7 +25,8 @@ class TranslationMemoryEntry with _$TranslationMemoryEntry {
     @Default({}) Map<String, String> metadata,
   }) = _TranslationMemoryEntry;
 
-  factory TranslationMemoryEntry.fromJson(Map<String, dynamic> json) => _$TranslationMemoryEntryFromJson(json);
+  factory TranslationMemoryEntry.fromJson(Map<String, dynamic> json) =>
+      _$TranslationMemoryEntryFromJson(json);
 }
 
 @freezed
@@ -41,5 +42,6 @@ class TranslationMemory with _$TranslationMemory {
     DateTime? updatedAt,
   }) = _TranslationMemory;
 
-  factory TranslationMemory.fromJson(Map<String, dynamic> json) => _$TranslationMemoryFromJson(json);
+  factory TranslationMemory.fromJson(Map<String, dynamic> json) =>
+      _$TranslationMemoryFromJson(json);
 }

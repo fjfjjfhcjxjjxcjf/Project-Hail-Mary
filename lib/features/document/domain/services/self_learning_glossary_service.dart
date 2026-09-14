@@ -35,7 +35,9 @@ class SelfLearningGlossaryService {
     required String sourceTerm,
     required String translation,
   }) {
-    final existing = _learned.values.where((e) => e.sourceTerm == sourceTerm).firstOrNull;
+    final existing = _learned.values
+        .where((e) => e.sourceTerm == sourceTerm)
+        .firstOrNull;
 
     if (existing != null) {
       _learned[existing.id] = LearnedEntry(
@@ -93,7 +95,9 @@ class SelfLearningGlossaryService {
 
     for (final entry in _learned.values) {
       final confidence = entry.approvalCount >= 3 ? ' [HIGH CONFIDENCE]' : '';
-      buffer.writeln('  "${entry.sourceTerm}" → "${entry.approvedTranslation}"$confidence');
+      buffer.writeln(
+        '  "${entry.sourceTerm}" → "${entry.approvedTranslation}"$confidence',
+      );
     }
 
     buffer.writeln('---');

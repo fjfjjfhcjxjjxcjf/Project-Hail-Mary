@@ -10,7 +10,8 @@ class OfflineManager {
   final List<QueuedOperation> _queue = [];
 
   ConnectivityStatus get status => _status;
-  List<QueuedOperation> get pendingQueue => _queue.where((op) => !op.completed).toList();
+  List<QueuedOperation> get pendingQueue =>
+      _queue.where((op) => !op.completed).toList();
   int get pendingCount => pendingQueue.length;
 
   /// Update connectivity status.
@@ -55,8 +56,6 @@ class QueuedOperation {
   bool completed = false;
   final DateTime createdAt;
 
-  QueuedOperation({
-    required this.description,
-    required this.execute,
-  }) : createdAt = DateTime.now();
+  QueuedOperation({required this.description, required this.execute})
+    : createdAt = DateTime.now();
 }

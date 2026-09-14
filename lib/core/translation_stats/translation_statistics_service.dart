@@ -28,7 +28,8 @@ class TranslationStatistics {
     this.qualityScore = 0,
   });
 
-  double get completionRate => totalBlocks > 0 ? translatedBlocks / totalBlocks : 0;
+  double get completionRate =>
+      totalBlocks > 0 ? translatedBlocks / totalBlocks : 0;
   String get translationTimeString {
     final minutes = translationTime.inMinutes;
     final seconds = translationTime.inSeconds % 60;
@@ -53,16 +54,18 @@ class TranslationStatisticsService {
     required double cost,
     required Duration time,
   }) {
-    _records.add(_TranslationRecord(
-      words: words,
-      characters: characters,
-      provider: provider,
-      model: model,
-      tokens: tokens,
-      cost: cost,
-      time: time,
-      timestamp: DateTime.now(),
-    ));
+    _records.add(
+      _TranslationRecord(
+        words: words,
+        characters: characters,
+        provider: provider,
+        model: model,
+        tokens: tokens,
+        cost: cost,
+        time: time,
+        timestamp: DateTime.now(),
+      ),
+    );
   }
 
   /// Get overall statistics.
@@ -72,7 +75,10 @@ class TranslationStatisticsService {
     return TranslationStatistics(
       totalWords: _records.fold<int>(0, (sum, r) => sum + r.words),
       totalCharacters: _records.fold<int>(0, (sum, r) => sum + r.characters),
-      translationTime: _records.fold<Duration>(Duration.zero, (sum, r) => sum + r.time),
+      translationTime: _records.fold<Duration>(
+        Duration.zero,
+        (sum, r) => sum + r.time,
+      ),
       estimatedTokens: _records.fold<int>(0, (sum, r) => sum + r.tokens),
       estimatedCost: _records.fold<double>(0, (sum, r) => sum + r.cost),
     );
@@ -88,7 +94,9 @@ class TranslationStatisticsService {
     buffer.writeln('Characters: ${stats.totalCharacters}');
     buffer.writeln('Time: ${stats.translationTimeString}');
     buffer.writeln('Tokens used: ${stats.estimatedTokens}');
-    buffer.writeln('Estimated cost: \$${stats.estimatedCost.toStringAsFixed(4)}');
+    buffer.writeln(
+      'Estimated cost: \$${stats.estimatedCost.toStringAsFixed(4)}',
+    );
     buffer.writeln('Total operations: ${_records.length}');
 
     return buffer.toString();

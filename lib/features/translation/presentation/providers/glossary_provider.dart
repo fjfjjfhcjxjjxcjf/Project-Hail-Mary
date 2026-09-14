@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../../core/storage/local_storage_service.dart';
 import '../../../../core/providers/storage_provider.dart';
 import '../../domain/entities/glossary.dart';
@@ -22,7 +23,10 @@ class GlossariesNotifier extends StateNotifier<List<Glossary>> {
   }
 
   Future<void> update(Glossary glossary) async {
-    state = [for (final g in state) if (g.id == glossary.id) glossary else g];
+    state = [
+      for (final g in state)
+        if (g.id == glossary.id) glossary else g,
+    ];
     await _storage.saveGlossary(glossary);
   }
 
@@ -61,6 +65,6 @@ class GlossariesNotifier extends StateNotifier<List<Glossary>> {
 
 final glossariesProvider =
     StateNotifierProvider<GlossariesNotifier, List<Glossary>>((ref) {
-  final storage = ref.watch(localStorageServiceProvider);
-  return GlossariesNotifier(storage);
-});
+      final storage = ref.watch(localStorageServiceProvider);
+      return GlossariesNotifier(storage);
+    });

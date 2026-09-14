@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
 import '../../domain/services/free_provider_discovery_service.dart';
@@ -11,13 +12,17 @@ class FreeProviderDiscoveryScreen extends ConsumerStatefulWidget {
   const FreeProviderDiscoveryScreen({super.key});
 
   @override
-  ConsumerState<FreeProviderDiscoveryScreen> createState() => _FreeProviderDiscoveryScreenState();
+  ConsumerState<FreeProviderDiscoveryScreen> createState() =>
+      _FreeProviderDiscoveryScreenState();
 }
 
-class _FreeProviderDiscoveryScreenState extends ConsumerState<FreeProviderDiscoveryScreen> {
-  final FreeProviderDiscoveryService _discoveryService = FreeProviderDiscoveryService();
-  final FreeProviderRankingService _rankingService = FreeProviderRankingService();
-  
+class _FreeProviderDiscoveryScreenState
+    extends ConsumerState<FreeProviderDiscoveryScreen> {
+  final FreeProviderDiscoveryService _discoveryService =
+      FreeProviderDiscoveryService();
+  final FreeProviderRankingService _rankingService =
+      FreeProviderRankingService();
+
   List<Map<String, dynamic>> _testedProviders = [];
   List<Map<String, dynamic>> _rankedProviders = [];
   bool _isDiscovering = false;
@@ -42,10 +47,14 @@ class _FreeProviderDiscoveryScreenState extends ConsumerState<FreeProviderDiscov
 
     // Get all free-tier providers from registry
     final registry = ref.read(providerRegistryProvider);
-    final freeProviders = registry.providers.where((p) => p.isFreeTier).toList();
-    
+    final freeProviders = registry.providers
+        .where((p) => p.isFreeTier)
+        .toList();
+
     // Also test known templates
-    final templates = FreeProviderDiscoveryService.kFreeProviderTemplates.map((t) {
+    final templates = FreeProviderDiscoveryService.kFreeProviderTemplates.map((
+      t,
+    ) {
       return AiProvider(
         id: t['id'] as String,
         name: t['name'] as String,
@@ -55,22 +64,23 @@ class _FreeProviderDiscoveryScreenState extends ConsumerState<FreeProviderDiscov
       );
     }).toList();
 
-    final allProviders = [...freeProviders, ...templates]
-        .where((p) => !registry.hasProvider(p.id))
-        .toList();
+    final allProviders = [
+      ...freeProviders,
+      ...templates,
+    ].where((p) => !registry.hasProvider(p.id)).toList();
 
     _testedCount = allProviders.length;
 
     for (int i = 0; i < allProviders.length; i++) {
       if (!mounted) return;
-      
+
       setState(() {
         _isDiscovering = true;
       });
 
       try {
         final health = await _discoveryService.healthCheck(allProviders[i]);
-        
+
         if (mounted) {
           setState(() {
             if (health.isHealthy) _healthyCount++;
@@ -110,27 +120,32 @@ class _FreeProviderDiscoveryScreenState extends ConsumerState<FreeProviderDiscov
 
   ProviderType _parseType(String type) {
     switch (type) {
-      case 'googleFree': return ProviderType.googleFree;
-      case 'libreTranslate': return ProviderType.libreTranslate;
-      case 'ollama': return ProviderType.ollama;
-      case 'lmStudio': return ProviderType.lmStudio;
-      default: return ProviderType.custom;
+      case 'googleFree':
+        return ProviderType.googleFree;
+      case 'libreTranslate':
+        return ProviderType.libreTranslate;
+      case 'ollama':
+        return ProviderType.ollama;
+      case 'lmStudio':
+        return ProviderType.lmStudio;
+      default:
+        return ProviderType.custom;
     }
   }
 
   void _addBestProvider() {
     if (_bestProviderId == null) return;
-    
+
     final bestEntry = _rankedProviders.firstWhere(
       (e) => e['provider'].id == _bestProviderId,
       orElse: () => {},
     );
-    
+
     if (bestEntry.isEmpty) return;
-    
+
     final provider = bestEntry['provider'] as AiProvider;
     ref.read(providerRegistryProvider.notifier).addProvider(provider);
-    
+
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Added ${provider.name} to registry')),
@@ -141,9 +156,8 @@ class _FreeProviderDiscoveryScreenState extends ConsumerState<FreeProviderDiscov
   void _addProvider(AiProvider provider) {
     ref.read(providerRegistryProvider.notifier).addProvider(provider);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Added ${provider.name}')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Added ${provider.name}')));
     }
   }
 
@@ -164,13 +178,12 @@ class _FreeProviderDiscoveryScreenState extends ConsumerState<FreeProviderDiscov
         children: [
           // Stats Banner
           _buildStatsBanner(),
-          
+
           const Divider(),
-          
+
           // Best Provider Card
-          if (_rankedProviders.isNotEmpty)
-            _buildBestProviderCard(),
-          
+          if (_rankedProviders.isNotEmpty) _buildBestProviderCard(),
+
           // Action Buttons
           if (_rankedProviders.isNotEmpty)
             Padding(
@@ -187,13 +200,16 @@ class _FreeProviderDiscoveryScreenState extends ConsumerState<FreeProviderDiscov
                 ],
               ),
             ),
-          
+
           // Provider List
           Expanded(
             child: _rankedProviders.isEmpty
                 ? _buildEmptyState()
                 : ListView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
                     itemCount: _rankedProviders.length,
                     itemBuilder: (context, index) {
                       final entry = _rankedProviders[index];
@@ -232,10 +248,7 @@ class _FreeProviderDiscoveryScreenState extends ConsumerState<FreeProviderDiscov
           value.toString(),
           style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
         ),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 12, color: Colors.grey),
-        ),
+        Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
       ],
     );
   }
@@ -262,7 +275,9 @@ class _FreeProviderDiscoveryScreenState extends ConsumerState<FreeProviderDiscov
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(provider.name),
-            Text('Response: ${responseTime}ms | Score: ${(score * 100).toStringAsFixed(0)}%'),
+            Text(
+              'Response: ${responseTime}ms | Score: ${(score * 100).toStringAsFixed(0)}%',
+            ),
           ],
         ),
         trailing: const Icon(Icons.chevron_right),
@@ -282,7 +297,9 @@ class _FreeProviderDiscoveryScreenState extends ConsumerState<FreeProviderDiscov
       margin: const EdgeInsets.only(bottom: 8),
       child: ExpansionTile(
         leading: CircleAvatar(
-          backgroundColor: isHealthy ? Colors.green.shade100 : Colors.red.shade100,
+          backgroundColor: isHealthy
+              ? Colors.green.shade100
+              : Colors.red.shade100,
           child: Text(
             '#$rank',
             style: TextStyle(
@@ -322,8 +339,11 @@ class _FreeProviderDiscoveryScreenState extends ConsumerState<FreeProviderDiscov
         ),
         trailing: Chip(
           label: Text('${(score * 100).toStringAsFixed(0)}%'),
-          backgroundColor: score > 0.7 ? Colors.green.shade100 : 
-                         score > 0.5 ? Colors.orange.shade100 : Colors.red.shade100,
+          backgroundColor: score > 0.7
+              ? Colors.green.shade100
+              : score > 0.5
+              ? Colors.orange.shade100
+              : Colors.red.shade100,
         ),
         children: [
           Padding(

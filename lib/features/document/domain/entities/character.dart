@@ -4,8 +4,6 @@ import 'package:uuid/uuid.dart';
 part 'character.freezed.dart';
 part 'character.g.dart';
 
-
-
 /// Represents a character detected in a document.
 @freezed
 class Character with _$Character {
@@ -26,7 +24,8 @@ class Character with _$Character {
     DateTime? lastSeen,
   }) = _Character;
 
-  factory Character.fromJson(Map<String, dynamic> json) => _$CharacterFromJson(json);
+  factory Character.fromJson(Map<String, dynamic> json) =>
+      _$CharacterFromJson(json);
 }
 
 /// Collection of characters for a project.
@@ -40,5 +39,6 @@ class CharacterDatabase with _$CharacterDatabase {
     DateTime? updatedAt,
   }) = _CharacterDatabase;
 
-  factory CharacterDatabase.fromJson(Map<String, dynamic> json) => _$CharacterDatabaseFromJson(json);
+  factory CharacterDatabase.fromJson(Map<String, dynamic> json) =>
+      _$CharacterDatabaseFromJson(json);
 }

@@ -14,7 +14,8 @@ void main(List<String> args) async {
   final endpoint = '/chat/completions';
   final fullUrl = '$baseUrl$endpoint';
   final model = 'gpt-4o-mini';
-  final systemPrompt = 'Translate the following text from English to Persian. Only return the translation, no commentary.';
+  final systemPrompt =
+      'Translate the following text from English to Persian. Only return the translation, no commentary.';
   final userText = 'hello';
 
   // Build request body (exact same as app)
@@ -66,7 +67,8 @@ void main(List<String> args) async {
 
     if (response.statusCode == 200) {
       final jsonResponse = jsonDecode(responseBody);
-      final translation = jsonResponse['choices'][0]['message']['content']?.trim();
+      final translation = jsonResponse['choices'][0]['message']['content']
+          ?.trim();
       print('Parsed Translation:');
       print('"$translation"');
       print('');

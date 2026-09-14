@@ -1,5 +1,6 @@
 import 'package:uuid/uuid.dart';
 import 'package:logger/logger.dart';
+
 import '../entities/document_block.dart';
 import '../entities/document_analysis.dart';
 
@@ -93,7 +94,10 @@ class TranslationHistoryService {
   }
 
   /// Compare two revisions.
-  Map<String, dynamic> compareRevisions(TranslationRevision a, TranslationRevision b) {
+  Map<String, dynamic> compareRevisions(
+    TranslationRevision a,
+    TranslationRevision b,
+  ) {
     return {
       'previous': a.newTranslation,
       'current': b.newTranslation,

@@ -65,7 +65,8 @@ class MangaTextLayout {
 
   /// Wrap [text] into lines each fitting [maxWidth] at [fontSize].
   /// Latin breaks at spaces; CJK and Persian break per word/character.
-  List<String> wrapText(String text, {
+  List<String> wrapText(
+    String text, {
     required double maxWidth,
     required double fontSize,
   }) {
@@ -101,7 +102,8 @@ class MangaTextLayout {
   }
 
   /// Compute the font size such that [text] fits [maxWidth]x[maxHeight].
-  double fitFontSize(String text, {
+  double fitFontSize(
+    String text, {
     required double maxWidth,
     required double maxHeight,
     double min = 6,

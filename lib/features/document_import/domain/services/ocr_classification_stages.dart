@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+
 import '../entities/document_element.dart';
 import 'pipeline_stages.dart';
 
@@ -11,7 +13,7 @@ class OcrStage extends PipelineStage {
   final TextRecognizer _recognizer;
 
   OcrStage({TextRecognitionScript script = TextRecognitionScript.latin})
-      : _recognizer = TextRecognizer(script: script);
+    : _recognizer = TextRecognizer(script: script);
 
   @override
   String get name => 'OCR';
@@ -32,7 +34,9 @@ class OcrStage extends PipelineStage {
       try {
         // Write image bytes to temp file for ML Kit
         final tempDir = Directory.systemTemp;
-        final tempFile = File('${tempDir.path}/ocr_${page.pageNumber}_${image.selfRef}.png');
+        final tempFile = File(
+          '${tempDir.path}/ocr_${page.pageNumber}_${image.selfRef}.png',
+        );
         await tempFile.writeAsBytes(image.imageBytes);
 
         final inputImage = InputImage.fromFilePath(tempFile.path);
@@ -42,34 +46,35 @@ class OcrStage extends PipelineStage {
         for (final block in recognized.blocks) {
           final rect = block.boundingBox;
           if (rect != null && block.text.trim().isNotEmpty) {
-            ocrElements.add(DocumentElement.textBlock(
-              text: block.text.trim(),
-              x: rect.left.toDouble(),
-              y: rect.top.toDouble(),
-              width: rect.width.toDouble(),
-              height: rect.height.toDouble(),
-              fontSize: 12.0, // Default for OCR text
-              label: DocItemLabel.text,
-              contentLayer: ContentLayer.body,
-              selfRef: '#/ocr/${page.pageNumber}/${ocrElements.length}',
-            ));
+            ocrElements.add(
+              DocumentElement.textBlock(
+                text: block.text.trim(),
+                x: rect.left.toDouble(),
+                y: rect.top.toDouble(),
+                width: rect.width.toDouble(),
+                height: rect.height.toDouble(),
+                fontSize: 12.0, // Default for OCR text
+                label: DocItemLabel.text,
+                contentLayer: ContentLayer.body,
+                selfRef: '#/ocr/${page.pageNumber}/${ocrElements.length}',
+              ),
+            );
           }
         }
 
         // Clean up temp file
         await tempFile.delete();
       } catch (e) {
-        context.addWarning('OCR failed for image in page ${page.pageNumber}: $e');
+        context.addWarning(
+          'OCR failed for image in page ${page.pageNumber}: $e',
+        );
       }
     }
 
     if (ocrElements.isEmpty) return page;
 
     // Combine original elements with OCR results
-    final allElements = <DocumentElement>[
-      ...page.elements,
-      ...ocrElements,
-    ];
+    final allElements = <DocumentElement>[...page.elements, ...ocrElements];
 
     return PageLayout(
       pageNumber: page.pageNumber,
@@ -98,19 +103,21 @@ class ImageClassificationStage extends PipelineStage {
     for (final element in page.elements) {
       if (element is ImageBlock) {
         final classification = _classifyImage(element);
-        classified.add(DocumentElement.imageBlock(
-          imageBytes: element.imageBytes,
-          x: element.x,
-          y: element.y,
-          width: element.width,
-          height: element.height,
-          mimeType: element.mimeType,
-          altText: classification.description,
-          label: classification.label,
-          contentLayer: element.contentLayer,
-          selfRef: element.selfRef,
-          readingOrder: element.readingOrder,
-        ));
+        classified.add(
+          DocumentElement.imageBlock(
+            imageBytes: element.imageBytes,
+            x: element.x,
+            y: element.y,
+            width: element.width,
+            height: element.height,
+            mimeType: element.mimeType,
+            altText: classification.description,
+            label: classification.label,
+            contentLayer: element.contentLayer,
+            selfRef: element.selfRef,
+            readingOrder: element.readingOrder,
+          ),
+        );
       } else {
         classified.add(element);
       }

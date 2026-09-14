@@ -1,5 +1,7 @@
 import 'dart:convert';
+
 import 'package:crypto/crypto.dart';
+
 import '../entities/translation_cache.dart';
 
 /// Smart Cache - avoids re-translating identical text.
@@ -90,10 +92,7 @@ class TranslationCacheService {
   CacheStats getStats() {
     final entries = _memoryCache.values;
     final totalHits = entries.fold<int>(0, (sum, e) => sum + e.hitCount);
-    return CacheStats(
-      entryCount: entries.length,
-      totalHits: totalHits,
-    );
+    return CacheStats(entryCount: entries.length, totalHits: totalHits);
   }
 
   /// Clear the cache.

@@ -1,4 +1,5 @@
 import 'package:logger/logger.dart';
+
 import '../../../translation/domain/entities/ai_provider.dart';
 
 /// Benchmark result for a single provider.
@@ -75,7 +76,9 @@ class SmartProviderBenchmark {
       );
 
       _history.add(benchmark);
-      _logger.i('Benchmark complete: ${provider.name} - Score: ${benchmark.overallScore.toStringAsFixed(1)}');
+      _logger.i(
+        'Benchmark complete: ${provider.name} - Score: ${benchmark.overallScore.toStringAsFixed(1)}',
+      );
       return benchmark;
     } catch (e) {
       _logger.e('Benchmark failed for ${provider.name}: $e');
@@ -147,7 +150,10 @@ class SmartProviderBenchmark {
     return providers.firstOrNull;
   }
 
-  Map<String, dynamic> _estimatePerformance(AiProvider provider, String testText) {
+  Map<String, dynamic> _estimatePerformance(
+    AiProvider provider,
+    String testText,
+  ) {
     // Estimate based on provider type
     final type = provider.type;
 

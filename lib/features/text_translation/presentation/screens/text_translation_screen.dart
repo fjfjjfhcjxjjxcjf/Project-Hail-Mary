@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../../core/data/languages.dart';
 import '../../../../core/widgets/language_picker.dart';
 import '../../../translation/data/services/export_service.dart';
@@ -16,7 +17,8 @@ class TextTranslationScreen extends ConsumerStatefulWidget {
   const TextTranslationScreen({super.key});
 
   @override
-  ConsumerState<TextTranslationScreen> createState() => _TextTranslationScreenState();
+  ConsumerState<TextTranslationScreen> createState() =>
+      _TextTranslationScreenState();
 }
 
 class _TextTranslationScreenState extends ConsumerState<TextTranslationScreen> {
@@ -55,8 +57,11 @@ class _TextTranslationScreenState extends ConsumerState<TextTranslationScreen> {
     final translatedText = job?.status == TranslationStatus.completed
         ? ref.read(translationJobProvider.notifier).getTranslatedText()
         : job?.status == TranslationStatus.inProgress
-            ? job!.chunks.where((c) => c.isComplete).map((c) => c.translatedText).join('\n\n')
-            : '';
+        ? job!.chunks
+              .where((c) => c.isComplete)
+              .map((c) => c.translatedText)
+              .join('\n\n')
+        : '';
 
     return Scaffold(
       appBar: AppBar(
@@ -79,7 +84,9 @@ class _TextTranslationScreenState extends ConsumerState<TextTranslationScreen> {
               children: [
                 Expanded(
                   child: _LanguageChip(
-                    language: Languages.findByCode(_sourceLanguage)?.name ?? _sourceLanguage,
+                    language:
+                        Languages.findByCode(_sourceLanguage)?.name ??
+                        _sourceLanguage,
                     onTap: () => _pickLanguage(isSource: true),
                     icon: Icons.language,
                   ),
@@ -96,7 +103,9 @@ class _TextTranslationScreenState extends ConsumerState<TextTranslationScreen> {
                 ),
                 Expanded(
                   child: _LanguageChip(
-                    language: Languages.findByCode(_targetLanguage)?.name ?? _targetLanguage,
+                    language:
+                        Languages.findByCode(_targetLanguage)?.name ??
+                        _targetLanguage,
                     onTap: () => _pickLanguage(isSource: false),
                     icon: Icons.translate,
                   ),
@@ -138,7 +147,9 @@ class _TextTranslationScreenState extends ConsumerState<TextTranslationScreen> {
                 textAlignVertical: TextAlignVertical.top,
                 decoration: InputDecoration(
                   hintText: 'Type or paste text to translate...',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                   contentPadding: const EdgeInsets.all(16),
                 ),
               ),
@@ -186,7 +197,10 @@ class _TextTranslationScreenState extends ConsumerState<TextTranslationScreen> {
   }
 
   void _pickLanguage({required bool isSource}) async {
-    final code = await showLanguagePicker(context, currentCode: isSource ? _sourceLanguage : _targetLanguage);
+    final code = await showLanguagePicker(
+      context,
+      currentCode: isSource ? _sourceLanguage : _targetLanguage,
+    );
     if (code != null) {
       setState(() {
         if (isSource) {
@@ -213,14 +227,16 @@ class _TextTranslationScreenState extends ConsumerState<TextTranslationScreen> {
       orElse: () => activeProviders.first,
     );
 
-    ref.read(translationJobProvider.notifier).start(
-      text: text,
-      sourceLanguage: _sourceLanguage,
-      targetLanguage: _targetLanguage,
-      profile: _selectedProfile,
-      providerId: provider.id,
-      documentName: 'Text Translation',
-    );
+    ref
+        .read(translationJobProvider.notifier)
+        .start(
+          text: text,
+          sourceLanguage: _sourceLanguage,
+          targetLanguage: _targetLanguage,
+          profile: _selectedProfile,
+          providerId: provider.id,
+          documentName: 'Text Translation',
+        );
   }
 
   void _showExportDialog(TranslationJob job) {
@@ -235,38 +251,71 @@ class _TextTranslationScreenState extends ConsumerState<TextTranslationScreen> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Format:', style: TextStyle(fontWeight: FontWeight.bold)),
+              const Text(
+                'Format:',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
-                children: ['txt', 'pdf', 'docx', 'epub', 'json', 'html', 'md'].map((f) => ChoiceChip(
-                  label: Text(f.toUpperCase()),
-                  selected: selectedFormat == f,
-                  onSelected: (_) => setDialogState(() => selectedFormat = f),
-                )).toList(),
+                children: ['txt', 'pdf', 'docx', 'epub', 'json', 'html', 'md']
+                    .map(
+                      (f) => ChoiceChip(
+                        label: Text(f.toUpperCase()),
+                        selected: selectedFormat == f,
+                        onSelected: (_) =>
+                            setDialogState(() => selectedFormat = f),
+                      ),
+                    )
+                    .toList(),
               ),
               const SizedBox(height: 16),
-              const Text('Direction:', style: TextStyle(fontWeight: FontWeight.bold)),
+              const Text(
+                'Direction:',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 children: [
-                  ChoiceChip(label: const Text('LTR'), selected: selectedDirection == 'ltr', onSelected: (_) => setDialogState(() => selectedDirection = 'ltr')),
-                  ChoiceChip(label: const Text('RTL'), selected: selectedDirection == 'rtl', onSelected: (_) => setDialogState(() => selectedDirection = 'rtl')),
+                  ChoiceChip(
+                    label: const Text('LTR'),
+                    selected: selectedDirection == 'ltr',
+                    onSelected: (_) =>
+                        setDialogState(() => selectedDirection = 'ltr'),
+                  ),
+                  ChoiceChip(
+                    label: const Text('RTL'),
+                    selected: selectedDirection == 'rtl',
+                    onSelected: (_) =>
+                        setDialogState(() => selectedDirection = 'rtl'),
+                  ),
                 ],
               ),
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
             OutlinedButton.icon(
               onPressed: () async {
                 Navigator.pop(ctx);
                 try {
-                  final path = await ExportService.exportFile(job: job, format: selectedFormat, direction: selectedDirection);
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved: $path')));
+                  final path = await ExportService.exportFile(
+                    job: job,
+                    format: selectedFormat,
+                    direction: selectedDirection,
+                  );
+                  if (mounted)
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text('Saved: $path')));
                 } catch (e) {
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export failed: $e')));
+                  if (mounted)
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Export failed: $e')),
+                    );
                 }
               },
               icon: const Icon(Icons.save_alt),
@@ -276,9 +325,16 @@ class _TextTranslationScreenState extends ConsumerState<TextTranslationScreen> {
               onPressed: () async {
                 Navigator.pop(ctx);
                 try {
-                  await ExportService.exportAndShare(job: job, format: selectedFormat, direction: selectedDirection);
+                  await ExportService.exportAndShare(
+                    job: job,
+                    format: selectedFormat,
+                    direction: selectedDirection,
+                  );
                 } catch (e) {
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export failed: $e')));
+                  if (mounted)
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Export failed: $e')),
+                    );
                 }
               },
               icon: const Icon(Icons.share),
@@ -296,7 +352,11 @@ class _LanguageChip extends StatelessWidget {
   final VoidCallback onTap;
   final IconData icon;
 
-  const _LanguageChip({required this.language, required this.onTap, required this.icon});
+  const _LanguageChip({
+    required this.language,
+    required this.onTap,
+    required this.icon,
+  });
 
   @override
   Widget build(BuildContext context) {

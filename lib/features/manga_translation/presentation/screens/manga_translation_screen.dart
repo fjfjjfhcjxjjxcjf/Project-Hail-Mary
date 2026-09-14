@@ -1,8 +1,10 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
+
 import '../../../../core/data/languages.dart';
 import '../../../../core/widgets/language_picker.dart';
 import '../../../translation/data/services/export_service.dart';
@@ -16,16 +18,19 @@ import '../../../document_import/domain/entities/document_parser.dart';
 import '../../../document_import/domain/services/document_import_pipeline.dart';
 import '../../../translation/data/services/manga_translator.dart';
 import '../../../translation/data/services/image_editor.dart';
+
 /// Dedicated screen for manga/comic/image translation.
 /// Import images or CBZ files, OCR text, translate, and replace.
 class MangaTranslationScreen extends ConsumerStatefulWidget {
   const MangaTranslationScreen({super.key});
 
   @override
-  ConsumerState<MangaTranslationScreen> createState() => _MangaTranslationScreenState();
+  ConsumerState<MangaTranslationScreen> createState() =>
+      _MangaTranslationScreenState();
 }
 
-class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen> {
+class _MangaTranslationScreenState
+    extends ConsumerState<MangaTranslationScreen> {
   late String _sourceLanguage;
   late String _targetLanguage;
 
@@ -34,6 +39,7 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
     const rtlCodes = {'fa', 'ar', 'he', 'ur', 'ps'};
     return rtlCodes.contains(_targetLanguage.toLowerCase());
   }
+
   TranslationProfile _selectedProfile = TranslationProfile.manga;
   String? _selectedProviderId;
   bool _initializedFromSettings = false;
@@ -62,7 +68,9 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
   /// otherwise the first active provider (Google Free by default).
   String? _providerDropdownValue(List<AiProvider> activeProviders) {
     if (activeProviders.isEmpty) return null;
-    final selected = activeProviders.where((p) => p.id == _selectedProviderId).firstOrNull;
+    final selected = activeProviders
+        .where((p) => p.id == _selectedProviderId)
+        .firstOrNull;
     return selected?.id ?? activeProviders.first.id;
   }
 
@@ -77,8 +85,11 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
     final translatedText = job?.status == TranslationStatus.completed
         ? ref.read(translationJobProvider.notifier).getTranslatedText()
         : job?.status == TranslationStatus.inProgress
-            ? job!.chunks.where((c) => c.isComplete).map((c) => c.translatedText).join('\n\n')
-            : '';
+        ? job!.chunks
+              .where((c) => c.isComplete)
+              .map((c) => c.translatedText)
+              .join('\n\n')
+        : '';
 
     return Scaffold(
       appBar: AppBar(
@@ -101,7 +112,9 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
               children: [
                 Expanded(
                   child: _LanguageChip(
-                    language: Languages.findByCode(_sourceLanguage)?.name ?? _sourceLanguage,
+                    language:
+                        Languages.findByCode(_sourceLanguage)?.name ??
+                        _sourceLanguage,
                     onTap: () => _pickLanguage(isSource: true),
                     icon: Icons.language,
                   ),
@@ -118,7 +131,9 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
                 ),
                 Expanded(
                   child: _LanguageChip(
-                    language: Languages.findByCode(_targetLanguage)?.name ?? _targetLanguage,
+                    language:
+                        Languages.findByCode(_targetLanguage)?.name ??
+                        _targetLanguage,
                     onTap: () => _pickLanguage(isSource: false),
                     icon: Icons.translate,
                   ),
@@ -139,23 +154,35 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
                   child: ChoiceChip(
                     label: const Text('Manga', style: TextStyle(fontSize: 12)),
                     selected: _selectedProfile == TranslationProfile.manga,
-                    onSelected: (_) => setState(() => _selectedProfile = TranslationProfile.manga),
+                    onSelected: (_) => setState(
+                      () => _selectedProfile = TranslationProfile.manga,
+                    ),
                   ),
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: ChoiceChip(
-                    label: const Text('Balanced', style: TextStyle(fontSize: 12)),
+                    label: const Text(
+                      'Balanced',
+                      style: TextStyle(fontSize: 12),
+                    ),
                     selected: _selectedProfile == TranslationProfile.balanced,
-                    onSelected: (_) => setState(() => _selectedProfile = TranslationProfile.balanced),
+                    onSelected: (_) => setState(
+                      () => _selectedProfile = TranslationProfile.balanced,
+                    ),
                   ),
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: ChoiceChip(
-                    label: const Text('Literal', style: TextStyle(fontSize: 12)),
+                    label: const Text(
+                      'Literal',
+                      style: TextStyle(fontSize: 12),
+                    ),
                     selected: _selectedProfile == TranslationProfile.literal,
-                    onSelected: (_) => setState(() => _selectedProfile = TranslationProfile.literal),
+                    onSelected: (_) => setState(
+                      () => _selectedProfile = TranslationProfile.literal,
+                    ),
                   ),
                 ),
               ],
@@ -170,7 +197,11 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
                 children: [
-                  Icon(Icons.key, size: 16, color: colorScheme.onSurfaceVariant),
+                  Icon(
+                    Icons.key,
+                    size: 16,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                   const SizedBox(width: 8),
                   const Text('Engine: ', style: TextStyle(fontSize: 12)),
                   Expanded(
@@ -213,19 +244,33 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
                         children: [
                           const CircularProgressIndicator(),
                           const SizedBox(height: 16),
-                          Text('Importing manga...', style: TextStyle(color: colorScheme.onSurfaceVariant)),
+                          Text(
+                            'Importing manga...',
+                            style: TextStyle(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
                         ],
                       )
                     : Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.auto_stories, size: 64, color: colorScheme.primary),
+                          Icon(
+                            Icons.auto_stories,
+                            size: 64,
+                            color: colorScheme.primary,
+                          ),
                           const SizedBox(height: 16),
-                          const Text('No manga imported', style: TextStyle(fontSize: 16)),
+                          const Text(
+                            'No manga imported',
+                            style: TextStyle(fontSize: 16),
+                          ),
                           const SizedBox(height: 8),
                           Text(
                             'Supports: CBZ, ZIP, PDF, EPUB, images',
-                            style: TextStyle(color: colorScheme.onSurfaceVariant),
+                            style: TextStyle(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
                           ),
                           const SizedBox(height: 24),
                           Row(
@@ -259,17 +304,30 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
               ),
               child: Row(
                 children: [
-                  Icon(Icons.auto_stories, color: colorScheme.onPrimaryContainer),
+                  Icon(
+                    Icons.auto_stories,
+                    color: colorScheme.onPrimaryContainer,
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(_importedFileName ?? 'Manga',
-                            style: TextStyle(fontWeight: FontWeight.bold, color: colorScheme.onPrimaryContainer)),
+                        Text(
+                          _importedFileName ?? 'Manga',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.onPrimaryContainer,
+                          ),
+                        ),
                         Text(
                           '${_importedContent!.pages.length} pages • ${_regions.length} text regions detected',
-                          style: TextStyle(fontSize: 12, color: colorScheme.onPrimaryContainer.withAlpha(180)),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colorScheme.onPrimaryContainer.withAlpha(
+                              180,
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -304,7 +362,9 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
                   Expanded(
                     child: FilledButton.icon(
                       onPressed: isTranslating
-                          ? () => ref.read(translationJobProvider.notifier).cancel()
+                          ? () => ref
+                                .read(translationJobProvider.notifier)
+                                .cancel()
                           : _startTranslation,
                       icon: Icon(isTranslating ? Icons.stop : Icons.translate),
                       label: Text(isTranslating ? 'Cancel' : 'Translate'),
@@ -331,12 +391,17 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.image_search,
-                                size: 40, color: colorScheme.onSurfaceVariant),
+                            Icon(
+                              Icons.image_search,
+                              size: 40,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
                             const SizedBox(height: 8),
                             Text(
                               'Translated pages will appear here',
-                              style: TextStyle(color: colorScheme.onSurfaceVariant),
+                              style: TextStyle(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
                             ),
                           ],
                         ),
@@ -354,8 +419,18 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: [
-          'cbz', 'cbr', 'zip', 'rar', 'pdf', 'epub',
-          'png', 'jpg', 'jpeg', 'webp', 'bmp', 'tiff',
+          'cbz',
+          'cbr',
+          'zip',
+          'rar',
+          'pdf',
+          'epub',
+          'png',
+          'jpg',
+          'jpeg',
+          'webp',
+          'bmp',
+          'tiff',
         ],
       );
 
@@ -370,8 +445,19 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
       });
 
       // Check if the file is an image — route to image import instead of text pipeline
-      final ext = file.extension?.toLowerCase() ?? file.name.split('.').last.toLowerCase();
-      final imageExtensions = ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'tiff', 'tif', 'gif'];
+      final ext =
+          file.extension?.toLowerCase() ??
+          file.name.split('.').last.toLowerCase();
+      final imageExtensions = [
+        'png',
+        'jpg',
+        'jpeg',
+        'webp',
+        'bmp',
+        'tiff',
+        'tif',
+        'gif',
+      ];
 
       if (imageExtensions.contains(ext)) {
         // Import as single image using _importImages logic
@@ -412,10 +498,16 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
 
       if (!mounted) return;
 
-      if (importResult == null || importResult.isError || importResult.content == null) {
+      if (importResult == null ||
+          importResult.isError ||
+          importResult.content == null) {
         setState(() => _importing = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Import failed: ${importResult?.error?.message ?? "Unknown error"}')),
+          SnackBar(
+            content: Text(
+              'Import failed: ${importResult?.error?.message ?? "Unknown error"}',
+            ),
+          ),
         );
         return;
       }
@@ -427,7 +519,8 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
     } catch (e) {
       if (mounted) {
         setState(() => _importing = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     }
   }
@@ -448,11 +541,13 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
         if (file.path == null) continue;
 
         final bytes = await File(file.path!).readAsBytes();
-        pages.add(DocumentPage(
-          pageNumber: i + 1,
-          text: '',
-          images: [DocumentImage(label: file.name, bytes: bytes)],
-        ));
+        pages.add(
+          DocumentPage(
+            pageNumber: i + 1,
+            text: '',
+            images: [DocumentImage(label: file.name, bytes: bytes)],
+          ),
+        );
       }
 
       setState(() {
@@ -469,13 +564,17 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
       });
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     }
   }
 
   void _pickLanguage({required bool isSource}) async {
-    final code = await showLanguagePicker(context, currentCode: isSource ? _sourceLanguage : _targetLanguage);
+    final code = await showLanguagePicker(
+      context,
+      currentCode: isSource ? _sourceLanguage : _targetLanguage,
+    );
     if (code != null) {
       setState(() {
         if (isSource) {
@@ -500,12 +599,14 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
         for (int i = 0; i < page.images.length; i++) {
           final image = page.images[i];
           // Write image bytes to a temp file since analyzePage requires a file path
-          final tempFile = File('${tempDir.path}/manga_page_${page.pageNumber}_img_$i.png');
+          final tempFile = File(
+            '${tempDir.path}/manga_page_${page.pageNumber}_img_$i.png',
+          );
           await tempFile.writeAsBytes(image.bytes);
-          
+
           final analysis = await MangaTranslator.analyzePage(tempFile.path);
           allRegions.addAll(analysis.regions);
-          
+
           // Clean up temp file
           await tempFile.delete();
         }
@@ -523,9 +624,8 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
     } catch (e) {
       if (mounted) {
         setState(() => _processing = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('OCR failed: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('OCR failed: $e')));
       }
     }
   }
@@ -533,7 +633,9 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
   Future<void> _startTranslation() async {
     if (_importedContent == null || _regions.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No text found. Run "Detect Text" first.')),
+        const SnackBar(
+          content: Text('No text found. Run "Detect Text" first.'),
+        ),
       );
       return;
     }
@@ -546,20 +648,24 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
 
     // Combine all text from regions for translation
     final text = _regions.map((r) => r.detectedText ?? '').join('\n\n');
-    
-    ref.read(translationJobProvider.notifier).start(
-      text: text,
-      sourceLanguage: _sourceLanguage,
-      targetLanguage: _targetLanguage,
-      profile: _selectedProfile,
-      providerId: provider.id,
-      documentName: _importedFileName ?? 'Manga',
-    );
+
+    ref
+        .read(translationJobProvider.notifier)
+        .start(
+          text: text,
+          sourceLanguage: _sourceLanguage,
+          targetLanguage: _targetLanguage,
+          profile: _selectedProfile,
+          providerId: provider.id,
+          documentName: _importedFileName ?? 'Manga',
+        );
 
     // After translation completes, process images with ImageEditor
     ref.listen<TranslationJob?>(translationJobProvider, (prev, next) async {
       if (next != null && next.status == TranslationStatus.completed) {
-        final translatedText = next.chunks.map((c) => c.translatedText).join('\n\n');
+        final translatedText = next.chunks
+            .map((c) => c.translatedText)
+            .join('\n\n');
         if (translatedText.isNotEmpty) {
           await _processTranslatedImages(translatedText);
         }
@@ -581,18 +687,20 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
       for (final page in _importedContent!.pages) {
         for (int i = 0; i < page.images.length; i++) {
           final image = page.images[i];
-          final inputPath = '${tempDir.path}/manga_original_${page.pageNumber}_img_$i.png';
-          final outputPath = '${tempDir.path}/manga_translated_${page.pageNumber}_img_$i.png';
-          
+          final inputPath =
+              '${tempDir.path}/manga_original_${page.pageNumber}_img_$i.png';
+          final outputPath =
+              '${tempDir.path}/manga_translated_${page.pageNumber}_img_$i.png';
+
           await File(inputPath).writeAsBytes(image.bytes);
-          
+
           // Use ImageEditor to replace text on the image
-          final pageRegions = _regions.where((r) => 
-            r.left >= 0 && r.top >= 0
-          ).toList();
-          
+          final pageRegions = _regions
+              .where((r) => r.left >= 0 && r.top >= 0)
+              .toList();
+
           final pageTexts = translatedTexts.take(pageRegions.length).toList();
-          
+
           if (pageRegions.isNotEmpty && pageTexts.isNotEmpty) {
             await ImageEditor.replaceTextInImage(
               imagePath: inputPath,
@@ -620,9 +728,9 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
     } catch (e) {
       if (mounted) {
         setState(() => _processing = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Image processing failed: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Image processing failed: $e')));
       }
     }
   }
@@ -639,38 +747,71 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Format:', style: TextStyle(fontWeight: FontWeight.bold)),
+              const Text(
+                'Format:',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
-                children: ['txt', 'pdf', 'docx', 'epub', 'json', 'html', 'md'].map((f) => ChoiceChip(
-                  label: Text(f.toUpperCase()),
-                  selected: selectedFormat == f,
-                  onSelected: (_) => setDialogState(() => selectedFormat = f),
-                )).toList(),
+                children: ['txt', 'pdf', 'docx', 'epub', 'json', 'html', 'md']
+                    .map(
+                      (f) => ChoiceChip(
+                        label: Text(f.toUpperCase()),
+                        selected: selectedFormat == f,
+                        onSelected: (_) =>
+                            setDialogState(() => selectedFormat = f),
+                      ),
+                    )
+                    .toList(),
               ),
               const SizedBox(height: 16),
-              const Text('Direction:', style: TextStyle(fontWeight: FontWeight.bold)),
+              const Text(
+                'Direction:',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 children: [
-                  ChoiceChip(label: const Text('LTR'), selected: selectedDirection == 'ltr', onSelected: (_) => setDialogState(() => selectedDirection = 'ltr')),
-                  ChoiceChip(label: const Text('RTL'), selected: selectedDirection == 'rtl', onSelected: (_) => setDialogState(() => selectedDirection = 'rtl')),
+                  ChoiceChip(
+                    label: const Text('LTR'),
+                    selected: selectedDirection == 'ltr',
+                    onSelected: (_) =>
+                        setDialogState(() => selectedDirection = 'ltr'),
+                  ),
+                  ChoiceChip(
+                    label: const Text('RTL'),
+                    selected: selectedDirection == 'rtl',
+                    onSelected: (_) =>
+                        setDialogState(() => selectedDirection = 'rtl'),
+                  ),
                 ],
               ),
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
             OutlinedButton.icon(
               onPressed: () async {
                 Navigator.pop(ctx);
                 try {
-                  final path = await ExportService.exportFile(job: job, format: selectedFormat, direction: selectedDirection);
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved: $path')));
+                  final path = await ExportService.exportFile(
+                    job: job,
+                    format: selectedFormat,
+                    direction: selectedDirection,
+                  );
+                  if (mounted)
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text('Saved: $path')));
                 } catch (e) {
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export failed: $e')));
+                  if (mounted)
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Export failed: $e')),
+                    );
                 }
               },
               icon: const Icon(Icons.save_alt),
@@ -680,9 +821,16 @@ class _MangaTranslationScreenState extends ConsumerState<MangaTranslationScreen>
               onPressed: () async {
                 Navigator.pop(ctx);
                 try {
-                  await ExportService.exportAndShare(job: job, format: selectedFormat, direction: selectedDirection);
+                  await ExportService.exportAndShare(
+                    job: job,
+                    format: selectedFormat,
+                    direction: selectedDirection,
+                  );
                 } catch (e) {
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export failed: $e')));
+                  if (mounted)
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Export failed: $e')),
+                    );
                 }
               },
               icon: const Icon(Icons.share),
@@ -700,7 +848,11 @@ class _LanguageChip extends StatelessWidget {
   final VoidCallback onTap;
   final IconData icon;
 
-  const _LanguageChip({required this.language, required this.onTap, required this.icon});
+  const _LanguageChip({
+    required this.language,
+    required this.onTap,
+    required this.icon,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -749,9 +901,8 @@ class _ProcessedImageGallery extends StatelessWidget {
           child: Image.file(
             File(images[index]),
             fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const Center(
-              child: Icon(Icons.broken_image, size: 28),
-            ),
+            errorBuilder: (_, __, ___) =>
+                const Center(child: Icon(Icons.broken_image, size: 28)),
           ),
         );
       },

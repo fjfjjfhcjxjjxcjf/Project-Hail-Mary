@@ -1,5 +1,7 @@
 import 'dart:convert';
+
 import 'package:logger/logger.dart';
+
 import '../../../translation/domain/entities/ai_provider.dart';
 
 /// Service for managing community provider packs
@@ -10,7 +12,7 @@ class CommunityCatalogService {
   Map<String, dynamic> importPack(String jsonString) {
     try {
       final data = jsonDecode(jsonString) as Map<String, dynamic>;
-      
+
       // Validate structure
       if (!data.containsKey('name') || !data.containsKey('providers')) {
         throw Exception('Invalid pack format: missing required fields');
@@ -33,15 +35,15 @@ class CommunityCatalogService {
       };
     } catch (e) {
       _logger.e('Failed to import pack: $e');
-      return {
-        'success': false,
-        'error': e.toString(),
-      };
+      return {'success': false, 'error': e.toString()};
     }
   }
 
   /// Export a list of providers to JSON string
-  String exportProviders(List<AiProvider> providers, {String name = 'My Providers'}) {
+  String exportProviders(
+    List<AiProvider> providers, {
+    String name = 'My Providers',
+  }) {
     final pack = {
       'name': name,
       'description': 'Exported from Holkimanyus',
@@ -79,7 +81,7 @@ class CommunityCatalogService {
       final name = ((pack['name'] as String?) ?? '').toLowerCase();
       final desc = ((pack['description'] as String?) ?? '').toLowerCase();
       return name.contains(query.toLowerCase()) ||
-             desc.contains(query.toLowerCase());
+          desc.contains(query.toLowerCase());
     }).toList();
   }
 

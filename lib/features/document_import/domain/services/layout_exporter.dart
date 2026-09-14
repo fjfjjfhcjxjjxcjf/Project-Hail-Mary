@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:flutter/services.dart';
+
 import '../entities/document_element.dart';
 import '../entities/document_content.dart';
 import '../../../translation/domain/entities/translation_job.dart';
@@ -12,7 +14,9 @@ import '../../../translation/domain/entities/translation_job.dart';
 class LayoutExporter {
   static final Map<double, PdfFont> _cachedPersianFonts = {};
   static final Map<double, PdfFont> _cachedBoldFonts = {};
-  static final RegExp _footnoteRegex = RegExp(r'\[FOOTNOTE:\s*(.*?)\s*-\s*(.*?)\]');
+  static final RegExp _footnoteRegex = RegExp(
+    r'\[FOOTNOTE:\s*(.*?)\s*-\s*(.*?)\]',
+  );
   static final RegExp _markdownBoldRegex = RegExp(r'\*\*(.*?)\*\*');
   static final RegExp _markdownItalicRegex = RegExp(r'\*(.*?)\*');
   static final RegExp _markdownHeaderRegex = RegExp(r'^#{1,6}\s+(.*)');
@@ -49,7 +53,9 @@ class LayoutExporter {
       }
 
       final footnoteFont = await _getStandardFont(9.0, isRtl);
-      double footnoteAreaHeight = pageFootnotes.isEmpty ? 0 : (pageFootnotes.length * 15.0) + 15.0;
+      double footnoteAreaHeight = pageFootnotes.isEmpty
+          ? 0
+          : (pageFootnotes.length * 15.0) + 15.0;
       double maxMainTextY = pageHeight - margin - footnoteAreaHeight;
       double currentY = margin;
 
@@ -57,34 +63,52 @@ class LayoutExporter {
         if (element is TextBlock && element.text.trim().isNotEmpty) {
           final isHeader = _markdownHeaderRegex.hasMatch(element.text);
           final isBold = _markdownBoldRegex.hasMatch(element.text);
-          
-          double renderSize = isHeader ? element.fontSize * 1.5 : element.fontSize;
-          final font = await _getStandardFont(renderSize, isRtl, isBold: isBold);
+
+          double renderSize = isHeader
+              ? element.fontSize * 1.5
+              : element.fontSize;
+          final font = await _getStandardFont(
+            renderSize,
+            isRtl,
+            isBold: isBold,
+          );
           final availableWidth = pageWidth - (margin * 2);
-          
+
           String displayText = element.text
               .replaceAll(_markdownBoldRegex, r'$1')
               .replaceAll(_markdownItalicRegex, r'$1')
               .replaceAll(_markdownHeaderRegex, r'$1')
               .trim();
 
-          final lines = _wrapText(displayText, font, renderSize, availableWidth);
+          final lines = _wrapText(
+            displayText,
+            font,
+            renderSize,
+            availableWidth,
+          );
           final lineHeight = renderSize * 1.4;
 
           for (final line in lines) {
             if (currentY + lineHeight > maxMainTextY) break;
 
-            double x = isRtl ? (pageWidth - margin - font.measureString(line).width) : margin;
+            double x = isRtl
+                ? (pageWidth - margin - font.measureString(line).width)
+                : margin;
             if (!isRtl && element.x > margin) x = element.x;
             x = x.clamp(margin, pageWidth - margin);
 
             try {
               graphics.drawString(
-                line, font,
+                line,
+                font,
                 bounds: Rect.fromLTWH(x, currentY, availableWidth, lineHeight),
                 format: PdfStringFormat(
-                  alignment: isRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
-                  textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+                  alignment: isRtl
+                      ? PdfTextAlignment.right
+                      : PdfTextAlignment.left,
+                  textDirection: isRtl
+                      ? PdfTextDirection.rightToLeft
+                      : PdfTextDirection.leftToRight,
                 ),
               );
             } catch (_) {}
@@ -94,11 +118,18 @@ class LayoutExporter {
         } else if (element is ImageBlock) {
           try {
             final image = PdfBitmap(element.imageBytes);
-            final imgWidth = element.width.clamp(50.0, pageWidth - margin * 2).toDouble();
-            final imgHeight = element.height.clamp(50.0, maxMainTextY - currentY).toDouble();
+            final imgWidth = element.width
+                .clamp(50.0, pageWidth - margin * 2)
+                .toDouble();
+            final imgHeight = element.height
+                .clamp(50.0, maxMainTextY - currentY)
+                .toDouble();
 
             if (currentY + imgHeight <= maxMainTextY) {
-              graphics.drawImage(image, Rect.fromLTWH(margin, currentY, imgWidth, imgHeight));
+              graphics.drawImage(
+                image,
+                Rect.fromLTWH(margin, currentY, imgWidth, imgHeight),
+              );
               currentY += imgHeight + 8;
             }
           } catch (_) {}
@@ -107,7 +138,7 @@ class LayoutExporter {
 
       if (pageFootnotes.isNotEmpty) {
         double fnY = pageHeight - margin - footnoteAreaHeight + 5;
-        
+
         graphics.drawLine(
           PdfPen(PdfColor(150, 150, 150), width: 1),
           Offset(isRtl ? pageWidth - margin - 150 : margin, fnY),
@@ -118,11 +149,16 @@ class LayoutExporter {
         for (int i = 0; i < pageFootnotes.length; i++) {
           try {
             graphics.drawString(
-              '${i + 1}. ${pageFootnotes[i]}', footnoteFont,
+              '${i + 1}. ${pageFootnotes[i]}',
+              footnoteFont,
               bounds: Rect.fromLTWH(margin, fnY, pageWidth - (margin * 2), 15),
               format: PdfStringFormat(
-                alignment: isRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
-                textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+                alignment: isRtl
+                    ? PdfTextAlignment.right
+                    : PdfTextAlignment.left,
+                textDirection: isRtl
+                    ? PdfTextDirection.rightToLeft
+                    : PdfTextDirection.leftToRight,
               ),
             );
           } catch (_) {}
@@ -138,59 +174,91 @@ class LayoutExporter {
     return file.path;
   }
 
-  static Future<void> _renderForewordPage(PdfDocument document, String foreword, bool isRtl) async {
+  static Future<void> _renderForewordPage(
+    PdfDocument document,
+    String foreword,
+    bool isRtl,
+  ) async {
     final pdfPage = document.pages.add();
     final graphics = pdfPage.graphics;
     final pageWidth = pdfPage.getClientSize().width;
     final margin = 36.0;
-    
+
     final titleFont = await _getStandardFont(20.0, isRtl);
     final bodyFont = await _getStandardFont(12.0, isRtl);
-    
+
     graphics.drawString(
-      isRtl ? "پیشگفتار" : "Foreword", titleFont,
+      isRtl ? "پیشگفتار" : "Foreword",
+      titleFont,
       bounds: Rect.fromLTWH(margin, margin, pageWidth - (margin * 2), 30),
       format: PdfStringFormat(alignment: PdfTextAlignment.center),
     );
 
     graphics.drawString(
-      foreword, bodyFont,
-      bounds: Rect.fromLTWH(margin, margin + 40, pageWidth - (margin * 2), pdfPage.getClientSize().height - margin - 40),
+      foreword,
+      bodyFont,
+      bounds: Rect.fromLTWH(
+        margin,
+        margin + 40,
+        pageWidth - (margin * 2),
+        pdfPage.getClientSize().height - margin - 40,
+      ),
       format: PdfStringFormat(
         alignment: isRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
-        textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+        textDirection: isRtl
+            ? PdfTextDirection.rightToLeft
+            : PdfTextDirection.leftToRight,
       ),
     );
   }
 
-  static Future<PdfFont> _getStandardFont(double size, bool isRtl, {bool isBold = false}) async {
-    if (!isRtl) return PdfStandardFont(PdfFontFamily.helvetica, size, style: isBold ? PdfFontStyle.bold : PdfFontStyle.regular);
-    
+  static Future<PdfFont> _getStandardFont(
+    double size,
+    bool isRtl, {
+    bool isBold = false,
+  }) async {
+    if (!isRtl)
+      return PdfStandardFont(
+        PdfFontFamily.helvetica,
+        size,
+        style: isBold ? PdfFontStyle.bold : PdfFontStyle.regular,
+      );
+
     final cache = isBold ? _cachedBoldFonts : _cachedPersianFonts;
-    
+
     if (cache.containsKey(size)) return cache[size]!;
-    
+
     ByteData fontData;
     try {
-      String fontPath = isBold ? 'assets/fonts/Lora-Bold.ttf' : 'assets/fonts/Lora-Regular.ttf';
+      String fontPath = isBold
+          ? 'assets/fonts/Lora-Bold.ttf'
+          : 'assets/fonts/Lora-Regular.ttf';
       fontData = await rootBundle.load(fontPath);
     } catch (_) {
-      fontData = await rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf');
+      fontData = await rootBundle.load(
+        'assets/fonts/NotoSansArabic-Regular.ttf',
+      );
     }
-    
+
     final font = PdfTrueTypeFont(fontData.buffer.asUint8List(), size);
     cache[size] = font;
     return font;
   }
 
-  static List<String> _wrapText(String text, PdfFont font, double fontSize, double maxWidth) {
+  static List<String> _wrapText(
+    String text,
+    PdfFont font,
+    double fontSize,
+    double maxWidth,
+  ) {
     final words = text.split(' ');
     final lines = <String>[];
     var currentLine = '';
 
     for (final word in words) {
       final testLine = currentLine.isEmpty ? word : '$currentLine $word';
-      if (font.measureString(testLine).width > maxWidth && currentLine.isNotEmpty) {
+      if (font.measureString(testLine).width > maxWidth &&
+          currentLine.isNotEmpty) {
         lines.add(currentLine);
         currentLine = word;
       } else {
@@ -223,7 +291,9 @@ class LayoutExporter {
   static String toHtml(DocumentLayout layout) {
     final buffer = StringBuffer();
     buffer.writeln('<!DOCTYPE html>');
-    buffer.writeln('<html><head><meta charset="UTF-8"><title>${layout.title}</title></head><body>');
+    buffer.writeln(
+      '<html><head><meta charset="UTF-8"><title>${layout.title}</title></head><body>',
+    );
     if (layout.title.isNotEmpty) {
       buffer.writeln('<h1>${layout.title}</h1>');
     }
@@ -277,10 +347,20 @@ class LayoutExporter {
     final data = <String, dynamic>{
       'title': layout.title,
       'author': layout.author,
-      'pages': layout.pages.map((p) => <String, dynamic>{
-        'pageNumber': p.pageNumber,
-        'elements': p.elements.map((e) => e is TextBlock ? <String, dynamic>{'type': 'text', 'text': e.text} : <String, dynamic>{'type': 'image'}).toList(),
-      }).toList(),
+      'pages': layout.pages
+          .map(
+            (p) => <String, dynamic>{
+              'pageNumber': p.pageNumber,
+              'elements': p.elements
+                  .map(
+                    (e) => e is TextBlock
+                        ? <String, dynamic>{'type': 'text', 'text': e.text}
+                        : <String, dynamic>{'type': 'image'},
+                  )
+                  .toList(),
+            },
+          )
+          .toList(),
     };
     final dir = await getApplicationDocumentsDirectory();
     final file = File('${dir.path}/$fileName.json');

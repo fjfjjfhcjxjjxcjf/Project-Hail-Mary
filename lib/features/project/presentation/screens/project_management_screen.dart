@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../../core/widgets/language_picker.dart';
 import '../../../../core/data/languages.dart';
 import '../../domain/entities/project.dart';
 import '../providers/project_provider.dart';
-
 
 class ProjectManagementScreen extends ConsumerWidget {
   const ProjectManagementScreen({super.key});
@@ -30,7 +30,11 @@ class ProjectManagementScreen extends ConsumerWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.folder_outlined, size: 64, color: colorScheme.outline),
+                  Icon(
+                    Icons.folder_outlined,
+                    size: 64,
+                    color: colorScheme.outline,
+                  ),
                   const SizedBox(height: 16),
                   const Text('No projects yet'),
                   const SizedBox(height: 8),
@@ -59,7 +63,10 @@ class ProjectManagementScreen extends ConsumerWidget {
                   child: ListTile(
                     leading: CircleAvatar(
                       backgroundColor: colorScheme.primaryContainer,
-                      child: Icon(Icons.folder, color: colorScheme.onPrimaryContainer),
+                      child: Icon(
+                        Icons.folder,
+                        color: colorScheme.onPrimaryContainer,
+                      ),
                     ),
                     title: Text(project.name),
                     subtitle: Text(
@@ -69,14 +76,23 @@ class ProjectManagementScreen extends ConsumerWidget {
                     trailing: PopupMenuButton(
                       itemBuilder: (ctx) => [
                         const PopupMenuItem(value: 'open', child: Text('Open')),
-                        const PopupMenuItem(value: 'entities', child: Text('Entities')),
-                        const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                        const PopupMenuItem(
+                          value: 'entities',
+                          child: Text('Entities'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'delete',
+                          child: Text('Delete'),
+                        ),
                       ],
                       onSelected: (v) {
                         if (v == 'open') {
-                          ref.read(activeProjectProvider.notifier).state = project;
+                          ref.read(activeProjectProvider.notifier).state =
+                              project;
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Active project: ${project.name}')),
+                            SnackBar(
+                              content: Text('Active project: ${project.name}'),
+                            ),
                           );
                         } else if (v == 'entities') {
                           _showEntities(context, ref, project);
@@ -111,16 +127,28 @@ class ProjectManagementScreen extends ConsumerWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Project Name')),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Project Name'),
+                ),
                 const SizedBox(height: 12),
-                TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'Description (optional)')),
+                TextField(
+                  controller: descCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Description (optional)',
+                  ),
+                ),
                 const SizedBox(height: 12),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Source Language'),
                   trailing: TextButton(
                     onPressed: () async {
-                      final code = await showLanguagePicker(ctx, currentCode: srcLang, includeAutoDetect: false);
+                      final code = await showLanguagePicker(
+                        ctx,
+                        currentCode: srcLang,
+                        includeAutoDetect: false,
+                      );
                       if (code != null) setState(() => srcLang = code);
                     },
                     child: Text(Languages.findByCode(srcLang)?.name ?? srcLang),
@@ -131,7 +159,11 @@ class ProjectManagementScreen extends ConsumerWidget {
                   title: const Text('Target Language'),
                   trailing: TextButton(
                     onPressed: () async {
-                      final code = await showLanguagePicker(ctx, currentCode: tgtLang, includeAutoDetect: false);
+                      final code = await showLanguagePicker(
+                        ctx,
+                        currentCode: tgtLang,
+                        includeAutoDetect: false,
+                      );
                       if (code != null) setState(() => tgtLang = code);
                     },
                     child: Text(Languages.findByCode(tgtLang)?.name ?? tgtLang),
@@ -141,16 +173,21 @@ class ProjectManagementScreen extends ConsumerWidget {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
             FilledButton(
               onPressed: () {
                 if (nameCtrl.text.isEmpty) return;
-                ref.read(projectsProvider.notifier).create(
-                  name: nameCtrl.text,
-                  sourceLanguage: srcLang,
-                  targetLanguage: tgtLang,
-                  description: descCtrl.text,
-                );
+                ref
+                    .read(projectsProvider.notifier)
+                    .create(
+                      name: nameCtrl.text,
+                      sourceLanguage: srcLang,
+                      targetLanguage: tgtLang,
+                      description: descCtrl.text,
+                    );
                 Navigator.pop(ctx);
               },
               child: const Text('Create'),
@@ -161,7 +198,11 @@ class ProjectManagementScreen extends ConsumerWidget {
     );
   }
 
-  void _showEntities(BuildContext context, WidgetRef ref, TranslationProject project) {
+  void _showEntities(
+    BuildContext context,
+    WidgetRef ref,
+    TranslationProject project,
+  ) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -174,7 +215,15 @@ class ProjectManagementScreen extends ConsumerWidget {
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  const Expanded(child: Text('Known Entities', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
+                  const Expanded(
+                    child: Text(
+                      'Known Entities',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                   IconButton(
                     icon: const Icon(Icons.add),
                     onPressed: () => _addEntityDialog(context, ref, project),
@@ -200,7 +249,12 @@ class ProjectManagementScreen extends ConsumerWidget {
                           ),
                           trailing: IconButton(
                             icon: const Icon(Icons.edit, size: 18),
-                            onPressed: () => _editEntityDialog(context, ref, project, entity),
+                            onPressed: () => _editEntityDialog(
+                              context,
+                              ref,
+                              project,
+                              entity,
+                            ),
                           ),
                         );
                       },
@@ -212,7 +266,11 @@ class ProjectManagementScreen extends ConsumerWidget {
     );
   }
 
-  void _addEntityDialog(BuildContext context, WidgetRef ref, TranslationProject project) {
+  void _addEntityDialog(
+    BuildContext context,
+    WidgetRef ref,
+    TranslationProject project,
+  ) {
     final nameCtrl = TextEditingController();
     final transCtrl = TextEditingController();
     EntityType selectedType = EntityType.character;
@@ -225,33 +283,47 @@ class ProjectManagementScreen extends ConsumerWidget {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Original Name')),
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(labelText: 'Original Name'),
+              ),
               const SizedBox(height: 12),
-              TextField(controller: transCtrl, decoration: const InputDecoration(labelText: 'Translated Name')),
+              TextField(
+                controller: transCtrl,
+                decoration: const InputDecoration(labelText: 'Translated Name'),
+              ),
               const SizedBox(height: 12),
               DropdownButtonFormField<EntityType>(
                 value: selectedType,
-                items: EntityType.values.map((t) => DropdownMenuItem(value: t, child: Text(t.name))).toList(),
-                onChanged: (v) => setState(() => selectedType = v ?? selectedType),
+                items: EntityType.values
+                    .map((t) => DropdownMenuItem(value: t, child: Text(t.name)))
+                    .toList(),
+                onChanged: (v) =>
+                    setState(() => selectedType = v ?? selectedType),
                 decoration: const InputDecoration(labelText: 'Type'),
               ),
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
             FilledButton(
               onPressed: () {
                 if (nameCtrl.text.isEmpty) return;
-                ref.read(projectsProvider.notifier).addEntity(
-                  project.id,
-                  KnownEntity(
-                    id: '',
-                    name: nameCtrl.text,
-                    type: selectedType,
-                    translatedName: transCtrl.text,
-                    createdAt: DateTime.now(),
-                  ),
-                );
+                ref
+                    .read(projectsProvider.notifier)
+                    .addEntity(
+                      project.id,
+                      KnownEntity(
+                        id: '',
+                        name: nameCtrl.text,
+                        type: selectedType,
+                        translatedName: transCtrl.text,
+                        createdAt: DateTime.now(),
+                      ),
+                    );
                 Navigator.pop(ctx);
               },
               child: const Text('Add'),
@@ -262,27 +334,39 @@ class ProjectManagementScreen extends ConsumerWidget {
     );
   }
 
-  void _editEntityDialog(BuildContext context, WidgetRef ref, TranslationProject project, KnownEntity entity) {
+  void _editEntityDialog(
+    BuildContext context,
+    WidgetRef ref,
+    TranslationProject project,
+    KnownEntity entity,
+  ) {
     final transCtrl = TextEditingController(text: entity.translatedName);
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Edit: ${entity.name}'),
-        content: TextField(controller: transCtrl, decoration: const InputDecoration(labelText: 'Translated Name')),
+        content: TextField(
+          controller: transCtrl,
+          decoration: const InputDecoration(labelText: 'Translated Name'),
+        ),
         actions: [
           TextButton(
             onPressed: () {
-              ref.read(projectsProvider.notifier).removeEntity(project.id, entity.id);
+              ref
+                  .read(projectsProvider.notifier)
+                  .removeEntity(project.id, entity.id);
               Navigator.pop(ctx);
             },
             child: const Text('Remove', style: TextStyle(color: Colors.red)),
           ),
           FilledButton(
             onPressed: () {
-              ref.read(projectsProvider.notifier).updateEntity(
-                project.id,
-                entity.copyWith(translatedName: transCtrl.text),
-              );
+              ref
+                  .read(projectsProvider.notifier)
+                  .updateEntity(
+                    project.id,
+                    entity.copyWith(translatedName: transCtrl.text),
+                  );
               Navigator.pop(ctx);
             },
             child: const Text('Save'),
@@ -292,14 +376,21 @@ class ProjectManagementScreen extends ConsumerWidget {
     );
   }
 
-  void _confirmDelete(BuildContext context, WidgetRef ref, TranslationProject project) {
+  void _confirmDelete(
+    BuildContext context,
+    WidgetRef ref,
+    TranslationProject project,
+  ) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete Project'),
         content: Text('Delete "${project.name}" and all its data?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () {
               ref.read(projectsProvider.notifier).remove(project.id);
@@ -314,14 +405,22 @@ class ProjectManagementScreen extends ConsumerWidget {
 
   IconData _iconForEntity(EntityType type) {
     switch (type) {
-      case EntityType.character: return Icons.person;
-      case EntityType.place: return Icons.place;
-      case EntityType.organization: return Icons.business;
-      case EntityType.skill: return Icons.auto_awesome;
-      case EntityType.item: return Icons.inventory_2;
-      case EntityType.magicSystem: return Icons.bolt;
-      case EntityType.terminology: return Icons.menu_book;
-      case EntityType.other: return Icons.label;
+      case EntityType.character:
+        return Icons.person;
+      case EntityType.place:
+        return Icons.place;
+      case EntityType.organization:
+        return Icons.business;
+      case EntityType.skill:
+        return Icons.auto_awesome;
+      case EntityType.item:
+        return Icons.inventory_2;
+      case EntityType.magicSystem:
+        return Icons.bolt;
+      case EntityType.terminology:
+        return Icons.menu_book;
+      case EntityType.other:
+        return Icons.label;
     }
   }
 }

@@ -22,13 +22,29 @@ class AppConstants {
 
   // Supported formats
   static const List<String> supportedDocumentFormats = [
-    'pdf', 'epub', 'mobi', 'azw3', 'docx', 'doc',
-    'txt', 'rtf', 'md', 'markdown', 'html', 'htm',
-    'csv', 'odt',
+    'pdf',
+    'epub',
+    'mobi',
+    'azw3',
+    'docx',
+    'doc',
+    'txt',
+    'rtf',
+    'md',
+    'markdown',
+    'html',
+    'htm',
+    'csv',
+    'odt',
   ];
 
   static const List<String> supportedImageFormats = [
-    'png', 'jpg', 'jpeg', 'webp', 'bmp', 'tiff',
+    'png',
+    'jpg',
+    'jpeg',
+    'webp',
+    'bmp',
+    'tiff',
   ];
 
   static const List<String> supportedArchiveFormats = ['zip'];

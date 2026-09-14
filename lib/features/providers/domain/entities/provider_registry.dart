@@ -1,4 +1,5 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
+
 import '../../../translation/domain/entities/ai_provider.dart';
 
 part 'provider_registry.freezed.dart';
@@ -8,11 +9,11 @@ part 'provider_registry.g.dart';
 class ProviderRegistry with _$ProviderRegistry {
   const ProviderRegistry._();
 
-  const factory ProviderRegistry({
-    required List<AiProvider> providers,
-  }) = _ProviderRegistry;
+  const factory ProviderRegistry({required List<AiProvider> providers}) =
+      _ProviderRegistry;
 
-  factory ProviderRegistry.fromJson(Map<String, dynamic> json) => _$ProviderRegistryFromJson(json);
+  factory ProviderRegistry.fromJson(Map<String, dynamic> json) =>
+      _$ProviderRegistryFromJson(json);
 
   // Expose providers for filtering
   List<AiProvider> toList() => providers;
@@ -30,6 +31,5 @@ class ProviderRegistry with _$ProviderRegistry {
   }
 
   // Check if provider exists
-  bool hasProvider(String id) =>
-      providers.any((p) => p.id == id);
+  bool hasProvider(String id) => providers.any((p) => p.id == id);
 }

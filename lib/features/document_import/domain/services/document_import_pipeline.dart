@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+
 import '../entities/document_content.dart';
 import '../entities/document_parser.dart';
 import '../../data/file_type_detector.dart';
@@ -15,7 +16,11 @@ typedef ImportProgressCallback = void Function(ImportProgress progress);
 class ImportProgress {
   final int currentPage, totalPages;
   final String statusMessage;
-  const ImportProgress({required this.currentPage, required this.totalPages, required this.statusMessage});
+  const ImportProgress({
+    required this.currentPage,
+    required this.totalPages,
+    required this.statusMessage,
+  });
 }
 
 class DocumentImportPipeline {
@@ -30,12 +35,23 @@ class DocumentImportPipeline {
     _registry.register(ComicParser());
   }
 
-  Stream<ParserResult> importDocumentStream(String filePath, {ImportProgressCallback? onProgress, CancellationToken? token}) async* {
+  Stream<ParserResult> importDocumentStream(
+    String filePath, {
+    ImportProgressCallback? onProgress,
+    CancellationToken? token,
+  }) async* {
     _activeToken = token;
     final stopwatch = Stopwatch()..start();
     if (filePath.isEmpty || !(await File(filePath).exists())) {
       stopwatch.stop();
-      yield ParserResult.failure(error: const ImportError(type: ImportErrorType.fileNotFound, message: 'Invalid file'), parserName: 'pipeline', elapsedTime: stopwatch.elapsed);
+      yield ParserResult.failure(
+        error: const ImportError(
+          type: ImportErrorType.fileNotFound,
+          message: 'Invalid file',
+        ),
+        parserName: 'pipeline',
+        elapsedTime: stopwatch.elapsed,
+      );
       return;
     }
 
@@ -43,7 +59,14 @@ class DocumentImportPipeline {
     final parser = _registry.findParser(detection.detectedFormat);
     if (parser == null) {
       stopwatch.stop();
-      yield ParserResult.failure(error: ImportError(type: ImportErrorType.unsupportedFormat, message: 'No parser'), parserName: 'pipeline', elapsedTime: stopwatch.elapsed);
+      yield ParserResult.failure(
+        error: ImportError(
+          type: ImportErrorType.unsupportedFormat,
+          message: 'No parser',
+        ),
+        parserName: 'pipeline',
+        elapsedTime: stopwatch.elapsed,
+      );
       return;
     }
 
@@ -51,13 +74,27 @@ class DocumentImportPipeline {
       final result = await parser.parse(filePath);
       stopwatch.stop();
       if (_activeToken?.isCancelled == true) {
-        yield ParserResult.failure(error: const ImportError(type: ImportErrorType.cancelled, message: 'Cancelled'), parserName: parser.name, elapsedTime: stopwatch.elapsed);
+        yield ParserResult.failure(
+          error: const ImportError(
+            type: ImportErrorType.cancelled,
+            message: 'Cancelled',
+          ),
+          parserName: parser.name,
+          elapsedTime: stopwatch.elapsed,
+        );
       } else {
         yield result;
       }
     } catch (e) {
       stopwatch.stop();
-      yield ParserResult.failure(error: ImportError(type: ImportErrorType.parseFailed, message: 'Parse failed: $e'), parserName: parser.name, elapsedTime: stopwatch.elapsed);
+      yield ParserResult.failure(
+        error: ImportError(
+          type: ImportErrorType.parseFailed,
+          message: 'Parse failed: $e',
+        ),
+        parserName: parser.name,
+        elapsedTime: stopwatch.elapsed,
+      );
     }
   }
 

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../../core/storage/local_storage_service.dart';
 import '../../../../core/providers/storage_provider.dart';
 import '../../domain/entities/project.dart';
@@ -36,7 +37,10 @@ class ProjectsNotifier extends StateNotifier<List<TranslationProject>> {
 
   Future<void> update(TranslationProject project) async {
     final updated = project.copyWith(updatedAt: DateTime.now());
-    state = [for (final p in state) if (p.id == updated.id) updated else p];
+    state = [
+      for (final p in state)
+        if (p.id == updated.id) updated else p,
+    ];
     await _storage.saveProject(updated);
   }
 
@@ -47,7 +51,9 @@ class ProjectsNotifier extends StateNotifier<List<TranslationProject>> {
 
   Future<void> addEntity(String projectId, KnownEntity entity) async {
     final project = state.firstWhere((p) => p.id == projectId);
-    final newEntity = entity.id.isEmpty ? entity.copyWith(id: _uuid.v4()) : entity;
+    final newEntity = entity.id.isEmpty
+        ? entity.copyWith(id: _uuid.v4())
+        : entity;
     final updated = project.copyWith(
       knownEntities: [...project.knownEntities, newEntity],
       updatedAt: DateTime.now(),
@@ -70,7 +76,9 @@ class ProjectsNotifier extends StateNotifier<List<TranslationProject>> {
   Future<void> removeEntity(String projectId, String entityId) async {
     final project = state.firstWhere((p) => p.id == projectId);
     final updated = project.copyWith(
-      knownEntities: project.knownEntities.where((e) => e.id != entityId).toList(),
+      knownEntities: project.knownEntities
+          .where((e) => e.id != entityId)
+          .toList(),
       updatedAt: DateTime.now(),
     );
     await update(updated);
@@ -98,8 +106,8 @@ class ProjectsNotifier extends StateNotifier<List<TranslationProject>> {
 
 final projectsProvider =
     StateNotifierProvider<ProjectsNotifier, List<TranslationProject>>((ref) {
-  final storage = ref.watch(localStorageServiceProvider);
-  return ProjectsNotifier(storage);
-});
+      final storage = ref.watch(localStorageServiceProvider);
+      return ProjectsNotifier(storage);
+    });
 
 final activeProjectProvider = StateProvider<TranslationProject?>((ref) => null);

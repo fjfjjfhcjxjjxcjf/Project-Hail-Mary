@@ -1,5 +1,7 @@
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+
 import 'smart_text_fitter.dart';
 
 /// Manga text renderer.
@@ -12,10 +14,7 @@ class MangaTextRenderer {
     return TextPainter(
       text: TextSpan(
         text: text,
-        style: TextStyle(
-          fontSize: fontSize,
-          color: color,
-        ),
+        style: TextStyle(fontSize: fontSize, color: color),
       ),
       textDirection: TextDirection.ltr,
     );

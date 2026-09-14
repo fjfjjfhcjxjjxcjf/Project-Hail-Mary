@@ -29,16 +29,16 @@ class DocumentMetadata {
   });
 
   Map<String, String> toMap() => {
-        if (title != null) 'title': title!,
-        if (author != null) 'author': author!,
-        if (detectedLanguage != null) 'language': detectedLanguage!,
-        'pages': pageCount.toString(),
-        'readingDirection': readingDirection.name,
-        'fileSize': _formatSize(fileSizeBytes),
-        if (checksum != null) 'checksum': checksum!,
-        'parser': parserUsed,
-        'imported': importedAt.toIso8601String(),
-      };
+    if (title != null) 'title': title!,
+    if (author != null) 'author': author!,
+    if (detectedLanguage != null) 'language': detectedLanguage!,
+    'pages': pageCount.toString(),
+    'readingDirection': readingDirection.name,
+    'fileSize': _formatSize(fileSizeBytes),
+    if (checksum != null) 'checksum': checksum!,
+    'parser': parserUsed,
+    'imported': importedAt.toIso8601String(),
+  };
 
   String _formatSize(int bytes) {
     if (bytes < 1024) return '$bytes B';
@@ -73,7 +73,8 @@ class DocumentPage {
   });
 
   int get characterCount => text.length;
-  int get wordCount => text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+  int get wordCount =>
+      text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
   bool get hasImages => images.isNotEmpty;
   bool get isEmpty => text.trim().isEmpty && images.isEmpty;
 }

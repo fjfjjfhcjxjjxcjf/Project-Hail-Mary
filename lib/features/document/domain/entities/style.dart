@@ -34,7 +34,8 @@ class StyleProfile with _$StyleProfile {
     DateTime? detectedAt,
   }) = _StyleProfile;
 
-  factory StyleProfile.fromJson(Map<String, dynamic> json) => _$StyleProfileFromJson(json);
+  factory StyleProfile.fromJson(Map<String, dynamic> json) =>
+      _$StyleProfileFromJson(json);
 }
 
 /// Style detection result.
@@ -47,5 +48,6 @@ class StyleDetectionResult with _$StyleDetectionResult {
     @Default([]) List<String> indicators,
   }) = _StyleDetectionResult;
 
-  factory StyleDetectionResult.fromJson(Map<String, dynamic> json) => _$StyleDetectionResultFromJson(json);
+  factory StyleDetectionResult.fromJson(Map<String, dynamic> json) =>
+      _$StyleDetectionResultFromJson(json);
 }

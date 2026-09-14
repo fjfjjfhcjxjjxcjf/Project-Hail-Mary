@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../../core/storage/local_storage_service.dart';
 import '../../../../core/providers/storage_provider.dart';
 import '../../domain/entities/prompt_template.dart';
@@ -64,7 +65,10 @@ class PromptTemplatesNotifier extends StateNotifier<List<PromptTemplate>> {
   }
 
   Future<void> update(PromptTemplate template) async {
-    state = [for (final t in state) if (t.id == template.id) template else t];
+    state = [
+      for (final t in state)
+        if (t.id == template.id) template else t,
+    ];
     await _storage.savePromptTemplate(template);
   }
 
@@ -82,6 +86,6 @@ class PromptTemplatesNotifier extends StateNotifier<List<PromptTemplate>> {
 
 final promptTemplatesProvider =
     StateNotifierProvider<PromptTemplatesNotifier, List<PromptTemplate>>((ref) {
-  final storage = ref.watch(localStorageServiceProvider);
-  return PromptTemplatesNotifier(storage);
-});
+      final storage = ref.watch(localStorageServiceProvider);
+      return PromptTemplatesNotifier(storage);
+    });

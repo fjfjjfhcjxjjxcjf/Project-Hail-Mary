@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'domain/services/crash_reporting_service.dart';
 import 'presentation/screens/crash_reporting_screen.dart';
 
@@ -18,5 +19,6 @@ class CrashReportingSetup extends ConsumerWidget {
 
 /// Extension to easily access crash reporting
 extension CrashReportingExtension on WidgetRef {
-  CrashReportingService get crashReporting => read(crashReportingServiceProvider);
+  CrashReportingService get crashReporting =>
+      read(crashReportingServiceProvider);
 }

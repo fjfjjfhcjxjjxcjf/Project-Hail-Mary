@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'dart:convert';
+
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
+
 import '../../domain/entities/document_content.dart';
 import '../../domain/entities/document_parser.dart';
 
@@ -65,9 +67,9 @@ class DocxParser extends DocumentParser {
       }
 
       // Validate DOCX structure - must have word/document.xml
-      final documentXml = archive.files.where(
-        (f) => f.name == 'word/document.xml',
-      ).toList();
+      final documentXml = archive.files
+          .where((f) => f.name == 'word/document.xml')
+          .toList();
 
       if (documentXml.isEmpty) {
         sw.stop();
@@ -183,9 +185,9 @@ class DocxParser extends DocumentParser {
     DateTime? modified;
 
     // core.xml has most metadata
-    final coreFile = archive.files.where(
-      (f) => f.name == 'docProps/core.xml',
-    ).toList();
+    final coreFile = archive.files
+        .where((f) => f.name == 'docProps/core.xml')
+        .toList();
 
     if (coreFile.isNotEmpty) {
       final xml = _decodeFile(coreFile.first);
@@ -202,9 +204,9 @@ class DocxParser extends DocumentParser {
     }
 
     // app.xml has language and other info
-    final appFile = archive.files.where(
-      (f) => f.name == 'docProps/app.xml',
-    ).toList();
+    final appFile = archive.files
+        .where((f) => f.name == 'docProps/app.xml')
+        .toList();
 
     if (appFile.isNotEmpty) {
       final xml = _decodeFile(appFile.first);
@@ -221,9 +223,9 @@ class DocxParser extends DocumentParser {
 
     // Fallback: detect language from document.xml xml:lang attribute
     if (language == null) {
-      final docFile = archive.files.where(
-        (f) => f.name == 'word/document.xml',
-      ).toList();
+      final docFile = archive.files
+          .where((f) => f.name == 'word/document.xml')
+          .toList();
       if (docFile.isNotEmpty) {
         final xml = _decodeFile(docFile.first);
         if (xml != null) {
@@ -274,9 +276,9 @@ class DocxParser extends DocumentParser {
   /// Parse [Content_Types].xml for MIME types.
   Map<String, String> _parseContentTypes(Archive archive) {
     final types = <String, String>{};
-    final ctFile = archive.files.where(
-      (f) => f.name == '[Content_Types].xml',
-    ).toList();
+    final ctFile = archive.files
+        .where((f) => f.name == '[Content_Types].xml')
+        .toList();
 
     if (ctFile.isNotEmpty) {
       final xml = _decodeFile(ctFile.first);
@@ -307,10 +309,9 @@ class DocxParser extends DocumentParser {
         try {
           final content = file.content;
           if (content is List<int> && content.isNotEmpty) {
-            images.add(DocumentImage(
-              label: file.name.split('/').last,
-              bytes: content,
-            ));
+            images.add(
+              DocumentImage(label: file.name.split('/').last, bytes: content),
+            );
           }
         } catch (_) {}
       }
@@ -357,10 +358,12 @@ class DocxParser extends DocumentParser {
         // Handle section breaks (page breaks)
         if (tag == 'sectPr' || _hasPageBreak(child)) {
           if (currentParagraph.isNotEmpty) {
-            pages.add(DocumentPage(
-              pageNumber: pageNumber++,
-              text: currentParagraph.toString().trim(),
-            ));
+            pages.add(
+              DocumentPage(
+                pageNumber: pageNumber++,
+                text: currentParagraph.toString().trim(),
+              ),
+            );
             textBuffer.write(currentParagraph.toString().trim());
             textBuffer.write('\n\n');
             currentParagraph.clear();
@@ -370,36 +373,31 @@ class DocxParser extends DocumentParser {
 
       // Add remaining content as last page
       if (currentParagraph.isNotEmpty) {
-        pages.add(DocumentPage(
-          pageNumber: pageNumber,
-          text: currentParagraph.toString().trim(),
-        ));
+        pages.add(
+          DocumentPage(
+            pageNumber: pageNumber,
+            text: currentParagraph.toString().trim(),
+          ),
+        );
         textBuffer.write(currentParagraph.toString().trim());
       }
 
       // If no page breaks were found, create a single page
       if (pages.isEmpty && textBuffer.isNotEmpty) {
-        pages.add(DocumentPage(
-          pageNumber: 1,
-          text: textBuffer.toString().trim(),
-        ));
+        pages.add(
+          DocumentPage(pageNumber: 1, text: textBuffer.toString().trim()),
+        );
       }
     } catch (e) {
       // Fallback: try regex-based extraction
       final fallback = _fallbackExtract(xml);
       if (fallback.isNotEmpty) {
-        pages.add(DocumentPage(
-          pageNumber: 1,
-          text: fallback,
-        ));
+        pages.add(DocumentPage(pageNumber: 1, text: fallback));
         textBuffer.write(fallback);
       }
     }
 
-    return _ParsedDocument(
-      text: textBuffer.toString().trim(),
-      pages: pages,
-    );
+    return _ParsedDocument(text: textBuffer.toString().trim(), pages: pages);
   }
 
   /// Extract text from a single paragraph element.

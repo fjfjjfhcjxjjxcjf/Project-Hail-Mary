@@ -1,4 +1,5 @@
 import 'package:logger/logger.dart';
+
 import '../entities/document_analysis.dart';
 
 /// AI Assistant response.
@@ -34,7 +35,8 @@ class AiAssistantService {
     }
 
     // Check for character queries
-    if (lower.contains('character') || lower.contains('where') && lower.contains('introduced')) {
+    if (lower.contains('character') ||
+        lower.contains('where') && lower.contains('introduced')) {
       return _answerCharacterQuery(query, analysis);
     }
 
@@ -54,21 +56,30 @@ class AiAssistantService {
     );
   }
 
-  AssistantResponse _answerTranslationReasoning(String query, DocumentAnalysis analysis) {
+  AssistantResponse _answerTranslationReasoning(
+    String query,
+    DocumentAnalysis analysis,
+  ) {
     return const AssistantResponse(
       answer: 'Translation choices are based on:\n- Context from surrounding paragraphs\n- Character speech style\n- Project terminology glossary\n- Writing style consistency\n\nYou can check the translation history for specific changes.',
       suggestedAction: 'View translation history',
     );
   }
 
-  AssistantResponse _answerCharacterQuery(String query, DocumentAnalysis analysis) {
+  AssistantResponse _answerCharacterQuery(
+    String query,
+    DocumentAnalysis analysis,
+  ) {
     return const AssistantResponse(
       answer: 'Character database tracks:\n- First and last appearance\n- All aliases and nicknames\n- Relationships\n- Speech style\n\nCheck the Character Database for details.',
       suggestedAction: 'Open Character Database',
     );
   }
 
-  AssistantResponse _answerTerminologyQuery(String query, DocumentAnalysis analysis) {
+  AssistantResponse _answerTerminologyQuery(
+    String query,
+    DocumentAnalysis analysis,
+  ) {
     final inconsistencies = <String>[];
     // Would check terminology consistency here
 
@@ -80,7 +91,10 @@ class AiAssistantService {
     );
   }
 
-  AssistantResponse _answerUntranslatedQuery(String query, DocumentAnalysis analysis) {
+  AssistantResponse _answerUntranslatedQuery(
+    String query,
+    DocumentAnalysis analysis,
+  ) {
     int untranslated = 0;
     for (final page in analysis.pages) {
       for (final block in page.blocks) {

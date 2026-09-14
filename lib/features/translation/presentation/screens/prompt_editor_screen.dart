@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../domain/entities/prompt_template.dart';
 import '../providers/prompt_templates_provider.dart';
 
@@ -37,7 +38,9 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
     if (widget.templateId != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final templates = ref.read(promptTemplatesProvider);
-        final template = templates.where((t) => t.id == widget.templateId).firstOrNull;
+        final template = templates
+            .where((t) => t.id == widget.templateId)
+            .firstOrNull;
         if (template != null) {
           setState(() {
             _isEditing = true;
@@ -47,7 +50,7 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
             _userCtrl.text = template.userPromptTemplate;
             _temperature = template.temperature;
             _category = template.category;
-            
+
             // Map enterprise features
             _enableAiFootnotes = template.enableAiFootnotes;
             _enableBilingualMode = template.enableBilingualMode;
@@ -78,13 +81,12 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
         title: Text(_isEditing ? 'Edit Prompt' : 'Prompt Templates'),
         actions: [
           if (_isEditing)
-            IconButton(
-              icon: const Icon(Icons.save),
-              onPressed: _saveTemplate,
-            ),
+            IconButton(icon: const Icon(Icons.save), onPressed: _saveTemplate),
         ],
       ),
-      body: _isEditing ? _buildEditor(colorScheme) : _buildList(templates, colorScheme),
+      body: _isEditing
+          ? _buildEditor(colorScheme)
+          : _buildList(templates, colorScheme),
     );
   }
 
@@ -105,7 +107,9 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
                 _userCtrl.clear();
               });
             },
-            style: FilledButton.styleFrom(minimumSize: const Size(double.infinity, 48)),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(double.infinity, 48),
+            ),
           ),
         ),
         Expanded(
@@ -119,20 +123,34 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
                 child: ListTile(
                   leading: Icon(
                     template.isBuiltIn ? Icons.lock : Icons.edit_note,
-                    color: template.isBuiltIn ? colorScheme.outline : colorScheme.primary,
+                    color: template.isBuiltIn
+                        ? colorScheme.outline
+                        : colorScheme.primary,
                   ),
                   title: Text(template.name),
-                  subtitle: Text(template.description, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(
+                    template.description,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(template.category, style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant)),
+                      Text(
+                        template.category,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
                       const SizedBox(width: 8),
                       if (!template.isBuiltIn)
                         IconButton(
                           icon: const Icon(Icons.delete_outline, size: 18),
                           onPressed: () {
-                            ref.read(promptTemplatesProvider.notifier).remove(template.id);
+                            ref
+                                .read(promptTemplatesProvider.notifier)
+                                .remove(template.id);
                           },
                         ),
                     ],
@@ -173,14 +191,22 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             value: _category,
-            items: ['Custom', 'Literature', 'Technical', 'Academic', 'Business', 'Other']
-                .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                .toList(),
+            items: [
+              'Custom',
+              'Literature',
+              'Technical',
+              'Academic',
+              'Business',
+              'Other',
+            ].map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
             onChanged: (v) => setState(() => _category = v ?? 'Custom'),
             decoration: const InputDecoration(labelText: 'Category'),
           ),
           const SizedBox(height: 16),
-          const Text('System Prompt', style: TextStyle(fontWeight: FontWeight.w600)),
+          const Text(
+            'System Prompt',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
           const SizedBox(height: 4),
           Text(
             'Instructions for the AI translator',
@@ -197,30 +223,42 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
           ),
           const SizedBox(height: 16),
           // Enterprise AI Features Section
-          const Text('Advanced Publishing Features', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const Text(
+            'Advanced Publishing Features',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
           const SizedBox(height: 8),
           Card(
             elevation: 0,
-            shape: RoundedRectangleBorder(side: BorderSide(color: colorScheme.outlineVariant), borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              side: BorderSide(color: colorScheme.outlineVariant),
+              borderRadius: BorderRadius.circular(12),
+            ),
             child: Column(
               children: [
                 SwitchListTile(
                   title: const Text('Smart AI Footnotes'),
-                  subtitle: const Text('Auto-generate footnotes for cultural references and complex terms.'),
+                  subtitle: const Text(
+                    'Auto-generate footnotes for cultural references and complex terms.',
+                  ),
                   value: _enableAiFootnotes,
                   onChanged: (v) => setState(() => _enableAiFootnotes = v),
                 ),
                 const Divider(height: 1),
                 SwitchListTile(
                   title: const Text('Bilingual Mode'),
-                  subtitle: const Text('Render output with both original and translated text side-by-side.'),
+                  subtitle: const Text(
+                    'Render output with both original and translated text side-by-side.',
+                  ),
                   value: _enableBilingualMode,
                   onChanged: (v) => setState(() => _enableBilingualMode = v),
                 ),
                 const Divider(height: 1),
                 SwitchListTile(
                   title: const Text('Generate AI Foreword'),
-                  subtitle: const Text('Automatically write a professional summary and foreword page.'),
+                  subtitle: const Text(
+                    'Automatically write a professional summary and foreword page.',
+                  ),
                   value: _generateAiSummary,
                   onChanged: (v) => setState(() => _generateAiSummary = v),
                 ),
@@ -230,19 +268,35 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
                   child: DropdownButtonFormField<String>(
                     value: _localizationLevel,
                     items: const [
-                      DropdownMenuItem(value: 'literal', child: Text('Literal (Strictly accurate)')),
-                      DropdownMenuItem(value: 'fluent', child: Text('Fluent (Natural reading)')),
-                      DropdownMenuItem(value: 'localized', child: Text('Localized (Culturally adapted)')),
+                      DropdownMenuItem(
+                        value: 'literal',
+                        child: Text('Literal (Strictly accurate)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'fluent',
+                        child: Text('Fluent (Natural reading)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'localized',
+                        child: Text('Localized (Culturally adapted)'),
+                      ),
                     ],
-                    onChanged: (v) => setState(() => _localizationLevel = v ?? 'fluent'),
-                    decoration: const InputDecoration(labelText: 'Localization Level', border: OutlineInputBorder()),
+                    onChanged: (v) =>
+                        setState(() => _localizationLevel = v ?? 'fluent'),
+                    decoration: const InputDecoration(
+                      labelText: 'Localization Level',
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 32),
-          const Text('User Prompt Template', style: TextStyle(fontWeight: FontWeight.w600)),
+          const Text(
+            'User Prompt Template',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
           const SizedBox(height: 4),
           Text(
             'Use {text}, {source}, {target}, {glossary} as placeholders',
@@ -327,8 +381,7 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
     }
 
     setState(() => _isEditing = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Template saved')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Template saved')));
   }
 }

@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
+
 import '../../../../core/network/api_client.dart';
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../../../translation/domain/services/cost_optimizer.dart';
@@ -62,7 +64,8 @@ Return ONLY the JSON object, no other text.''';
       // Parse JSON from response (handle markdown code blocks)
       String jsonStr = content;
       if (content.contains('```')) {
-        final match = RegExp(r'```(?:json)?\s*([\s\S]*?)```').firstMatch(content);
+        final match = RegExp(r'```(?:json)?\s*([\s\S]*?)```')
+            .firstMatch(content);
         if (match != null) jsonStr = match.group(1)!.trim();
       }
 
@@ -70,21 +73,25 @@ Return ONLY the JSON object, no other text.''';
 
       final characters = <ExtractedCharacter>[];
       for (final c in (parsed['characters'] as List? ?? [])) {
-        characters.add(ExtractedCharacter(
-          name: c['name'] ?? '',
-          type: c['type'] ?? 'other',
-          occurrences: c['occurrences'] ?? 0,
-          aliases: List<String>.from(c['aliases'] ?? []),
-        ));
+        characters.add(
+          ExtractedCharacter(
+            name: c['name'] ?? '',
+            type: c['type'] ?? 'other',
+            occurrences: c['occurrences'] ?? 0,
+            aliases: List<String>.from(c['aliases'] ?? []),
+          ),
+        );
       }
 
       final terms = <ExtractedTermInfo>[];
       for (final t in (parsed['terms'] as List? ?? [])) {
-        terms.add(ExtractedTermInfo(
-          term: t['term'] ?? '',
-          category: t['category'] ?? '',
-          occurrences: t['occurrences'] ?? 0,
-        ));
+        terms.add(
+          ExtractedTermInfo(
+            term: t['term'] ?? '',
+            category: t['category'] ?? '',
+            occurrences: t['occurrences'] ?? 0,
+          ),
+        );
       }
 
       return AnalysisResult(
@@ -124,7 +131,10 @@ Return ONLY the JSON object, no other text.''';
   }
 
   int _countParagraphs(String text) {
-    return text.split(RegExp(r'\n\s*\n')).where((p) => p.trim().isNotEmpty).length;
+    return text
+        .split(RegExp(r'\n\s*\n'))
+        .where((p) => p.trim().isNotEmpty)
+        .length;
   }
 }
 

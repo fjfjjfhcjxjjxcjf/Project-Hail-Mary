@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../settings/presentation/providers/theme_provider.dart';
 
 /// Onboarding Screen
@@ -21,13 +22,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
   final List<_OnboardingPage> _pages = [
     _OnboardingPage(
       title: 'Welcome to Holkimanyus',
-      description: 'Translate your documents with AI-powered accuracy and speed.',
+      description:
+          'Translate your documents with AI-powered accuracy and speed.',
       icon: Icons.translate,
       color: Colors.blue,
     ),
     _OnboardingPage(
       title: 'Multiple Providers',
-      description: 'Choose from OpenAI, Gemini, Ollama, and many more AI providers.',
+      description:
+          'Choose from OpenAI, Gemini, Ollama, and many more AI providers.',
       icon: Icons.api,
       color: Colors.green,
     ),
@@ -39,7 +42,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
     ),
     _OnboardingPage(
       title: 'Context Awareness',
-      description: 'Smart translation that understands context for better results.',
+      description:
+          'Smart translation that understands context for better results.',
       icon: Icons.psychology,
       color: Colors.orange,
     ),
@@ -106,7 +110,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                 ),
               ),
             ),
-            
+
             // Page view
             Expanded(
               child: PageView.builder(
@@ -122,7 +126,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                 },
               ),
             ),
-            
+
             // Page indicators
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 24),
@@ -134,7 +138,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                 ),
               ),
             ),
-            
+
             // Navigation buttons
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -157,7 +161,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                     child: ElevatedButton(
                       onPressed: _nextPage,
                       child: Text(
-                        _currentPage == _pages.length - 1 ? 'Get Started' : 'Next',
+                        _currentPage == _pages.length - 1
+                            ? 'Get Started'
+                            : 'Next',
                       ),
                     ),
                   ),
@@ -186,32 +192,22 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
               color: page.color.withOpacity(0.1),
               shape: BoxShape.circle,
             ),
-            child: Icon(
-              page.icon,
-              size: 60,
-              color: page.color,
-            ),
+            child: Icon(page.icon, size: 60, color: page.color),
           ),
           const SizedBox(height: 48),
-          
+
           // Title
           Text(
             page.title,
-            style: const TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-            ),
+            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 16),
-          
+
           // Description
           Text(
             page.description,
-            style: TextStyle(
-              fontSize: 16,
-              color: Colors.grey[600],
-            ),
+            style: TextStyle(fontSize: 16, color: Colors.grey[600]),
             textAlign: TextAlign.center,
           ),
         ],

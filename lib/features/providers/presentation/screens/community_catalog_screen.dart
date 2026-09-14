@@ -1,9 +1,12 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:share_plus/share_plus.dart';
+
 import 'dart:io';
+
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
 import '../../domain/services/community_catalog_service.dart';
@@ -14,10 +17,12 @@ class CommunityCatalogScreen extends ConsumerStatefulWidget {
   const CommunityCatalogScreen({super.key});
 
   @override
-  ConsumerState<CommunityCatalogScreen> createState() => _CommunityCatalogScreenState();
+  ConsumerState<CommunityCatalogScreen> createState() =>
+      _CommunityCatalogScreenState();
 }
 
-class _CommunityCatalogScreenState extends ConsumerState<CommunityCatalogScreen> {
+class _CommunityCatalogScreenState
+    extends ConsumerState<CommunityCatalogScreen> {
   final CommunityCatalogService _catalogService = CommunityCatalogService();
   final TextEditingController _searchController = TextEditingController();
   List<Map<String, dynamic>> _searchResults = [];
@@ -54,9 +59,8 @@ class _CommunityCatalogScreenState extends ConsumerState<CommunityCatalogScreen>
         setState(() {
           _isSearching = false;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Search failed: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Search failed: $e')));
       }
     }
   }
@@ -84,27 +88,26 @@ class _CommunityCatalogScreenState extends ConsumerState<CommunityCatalogScreen>
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error reading file: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Error reading file: $e')));
       }
     }
   }
 
   Future<void> _exportProviders() async {
     final registry = ref.read(providerRegistryProvider);
-    
+
     if (registry.providers.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No providers to export')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('No providers to export')));
       }
       return;
     }
 
     final jsonString = _catalogService.exportProviders(registry.providers);
-    
+
     // Save to file
     final outputFile = await FilePicker.platform.saveFile(
       dialogTitle: 'Save Provider Pack',
@@ -115,9 +118,9 @@ class _CommunityCatalogScreenState extends ConsumerState<CommunityCatalogScreen>
     );
 
     if (outputFile != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pack saved successfully')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Pack saved successfully')));
     }
   }
 
@@ -329,8 +332,7 @@ class _CommunityCatalogScreenState extends ConsumerState<CommunityCatalogScreen>
           children: [
             Text('Author: ${pack['author'] ?? 'Unknown'}'),
             Text('Version: ${pack['version'] ?? '1.0.0'}'),
-            if (pack['description'] != null)
-              Text(pack['description']!),
+            if (pack['description'] != null) Text(pack['description']!),
             const Divider(),
             Text('Providers: ${pack['providers']?.length ?? 0}'),
           ],

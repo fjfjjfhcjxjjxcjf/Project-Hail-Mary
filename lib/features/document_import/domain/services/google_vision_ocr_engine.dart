@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:dio/dio.dart';
+
 import '../../../../core/debug/debug_log.dart';
 
 /// Result of a single text region detected by Google Cloud Vision.
@@ -45,25 +47,70 @@ class GoogleVisionOcrEngine {
     Dio? dio,
     String? apiKey,
     String? Function()? apiKeyProvider,
-  })  : _dio = dio ??
-            Dio(BaseOptions(
-              connectTimeout: const Duration(seconds: 30),
-              receiveTimeout: const Duration(seconds: 60),
-            )),
-        _apiKeyProvider = apiKeyProvider ?? (() => apiKey ?? '');
+  }) : _dio =
+           dio ??
+           Dio(
+             BaseOptions(
+               connectTimeout: const Duration(seconds: 30),
+               receiveTimeout: const Duration(seconds: 60),
+             ),
+           ),
+       _apiKeyProvider = apiKeyProvider ?? (() => apiKey ?? '');
 
   /// Raw access to the Vision API — returns parsed text.
   Future<String> extractText(
     String imagePath, {
     // Broad living-language hints: Vision auto-detects the rest anyway.
     List<String> languageHints = const [
-      'ja', 'en', 'zh', 'ko', 'hi', 'ar', 'fa', 'th', 'vi', 'ru', 'de', 'fr',
-      'es', 'it', 'pt', 'tr', 'id', 'ms', 'uk', 'pl', 'el', 'he', 'bn', 'ta',
-      'te', 'kn', 'ml', 'mr', 'ur', 'ne', 'si', 'my', 'km', 'lo', 'ka', 'hy',
-      'am', 'ti', 'gu', 'pa', 'or', 'as', 'sd',
+      'ja',
+      'en',
+      'zh',
+      'ko',
+      'hi',
+      'ar',
+      'fa',
+      'th',
+      'vi',
+      'ru',
+      'de',
+      'fr',
+      'es',
+      'it',
+      'pt',
+      'tr',
+      'id',
+      'ms',
+      'uk',
+      'pl',
+      'el',
+      'he',
+      'bn',
+      'ta',
+      'te',
+      'kn',
+      'ml',
+      'mr',
+      'ur',
+      'ne',
+      'si',
+      'my',
+      'km',
+      'lo',
+      'ka',
+      'hy',
+      'am',
+      'ti',
+      'gu',
+      'pa',
+      'or',
+      'as',
+      'sd',
     ],
   }) async {
-    final regions = await detectRegions(imagePath, languageHints: languageHints);
+    final regions = await detectRegions(
+      imagePath,
+      languageHints: languageHints,
+    );
     return regions.map((r) => r.text).join('\n');
   }
 
@@ -73,14 +120,43 @@ class GoogleVisionOcrEngine {
     String imagePath, {
     // Living-language hints; Vision auto-detects anything else (40+ langs).
     List<String> languageHints = const [
-      'ja', 'ko', 'zh', 'hi', 'vi', 'th', 'ar', 'fa', 'ru', 'uk', 'el', 'he',
-      'bn', 'ta', 'te', 'kn', 'ml', 'mr', 'gu', 'pa', 'si', 'my', 'km', 'lo',
-      'ka', 'hy', 'am', 'ne', 'ur',
+      'ja',
+      'ko',
+      'zh',
+      'hi',
+      'vi',
+      'th',
+      'ar',
+      'fa',
+      'ru',
+      'uk',
+      'el',
+      'he',
+      'bn',
+      'ta',
+      'te',
+      'kn',
+      'ml',
+      'mr',
+      'gu',
+      'pa',
+      'si',
+      'my',
+      'km',
+      'lo',
+      'ka',
+      'hy',
+      'am',
+      'ne',
+      'ur',
     ],
   }) async {
     final key = _apiKeyProvider();
     if (key == null || key.isEmpty) {
-      dlog('VISION-OCR', 'No Google Cloud Vision API key — falling back to ML Kit');
+      dlog(
+        'VISION-OCR',
+        'No Google Cloud Vision API key — falling back to ML Kit',
+      );
       return [];
     }
 
@@ -142,14 +218,16 @@ class GoogleVisionOcrEngine {
 
         if (maxX - minX < 10 || maxY - minY < 10) continue;
 
-        regions.add(VisionTextRegion(
-          text: description,
-          left: minX,
-          top: minY,
-          right: maxX,
-          bottom: maxY,
-          confidence: (annotation['confidence'] as num?)?.toDouble() ?? 0.0,
-        ));
+        regions.add(
+          VisionTextRegion(
+            text: description,
+            left: minX,
+            top: minY,
+            right: maxX,
+            bottom: maxY,
+            confidence: (annotation['confidence'] as num?)?.toDouble() ?? 0.0,
+          ),
+        );
       }
       dlog('VISION-OCR', 'found ${regions.length} regions');
       return regions;

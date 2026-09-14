@@ -1,5 +1,6 @@
 import 'package:uuid/uuid.dart';
 import 'package:logger/logger.dart';
+
 import '../entities/document_analysis.dart';
 
 final _uuid = Uuid();
@@ -43,11 +44,54 @@ class WorldDatabaseService {
 
   /// Patterns for detecting world entities.
   static const Map<WorldEntityType, List<String>> _patterns = {
-    WorldEntityType.weapon: ['sword', 'blade', 'dagger', 'bow', 'arrow', 'staff', 'wand', 'gun', 'rifle', 'blade'],
-    WorldEntityType.magic: ['magic', 'spell', 'enchant', 'curse', 'power', 'ability', 'aura', 'mana'],
-    WorldEntityType.skill: ['technique', 'style', 'form', 'stance', 'art', 'martial'],
-    WorldEntityType.item: ['ring', 'amulet', 'potion', 'artifact', 'relic', 'tome', 'scroll'],
-    WorldEntityType.faction: ['guild', 'order', 'clan', 'sect', 'army', 'rebellion', 'council'],
+    WorldEntityType.weapon: [
+      'sword',
+      'blade',
+      'dagger',
+      'bow',
+      'arrow',
+      'staff',
+      'wand',
+      'gun',
+      'rifle',
+      'blade',
+    ],
+    WorldEntityType.magic: [
+      'magic',
+      'spell',
+      'enchant',
+      'curse',
+      'power',
+      'ability',
+      'aura',
+      'mana',
+    ],
+    WorldEntityType.skill: [
+      'technique',
+      'style',
+      'form',
+      'stance',
+      'art',
+      'martial',
+    ],
+    WorldEntityType.item: [
+      'ring',
+      'amulet',
+      'potion',
+      'artifact',
+      'relic',
+      'tome',
+      'scroll',
+    ],
+    WorldEntityType.faction: [
+      'guild',
+      'order',
+      'clan',
+      'sect',
+      'army',
+      'rebellion',
+      'council',
+    ],
   };
 
   /// Auto-detect world entities from document.
@@ -126,7 +170,9 @@ class WorldDatabaseService {
 
     for (final entity in _entities.values) {
       if (entity.translatedName.isNotEmpty) {
-        buffer.writeln('  ${entity.type.name}: "${entity.name}" → "${entity.translatedName}"');
+        buffer.writeln(
+          '  ${entity.type.name}: "${entity.name}" → "${entity.translatedName}"',
+        );
       }
     }
 

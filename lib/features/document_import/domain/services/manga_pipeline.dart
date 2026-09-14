@@ -1,5 +1,7 @@
 import 'dart:io';
+
 import 'package:image/image.dart' as img;
+
 import '../models/manga_architecture.dart';
 import 'interfaces.dart';
 import 'manga_rendering_engine.dart';
@@ -17,12 +19,13 @@ class MangaTranslationPipeline {
     MangaRenderingEngine? renderer,
     InpaintingEngine? inpainter,
     OcrBackend? ocr,
-  })  : _renderer = renderer ?? MangaRenderingEngine(),
-        _inpainter = inpainter ?? OpenCVInpainter(),
-        _ocr = ocr ??
-            HybridOcrAdapter(
-              onDeviceOcr: (path) => MLKitOcrEngine().detectRegions(path),
-            );
+  }) : _renderer = renderer ?? MangaRenderingEngine(),
+       _inpainter = inpainter ?? OpenCVInpainter(),
+       _ocr =
+           ocr ??
+           HybridOcrAdapter(
+             onDeviceOcr: (path) => MLKitOcrEngine().detectRegions(path),
+           );
 
   /// Processes a manga page through the full pipeline
   Future<RenderedPage> processPage(String imagePath) async {

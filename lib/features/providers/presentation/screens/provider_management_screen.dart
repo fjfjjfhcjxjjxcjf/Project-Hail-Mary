@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../../domain/entities/provider_registry.dart';
 import '../../domain/services/provider_registry_service.dart';
@@ -78,7 +80,7 @@ class ProviderManagementScreen extends ConsumerWidget {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 16),
-              
+
               TextField(
                 controller: nameCtrl,
                 decoration: const InputDecoration(
@@ -87,7 +89,7 @@ class ProviderManagementScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              
+
               TextField(
                 controller: urlCtrl,
                 decoration: const InputDecoration(
@@ -97,7 +99,7 @@ class ProviderManagementScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              
+
               TextField(
                 controller: keyCtrl,
                 decoration: const InputDecoration(
@@ -107,7 +109,7 @@ class ProviderManagementScreen extends ConsumerWidget {
                 obscureText: true,
               ),
               const SizedBox(height: 12),
-              
+
               TextField(
                 controller: modelCtrl,
                 decoration: const InputDecoration(
@@ -117,21 +119,23 @@ class ProviderManagementScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 24),
-              
+
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
                   onPressed: () {
                     final name = nameCtrl.text.trim();
                     final baseUrl = urlCtrl.text.trim();
-                    
+
                     if (name.isEmpty || baseUrl.isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Please fill in all required fields')),
+                        const SnackBar(
+                          content: Text('Please fill in all required fields'),
+                        ),
                       );
                       return;
                     }
-                    
+
                     final provider = AiProvider(
                       id: '',
                       name: name,
@@ -139,20 +143,22 @@ class ProviderManagementScreen extends ConsumerWidget {
                       baseUrl: baseUrl,
                       apiKey: keyCtrl.text.trim(),
                       selectedModel: modelCtrl.text.trim(),
-                      models: modelCtrl.text.trim().isNotEmpty 
-                          ? [modelCtrl.text.trim()] 
+                      models: modelCtrl.text.trim().isNotEmpty
+                          ? [modelCtrl.text.trim()]
                           : [],
                       isFreeTier: keyCtrl.text.trim().isEmpty,
                       supportsStreaming: true,
                     );
-                    
-                    ref.read(providerRegistryProvider.notifier).addProvider(provider);
+
+                    ref
+                        .read(providerRegistryProvider.notifier)
+                        .addProvider(provider);
                     Navigator.pop(ctx);
                   },
                   child: const Text('Add Provider'),
                 ),
               ),
-              
+
               const SizedBox(height: 16),
             ],
           ),
@@ -192,7 +198,9 @@ class _RegistryTab extends ConsumerWidget {
         ),
 
         // Provider List
-        ...registry.providers.map((provider) => _buildProviderCard(context, ref, provider)),
+        ...registry.providers.map(
+          (provider) => _buildProviderCard(context, ref, provider),
+        ),
       ],
     );
   }
@@ -204,18 +212,20 @@ class _RegistryTab extends ConsumerWidget {
           value.toString(),
           style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
         ),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 12, color: Colors.grey),
-        ),
+        Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
       ],
     );
   }
 
-  Widget _buildProviderCard(BuildContext context, WidgetRef ref, dynamic provider) {
-    final isAvailable = provider.isActive && 
-                       (provider.isFreeTier || provider.apiKey.isNotEmpty);
-    
+  Widget _buildProviderCard(
+    BuildContext context,
+    WidgetRef ref,
+    dynamic provider,
+  ) {
+    final isAvailable =
+        provider.isActive &&
+        (provider.isFreeTier || provider.apiKey.isNotEmpty);
+
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: ListTile(
@@ -301,7 +311,11 @@ class _RegistryTab extends ConsumerWidget {
     );
   }
 
-  void _showProviderActions(BuildContext context, WidgetRef ref, dynamic provider) {
+  void _showProviderActions(
+    BuildContext context,
+    WidgetRef ref,
+    dynamic provider,
+  ) {
     showModalBottomSheet(
       context: context,
       builder: (ctx) => _ProviderActionsSheet(provider: provider),
@@ -312,7 +326,7 @@ class _RegistryTab extends ConsumerWidget {
 /// Provider Actions Sheet
 class _ProviderActionsSheet extends ConsumerWidget {
   final dynamic provider;
-  
+
   const _ProviderActionsSheet({required this.provider});
 
   @override
@@ -333,7 +347,7 @@ class _ProviderActionsSheet extends ConsumerWidget {
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 16),
-          
+
           // API Key Field
           TextField(
             decoration: const InputDecoration(
@@ -344,38 +358,42 @@ class _ProviderActionsSheet extends ConsumerWidget {
             controller: TextEditingController(text: provider.apiKey),
             onChanged: (value) {
               final updated = provider.copyWith(apiKey: value);
-              ref.read(providerRegistryProvider.notifier).updateProvider(updated);
+              ref
+                  .read(providerRegistryProvider.notifier)
+                  .updateProvider(updated);
             },
           ),
           const SizedBox(height: 12),
-          
+
           // Model Selection
           DropdownButtonFormField<String>(
-            value: provider.selectedModel.isNotEmpty ? provider.selectedModel : null,
+            value: provider.selectedModel.isNotEmpty
+                ? provider.selectedModel
+                : null,
             decoration: const InputDecoration(
               labelText: 'Model',
               border: OutlineInputBorder(),
             ),
             items: provider.models.map((model) {
-              return DropdownMenuItem(
-                value: model,
-                child: Text(model),
-              );
+              return DropdownMenuItem(value: model, child: Text(model));
             }).toList(),
             onChanged: (value) {
               final updated = provider.copyWith(selectedModel: value ?? '');
-              ref.read(providerRegistryProvider.notifier).updateProvider(updated);
+              ref
+                  .read(providerRegistryProvider.notifier)
+                  .updateProvider(updated);
             },
           ),
           const SizedBox(height: 24),
-          
+
           // Actions
           Row(
             children: [
               Expanded(
                 child: OutlinedButton(
                   onPressed: () {
-                    ref.read(providerRegistryProvider.notifier)
+                    ref
+                        .read(providerRegistryProvider.notifier)
                         .toggleProviderActive(provider.id);
                     Navigator.pop(context);
                   },
@@ -386,19 +404,18 @@ class _ProviderActionsSheet extends ConsumerWidget {
               Expanded(
                 child: OutlinedButton(
                   onPressed: () {
-                    ref.read(providerRegistryProvider.notifier)
+                    ref
+                        .read(providerRegistryProvider.notifier)
                         .removeProvider(provider.id);
                     Navigator.pop(context);
                   },
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.red,
-                  ),
+                  style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
                   child: const Text('Delete'),
                 ),
               ),
             ],
           ),
-          
+
           const SizedBox(height: 16),
         ],
       ),

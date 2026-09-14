@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+
 import 'package:image/image.dart' as img;
+
 import 'smart_text_fitter.dart';
 
 /// Real manga rendering engine (Vol IX rework).
@@ -66,18 +68,8 @@ class MangaImageRenderer {
 
     for (final line in lines) {
       final lineWidth = _estimateLineWidth(line, size);
-      final startX = _lineStartX(
-        safeX, safeW, lineWidth, rtl: rtl,
-      );
-      _drawTextLine(
-        image,
-        line,
-        startX,
-        lineY,
-        size,
-        color,
-        stroke,
-      );
+      final startX = _lineStartX(safeX, safeW, lineWidth, rtl: rtl);
+      _drawTextLine(image, line, startX, lineY, size, color, stroke);
       lineY += lineHeight;
     }
 

@@ -15,7 +15,8 @@ class GlossaryEntry with _$GlossaryEntry {
     required DateTime createdAt,
   }) = _GlossaryEntry;
 
-  factory GlossaryEntry.fromJson(Map<String, dynamic> json) => _$GlossaryEntryFromJson(json);
+  factory GlossaryEntry.fromJson(Map<String, dynamic> json) =>
+      _$GlossaryEntryFromJson(json);
 }
 
 @freezed
@@ -30,5 +31,6 @@ class Glossary with _$Glossary {
     DateTime? updatedAt,
   }) = _Glossary;
 
-  factory Glossary.fromJson(Map<String, dynamic> json) => _$GlossaryFromJson(json);
+  factory Glossary.fromJson(Map<String, dynamic> json) =>
+      _$GlossaryFromJson(json);
 }

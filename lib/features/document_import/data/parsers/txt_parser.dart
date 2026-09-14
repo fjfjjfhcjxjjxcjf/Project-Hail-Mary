@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import '../../domain/entities/document_content.dart';
 import '../../domain/entities/document_parser.dart';
 
@@ -49,10 +50,9 @@ class TxtParser extends DocumentParser {
 
       final pageContents = <DocumentPage>[];
       for (var i = 0; i < paragraphs.length; i++) {
-        pageContents.add(DocumentPage(
-          pageNumber: i + 1,
-          text: paragraphs[i].trim(),
-        ));
+        pageContents.add(
+          DocumentPage(pageNumber: i + 1, text: paragraphs[i].trim()),
+        );
       }
 
       final fileSize = await file.length();

@@ -1,9 +1,13 @@
 import 'package:dio/dio.dart';
+
 import 'app_failure.dart';
 import '../debug/debug_log.dart';
 
 AppFailure mapDioException(DioException e) {
-  dlog('ERR', 'mapDioException: type=${e.type.name}, statusCode=${e.response?.statusCode}');
+  dlog(
+    'ERR',
+    'mapDioException: type=${e.type.name}, statusCode=${e.response?.statusCode}',
+  );
 
   switch (e.type) {
     case DioExceptionType.connectionTimeout:
@@ -18,7 +22,10 @@ AppFailure mapDioException(DioException e) {
       final statusCode = e.response?.statusCode;
       if (statusCode == 401 || statusCode == 403) {
         dlog('ERR', '  -> Auth failed ($statusCode)');
-        return AppFailure.server(message: 'Authentication failed', statusCode: statusCode);
+        return AppFailure.server(
+          message: 'Authentication failed',
+          statusCode: statusCode,
+        );
       }
       if (statusCode == 429) {
         dlog('ERR', '  -> Quota exceeded');

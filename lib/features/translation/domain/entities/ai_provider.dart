@@ -4,8 +4,17 @@ part 'ai_provider.freezed.dart';
 part 'ai_provider.g.dart';
 
 enum ProviderType {
-  openai, gemini, openrouter, deepseek, claude,
-  ollama, lmStudio, googleAI, googleFree, custom, libreTranslate;
+  openai,
+  gemini,
+  openrouter,
+  deepseek,
+  claude,
+  ollama,
+  lmStudio,
+  googleAI,
+  googleFree,
+  custom,
+  libreTranslate,
 }
 
 @freezed
@@ -37,7 +46,8 @@ class AiProvider with _$AiProvider {
     @Default('') String freeTierDetails,
   }) = _AiProvider;
 
-  factory AiProvider.fromJson(Map<String, dynamic> json) => _$AiProviderFromJson(json);
+  factory AiProvider.fromJson(Map<String, dynamic> json) =>
+      _$AiProviderFromJson(json);
 }
 
 @freezed
@@ -53,5 +63,6 @@ class AiModel with _$AiModel {
     double? outputCostPer1k,
   }) = _AiModel;
 
-  factory AiModel.fromJson(Map<String, dynamic> json) => _$AiModelFromJson(json);
+  factory AiModel.fromJson(Map<String, dynamic> json) =>
+      _$AiModelFromJson(json);
 }

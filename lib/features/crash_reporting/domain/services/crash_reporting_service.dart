@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'dart:async';
 import 'dart:developer' as developer;
 
@@ -19,9 +20,10 @@ class CrashReportingService {
 
   /// Initialize crash reporting
   void init() {
-    FlutterError.onError = (FlutterErrorDetails details, {bool forceReport = false}) {
-      _handleFlutterError(details, forceReport);
-    };
+    FlutterError.onError =
+        (FlutterErrorDetails details, {bool forceReport = false}) {
+          _handleFlutterError(details, forceReport);
+        };
 
     PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
       _handleDartError(error, stack);

@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:math' as math;
+
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+
 import 'image_editor.dart';
 import '../../../document_import/domain/services/manga_region_classifier.dart';
 import '../../../document_import/domain/services/google_vision_ocr_engine.dart';
@@ -18,9 +20,8 @@ class MangaTranslator {
   /// the 5-script on-device ML Kit engines (always free, no key needed).
   static HybridOcrEngine? _hybridOcr;
 
-  static HybridOcrEngine get _ocr => _hybridOcr ??= HybridOcrEngine(
-        onDeviceOcr: _detectWithMlKit,
-      );
+  static HybridOcrEngine get _ocr =>
+      _hybridOcr ??= HybridOcrEngine(onDeviceOcr: _detectWithMlKit);
 
   static Future<void> _ensureInitialized() async {
     if (_initialized) return;
@@ -37,7 +38,9 @@ class MangaTranslator {
   /// On-device detection: run ALL free ML Kit scripts in parallel
   /// (latin, chinese, devanagiri, japanese, korean) and deduplicate
   /// overlapping blocks — mirrors Google Lens offline coverage.
-  static Future<List<Map<String, dynamic>>> _detectWithMlKit(String imagePath) async {
+  static Future<List<Map<String, dynamic>>> _detectWithMlKit(
+    String imagePath,
+  ) async {
     final inputImage = InputImage.fromFilePath(imagePath);
 
     final results = await Future.wait([
@@ -51,7 +54,8 @@ class MangaTranslator {
       for (final block in recognized.blocks) {
         final rect = block.boundingBox;
         if (rect.width < 10 || rect.height < 10) continue;
-        final key = '${rect.left ~/ 20}_${rect.top ~/ 20}_${rect.width ~/ 40}_${rect.height ~/ 40}';
+        final key =
+            '${rect.left ~/ 20}_${rect.top ~/ 20}_${rect.width ~/ 40}_${rect.height ~/ 40}';
         if (seen.contains(key)) continue;
         seen.add(key);
 
@@ -67,13 +71,17 @@ class MangaTranslator {
 
         // Direction: taller-than-wide block with CJK → vertical (tategaki);
         // Arabic/Hebrew script → rtl; otherwise horizontal.
-        final isCjk = text.runes.any((r) =>
-            (r >= 0x3040 && r <= 0x30FF) ||
-            (r >= 0x4E00 && r <= 0x9FFF) ||
-            (r >= 0xAC00 && r <= 0xD7AF));
-        final hasRtlScript = text.runes.any((r) =>
-            (r >= 0x0590 && r <= 0x05FF) || // Hebrew
-            (r >= 0x0600 && r <= 0x06FF)); // Arabic/Persian
+        final isCjk = text.runes.any(
+          (r) =>
+              (r >= 0x3040 && r <= 0x30FF) ||
+              (r >= 0x4E00 && r <= 0x9FFF) ||
+              (r >= 0xAC00 && r <= 0xD7AF),
+        );
+        final hasRtlScript = text.runes.any(
+          (r) =>
+              (r >= 0x0590 && r <= 0x05FF) || // Hebrew
+              (r >= 0x0600 && r <= 0x06FF),
+        ); // Arabic/Persian
         final direction = (isCjk && rect.height > rect.width * 1.4)
             ? 'vertical'
             : (hasRtlScript ? 'rtl' : 'horizontal');
@@ -134,16 +142,18 @@ class MangaTranslator {
         final direction = (region['direction'] as String?) ?? 'horizontal';
         final estSize = (region['fontSize'] as num?)?.toDouble() ?? 0;
 
-        regions.add(TextRegion(
-          left: left.round(),
-          top: top.round(),
-          right: (left + width).round(),
-          bottom: (top + height).round(),
-          detectedText: text,
-          regionType: mangaRegionKindLabel(kind),
-          direction: direction,
-          estimatedFontSize: estSize,
-        ));
+        regions.add(
+          TextRegion(
+            left: left.round(),
+            top: top.round(),
+            right: (left + width).round(),
+            bottom: (top + height).round(),
+            detectedText: text,
+            regionType: mangaRegionKindLabel(kind),
+            direction: direction,
+            estimatedFontSize: estSize,
+          ),
+        );
 
         originalTexts.add(text);
       }
@@ -196,7 +206,8 @@ class MangaTranslator {
 
   static Future<MangaChapterResult> processChapter({
     required List<String> pagePaths,
-    required Future<List<String>> Function(List<String> originalTexts) translator,
+    required Future<List<String>> Function(List<String> originalTexts)
+    translator,
     void Function(int current, int total, String status)? onProgress,
     bool keepSfx = false,
   }) async {
@@ -213,7 +224,11 @@ class MangaTranslator {
     }
 
     if (allOriginalTexts.isNotEmpty) {
-      onProgress?.call(0, 1, 'Translating ${allOriginalTexts.length} text regions...');
+      onProgress?.call(
+        0,
+        1,
+        'Translating ${allOriginalTexts.length} text regions...',
+      );
       final translatedTexts = await translator(allOriginalTexts);
       allTranslatedTexts.addAll(translatedTexts);
     }

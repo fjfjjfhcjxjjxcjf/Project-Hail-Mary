@@ -36,11 +36,17 @@ class ExportService {
     buffer.writeln('<html><head><meta charset="utf-8">');
     buffer.writeln('<title>$title</title>');
     buffer.writeln('<style>');
-    buffer.writeln('body { font-family: sans-serif; margin: 2em; line-height: 1.6; }');
+    buffer.writeln(
+      'body { font-family: sans-serif; margin: 2em; line-height: 1.6; }',
+    );
     buffer.writeln('.original { color: #666; margin-bottom: 0.5em; }');
     buffer.writeln('.translated { color: #000; margin-bottom: 1.5em; }');
-    buffer.writeln('.side-by-side { display: grid; grid-template-columns: 1fr 1fr; gap: 2em; }');
-    buffer.writeln('.bilingual-pair { border-bottom: 1px solid #eee; padding: 0.5em 0; }');
+    buffer.writeln(
+      '.side-by-side { display: grid; grid-template-columns: 1fr 1fr; gap: 2em; }',
+    );
+    buffer.writeln(
+      '.bilingual-pair { border-bottom: 1px solid #eee; padding: 0.5em 0; }',
+    );
     buffer.writeln('</style></head><body>');
     buffer.writeln('<h1>$title</h1>');
 
@@ -60,15 +66,23 @@ class ExportService {
         final transParas = translatedText.split('\n\n');
         for (int i = 0; i < origParas.length && i < transParas.length; i++) {
           buffer.writeln('<div class="bilingual-pair">');
-          buffer.writeln('<div class="original" dir="${_direction(sourceLanguage)}">${_toHtml(origParas[i])}</div>');
-          buffer.writeln('<div class="translated" dir="${_direction(targetLanguage)}">${_toHtml(transParas[i])}</div>');
+          buffer.writeln(
+            '<div class="original" dir="${_direction(sourceLanguage)}">${_toHtml(origParas[i])}</div>',
+          );
+          buffer.writeln(
+            '<div class="translated" dir="${_direction(targetLanguage)}">${_toHtml(transParas[i])}</div>',
+          );
           buffer.writeln('</div>');
         }
         break;
       case ExportFormat.sideBySide:
         buffer.writeln('<div class="side-by-side">');
-        buffer.writeln('<div><h2>$sourceLanguage</h2>${_toHtml(originalText)}</div>');
-        buffer.writeln('<div><h2>$targetLanguage</h2>${_toHtml(translatedText)}</div>');
+        buffer.writeln(
+          '<div><h2>$sourceLanguage</h2>${_toHtml(originalText)}</div>',
+        );
+        buffer.writeln(
+          '<div><h2>$targetLanguage</h2>${_toHtml(translatedText)}</div>',
+        );
         buffer.writeln('</div>');
         break;
     }
@@ -139,7 +153,8 @@ class ExportService {
 
   static String _direction(String language) {
     const rtlLanguages = ['fa', 'ar', 'he', 'ur', 'yi'];
-    if (rtlLanguages.any((l) => language.toLowerCase().contains(l))) return 'rtl';
+    if (rtlLanguages.any((l) => language.toLowerCase().contains(l)))
+      return 'rtl';
     return 'ltr';
   }
 

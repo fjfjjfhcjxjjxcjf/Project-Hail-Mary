@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import '../entities/document_element.dart';
 
 /// Balloon geometry — polygon-based, per spec §7.
@@ -40,10 +41,7 @@ class BalloonGeometry {
   /// Generate a pixel-perfect mask at image resolution (spec §25).
   /// [width] and [height] are the full image dimensions; the mask has
   /// the same size so downstream stages can composite directly.
-  Uint8List getMask({
-    required int imageWidth,
-    required int imageHeight,
-  }) {
+  Uint8List getMask({required int imageWidth, required int imageHeight}) {
     if (_mask != null && _mask!.length == imageWidth * imageHeight) {
       return _mask!;
     }
@@ -159,8 +157,14 @@ class BalloonDetector {
         final nearest = _nearestCharacter(bbox, characterRegions);
         if (nearest != null) {
           tailTip = Point(
-            x: (bbox.left + bbox.width / 2 + nearest.dx * 20).clamp(0, imageWidth),
-            y: (bbox.top + bbox.height / 2 + nearest.dy * 20).clamp(0, imageHeight),
+            x: (bbox.left + bbox.width / 2 + nearest.dx * 20).clamp(
+              0,
+              imageWidth,
+            ),
+            y: (bbox.top + bbox.height / 2 + nearest.dy * 20).clamp(
+              0,
+              imageHeight,
+            ),
           );
           tailAngle = (nearest.dy == 0
               ? (nearest.dx > 0 ? 0.0 : 3.14159)
@@ -168,16 +172,18 @@ class BalloonDetector {
         }
       }
 
-      balloons.add(BalloonGeometry(
-        id: balloonId++,
-        boundary: polygon,
-        bbox: bbox,
-        shape: shape,
-        confidence: 0.7,
-        characterName: null,
-        tailTip: tailTip,
-        tailAngle: tailAngle,
-      ));
+      balloons.add(
+        BalloonGeometry(
+          id: balloonId++,
+          boundary: polygon,
+          bbox: bbox,
+          shape: shape,
+          confidence: 0.7,
+          characterName: null,
+          tailTip: tailTip,
+          tailAngle: tailAngle,
+        ),
+      );
     }
 
     return balloons;
@@ -194,26 +200,25 @@ class BalloonDetector {
       final points = <Point>[];
       for (int i = 0; i < 16; i++) {
         final angle = i * 2 * 3.14159265 / 16;
-        points.add(Point(
-          x: cx + rx * _cos(angle),
-          y: cy + ry * _sin(angle),
-        ));
+        points.add(Point(x: cx + rx * _cos(angle), y: cy + ry * _sin(angle)));
       }
       return Polygon(points: points);
     }
 
     // Rectangle with slightly rounded corners.
     final r = (rx < ry ? rx : ry) * 0.2;
-    return Polygon(points: [
-      Point(x: bbox.left + r, y: bbox.top),
-      Point(x: bbox.right - r, y: bbox.top),
-      Point(x: bbox.right, y: bbox.top + r),
-      Point(x: bbox.right, y: bbox.bottom - r),
-      Point(x: bbox.right - r, y: bbox.bottom),
-      Point(x: bbox.left + r, y: bbox.bottom),
-      Point(x: bbox.left, y: bbox.bottom - r),
-      Point(x: bbox.left, y: bbox.top + r),
-    ]);
+    return Polygon(
+      points: [
+        Point(x: bbox.left + r, y: bbox.top),
+        Point(x: bbox.right - r, y: bbox.top),
+        Point(x: bbox.right, y: bbox.top + r),
+        Point(x: bbox.right, y: bbox.bottom - r),
+        Point(x: bbox.right - r, y: bbox.bottom),
+        Point(x: bbox.left + r, y: bbox.bottom),
+        Point(x: bbox.left, y: bbox.bottom - r),
+        Point(x: bbox.left, y: bbox.top + r),
+      ],
+    );
   }
 
   ({double dx, double dy})? _nearestCharacter(
@@ -280,28 +285,32 @@ class BalloonDetector {
       String text = '';
       String orig = '';
       for (final textBlock in textBlocks) {
-        if (balloon.bbox.containsPoint(Point(
-          x: textBlock.x + textBlock.width / 2,
-          y: textBlock.y + textBlock.height / 2,
-        ))) {
+        if (balloon.bbox.containsPoint(
+          Point(
+            x: textBlock.x + textBlock.width / 2,
+            y: textBlock.y + textBlock.height / 2,
+          ),
+        )) {
           text = textBlock.text;
           orig = textBlock.orig ?? textBlock.text;
           break;
         }
       }
 
-      blocks.add(DocumentElement.balloonBlock(
-        text: text,
-        orig: orig,
-        x: balloon.bbox.left,
-        y: balloon.bbox.top,
-        width: balloon.bbox.width,
-        height: balloon.bbox.height,
-        shape: balloon.shape,
-        boundary: balloon.boundary.points,
-        characterName: balloon.characterName ?? '',
-        readingOrder: balloon.id,
-      ));
+      blocks.add(
+        DocumentElement.balloonBlock(
+          text: text,
+          orig: orig,
+          x: balloon.bbox.left,
+          y: balloon.bbox.top,
+          width: balloon.bbox.width,
+          height: balloon.bbox.height,
+          shape: balloon.shape,
+          boundary: balloon.boundary.points,
+          characterName: balloon.characterName ?? '',
+          readingOrder: balloon.id,
+        ),
+      );
     }
 
     return blocks;

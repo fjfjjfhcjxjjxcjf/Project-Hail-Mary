@@ -1,8 +1,10 @@
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui';
+
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:logger/logger.dart';
+
 import 'ocr_engine.dart';
 
 /// ML Kit-based OCR engine for on-device text recognition.
@@ -12,7 +14,7 @@ class MlKitOcrEngine implements OcrEngine {
   final TextRecognitionScript _script;
 
   MlKitOcrEngine({TextRecognitionScript script = TextRecognitionScript.latin})
-      : _script = script;
+    : _script = script;
 
   @override
   String get name => 'Google ML Kit';
@@ -37,7 +39,10 @@ class MlKitOcrEngine implements OcrEngine {
   }
 
   @override
-  Future<OcrResult> recognizeFromBytes(List<int> imageBytes, {String? mimeType}) async {
+  Future<OcrResult> recognizeFromBytes(
+    List<int> imageBytes, {
+    String? mimeType,
+  }) async {
     if (_recognizer == null) await initialize();
 
     final inputImage = InputImage.fromBytes(
@@ -58,15 +63,18 @@ class MlKitOcrEngine implements OcrEngine {
     final text = recognizedText.text;
     final confidence = recognizedText.blocks.isEmpty
         ? 0.0
-        : recognizedText.blocks.map((b) {
-            double blockConf = 0;
-            for (final line in b.lines) {
-              for (final element in line.elements) {
-                blockConf += element.confidence ?? 0.8;
-              }
-            }
-            return blockConf / (b.lines.isEmpty ? 1 : b.lines.length);
-          }).reduce((a, b) => a + b) / recognizedText.blocks.length;
+        : recognizedText.blocks
+                  .map((b) {
+                    double blockConf = 0;
+                    for (final line in b.lines) {
+                      for (final element in line.elements) {
+                        blockConf += element.confidence ?? 0.8;
+                      }
+                    }
+                    return blockConf / (b.lines.isEmpty ? 1 : b.lines.length);
+                  })
+                  .reduce((a, b) => a + b) /
+              recognizedText.blocks.length;
 
     final ocrBlocks = recognizedText.blocks.map((block) {
       return OcrBlock(
@@ -83,15 +91,17 @@ class MlKitOcrEngine implements OcrEngine {
     for (final block in recognizedText.blocks) {
       for (final line in block.lines) {
         final isVertical = line.boundingBox.width < line.boundingBox.height;
-        ocrLines.add(OcrLine(
-          text: line.text,
-          confidence: 0.8,
-          x: line.boundingBox.left,
-          y: line.boundingBox.top,
-          width: line.boundingBox.width,
-          height: line.boundingBox.height,
-          isVertical: isVertical,
-        ));
+        ocrLines.add(
+          OcrLine(
+            text: line.text,
+            confidence: 0.8,
+            x: line.boundingBox.left,
+            y: line.boundingBox.top,
+            width: line.boundingBox.width,
+            height: line.boundingBox.height,
+            isVertical: isVertical,
+          ),
+        );
       }
     }
 

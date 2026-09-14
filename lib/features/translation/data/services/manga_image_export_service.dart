@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' show Rect, Offset;
+
 import 'package:archive/archive.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
@@ -31,11 +32,13 @@ class MangaImageExportService {
     for (int i = 0; i < translatedPagePaths.length; i++) {
       final bytes = await File(translatedPagePaths[i]).readAsBytes();
       final ext = _extOf(translatedPagePaths[i]);
-      archive.addFile(ArchiveFile(
-        'page_${(i + 1).toString().padLeft(3, '0')}.$ext',
-        bytes.length,
-        bytes,
-      ));
+      archive.addFile(
+        ArchiveFile(
+          'page_${(i + 1).toString().padLeft(3, '0')}.$ext',
+          bytes.length,
+          bytes,
+        ),
+      );
     }
 
     final encoded = ZipEncoder().encode(archive);
@@ -77,10 +80,7 @@ class MangaImageExportService {
       final x = (pageW - drawW) / 2;
       final y = (pageH - drawH) / 2;
 
-      page.graphics.drawImage(
-        image,
-        Rect.fromLTWH(x, y, drawW, drawH),
-      );
+      page.graphics.drawImage(image, Rect.fromLTWH(x, y, drawW, drawH));
     }
 
     final bytes = doc.saveSync();
@@ -91,6 +91,8 @@ class MangaImageExportService {
 
   static String _extOf(String path) {
     final ext = path.split('.').last.toLowerCase();
-    return (ext == 'jpg' || ext == 'jpeg') ? 'jpg' : (ext == 'webp' ? 'png' : ext);
+    return (ext == 'jpg' || ext == 'jpeg')
+        ? 'jpg'
+        : (ext == 'webp' ? 'png' : ext);
   }
 }

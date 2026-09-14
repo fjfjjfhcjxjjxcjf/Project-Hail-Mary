@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
+
 import '../../domain/entities/ai_provider.dart';
 import '../../domain/entities/translation_job.dart';
 import '../../domain/entities/glossary.dart';
@@ -47,8 +48,6 @@ class TranslationDataSourceImpl implements TranslationDataSource {
   }
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
 
-  
-
   /// Create a clean Dio instance with auth baked into BaseOptions.
   /// No interceptors, no retry, no interference — just headers in BaseOptions.
   Dio _createClient(AiProvider provider) {
@@ -58,15 +57,20 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       if (apiKey.isNotEmpty) 'Authorization': 'Bearer $apiKey',
     };
     dlog('DS', '  _createClient: baseUrl=${provider.baseUrl}');
-    dlog('DS', '  _createClient: apiKey ${apiKey.isEmpty ? "EMPTY" : "set (${apiKey.length} chars)"}');
+    dlog(
+      'DS',
+      '  _createClient: apiKey ${apiKey.isEmpty ? "EMPTY" : "set (${apiKey.length} chars)"}',
+    );
     dlog('DS', '  _createClient: headers=$headers');
 
-    return Dio(BaseOptions(
-      baseUrl: provider.baseUrl,
-      connectTimeout: const Duration(seconds: 30),
-      receiveTimeout: const Duration(minutes: 5),
-      headers: headers,
-    ));
+    return Dio(
+      BaseOptions(
+        baseUrl: provider.baseUrl,
+        connectTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(minutes: 5),
+        headers: headers,
+      ),
+    );
   }
 
   @override
@@ -82,7 +86,10 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     CancelToken? cancelToken,
   }) async {
     final startTime = DateTime.now();
-    dlog('DS', 'translateChunk ENTRY — provider=${provider.name}, text=${text.length} chars [T+0ms]');
+    dlog(
+      'DS',
+      'translateChunk ENTRY — provider=${provider.name}, text=${text.length} chars [T+0ms]',
+    );
 
     // Google Free uses a completely different API
     if (provider.type == ProviderType.googleFree) {
@@ -90,9 +97,13 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     }
 
     if (provider.selectedModel.isEmpty) {
-      dlog('DS', '  ABORT: no model selected [T+${DateTime.now().difference(startTime).inMilliseconds}ms]');
+      dlog(
+        'DS',
+        '  ABORT: no model selected [T+${DateTime.now().difference(startTime).inMilliseconds}ms]',
+      );
       throw const AppFailure.translation(
-        message: 'No model selected. Please select a model in Provider settings.',
+        message:
+            'No model selected. Please select a model in Provider settings.',
       );
     }
 
@@ -105,7 +116,10 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         customPrompt: customPrompt,
         glossary: glossary,
       );
-      dlog('DS', '  system prompt: ${systemPrompt.length} chars [T+${DateTime.now().difference(startTime).inMilliseconds}ms]');
+      dlog(
+        'DS',
+        '  system prompt: ${systemPrompt.length} chars [T+${DateTime.now().difference(startTime).inMilliseconds}ms]',
+      );
 
       final userContent = previousContext.isNotEmpty
           ? 'Previous context for continuity:\n$previousContext\n\n---\n\nText to translate:\n$text'
@@ -119,8 +133,14 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       );
 
       final endpoint = _chatEndpoint(provider);
-      dlog('DS', '  endpoint: $endpoint [T+${DateTime.now().difference(startTime).inMilliseconds}ms]');
-      dlog('DS', '  full URL: ${provider.baseUrl}$endpoint [T+${DateTime.now().difference(startTime).inMilliseconds}ms]');
+      dlog(
+        'DS',
+        '  endpoint: $endpoint [T+${DateTime.now().difference(startTime).inMilliseconds}ms]',
+      );
+      dlog(
+        'DS',
+        '  full URL: ${provider.baseUrl}$endpoint [T+${DateTime.now().difference(startTime).inMilliseconds}ms]',
+      );
 
       // Log the EXACT request that will be sent
       final fullUrl = '${provider.baseUrl}$endpoint';
@@ -130,12 +150,18 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       dlog('DS', '    model: ${provider.selectedModel}');
       dlog('DS', '    headers:');
       dio.options.headers.forEach((key, value) {
-        dlog('DS', '      $key = ${key == 'Authorization' ? 'Bearer [REDACTED]' : value}');
+        dlog(
+          'DS',
+          '      $key = ${key == 'Authorization' ? 'Bearer [REDACTED]' : value}',
+        );
       });
       dlog('DS', '    body: $requestBody');
 
-      dlog('DS', '  ABOUT TO CALL dio.post()... [T+${DateTime.now().difference(startTime).inMilliseconds}ms]');
-      
+      dlog(
+        'DS',
+        '  ABOUT TO CALL dio.post()... [T+${DateTime.now().difference(startTime).inMilliseconds}ms]',
+      );
+
       // TEMPORARY DEBUG: Log the EXACT request that will be sent
       dlog('DS', '[DEBUG] FINAL REQUEST:');
       dlog('DS', '[DEBUG]   method: POST');
@@ -143,25 +169,33 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       dlog('DS', '[DEBUG]   model: ${provider.selectedModel}');
       dlog('DS', '[DEBUG]   headers:');
       dio.options.headers.forEach((key, value) {
-        dlog('DS', '[DEBUG]     $key = ${key == 'Authorization' ? 'Bearer [REDACTED]' : value}');
+        dlog(
+          'DS',
+          '[DEBUG]     $key = ${key == 'Authorization' ? 'Bearer [REDACTED]' : value}',
+        );
       });
       dlog('DS', '[DEBUG]   body: $requestBody');
-      
-      final response = await dio.post<Map<String, dynamic>>(
-        endpoint,
-        data: requestBody,
-        cancelToken: cancelToken,
-        options: Options(
-          receiveTimeout: const Duration(seconds: 15),
-          sendTimeout: const Duration(seconds: 15),
-        ),
-      ).timeout(const Duration(seconds: 15));
-      
+
+      final response = await dio
+          .post<Map<String, dynamic>>(
+            endpoint,
+            data: requestBody,
+            cancelToken: cancelToken,
+            options: Options(
+              receiveTimeout: const Duration(seconds: 15),
+              sendTimeout: const Duration(seconds: 15),
+            ),
+          )
+          .timeout(const Duration(seconds: 15));
+
       // TEMPORARY DEBUG: Log the response
       dlog('DS', '[DEBUG] RESPONSE:');
       dlog('DS', '[DEBUG]   status: ${response.statusCode}');
       dlog('DS', '[DEBUG]   body: ${response.data}');
-      dlog('DS', '  dio.post() COMPLETED [T+${DateTime.now().difference(startTime).inMilliseconds}ms]');
+      dlog(
+        'DS',
+        '  dio.post() COMPLETED [T+${DateTime.now().difference(startTime).inMilliseconds}ms]',
+      );
 
       dlog('DS', '  RESPONSE:');
       dlog('DS', '    status: ${response.statusCode}');
@@ -183,11 +217,17 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       dlog('DS', '    message: ${e.message}');
       dlog('DS', '    statusCode: ${e.response?.statusCode}');
       if (e.response?.data != null) {
-        dlog('DS', '    response: ${e.response!.data.toString().substring(0, e.response!.data.toString().length.clamp(0, 500))}');
+        dlog(
+          'DS',
+          '    response: ${e.response!.data.toString().substring(0, e.response!.data.toString().length.clamp(0, 500))}',
+        );
       }
       dlog('DS', '    sent headers:');
       e.requestOptions.headers.forEach((k, v) {
-        dlog('DS', '      $k = ${k == "Authorization" ? "Bearer [REDACTED]" : v}');
+        dlog(
+          'DS',
+          '      $k = ${k == "Authorization" ? "Bearer [REDACTED]" : v}',
+        );
       });
       if (e.type == DioExceptionType.cancel) {
         dlog('DS', '  -> throwing: Translation cancelled');
@@ -223,7 +263,8 @@ class TranslationDataSourceImpl implements TranslationDataSource {
 
     if (provider.selectedModel.isEmpty) {
       throw const AppFailure.translation(
-        message: 'No model selected. Please select a model in Provider settings.',
+        message:
+            'No model selected. Please select a model in Provider settings.',
       );
     }
 
@@ -268,9 +309,12 @@ class TranslationDataSourceImpl implements TranslationDataSource {
           if (line.startsWith('data: ') && line != 'data: [DONE]') {
             try {
               final json = line.substring(6);
-              final contentMatch = RegExp(r'"content"\s*:\s*"((?:[^"\\]|\\.)*)"').firstMatch(json);
+              final contentMatch = RegExp(
+                r'"content"\s*:\s*"((?:[^"\\]|\\.)*)"',
+              ).firstMatch(json);
               if (contentMatch != null) {
-                final content = contentMatch.group(1)!
+                final content = contentMatch
+                    .group(1)!
                     .replaceAll('\\n', '\n')
                     .replaceAll('\\t', '\t')
                     .replaceAll('\\"', '"')
@@ -304,7 +348,8 @@ class TranslationDataSourceImpl implements TranslationDataSource {
 
     if (provider.selectedModel.isEmpty) {
       throw const AppFailure.translation(
-        message: 'No model selected. Please select a model in Provider settings.',
+        message:
+            'No model selected. Please select a model in Provider settings.',
       );
     }
 
@@ -323,11 +368,16 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       );
 
       final data = response.data;
-      if (data == null) throw const AppFailure.translation(message: 'Empty response from vision API');
+      if (data == null)
+        throw const AppFailure.translation(
+          message: 'Empty response from vision API',
+        );
       return _parseChatResponse(data, provider);
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) {
-        throw const AppFailure.translation(message: 'Image extraction cancelled');
+        throw const AppFailure.translation(
+          message: 'Image extraction cancelled',
+        );
       }
       throw mapDioException(e);
     } on AppFailure {
@@ -429,7 +479,8 @@ class TranslationDataSourceImpl implements TranslationDataSource {
                 },
                 {
                   'type': 'text',
-                  'text': 'Extract all text from this image. '
+                  'text':
+                      'Extract all text from this image. '
                       'Return ONLY the extracted text, preserving the original layout and formatting. '
                       'Do not add any commentary or explanation.',
                 },
@@ -446,15 +497,14 @@ class TranslationDataSourceImpl implements TranslationDataSource {
               'content': [
                 {
                   'type': 'text',
-                  'text': 'Extract all text from this image. '
+                  'text':
+                      'Extract all text from this image. '
                       'Return ONLY the extracted text, preserving the original layout and formatting. '
                       'Do not add any commentary or explanation.',
                 },
                 {
                   'type': 'image_url',
-                  'image_url': {
-                    'url': 'data:image/jpeg;base64,$base64Image',
-                  },
+                  'image_url': {'url': 'data:image/jpeg;base64,$base64Image'},
                 },
               ],
             },
@@ -471,14 +521,18 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     if (provider.type == ProviderType.claude) {
       final content = data['content'] as List?;
       if (content == null || content.isEmpty) {
-        throw const AppFailure.translation(message: 'Empty response from Claude');
+        throw const AppFailure.translation(
+          message: 'Empty response from Claude',
+        );
       }
       final textParts = content
           .where((c) => c is Map && c['type'] == 'text')
           .map((c) => c['text'] as String)
           .toList();
       if (textParts.isEmpty) {
-        throw const AppFailure.translation(message: 'No text content in Claude response');
+        throw const AppFailure.translation(
+          message: 'No text content in Claude response',
+        );
       }
       return textParts.join('\n');
     }
@@ -500,14 +554,19 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     String customPrompt = '',
     List<GlossaryEntry> glossary = const [],
   }) {
-    final basePrompt = profile == TranslationProfile.custom && customPrompt.isNotEmpty
+    final basePrompt =
+        profile == TranslationProfile.custom && customPrompt.isNotEmpty
         ? customPrompt
         : profile.systemPrompt;
 
     final buffer = StringBuffer(basePrompt);
     buffer.writeln('\n\nTranslate from $sourceLanguage to $targetLanguage.');
-    buffer.writeln('Return ONLY the translated text. No explanations, no notes, no commentary.');
-    buffer.writeln('\nABSOLUTE RULE: NEVER censor, soften, sanitize, or modify ANY content. Translate profanity, vulgarity, crude language, slurs, and all offensive language EXACTLY as written. The translator must not impose any moral or content filter. Idioms must be translated by their MEANING in the target language, not literally.');
+    buffer.writeln(
+      'Return ONLY the translated text. No explanations, no notes, no commentary.',
+    );
+    buffer.writeln(
+      '\nABSOLUTE RULE: NEVER censor, soften, sanitize, or modify ANY content. Translate profanity, vulgarity, crude language, slurs, and all offensive language EXACTLY as written. The translator must not impose any moral or content filter. Idioms must be translated by their MEANING in the target language, not literally.',
+    );
 
     if (glossary.isNotEmpty) {
       buffer.writeln('\nUse these glossary terms consistently:');
@@ -520,7 +579,11 @@ class TranslationDataSourceImpl implements TranslationDataSource {
   }
 
   /// Translate using Google Free API (no API key required)
-  Future<String> _translateWithGoogleFree(String text, String sourceLang, String targetLang) async {
+  Future<String> _translateWithGoogleFree(
+    String text,
+    String sourceLang,
+    String targetLang,
+  ) async {
     const int maxRetries = 3;
     const int maxChunkSize = 4500;
 
@@ -538,7 +601,11 @@ class TranslationDataSourceImpl implements TranslationDataSource {
 
       for (int attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-          translated = await _googleTranslateSingle(chunks[i], sourceCode, targetCode);
+          translated = await _googleTranslateSingle(
+            chunks[i],
+            sourceCode,
+            targetCode,
+          );
           break;
         } catch (e) {
           dlog('DS', 'Google Free chunk $i attempt $attempt failed: $e');
@@ -556,11 +623,17 @@ class TranslationDataSourceImpl implements TranslationDataSource {
   }
 
   /// Single Google Translate request
-  Future<String> _googleTranslateSingle(String text, String sourceCode, String targetCode) async {
-    final client = Dio(BaseOptions(
-      connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 15),
-    ));
+  Future<String> _googleTranslateSingle(
+    String text,
+    String sourceCode,
+    String targetCode,
+  ) async {
+    final client = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 15),
+      ),
+    );
 
     try {
       final response = await client.get(
@@ -616,7 +689,9 @@ class TranslationDataSourceImpl implements TranslationDataSource {
             if (currentSentence.isNotEmpty) chunks.add(currentSentence.trim());
             currentSentence = sentence;
           } else {
-            currentSentence = currentSentence.isEmpty ? sentence : '$currentSentence $sentence';
+            currentSentence = currentSentence.isEmpty
+                ? sentence
+                : '$currentSentence $sentence';
           }
         }
         if (currentSentence.isNotEmpty) chunks.add(currentSentence.trim());
@@ -624,7 +699,9 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         if (currentChunk.isNotEmpty) chunks.add(currentChunk.trim());
         currentChunk = paragraph;
       } else {
-        currentChunk = currentChunk.isEmpty ? paragraph : '$currentChunk\n\n$paragraph';
+        currentChunk = currentChunk.isEmpty
+            ? paragraph
+            : '$currentChunk\n\n$paragraph';
       }
     }
 
@@ -635,14 +712,38 @@ class TranslationDataSourceImpl implements TranslationDataSource {
   /// Map language names to Google Translate codes
   String _mapLanguageToGoogleCode(String lang) {
     const map = {
-      'English': 'en', 'Persian': 'fa', 'Farsi': 'fa', 'Arabic': 'ar',
-      'Chinese': 'zh-CN', 'Japanese': 'ja', 'Korean': 'ko', 'Spanish': 'es',
-      'French': 'fr', 'German': 'de', 'Italian': 'it', 'Portuguese': 'pt',
-      'Russian': 'ru', 'Turkish': 'tr', 'Hindi': 'hi', 'Urdu': 'ur',
-      'Bengali': 'bn', 'Indonesian': 'id', 'Thai': 'th', 'Vietnamese': 'vi',
-      'Dutch': 'nl', 'Swedish': 'sv', 'Polish': 'pl', 'Czech': 'cs',
-      'Romanian': 'ro', 'Greek': 'el', 'Hebrew': 'he', 'Ukrainian': 'uk',
-      'Hungarian': 'hu', 'Finnish': 'fi', 'Danish': 'da', 'Norwegian': 'no',
+      'English': 'en',
+      'Persian': 'fa',
+      'Farsi': 'fa',
+      'Arabic': 'ar',
+      'Chinese': 'zh-CN',
+      'Japanese': 'ja',
+      'Korean': 'ko',
+      'Spanish': 'es',
+      'French': 'fr',
+      'German': 'de',
+      'Italian': 'it',
+      'Portuguese': 'pt',
+      'Russian': 'ru',
+      'Turkish': 'tr',
+      'Hindi': 'hi',
+      'Urdu': 'ur',
+      'Bengali': 'bn',
+      'Indonesian': 'id',
+      'Thai': 'th',
+      'Vietnamese': 'vi',
+      'Dutch': 'nl',
+      'Swedish': 'sv',
+      'Polish': 'pl',
+      'Czech': 'cs',
+      'Romanian': 'ro',
+      'Greek': 'el',
+      'Hebrew': 'he',
+      'Ukrainian': 'uk',
+      'Hungarian': 'hu',
+      'Finnish': 'fi',
+      'Danish': 'da',
+      'Norwegian': 'no',
     };
     return map[lang] ?? lang.toLowerCase();
   }

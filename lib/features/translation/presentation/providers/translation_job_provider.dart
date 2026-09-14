@@ -1,8 +1,10 @@
 import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logger/logger.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../../core/debug/debug_log.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/storage/local_storage_service.dart';
@@ -16,7 +18,9 @@ import 'ai_providers_provider.dart';
 import '../../../../core/queue/translation_queue_service.dart';
 
 /// Provider for TranslationQueueService
-final translationQueueServiceProvider = Provider<TranslationQueueService>((ref) {
+final translationQueueServiceProvider = Provider<TranslationQueueService>((
+  ref,
+) {
   return TranslationQueueService();
 });
 
@@ -34,7 +38,9 @@ class TranslationQueueProgressState {
 }
 
 /// Provider that monitors TranslationQueueService and exposes visual progress.
-final translationQueueProgressProvider = Provider<TranslationQueueProgressState>((ref) {
+final translationQueueProgressProvider = Provider<TranslationQueueProgressState>((
+  ref,
+) {
   final queueService = ref.watch(translationQueueServiceProvider);
   final stats = queueService.getStats();
   final pending = stats['pending'] ?? 0;
@@ -52,7 +58,8 @@ final translationQueueProgressProvider = Provider<TranslationQueueProgressState>
   const int barLength = 10;
   int filled = (percent * barLength).round().clamp(0, barLength);
   int empty = barLength - filled;
-  String bar = '[${'█' * filled}${'░' * empty}] ${(percent * 100).toStringAsFixed(0)}%';
+  String bar =
+      '[${'█' * filled}${'░' * empty}] ${(percent * 100).toStringAsFixed(0)}%';
 
   String status = 'Idle';
   if (running > 0) {
@@ -82,11 +89,8 @@ class TranslationJobNotifier extends StateNotifier<TranslationJob?> {
   CancelToken? _cancelToken;
   bool _cancelled = false;
 
-  TranslationJobNotifier(
-    this._repository,
-    this._storage,
-    this._ref,
-  ) : super(null);
+  TranslationJobNotifier(this._repository, this._storage, this._ref)
+    : super(null);
 
   /// Start a new translation job for a text string.
   Future<void> start({
@@ -128,7 +132,9 @@ class TranslationJobNotifier extends StateNotifier<TranslationJob?> {
 
       if (provider == null) {
         dlog('JOB', '  ABORT: no provider');
-        _setFailed('No active AI provider configured. Please add an API key in Settings.');
+        _setFailed(
+          'No active AI provider configured. Please add an API key in Settings.',
+        );
         return;
       }
 
@@ -174,11 +180,18 @@ class TranslationJobNotifier extends StateNotifier<TranslationJob?> {
       // ── Step 5: Save to storage (with timeout) ──
       dlog('JOB', '  [step 5] saving job to storage...');
       try {
-        await _storage.saveJob(job)
-            .timeout(const Duration(seconds: 5), onTimeout: () {
-          dlog('JOB', '  [step 5] TIMEOUT after 5s — continuing without save');
-          throw TimeoutException('Storage save timed out');
-        });
+        await _storage
+            .saveJob(job)
+            .timeout(
+              const Duration(seconds: 5),
+              onTimeout: () {
+                dlog(
+                  'JOB',
+                  '  [step 5] TIMEOUT after 5s — continuing without save',
+                );
+                throw TimeoutException('Storage save timed out');
+              },
+            );
         dlog('JOB', '  [step 5] save OK');
       } catch (saveErr) {
         dlog('JOB', '  [step 5] save FAILED: $saveErr — continuing anyway');
@@ -204,7 +217,10 @@ class TranslationJobNotifier extends StateNotifier<TranslationJob?> {
         );
 
         try {
-          dlog('JOB', '  [chunk ${i + 1}] calling repository.translateChunk...');
+          dlog(
+            'JOB',
+            '  [chunk ${i + 1}] calling repository.translateChunk...',
+          );
           final translated = await _repository.translateChunk(
             text: chunks[i],
             sourceLanguage: sourceLanguage,
@@ -244,10 +260,16 @@ class TranslationJobNotifier extends StateNotifier<TranslationJob?> {
           dlog('JOB', '  *** chunk ${i + 1} EXCEPTION ***');
           dlog('JOB', '  type: ${e.runtimeType}');
           dlog('JOB', '  message: $errorMsg');
-          dlog('JOB', '  stack: ${stackTrace.toString().split('\n').take(5).join(' | ')}');
+          dlog(
+            'JOB',
+            '  stack: ${stackTrace.toString().split('\n').take(5).join(' | ')}',
+          );
 
-          _logger.e('Translation FAILED chunk ${i + 1}: $errorMsg',
-              error: e, stackTrace: stackTrace);
+          _logger.e(
+            'Translation FAILED chunk ${i + 1}: $errorMsg',
+            error: e,
+            stackTrace: stackTrace,
+          );
 
           _setFailed('Chunk ${i + 1} failed: $errorMsg');
           return;
@@ -266,16 +288,21 @@ class TranslationJobNotifier extends StateNotifier<TranslationJob?> {
       _storage.saveJob(completed).catchError((e) {
         dlog('JOB', '  saveJob completed failed: $e');
       });
-
     } catch (e, stackTrace) {
       // Top-level safety net: NO exception can escape from startTranslation.
       dlog('JOB', '=== UNHANDLED EXCEPTION in startTranslation ===');
       dlog('JOB', '  type: ${e.runtimeType}');
       dlog('JOB', '  error: $e');
-      dlog('JOB', '  stack: ${stackTrace.toString().split('\n').take(8).join('\n  ')}');
+      dlog(
+        'JOB',
+        '  stack: ${stackTrace.toString().split('\n').take(8).join('\n  ')}',
+      );
 
-      _logger.e('startTranslation unhandled error',
-          error: e, stackTrace: stackTrace);
+      _logger.e(
+        'startTranslation unhandled error',
+        error: e,
+        stackTrace: stackTrace,
+      );
 
       // Try to set Failed state so the UI is never stuck in Loading.
       try {
@@ -322,7 +349,10 @@ class TranslationJobNotifier extends StateNotifier<TranslationJob?> {
     dlog('JOB', 'cancel() called');
     _cancelled = true;
     _cancelToken?.cancel('Translation cancelled by user');
-    dlog('JOB', '  _cancelled=$_cancelled, token cancelled=${_cancelToken?.isCancelled}');
+    dlog(
+      'JOB',
+      '  _cancelled=$_cancelled, token cancelled=${_cancelToken?.isCancelled}',
+    );
   }
 
   String getTranslatedText() {
@@ -371,11 +401,11 @@ class TranslationJobNotifier extends StateNotifier<TranslationJob?> {
 
 final translationJobProvider =
     StateNotifierProvider<TranslationJobNotifier, TranslationJob?>((ref) {
-  final storage = ref.watch(localStorageServiceProvider);
-  final dataSource = TranslationDataSourceImpl();
-  final repository = TranslationRepository(dataSource);
-  return TranslationJobNotifier(repository, storage, ref);
-});
+      final storage = ref.watch(localStorageServiceProvider);
+      final dataSource = TranslationDataSourceImpl();
+      final repository = TranslationRepository(dataSource);
+      return TranslationJobNotifier(repository, storage, ref);
+    });
 
 /// Direct access to the translation repository for non-job operations (e.g. image OCR).
 final translationRepositoryProvider = Provider<TranslationRepository>((ref) {

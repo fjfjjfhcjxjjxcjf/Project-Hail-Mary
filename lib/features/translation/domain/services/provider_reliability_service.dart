@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:logger/logger.dart';
+
 import '../entities/ai_provider.dart';
 import 'provider_health_service.dart';
 import '../../data/sources/provider_data_source.dart';
@@ -62,7 +64,9 @@ class ProviderReliabilityService {
       }
     }
 
-    throw Exception('All providers failed. Please check your API keys and try again.');
+    throw Exception(
+      'All providers failed. Please check your API keys and try again.',
+    );
   }
 
   /// Translate with retry logic.
@@ -89,14 +93,18 @@ class ProviderReliabilityService {
           ),
         );
         stopwatch.stop();
-        _logger.d('Provider ${provider.name} translated in ${stopwatch.elapsedMilliseconds}ms');
+        _logger.d(
+          'Provider ${provider.name} translated in ${stopwatch.elapsedMilliseconds}ms',
+        );
         return result;
       } catch (e) {
         if (attempt == maxRetries) rethrow;
 
         // Exponential backoff
         final delay = Duration(seconds: attempt * 2);
-        _logger.d('Provider ${provider.name} attempt $attempt failed, retrying in ${delay.inSeconds}s...');
+        _logger.d(
+          'Provider ${provider.name} attempt $attempt failed, retrying in ${delay.inSeconds}s...',
+        );
         await Future.delayed(delay);
       }
     }

@@ -2,16 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Theme mode enum
-enum AppThemeMode {
-  light,
-  dark,
-  system,
-}
+enum AppThemeMode { light, dark, system }
 
 /// Theme service for managing app theme
 class ThemeService {
   static const String _themeModeKey = 'theme_mode';
-  
+
   /// Get current theme mode from storage
   AppThemeMode getThemeMode() {
     // In a real app, this would read from shared preferences or Hive
@@ -41,10 +37,7 @@ class ThemeService {
         seedColor: const Color(0xFF2196F3),
         brightness: Brightness.light,
       ),
-      appBarTheme: const AppBarTheme(
-        centerTitle: true,
-        elevation: 0,
-      ),
+      appBarTheme: const AppBarTheme(centerTitle: true, elevation: 0),
       cardTheme: const CardThemeData(
         elevation: 2,
         shape: RoundedRectangleBorder(
@@ -52,9 +45,7 @@ class ThemeService {
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         filled: true,
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -82,10 +73,7 @@ class ThemeService {
         seedColor: const Color(0xFF2196F3),
         brightness: Brightness.dark,
       ),
-      appBarTheme: const AppBarTheme(
-        centerTitle: true,
-        elevation: 0,
-      ),
+      appBarTheme: const AppBarTheme(centerTitle: true, elevation: 0),
       cardTheme: const CardThemeData(
         elevation: 2,
         shape: RoundedRectangleBorder(
@@ -93,9 +81,7 @@ class ThemeService {
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         filled: true,
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -120,12 +106,14 @@ class ThemeNotifier extends StateNotifier<AppThemeMode> {
   final ThemeService _themeService;
 
   ThemeNotifier(ThemeService themeService)
-      : _themeService = themeService,
-        super(themeService.getThemeMode()) {
+    : _themeService = themeService,
+      super(themeService.getThemeMode()) {
     _loadTheme();
   }
 
-  ThemeNotifier.defaults() : _themeService = ThemeService(), super(AppThemeMode.system) {
+  ThemeNotifier.defaults()
+    : _themeService = ThemeService(),
+      super(AppThemeMode.system) {
     _loadTheme();
   }
 
@@ -139,8 +127,8 @@ class ThemeNotifier extends StateNotifier<AppThemeMode> {
   }
 
   Future<void> toggleTheme() async {
-    final newMode = state == AppThemeMode.dark 
-        ? AppThemeMode.light 
+    final newMode = state == AppThemeMode.dark
+        ? AppThemeMode.light
         : AppThemeMode.dark;
     await setThemeMode(newMode);
   }
@@ -155,7 +143,7 @@ final themeModeProvider = StateNotifierProvider<ThemeNotifier, AppThemeMode>(
 final themeDataProvider = Provider<ThemeData>((ref) {
   final themeMode = ref.watch(themeModeProvider);
   final themeService = ThemeService();
-  
+
   switch (themeMode) {
     case AppThemeMode.dark:
       return themeService.getDarkTheme();

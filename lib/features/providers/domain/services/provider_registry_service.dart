@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:logger/logger.dart';
+
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../entities/provider_registry.dart';
 
@@ -36,8 +38,11 @@ class ProviderRegistryService {
     }
 
     // Validate model name if specified
-    if (provider.selectedModel.isNotEmpty && !provider.models.contains(provider.selectedModel)) {
-      _logger.w('Selected model not in models list for provider ${provider.name}');
+    if (provider.selectedModel.isNotEmpty &&
+        !provider.models.contains(provider.selectedModel)) {
+      _logger.w(
+        'Selected model not in models list for provider ${provider.name}',
+      );
       return false;
     }
 
@@ -48,7 +53,7 @@ class ProviderRegistryService {
   bool isProviderAvailable(AiProvider provider) {
     // Free providers are always available
     if (provider.isFreeTier) return true;
-    
+
     // Custom providers without API key are not available
     if (provider.type == ProviderType.custom && provider.apiKey.isEmpty) {
       return false;
@@ -79,7 +84,10 @@ class ProviderRegistryService {
   }
 
   /// Update provider in registry
-  ProviderRegistry updateProvider(ProviderRegistry registry, AiProvider provider) {
+  ProviderRegistry updateProvider(
+    ProviderRegistry registry,
+    AiProvider provider,
+  ) {
     if (!validateProvider(provider)) {
       throw Exception('Invalid provider configuration');
     }
@@ -90,12 +98,17 @@ class ProviderRegistryService {
 
     _logger.i('Updating provider: ${provider.name} (${provider.type})');
     return ProviderRegistry(
-      providers: registry.providers.map((p) => p.id == provider.id ? provider : p).toList(),
+      providers: registry.providers
+          .map((p) => p.id == provider.id ? provider : p)
+          .toList(),
     );
   }
 
   /// Remove provider from registry
-  ProviderRegistry removeProvider(ProviderRegistry registry, String providerId) {
+  ProviderRegistry removeProvider(
+    ProviderRegistry registry,
+    String providerId,
+  ) {
     if (!registry.hasProvider(providerId)) {
       throw Exception('Provider $providerId not found');
     }
@@ -107,21 +120,32 @@ class ProviderRegistryService {
   }
 
   /// Toggle provider active status
-  ProviderRegistry toggleProviderActive(ProviderRegistry registry, String providerId) {
+  ProviderRegistry toggleProviderActive(
+    ProviderRegistry registry,
+    String providerId,
+  ) {
     final provider = registry.getProvider(providerId);
     if (provider == null) {
       throw Exception('Provider $providerId not found');
     }
 
-    _logger.i('Toggling provider ${provider.name} to active: ${!provider.isActive}');
+    _logger.i(
+      'Toggling provider ${provider.name} to active: ${!provider.isActive}',
+    );
     final updated = provider.copyWith(isActive: !provider.isActive);
     return ProviderRegistry(
-      providers: registry.providers.map((p) => p.id == providerId ? updated : p).toList(),
+      providers: registry.providers
+          .map((p) => p.id == providerId ? updated : p)
+          .toList(),
     );
   }
 
   /// Update provider API key
-  ProviderRegistry updateProviderApiKey(ProviderRegistry registry, String providerId, String apiKey) {
+  ProviderRegistry updateProviderApiKey(
+    ProviderRegistry registry,
+    String providerId,
+    String apiKey,
+  ) {
     final provider = registry.getProvider(providerId);
     if (provider == null) {
       throw Exception('Provider $providerId not found');
@@ -130,25 +154,35 @@ class ProviderRegistryService {
     _logger.i('Updating API key for provider: ${provider.name}');
     final updated = provider.copyWith(apiKey: apiKey);
     return ProviderRegistry(
-      providers: registry.providers.map((p) => p.id == providerId ? updated : p).toList(),
+      providers: registry.providers
+          .map((p) => p.id == providerId ? updated : p)
+          .toList(),
     );
   }
 
   /// Update provider selected model
-  ProviderRegistry updateProviderModel(ProviderRegistry registry, String providerId, String model) {
+  ProviderRegistry updateProviderModel(
+    ProviderRegistry registry,
+    String providerId,
+    String model,
+  ) {
     final provider = registry.getProvider(providerId);
     if (provider == null) {
       throw Exception('Provider $providerId not found');
     }
 
     if (!provider.models.contains(model)) {
-      throw Exception('Model $model not available for provider ${provider.name}');
+      throw Exception(
+        'Model $model not available for provider ${provider.name}',
+      );
     }
 
     _logger.i('Updating model for provider ${provider.name} to: $model');
     final updated = provider.copyWith(selectedModel: model);
     return ProviderRegistry(
-      providers: registry.providers.map((p) => p.id == providerId ? updated : p).toList(),
+      providers: registry.providers
+          .map((p) => p.id == providerId ? updated : p)
+          .toList(),
     );
   }
 
@@ -158,7 +192,9 @@ class ProviderRegistryService {
     final active = registry.providers.where((p) => p.isActive).length;
     final available = getAvailableProviders(registry).length;
     final freeProviders = registry.providers.where((p) => p.isFreeTier).length;
-    final customProviders = registry.providers.where((p) => p.type == ProviderType.custom).length;
+    final customProviders = registry.providers
+        .where((p) => p.type == ProviderType.custom)
+        .length;
 
     return {
       'total': total,

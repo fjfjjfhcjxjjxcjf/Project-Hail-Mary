@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/library_widgets.dart';
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
@@ -83,10 +84,23 @@ class SettingsScreen extends ConsumerWidget {
             child: Column(
               children: [
                 SwitchListTile(
-                  title: Text('Auto OCR', style: AppTheme.bodyStyle(size: 14, color: AppTheme.textDark)),
-                  subtitle: Text('Automatically run OCR on scanned pages', style: AppTheme.captionStyle(size: 11, color: AppTheme.textSecondary)),
+                  title: Text(
+                    'Auto OCR',
+                    style: AppTheme.bodyStyle(
+                      size: 14,
+                      color: AppTheme.textDark,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Automatically run OCR on scanned pages',
+                    style: AppTheme.captionStyle(
+                      size: 11,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
                   value: settings.autoOcr,
-                  onChanged: (v) => ref.read(settingsProvider.notifier).toggleAutoSave(v),
+                  onChanged: (v) =>
+                      ref.read(settingsProvider.notifier).toggleAutoSave(v),
                   activeColor: AppTheme.accent,
                 ),
               ],
@@ -118,14 +132,30 @@ class SettingsScreen extends ConsumerWidget {
           Center(
             child: Column(
               children: [
-                Icon(Icons.auto_stories, size: 32, color: AppTheme.brass.withOpacity(0.6)),
+                Icon(
+                  Icons.auto_stories,
+                  size: 32,
+                  color: AppTheme.brass.withOpacity(0.6),
+                ),
                 const SizedBox(height: 8),
-                Text('Holkimanyus', style: AppTheme.headingStyle(size: 18, color: AppTheme.brass)),
-                Text('v6.13.0', style: AppTheme.captionStyle(size: 12, color: AppTheme.textSecondary)),
+                Text(
+                  'Holkimanyus',
+                  style: AppTheme.headingStyle(size: 18, color: AppTheme.brass),
+                ),
+                Text(
+                  'v6.13.0',
+                  style: AppTheme.captionStyle(
+                    size: 12,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
                 const SizedBox(height: 4),
                 Text(
                   'Your Private Library',
-                  style: AppTheme.captionStyle(size: 11, color: AppTheme.textSecondary),
+                  style: AppTheme.captionStyle(
+                    size: 11,
+                    color: AppTheme.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -137,7 +167,14 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   void _showProfilePicker(BuildContext context, WidgetRef ref) {
-    final profiles = ['casual', 'balanced', 'formal', 'academic', 'literary', 'manga'];
+    final profiles = [
+      'casual',
+      'balanced',
+      'formal',
+      'academic',
+      'literary',
+      'manga',
+    ];
     showModalBottomSheet(
       context: context,
       backgroundColor: AppTheme.parchment,
@@ -149,17 +186,34 @@ class SettingsScreen extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(height: 12),
-            Container(width: 40, height: 4, decoration: BoxDecoration(color: AppTheme.leatherLight, borderRadius: BorderRadius.circular(2))),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppTheme.leatherLight,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
             const SizedBox(height: 16),
-            Text('Translation Profile', style: AppTheme.titleStyle(size: 18, color: AppTheme.textDark)),
+            Text(
+              'Translation Profile',
+              style: AppTheme.titleStyle(size: 18, color: AppTheme.textDark),
+            ),
             const SizedBox(height: 8),
-            ...profiles.map((p) => ListTile(
-              title: Text(p.toUpperCase(), style: AppTheme.bodyStyle(size: 14, color: AppTheme.textDark)),
-              onTap: () {
-                ref.read(settingsProvider.notifier).updateTranslationProfile(p);
-                Navigator.pop(ctx);
-              },
-            )),
+            ...profiles.map(
+              (p) => ListTile(
+                title: Text(
+                  p.toUpperCase(),
+                  style: AppTheme.bodyStyle(size: 14, color: AppTheme.textDark),
+                ),
+                onTap: () {
+                  ref
+                      .read(settingsProvider.notifier)
+                      .updateTranslationProfile(p);
+                  Navigator.pop(ctx);
+                },
+              ),
+            ),
           ],
         ),
       ),
@@ -178,26 +232,46 @@ class SettingsScreen extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(height: 12),
-            Container(width: 40, height: 4, decoration: BoxDecoration(color: AppTheme.leatherLight, borderRadius: BorderRadius.circular(2))),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppTheme.leatherLight,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
             const SizedBox(height: 16),
-            Text('Theme', style: AppTheme.titleStyle(size: 18, color: AppTheme.textDark)),
-            ...AppThemeMode.values.map((m) => ListTile(
-              title: Text(m.name.toUpperCase(), style: AppTheme.bodyStyle(size: 14, color: AppTheme.textDark)),
-              onTap: () {
-                ref.read(settingsProvider.notifier).updateTheme(m);
-                Navigator.pop(ctx);
-              },
-            )),
+            Text(
+              'Theme',
+              style: AppTheme.titleStyle(size: 18, color: AppTheme.textDark),
+            ),
+            ...AppThemeMode.values.map(
+              (m) => ListTile(
+                title: Text(
+                  m.name.toUpperCase(),
+                  style: AppTheme.bodyStyle(size: 14, color: AppTheme.textDark),
+                ),
+                onTap: () {
+                  ref.read(settingsProvider.notifier).updateTheme(m);
+                  Navigator.pop(ctx);
+                },
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
-
-
   void _showFontPicker(BuildContext context, WidgetRef ref) {
-    final fonts = ['NotoSans', 'NotoSerif', 'OpenSans', 'Roboto', 'Lato', 'ComicNeue'];
+    final fonts = [
+      'NotoSans',
+      'NotoSerif',
+      'OpenSans',
+      'Roboto',
+      'Lato',
+      'ComicNeue',
+    ];
     showModalBottomSheet(
       context: context,
       backgroundColor: AppTheme.parchment,
@@ -209,16 +283,31 @@ class SettingsScreen extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(height: 12),
-            Container(width: 40, height: 4, decoration: BoxDecoration(color: AppTheme.leatherLight, borderRadius: BorderRadius.circular(2))),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppTheme.leatherLight,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
             const SizedBox(height: 16),
-            Text('Manga Font', style: AppTheme.titleStyle(size: 18, color: AppTheme.textDark)),
-            ...fonts.map((f) => ListTile(
-              title: Text(f, style: AppTheme.bodyStyle(size: 14, color: AppTheme.textDark)),
-              onTap: () {
-                ref.read(settingsProvider.notifier).updateMangaFont(f);
-                Navigator.pop(ctx);
-              },
-            )),
+            Text(
+              'Manga Font',
+              style: AppTheme.titleStyle(size: 18, color: AppTheme.textDark),
+            ),
+            ...fonts.map(
+              (f) => ListTile(
+                title: Text(
+                  f,
+                  style: AppTheme.bodyStyle(size: 14, color: AppTheme.textDark),
+                ),
+                onTap: () {
+                  ref.read(settingsProvider.notifier).updateMangaFont(f);
+                  Navigator.pop(ctx);
+                },
+              ),
+            ),
           ],
         ),
       ),
@@ -260,9 +349,19 @@ class _SettingsTile extends StatelessWidget {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       leading: Icon(icon, color: AppTheme.accent, size: 22),
-      title: Text(title, style: AppTheme.bodyStyle(size: 14, color: AppTheme.textDark)),
-      subtitle: Text(subtitle, style: AppTheme.captionStyle(size: 11, color: AppTheme.textSecondary)),
-      trailing: const Icon(Icons.chevron_right, color: AppTheme.leatherLight, size: 20),
+      title: Text(
+        title,
+        style: AppTheme.bodyStyle(size: 14, color: AppTheme.textDark),
+      ),
+      subtitle: Text(
+        subtitle,
+        style: AppTheme.captionStyle(size: 11, color: AppTheme.textSecondary),
+      ),
+      trailing: const Icon(
+        Icons.chevron_right,
+        color: AppTheme.leatherLight,
+        size: 20,
+      ),
       onTap: onTap,
     );
   }

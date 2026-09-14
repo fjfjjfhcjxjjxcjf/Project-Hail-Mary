@@ -5,7 +5,7 @@ class TranslationContextManager {
 
   // Long-term memory: A highly compressed running summary of the story
   String _runningSummary = '';
-  
+
   // Track chunk count to trigger summary updates
   int _chunksProcessedSinceLastSummary = 0;
   final int _summaryUpdateInterval = 20; // Update summary every 20 chunks
@@ -18,7 +18,8 @@ class TranslationContextManager {
     _chunksProcessedSinceLastSummary++;
   }
 
-  bool get needsSummaryUpdate => _chunksProcessedSinceLastSummary >= _summaryUpdateInterval;
+  bool get needsSummaryUpdate =>
+      _chunksProcessedSinceLastSummary >= _summaryUpdateInterval;
 
   void updateRunningSummary(String newSummary) {
     _runningSummary = newSummary;
@@ -27,7 +28,7 @@ class TranslationContextManager {
 
   String buildContextPrompt() {
     final buffer = StringBuffer();
-    
+
     if (_runningSummary.isNotEmpty) {
       buffer.writeln('\n--- Story Context (Up to this point) ---');
       buffer.writeln(_runningSummary);
@@ -40,7 +41,7 @@ class TranslationContextManager {
 
     return buffer.toString();
   }
-  
+
   void clear() {
     _recentTranslatedChunks.clear();
     _runningSummary = '';

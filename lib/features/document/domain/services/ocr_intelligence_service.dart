@@ -1,5 +1,7 @@
 import 'dart:typed_data';
+
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+
 import '../entities/document_block.dart';
 
 /// OCR Intelligence Service (Vol VII).
@@ -18,17 +20,19 @@ class OcrIntelligenceService {
     for (final block in recognizedText.blocks) {
       final rect = block.boundingBox;
       if (rect == null) continue;
-      blocks.add(DocumentBlock(
-        id: 'block-${blocks.length}',
-        type: BlockType.paragraph,
-        text: block.text,
-        boundingBox: BoundingBox(
-          x: rect.left,
-          y: rect.top,
-          width: rect.width,
-          height: rect.height,
+      blocks.add(
+        DocumentBlock(
+          id: 'block-${blocks.length}',
+          type: BlockType.paragraph,
+          text: block.text,
+          boundingBox: BoundingBox(
+            x: rect.left,
+            y: rect.top,
+            width: rect.width,
+            height: rect.height,
+          ),
         ),
-      ));
+      );
     }
 
     return OcrResult(

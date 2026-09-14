@@ -88,9 +88,6 @@ class PluginManager {
       byType[plugin.type.name] = (byType[plugin.type.name] ?? 0) + 1;
     }
 
-    return {
-      'totalPlugins': _plugins.length,
-      'byType': byType,
-    };
+    return {'totalPlugins': _plugins.length, 'byType': byType};
   }
 }

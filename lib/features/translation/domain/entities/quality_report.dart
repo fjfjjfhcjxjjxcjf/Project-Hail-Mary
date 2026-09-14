@@ -3,7 +3,13 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'quality_report.freezed.dart';
 part 'quality_report.g.dart';
 
-enum QualityCheckType { aiReview, aiEdit, aiProofread, consistencyCheck, overall }
+enum QualityCheckType {
+  aiReview,
+  aiEdit,
+  aiProofread,
+  consistencyCheck,
+  overall,
+}
 
 @freezed
 class QualityReport with _$QualityReport {
@@ -17,7 +23,8 @@ class QualityReport with _$QualityReport {
     required DateTime createdAt,
   }) = _QualityReport;
 
-  factory QualityReport.fromJson(Map<String, dynamic> json) => _$QualityReportFromJson(json);
+  factory QualityReport.fromJson(Map<String, dynamic> json) =>
+      _$QualityReportFromJson(json);
 }
 
 @freezed
@@ -29,7 +36,8 @@ class QualityCheck with _$QualityCheck {
     @Default(0) int issueCount,
   }) = _QualityCheck;
 
-  factory QualityCheck.fromJson(Map<String, dynamic> json) => _$QualityCheckFromJson(json);
+  factory QualityCheck.fromJson(Map<String, dynamic> json) =>
+      _$QualityCheckFromJson(json);
 }
 
 enum IssueSeverity { low, medium, high, critical }
@@ -44,5 +52,6 @@ class QualityIssue with _$QualityIssue {
     @Default('') String context,
   }) = _QualityIssue;
 
-  factory QualityIssue.fromJson(Map<String, dynamic> json) => _$QualityIssueFromJson(json);
+  factory QualityIssue.fromJson(Map<String, dynamic> json) =>
+      _$QualityIssueFromJson(json);
 }

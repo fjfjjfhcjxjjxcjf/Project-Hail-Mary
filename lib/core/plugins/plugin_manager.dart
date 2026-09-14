@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+
 import '../storage/local_storage_service.dart';
 import '../providers/storage_provider.dart';
 import 'plugin_manifest.dart';
@@ -19,7 +20,10 @@ class PluginManager {
   }
 
   List<PluginManifest> getActive() {
-    return _storage.getPlugins().where((p) => p.status == PluginStatus.active).toList();
+    return _storage
+        .getPlugins()
+        .where((p) => p.status == PluginStatus.active)
+        .toList();
   }
 
   Future<void> install(PluginManifest plugin) async {

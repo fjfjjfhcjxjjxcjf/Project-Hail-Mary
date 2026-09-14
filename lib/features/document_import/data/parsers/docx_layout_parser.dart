@@ -1,8 +1,10 @@
 import 'dart:io';
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
+
 import '../../domain/entities/document_element.dart';
 import '../../domain/entities/layout_parser.dart';
 
@@ -40,7 +42,9 @@ class DocxLayoutParser implements LayoutParser {
     // Find relationship mappings (rId -> media path)
     final relsMap = <String, String>{};
     try {
-      final relsFile = archive.firstWhere((f) => f.name == 'word/_rels/document.xml.rels');
+      final relsFile = archive.firstWhere(
+        (f) => f.name == 'word/_rels/document.xml.rels',
+      );
       final relsXml = utf8.decode(relsFile.content as List<int>);
       final relsDoc = XmlDocument.parse(relsXml);
       for (final rel in relsDoc.findAllElements('Relationship')) {
@@ -81,11 +85,13 @@ class DocxLayoutParser implements LayoutParser {
         rowIdx++;
       }
       if (rows.isNotEmpty) {
-        elements.add(DocumentElement.tableBlock(
-          rows: rows,
-          y: currentY,
-          label: DocItemLabel.table,
-        ));
+        elements.add(
+          DocumentElement.tableBlock(
+            rows: rows,
+            y: currentY,
+            label: DocItemLabel.table,
+          ),
+        );
         currentY += rows.length * 24.0;
       }
     }
@@ -118,13 +124,15 @@ class DocxLayoutParser implements LayoutParser {
           final fontSize = _parseFontSize(rPr);
           final fontFamily = _parseFontFamily(rPr);
 
-          runs.add(_TextRun(
-            text: text,
-            bold: bold,
-            italic: italic,
-            fontSize: fontSize,
-            fontFamily: fontFamily,
-          ));
+          runs.add(
+            _TextRun(
+              text: text,
+              bold: bold,
+              italic: italic,
+              fontSize: fontSize,
+              fontFamily: fontFamily,
+            ),
+          );
         }
       }
 
@@ -137,7 +145,9 @@ class DocxLayoutParser implements LayoutParser {
 
           // Try to extract cx/cy from wp:extent in DrawingML
           try {
-            final extent = drawingElement?.findAllElements('wp:extent').firstOrNull;
+            final extent = drawingElement
+                ?.findAllElements('wp:extent')
+                .firstOrNull;
             if (extent != null) {
               // EMU (English Metric Units) to points: 1 pt = 12700 EMU
               final cx = int.tryParse(extent.getAttribute('cx') ?? '') ?? 0;
@@ -147,20 +157,24 @@ class DocxLayoutParser implements LayoutParser {
             }
           } catch (_) {}
 
-          final mimeType = mediaPath.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+          final mimeType = mediaPath.toLowerCase().endsWith('.png')
+              ? 'image/png'
+              : 'image/jpeg';
 
-          elements.add(DocumentElement.imageBlock(
-            imageBytes: mediaFiles[mediaPath]!,
-            x: 0,
-            y: currentY,
-            width: imgWidth,
-            height: imgHeight,
-            mimeType: mimeType,
-            altText: mediaPath.split('/').last,
-            label: DocItemLabel.picture,
-            selfRef: '#/images/${elements.whereType<ImageBlock>().length}',
-            readingOrder: _readingOrder++,
-          ));
+          elements.add(
+            DocumentElement.imageBlock(
+              imageBytes: mediaFiles[mediaPath]!,
+              x: 0,
+              y: currentY,
+              width: imgWidth,
+              height: imgHeight,
+              mimeType: mimeType,
+              altText: mediaPath.split('/').last,
+              label: DocItemLabel.picture,
+              selfRef: '#/images/${elements.whereType<ImageBlock>().length}',
+              readingOrder: _readingOrder++,
+            ),
+          );
           currentY += imgHeight + 10;
         }
       } else if (runs.isNotEmpty) {
@@ -173,34 +187,42 @@ class DocxLayoutParser implements LayoutParser {
 
         // Check paragraph alignment
         final pPr = paragraph.findAllElements('w:pPr').firstOrNull;
-        final jc = pPr?.findAllElements('w:jc').firstOrNull?.getAttribute('w:val') ?? 'left';
+        final jc =
+            pPr?.findAllElements('w:jc').firstOrNull?.getAttribute('w:val') ??
+            'left';
 
-        final label = fontSize >= 16 ? DocItemLabel.sectionHeader : DocItemLabel.text;
+        final label = fontSize >= 16
+            ? DocItemLabel.sectionHeader
+            : DocItemLabel.text;
 
-        elements.add(DocumentElement.textBlock(
-          text: text,
-          x: jc == 'center' ? 100 : 0,
-          y: currentY,
-          width: 400,
-          height: 20,
-          fontSize: fontSize,
-          fontWeight: isBold ? 'bold' : 'normal',
-          fontStyle: isItalic ? 'italic' : 'normal',
-          fontFamily: fontFamily,
-          label: label,
-          selfRef: '#/texts/${elements.length}',
-          readingOrder: _readingOrder++,
-        ));
+        elements.add(
+          DocumentElement.textBlock(
+            text: text,
+            x: jc == 'center' ? 100 : 0,
+            y: currentY,
+            width: 400,
+            height: 20,
+            fontSize: fontSize,
+            fontWeight: isBold ? 'bold' : 'normal',
+            fontStyle: isItalic ? 'italic' : 'normal',
+            fontFamily: fontFamily,
+            label: label,
+            selfRef: '#/texts/${elements.length}',
+            readingOrder: _readingOrder++,
+          ),
+        );
         currentY += 24;
       }
     }
 
-    pages.add(PageLayout(
-      pageNumber: 1,
-      elements: elements,
-      pageWidth: 612,
-      pageHeight: currentY + 100,
-    ));
+    pages.add(
+      PageLayout(
+        pageNumber: 1,
+        elements: elements,
+        pageWidth: 612,
+        pageHeight: currentY + 100,
+      ),
+    );
 
     return DocumentLayout(
       pages: pages,

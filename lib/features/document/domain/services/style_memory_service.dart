@@ -1,4 +1,5 @@
 import 'package:logger/logger.dart';
+
 import '../entities/style.dart';
 import '../entities/document_analysis.dart';
 
@@ -45,7 +46,8 @@ class StyleMemoryService {
     }
 
     // Add indicators
-    if (scores['manga']! > 0.3) indicators.add('Contains dialogue-heavy content');
+    if (scores['manga']! > 0.3)
+      indicators.add('Contains dialogue-heavy content');
     if (scores['formal']! > 0.5) indicators.add('Formal register detected');
     if (scores['casual']! > 0.5) indicators.add('Casual language detected');
     if (scores['literary']! > 0.5) indicators.add('Literary prose detected');
@@ -69,34 +71,57 @@ class StyleMemoryService {
       detectedAt: DateTime.now(),
     );
 
-    _logger.i('Detected style: $primaryStyle (confidence: ${maxScore.toStringAsFixed(2)})');
+    _logger.i(
+      'Detected style: $primaryStyle (confidence: ${maxScore.toStringAsFixed(2)})',
+    );
     return result;
   }
 
   WritingStyle _mapStringToStyle(String style) {
     switch (style) {
-      case 'formal': return WritingStyle.formal;
-      case 'casual': return WritingStyle.casual;
-      case 'literary': return WritingStyle.literary;
-      case 'manga': return WritingStyle.manga;
-      case 'comedy': return WritingStyle.comedy;
-      case 'horror': return WritingStyle.horror;
-      case 'sciFi': return WritingStyle.sciFi;
-      case 'darkFantasy': return WritingStyle.darkFantasy;
-      default: return WritingStyle.auto;
+      case 'formal':
+        return WritingStyle.formal;
+      case 'casual':
+        return WritingStyle.casual;
+      case 'literary':
+        return WritingStyle.literary;
+      case 'manga':
+        return WritingStyle.manga;
+      case 'comedy':
+        return WritingStyle.comedy;
+      case 'horror':
+        return WritingStyle.horror;
+      case 'sciFi':
+        return WritingStyle.sciFi;
+      case 'darkFantasy':
+        return WritingStyle.darkFantasy;
+      default:
+        return WritingStyle.auto;
     }
   }
 
   double _scoreFormal(String text) {
     int score = 0;
-    final formalIndicators = ['furthermore', 'consequently', 'therefore', 'nevertheless', 'moreover', 'henceforth', 'accordingly', 'whereas'];
+    final formalIndicators = [
+      'furthermore',
+      'consequently',
+      'therefore',
+      'nevertheless',
+      'moreover',
+      'henceforth',
+      'accordingly',
+      'whereas',
+    ];
     for (final indicator in formalIndicators) {
       if (text.toLowerCase().contains(indicator)) score++;
     }
     // Check sentence length (formal tends to have longer sentences)
     final sentences = text.split(RegExp(r'[.!?]+'));
     final avgLength = sentences.isNotEmpty
-        ? sentences.map((s) => s.split(RegExp(r'\s+')).length).reduce((a, b) => a + b) / sentences.length
+        ? sentences
+                  .map((s) => s.split(RegExp(r'\s+')).length)
+                  .reduce((a, b) => a + b) /
+              sentences.length
         : 0;
     if (avgLength > 15) score += 2;
     return (score / 8).clamp(0.0, 1.0);
@@ -104,14 +129,28 @@ class StyleMemoryService {
 
   double _scoreCasual(String text) {
     int score = 0;
-    final casualIndicators = ['gonna', 'wanna', 'hey', 'yeah', 'nah', 'dude', 'lol', 'omg', 'btw', 'tbh'];
+    final casualIndicators = [
+      'gonna',
+      'wanna',
+      'hey',
+      'yeah',
+      'nah',
+      'dude',
+      'lol',
+      'omg',
+      'btw',
+      'tbh',
+    ];
     for (final indicator in casualIndicators) {
       if (text.toLowerCase().contains(indicator)) score++;
     }
     // Short sentences suggest casual
     final sentences = text.split(RegExp(r'[.!?]+'));
     final avgLength = sentences.isNotEmpty
-        ? sentences.map((s) => s.split(RegExp(r'\s+')).length).reduce((a, b) => a + b) / sentences.length
+        ? sentences
+                  .map((s) => s.split(RegExp(r'\s+')).length)
+                  .reduce((a, b) => a + b) /
+              sentences.length
         : 0;
     if (avgLength < 10) score += 2;
     return (score / 8).clamp(0.0, 1.0);
@@ -119,7 +158,16 @@ class StyleMemoryService {
 
   double _scoreLiterary(String text) {
     int score = 0;
-    final literaryIndicators = ['whispered', 'murmured', 'gazed', 'sighed', 'trembled', 'glistened', 'enchanting', 'melancholy'];
+    final literaryIndicators = [
+      'whispered',
+      'murmured',
+      'gazed',
+      'sighed',
+      'trembled',
+      'glistened',
+      'enchanting',
+      'melancholy',
+    ];
     for (final indicator in literaryIndicators) {
       if (text.toLowerCase().contains(indicator)) score++;
     }
@@ -139,7 +187,15 @@ class StyleMemoryService {
 
   double _scoreComedy(String text) {
     int score = 0;
-    final comedyIndicators = ['laughed', 'chuckled', 'grinned', 'snickered', 'hilarious', 'funny', 'joke'];
+    final comedyIndicators = [
+      'laughed',
+      'chuckled',
+      'grinned',
+      'snickered',
+      'hilarious',
+      'funny',
+      'joke',
+    ];
     for (final indicator in comedyIndicators) {
       if (text.toLowerCase().contains(indicator)) score++;
     }
@@ -148,7 +204,17 @@ class StyleMemoryService {
 
   double _scoreHorror(String text) {
     int score = 0;
-    final horrorIndicators = ['darkness', 'shadow', 'screamed', 'blood', 'horror', 'terrified', 'monster', 'ghost', 'dead'];
+    final horrorIndicators = [
+      'darkness',
+      'shadow',
+      'screamed',
+      'blood',
+      'horror',
+      'terrified',
+      'monster',
+      'ghost',
+      'dead',
+    ];
     for (final indicator in horrorIndicators) {
       if (text.toLowerCase().contains(indicator)) score++;
     }
@@ -157,7 +223,17 @@ class StyleMemoryService {
 
   double _scoreSciFi(String text) {
     int score = 0;
-    final sciFiIndicators = ['spaceship', 'alien', 'android', 'laser', 'planet', 'galaxy', 'cyber', 'robot', 'quantum'];
+    final sciFiIndicators = [
+      'spaceship',
+      'alien',
+      'android',
+      'laser',
+      'planet',
+      'galaxy',
+      'cyber',
+      'robot',
+      'quantum',
+    ];
     for (final indicator in sciFiIndicators) {
       if (text.toLowerCase().contains(indicator)) score++;
     }
@@ -166,7 +242,17 @@ class StyleMemoryService {
 
   double _scoreDarkFantasy(String text) {
     int score = 0;
-    final darkIndicators = ['dark', 'shadow', 'curse', 'death', 'evil', 'demon', 'wraith', 'doom', 'corruption'];
+    final darkIndicators = [
+      'dark',
+      'shadow',
+      'curse',
+      'death',
+      'evil',
+      'demon',
+      'wraith',
+      'doom',
+      'corruption',
+    ];
     for (final indicator in darkIndicators) {
       if (text.toLowerCase().contains(indicator)) score++;
     }

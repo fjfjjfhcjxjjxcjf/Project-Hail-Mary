@@ -1,4 +1,5 @@
 import 'package:logger/logger.dart';
+
 import '../entities/document_block.dart';
 import '../entities/document_analysis.dart';
 
@@ -64,14 +65,17 @@ class OfflineWorkflowService {
   }
 
   /// Get pending jobs.
-  List<QueuedJob> get pendingJobs => _queue.where((j) => !j.isCompleted).toList();
+  List<QueuedJob> get pendingJobs =>
+      _queue.where((j) => !j.isCompleted).toList();
 
   /// Get completed jobs.
-  List<QueuedJob> get completedJobs => _queue.where((j) => j.isCompleted).toList();
+  List<QueuedJob> get completedJobs =>
+      _queue.where((j) => j.isCompleted).toList();
 
   /// Process queued jobs (when online).
   Future<List<QueuedJob>> processQueue({
-    required Future<String> Function(String text, String source, String target) translator,
+    required Future<String> Function(String text, String source, String target)
+    translator,
   }) async {
     if (!_isOnline) {
       _logger.w('Cannot process queue while offline');
@@ -85,7 +89,11 @@ class OfflineWorkflowService {
 
     for (final job in pending) {
       try {
-        final result = await translator(job.text, job.sourceLanguage, job.targetLanguage);
+        final result = await translator(
+          job.text,
+          job.sourceLanguage,
+          job.targetLanguage,
+        );
 
         final updatedJob = QueuedJob(
           id: job.id,

@@ -1,17 +1,21 @@
 import 'dart:async';
+
 import 'package:logger/logger.dart';
+
 import 'dart:io';
+
 import 'package:path_provider/path_provider.dart';
 import 'package:crypto/crypto.dart';
+
 import 'dart:convert';
 
 /// Service for caching translation results to avoid redundant API calls
 class CachingService {
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
-  
+
   static const String _cacheDirName = 'translation_cache';
   static const Duration _defaultTTL = Duration(hours: 24);
-  
+
   final Map<String, _CacheEntry> _memoryCache = {};
   Directory? _cacheDirectory;
 
@@ -70,7 +74,7 @@ class CachingService {
           final content = await file.readAsString();
           final data = jsonDecode(content) as Map<String, dynamic>;
           final entry = _CacheEntry.fromJson(data);
-          
+
           if (!entry.isExpired) {
             // Restore to memory cache
             _memoryCache[key] = entry;
@@ -153,10 +157,10 @@ class CachingService {
 
   /// Get cache statistics
   Map<String, dynamic> getStats() {
-    final diskSize = _cacheDirectory != null 
+    final diskSize = _cacheDirectory != null
         ? _calculateDirectorySize(_cacheDirectory!)
         : 0;
-    
+
     return {
       'memoryEntries': _memoryCache.length,
       'diskSizeBytes': diskSize,

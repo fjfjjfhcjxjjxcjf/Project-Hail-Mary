@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:hive/hive.dart';
 import 'package:uuid/uuid.dart';
+
 import '../entities/document_analysis.dart';
 
 final _uuid = Uuid();
@@ -43,20 +45,25 @@ class TranslationProject {
     'updatedAt': updatedAt.toIso8601String(),
   };
 
-  factory TranslationProject.fromJson(Map<String, dynamic> json) => TranslationProject(
-    id: json['id'] ?? '',
-    name: json['name'] ?? '',
-    filePath: json['filePath'] ?? '',
-    sourceLanguage: json['sourceLanguage'] ?? '',
-    targetLanguage: json['targetLanguage'] ?? '',
-    status: ProjectStatus.values.firstWhere(
-      (s) => s.name == json['status'],
-      orElse: () => ProjectStatus.created,
-    ),
-    progress: (json['progress'] as num?)?.toDouble() ?? 0.0,
-    createdAt: DateTime.parse(json['createdAt'] ?? DateTime.now().toIso8601String()),
-    updatedAt: DateTime.parse(json['updatedAt'] ?? DateTime.now().toIso8601String()),
-  );
+  factory TranslationProject.fromJson(Map<String, dynamic> json) =>
+      TranslationProject(
+        id: json['id'] ?? '',
+        name: json['name'] ?? '',
+        filePath: json['filePath'] ?? '',
+        sourceLanguage: json['sourceLanguage'] ?? '',
+        targetLanguage: json['targetLanguage'] ?? '',
+        status: ProjectStatus.values.firstWhere(
+          (s) => s.name == json['status'],
+          orElse: () => ProjectStatus.created,
+        ),
+        progress: (json['progress'] as num?)?.toDouble() ?? 0.0,
+        createdAt: DateTime.parse(
+          json['createdAt'] ?? DateTime.now().toIso8601String(),
+        ),
+        updatedAt: DateTime.parse(
+          json['updatedAt'] ?? DateTime.now().toIso8601String(),
+        ),
+      );
 }
 
 enum ProjectStatus { created, analyzing, translating, completed, failed }
@@ -92,7 +99,11 @@ class ProjectService {
   }
 
   /// Update project progress.
-  Future<void> updateProgress(String projectId, double progress, ProjectStatus status) async {
+  Future<void> updateProgress(
+    String projectId,
+    double progress,
+    ProjectStatus status,
+  ) async {
     final project = getProject(projectId);
     if (project == null) return;
 
@@ -123,7 +134,10 @@ class ProjectService {
   List<TranslationProject> getAllProjects() {
     if (_projectsBox == null) return [];
     return _projectsBox!.values
-        .map((data) => TranslationProject.fromJson(Map<String, dynamic>.from(data)))
+        .map(
+          (data) =>
+              TranslationProject.fromJson(Map<String, dynamic>.from(data)),
+        )
         .toList()
       ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
   }

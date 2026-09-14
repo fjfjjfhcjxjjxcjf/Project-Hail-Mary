@@ -12,11 +12,8 @@ class HybridOcrAdapter implements OcrBackend {
   HybridOcrAdapter({
     GoogleVisionOcrEngine? vision,
     required Future<List<Map<String, dynamic>>> Function(String path)
-        onDeviceOcr,
-  }) : _engine = HybridOcrEngine(
-          vision: vision,
-          onDeviceOcr: onDeviceOcr,
-        );
+    onDeviceOcr,
+  }) : _engine = HybridOcrEngine(vision: vision, onDeviceOcr: onDeviceOcr);
 
   @override
   Future<List<Map<String, dynamic>>> detectRegions(String imagePath) {
@@ -37,9 +34,9 @@ class HybridOcrEngine {
   HybridOcrEngine({
     GoogleVisionOcrEngine? vision,
     required Future<List<Map<String, dynamic>>> Function(String path)
-        onDeviceOcr,
-  })  : _vision = vision ?? GoogleVisionOcrEngine(),
-        _onDeviceOcr = onDeviceOcr;
+    onDeviceOcr,
+  }) : _vision = vision ?? GoogleVisionOcrEngine(),
+       _onDeviceOcr = onDeviceOcr;
 
   /// Returns regions in the shared map format:
   /// {'text': String, 'box': [left, top, width, height]}
@@ -53,12 +50,17 @@ class HybridOcrEngine {
     );
 
     if (visionRegions.isNotEmpty) {
-      dlog('HYBRID-OCR', 'Using Google Vision (${visionRegions.length} regions)');
+      dlog(
+        'HYBRID-OCR',
+        'Using Google Vision (${visionRegions.length} regions)',
+      );
       return visionRegions
-          .map((r) => {
-                'text': r.text,
-                'box': [r.left, r.top, r.width, r.height],
-              })
+          .map(
+            (r) => {
+              'text': r.text,
+              'box': [r.left, r.top, r.width, r.height],
+            },
+          )
           .toList();
     }
 

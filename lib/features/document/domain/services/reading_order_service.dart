@@ -6,13 +6,14 @@ import '../entities/document_analysis.dart';
 class ReadingOrderService {
   /// Detect reading order for all blocks on a page.
   /// Uses position-based sorting with heuristic adjustments.
-  List<DocumentBlock> detectReadingOrder(List<DocumentBlock> blocks, {
+  List<DocumentBlock> detectReadingOrder(
+    List<DocumentBlock> blocks, {
     required ReadingDirection direction,
   }) {
     if (blocks.isEmpty) return [];
-    
+
     final sorted = List<DocumentBlock>.from(blocks);
-    
+
     switch (direction) {
       case ReadingDirection.ltr:
         sorted.sort(_compareLtr);
@@ -27,13 +28,13 @@ class ReadingOrderService {
         sorted.sort(_compareAuto);
         break;
     }
-    
+
     // Reassign reading order indices
     return sorted.asMap().entries.map((entry) {
       return entry.value.copyWith(readingOrder: entry.key);
     }).toList();
   }
-  
+
   /// LTR: top-to-bottom, left-to-right
   int _compareLtr(DocumentBlock a, DocumentBlock b) {
     if (a.boundingBox == null || b.boundingBox == null) return 0;
@@ -45,7 +46,7 @@ class ReadingOrderService {
     }
     return ya.compareTo(yb);
   }
-  
+
   /// RTL: top-to-bottom, right-to-left
   int _compareRtl(DocumentBlock a, DocumentBlock b) {
     if (a.boundingBox == null || b.boundingBox == null) return 0;
@@ -56,7 +57,7 @@ class ReadingOrderService {
     }
     return ya.compareTo(yb);
   }
-  
+
   /// Vertical: right-to-left, top-to-bottom (Japanese/Chinese)
   int _compareVertical(DocumentBlock a, DocumentBlock b) {
     if (a.boundingBox == null || b.boundingBox == null) return 0;
@@ -67,19 +68,19 @@ class ReadingOrderService {
     }
     return xb.compareTo(xa);
   }
-  
+
   /// Auto-detect based on block content
   int _compareAuto(DocumentBlock a, DocumentBlock b) {
     return _compareLtr(a, b); // Default to LTR for auto
   }
-  
+
   /// Detect the dominant reading direction for a page.
   ReadingDirection detectDirection(List<DocumentBlock> blocks) {
     // Simple heuristic: if most text blocks have RTL script, use RTL
     int rtlCount = 0;
     int ltrCount = 0;
     int verticalCount = 0;
-    
+
     for (final block in blocks) {
       if (block.text.isEmpty) continue;
       final firstChar = block.text.runes.first;
@@ -90,8 +91,8 @@ class ReadingOrderService {
       }
       // CJK range
       else if ((firstChar >= 0x4E00 && firstChar <= 0x9FFF) ||
-               (firstChar >= 0x3040 && firstChar <= 0x309F) ||
-               (firstChar >= 0x30A0 && firstChar <= 0x30FF)) {
+          (firstChar >= 0x3040 && firstChar <= 0x309F) ||
+          (firstChar >= 0x30A0 && firstChar <= 0x30FF)) {
         verticalCount++;
       }
       // Latin
@@ -99,12 +100,13 @@ class ReadingOrderService {
         ltrCount++;
       }
     }
-    
-    if (rtlCount > ltrCount && rtlCount > verticalCount) return ReadingDirection.rtl;
+
+    if (rtlCount > ltrCount && rtlCount > verticalCount)
+      return ReadingDirection.rtl;
     if (verticalCount > ltrCount) return ReadingDirection.vertical;
     return ReadingDirection.ltr;
   }
-  
+
   /// Validate reading order has no gaps or duplicates.
   bool validateOrder(List<DocumentBlock> blocks) {
     final orders = blocks.map((b) => b.readingOrder).toSet();

@@ -28,7 +28,10 @@ class ExportImprovementsService {
   }
 
   /// Export to TXT.
-  Future<String> exportToTxt(DocumentAnalysis analysis, String outputPath) async {
+  Future<String> exportToTxt(
+    DocumentAnalysis analysis,
+    String outputPath,
+  ) async {
     final buffer = StringBuffer();
 
     for (final page in analysis.pages) {
@@ -46,11 +49,18 @@ class ExportImprovementsService {
   }
 
   /// Export to HTML.
-  Future<String> exportToHtml(DocumentAnalysis analysis, String outputPath) async {
+  Future<String> exportToHtml(
+    DocumentAnalysis analysis,
+    String outputPath,
+  ) async {
     final buffer = StringBuffer();
     buffer.writeln('<!DOCTYPE html>');
-    buffer.writeln('<html><head><meta charset="UTF-8"><title>Translation</title>');
-    buffer.writeln('<style>body{font-family:sans-serif;max-width:800px;margin:0 auto;padding:20px;}</style>');
+    buffer.writeln(
+      '<html><head><meta charset="UTF-8"><title>Translation</title>',
+    );
+    buffer.writeln(
+      '<style>body{font-family:sans-serif;max-width:800px;margin:0 auto;padding:20px;}</style>',
+    );
     buffer.writeln('</head><body>');
 
     for (final page in analysis.pages) {
@@ -70,7 +80,10 @@ class ExportImprovementsService {
   }
 
   /// Export to Markdown.
-  Future<String> exportToMarkdown(DocumentAnalysis analysis, String outputPath) async {
+  Future<String> exportToMarkdown(
+    DocumentAnalysis analysis,
+    String outputPath,
+  ) async {
     final buffer = StringBuffer();
     buffer.writeln('# Translation');
     buffer.writeln();

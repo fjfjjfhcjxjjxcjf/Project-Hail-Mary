@@ -11,8 +11,9 @@ class ParserRegistry {
   void register(DocumentParser parser) {
     // Avoid duplicate registrations
     final existing = _parsers.where(
-      (p) => p.supportedExtensions
-          .any((e) => parser.supportedExtensions.contains(e)),
+      (p) => p.supportedExtensions.any(
+        (e) => parser.supportedExtensions.contains(e),
+      ),
     );
     if (existing.isEmpty) {
       _parsers.add(parser);

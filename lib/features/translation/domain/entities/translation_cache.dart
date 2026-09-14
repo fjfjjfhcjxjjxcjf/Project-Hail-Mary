@@ -21,5 +21,6 @@ class CacheEntry with _$CacheEntry {
     DateTime? lastUsedAt,
   }) = _CacheEntry;
 
-  factory CacheEntry.fromJson(Map<String, dynamic> json) => _$CacheEntryFromJson(json);
+  factory CacheEntry.fromJson(Map<String, dynamic> json) =>
+      _$CacheEntryFromJson(json);
 }

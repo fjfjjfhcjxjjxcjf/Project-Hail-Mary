@@ -1,13 +1,17 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:dio/dio.dart';
 
 /// Professional Manga Vision Service powered by OpenRouter (Gemini / Claude Vision)
 /// Extracts all text regions, precise bounding boxes, and accurate translations in one go.
 class OpenRouterMangaService {
-  static const String _baseUrl = 'https://openrouter.ai/api/v1/chat/completions';
+  static const String _baseUrl =
+      'https://openrouter.ai/api/v1/chat/completions';
 
-  static Future<List<MangaTextRegion>> analyzeMangaPage(String imagePath) async {
+  static Future<List<MangaTextRegion>> analyzeMangaPage(
+    String imagePath,
+  ) async {
     final apiKey = Platform.environment['OPENROUTER_API_KEY'] ?? '';
     if (apiKey.isEmpty) {
       throw Exception('OpenRouter API key is missing.');
@@ -48,9 +52,7 @@ Return ONLY valid JSON array with no extra text or markdown formatting.''',
                 },
                 {
                   'type': 'image_url',
-                  'image_url': {
-                    'url': 'data:image/jpeg;base64,$base64Image',
-                  },
+                  'image_url': {'url': 'data:image/jpeg;base64,$base64Image'},
                 },
               ],
             },
@@ -61,10 +63,15 @@ Return ONLY valid JSON array with no extra text or markdown formatting.''',
       final content = response.data['choices'][0]['message']['content'];
       // Parse JSON from response
       // Clean up markdown code blocks if present
-      String cleanedJson = content.replaceAll('```json', '').replaceAll('```', '').trim();
+      String cleanedJson = content
+          .replaceAll('```json', '')
+          .replaceAll('```', '')
+          .trim();
       final List<dynamic> decoded = jsonDecode(cleanedJson);
 
-      return decoded.map((item) => MangaTextRegion.fromJson(item, imagePath)).toList();
+      return decoded
+          .map((item) => MangaTextRegion.fromJson(item, imagePath))
+          .toList();
     } catch (e) {
       print('OpenRouter Vision Error: $e');
       return [];
@@ -90,7 +97,10 @@ class MangaTextRegion {
     required this.pixelY2,
   });
 
-  factory MangaTextRegion.fromJson(Map<String, dynamic> json, String imagePath) {
+  factory MangaTextRegion.fromJson(
+    Map<String, dynamic> json,
+    String imagePath,
+  ) {
     final boxList = List<int>.from(json['box'] ?? [0, 0, 0, 0]);
     // We will compute pixels dynamically once image dimensions are known
     return MangaTextRegion(

@@ -24,8 +24,10 @@ class ProviderDiagnostics {
     this.currentModel = '',
   });
 
-  double get successRate => totalRequests > 0 ? successfulRequests / totalRequests : 0;
-  double get failureRate => totalRequests > 0 ? failedRequests / totalRequests : 0;
+  double get successRate =>
+      totalRequests > 0 ? successfulRequests / totalRequests : 0;
+  double get failureRate =>
+      totalRequests > 0 ? failedRequests / totalRequests : 0;
 }
 
 /// Provider Diagnostics Service.
@@ -65,8 +67,12 @@ class ProviderDiagnosticsService {
       totalRequests: m.totalRequests,
       successfulRequests: m.successfulRequests,
       failedRequests: m.failedRequests,
-      averageLatencyMs: m.successfulRequests > 0 ? m.totalLatencyMs / m.successfulRequests : 0,
-      averageSpeedCharsPerSec: m.totalLatencyMs > 0 ? (m.totalChars / m.totalLatencyMs * 1000) : 0,
+      averageLatencyMs: m.successfulRequests > 0
+          ? m.totalLatencyMs / m.successfulRequests
+          : 0,
+      averageSpeedCharsPerSec: m.totalLatencyMs > 0
+          ? (m.totalChars / m.totalLatencyMs * 1000)
+          : 0,
       lastSuccessfulRequest: m.lastSuccess,
     );
   }
@@ -84,10 +90,18 @@ class ProviderDiagnosticsService {
     for (final entry in _metrics.entries) {
       final diag = getDiagnostics(entry.key);
       buffer.writeln('\n${diag.providerName}:');
-      buffer.writeln('  Requests: ${diag.totalRequests} (${diag.successfulRequests} ok, ${diag.failedRequests} failed)');
-      buffer.writeln('  Success rate: ${(diag.successRate * 100).toStringAsFixed(1)}%');
-      buffer.writeln('  Avg latency: ${diag.averageLatencyMs.toStringAsFixed(0)}ms');
-      buffer.writeln('  Speed: ${diag.averageSpeedCharsPerSec.toStringAsFixed(0)} chars/s');
+      buffer.writeln(
+        '  Requests: ${diag.totalRequests} (${diag.successfulRequests} ok, ${diag.failedRequests} failed)',
+      );
+      buffer.writeln(
+        '  Success rate: ${(diag.successRate * 100).toStringAsFixed(1)}%',
+      );
+      buffer.writeln(
+        '  Avg latency: ${diag.averageLatencyMs.toStringAsFixed(0)}ms',
+      );
+      buffer.writeln(
+        '  Speed: ${diag.averageSpeedCharsPerSec.toStringAsFixed(0)} chars/s',
+      );
     }
 
     return buffer.toString();

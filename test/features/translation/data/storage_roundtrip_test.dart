@@ -10,7 +10,8 @@ Map<String, dynamic> asJsonMap(Map raw) {
 
 /// Recursively convert Hive's dynamic values to JSON-compatible types.
 dynamic deepConvert(dynamic v) {
-  if (v is Map) return v.map((k, val) => MapEntry(k.toString(), deepConvert(val)));
+  if (v is Map)
+    return v.map((k, val) => MapEntry(k.toString(), deepConvert(val)));
   if (v is List) return v.map(deepConvert).toList();
   return v;
 }

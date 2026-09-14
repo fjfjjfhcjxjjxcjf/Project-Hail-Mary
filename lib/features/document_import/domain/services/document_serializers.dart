@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import '../entities/document_element.dart';
 
 /// Base serializer interface for document export.
@@ -43,7 +44,10 @@ class JsonSerializer implements DocumentSerializer {
     return const JsonEncoder.withIndent('  ').convert(doc);
   }
 
-  Map<String, dynamic> _serializeLayout(DocumentLayout layout, SerializerParams params) {
+  Map<String, dynamic> _serializeLayout(
+    DocumentLayout layout,
+    SerializerParams params,
+  ) {
     return {
       'version': '1.0',
       'format': 'holkimanyus',
@@ -56,20 +60,30 @@ class JsonSerializer implements DocumentSerializer {
           'defaultDirection': layout.defaultDirection,
         },
       },
-      'pages': layout.pages.map((page) => _serializePage(page, params)).toList(),
+      'pages': layout.pages
+          .map((page) => _serializePage(page, params))
+          .toList(),
     };
   }
 
-  Map<String, dynamic> _serializePage(PageLayout page, SerializerParams params) {
+  Map<String, dynamic> _serializePage(
+    PageLayout page,
+    SerializerParams params,
+  ) {
     return {
       'pageNumber': page.pageNumber,
       'width': page.pageWidth,
       'height': page.pageHeight,
-      'elements': page.elements.map((e) => _serializeElement(e, params)).toList(),
+      'elements': page.elements
+          .map((e) => _serializeElement(e, params))
+          .toList(),
     };
   }
 
-  Map<String, dynamic> _serializeElement(DocumentElement element, SerializerParams params) {
+  Map<String, dynamic> _serializeElement(
+    DocumentElement element,
+    SerializerParams params,
+  ) {
     final base = <String, dynamic>{
       'type': element.runtimeType.toString(),
       'label': element.label.name,
@@ -109,16 +123,20 @@ class JsonSerializer implements DocumentSerializer {
     } else if (element is TableBlock) {
       base['rows'] = element.rows;
       if (element.cellPositions.isNotEmpty) {
-        base['cellPositions'] = element.cellPositions.map((c) => {
-          'row': c.row,
-          'col': c.col,
-          'bbox': {
-            'left': c.bbox.left,
-            'top': c.bbox.top,
-            'width': c.bbox.width,
-            'height': c.bbox.height,
-          },
-        }).toList();
+        base['cellPositions'] = element.cellPositions
+            .map(
+              (c) => {
+                'row': c.row,
+                'col': c.col,
+                'bbox': {
+                  'left': c.bbox.left,
+                  'top': c.bbox.top,
+                  'width': c.bbox.width,
+                  'height': c.bbox.height,
+                },
+              },
+            )
+            .toList();
       }
     }
 
@@ -145,7 +163,9 @@ class HtmlSerializer implements DocumentSerializer {
     buffer.writeln('<html lang="en">');
     buffer.writeln('<head>');
     buffer.writeln('<meta charset="UTF-8">');
-    buffer.writeln('<meta name="viewport" content="width=device-width, initial-scale=1.0">');
+    buffer.writeln(
+      '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
+    );
     buffer.writeln('<title>${_escapeHtml(layout.title)}</title>');
     buffer.writeln(_buildStyles());
     buffer.writeln('</head>');
@@ -238,21 +258,31 @@ class HtmlSerializer implements DocumentSerializer {
 
   String _getTagForLabel(DocItemLabel label) {
     switch (label) {
-      case DocItemLabel.title: return 'h1';
-      case DocItemLabel.sectionHeader: return 'h2';
-      case DocItemLabel.subtitle: return 'h3';
-      case DocItemLabel.listItem: return 'li';
-      case DocItemLabel.code: return 'pre';
-      case DocItemLabel.caption: return 'figcaption';
-      case DocItemLabel.footnote: return 'small';
-      default: return 'p';
+      case DocItemLabel.title:
+        return 'h1';
+      case DocItemLabel.sectionHeader:
+        return 'h2';
+      case DocItemLabel.subtitle:
+        return 'h3';
+      case DocItemLabel.listItem:
+        return 'li';
+      case DocItemLabel.code:
+        return 'pre';
+      case DocItemLabel.caption:
+        return 'figcaption';
+      case DocItemLabel.footnote:
+        return 'small';
+      default:
+        return 'p';
     }
   }
 
   String _buildAttrs(TextBlock block) {
     final attrs = <String>[];
-    if (block.selfRef.isNotEmpty) attrs.add('id="${block.selfRef.replaceAll('#/', '')}"');
-    if (block.readingOrder > 0) attrs.add('data-reading-order="${block.readingOrder}"');
+    if (block.selfRef.isNotEmpty)
+      attrs.add('id="${block.selfRef.replaceAll('#/', '')}"');
+    if (block.readingOrder > 0)
+      attrs.add('data-reading-order="${block.readingOrder}"');
     if (block.fontWeight == 'bold') attrs.add('class="bold"');
     if (block.fontStyle == 'italic') attrs.add('class="italic"');
     return attrs.isEmpty ? '' : ' ${attrs.join(' ')}';

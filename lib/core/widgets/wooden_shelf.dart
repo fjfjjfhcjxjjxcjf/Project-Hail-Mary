@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../theme/app_theme.dart';
 
 /// A wooden shelf that holds books. Features realistic wood grain and brass brackets.
@@ -6,11 +7,7 @@ class WoodenShelf extends StatelessWidget {
   final String? label;
   final List<Widget> children;
 
-  const WoodenShelf({
-    super.key,
-    this.label,
-    this.children = const [],
-  });
+  const WoodenShelf({super.key, this.label, this.children = const []});
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +40,10 @@ class WoodenShelf extends StatelessWidget {
                 const SizedBox(width: 10),
                 Text(
                   label!,
-                  style: AppTheme.titleStyle(size: 14, color: AppTheme.textSecondary),
+                  style: AppTheme.titleStyle(
+                    size: 14,
+                    color: AppTheme.textSecondary,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(

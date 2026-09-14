@@ -19,12 +19,9 @@ class FootnoteService {
     FootnoteType type = FootnoteType.definition,
   }) {
     final number = _counter++;
-    _footnotes.add(Footnote(
-      number: number,
-      text: text,
-      details: details,
-      type: type,
-    ));
+    _footnotes.add(
+      Footnote(number: number, text: text, details: details, type: type),
+    );
     return number;
   }
 
@@ -38,26 +35,17 @@ class FootnoteService {
 
   /// Add a reference footnote for a citation or source.
   int addReference(String reference) {
-    return addFootnote(
-      text: reference,
-      type: FootnoteType.reference,
-    );
+    return addFootnote(text: reference, type: FootnoteType.reference);
   }
 
   /// Add a cultural note for explaining cultural context.
   int addCulturalNote(String note) {
-    return addFootnote(
-      text: note,
-      type: FootnoteType.cultural,
-    );
+    return addFootnote(text: note, type: FootnoteType.cultural);
   }
 
   /// Add a translation note for explaining translation choices.
   int addTranslationNote(String note) {
-    return addFootnote(
-      text: note,
-      type: FootnoteType.translation,
-    );
+    return addFootnote(text: note, type: FootnoteType.translation);
   }
 
   /// Insert footnote references into text.
@@ -131,7 +119,7 @@ class FootnoteService {
     final List<dynamic> data = jsonDecode(json);
     _footnotes.clear();
     _counter = 1;
-    
+
     for (final item in data) {
       _footnotes.add(Footnote.fromJson(item));
       if (item['number'] >= _counter) {
@@ -142,12 +130,7 @@ class FootnoteService {
 }
 
 /// Types of footnotes.
-enum FootnoteType {
-  definition,
-  reference,
-  cultural,
-  translation,
-}
+enum FootnoteType { definition, reference, cultural, translation }
 
 /// Represents a single footnote.
 class Footnote {

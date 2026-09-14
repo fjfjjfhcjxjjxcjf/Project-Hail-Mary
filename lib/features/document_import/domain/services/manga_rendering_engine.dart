@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:ui' as ui;
+
 import 'package:image/image.dart' as img;
+
 import '../models/manga_architecture.dart';
 
 /// Independent rendering engine that consumes MangaRegion objects
@@ -28,13 +30,13 @@ class MangaRenderingEngine {
     }
 
     final picture = recorder.endRecording();
-    final renderedImage = await picture.toImage(
-      image.width,
-      image.height,
-    );
+    final renderedImage = await picture.toImage(image.width, image.height);
 
-    final outputPath = '${Directory.systemTemp.path}/rendered_page_$pageNumber.png';
-    final pngBytes = await renderedImage.toByteData(format: ui.ImageByteFormat.png);
+    final outputPath =
+        '${Directory.systemTemp.path}/rendered_page_$pageNumber.png';
+    final pngBytes = await renderedImage.toByteData(
+      format: ui.ImageByteFormat.png,
+    );
     if (pngBytes == null) throw Exception('Failed to encode PNG');
     await File(outputPath).writeAsBytes(pngBytes.buffer.asUint8List());
 

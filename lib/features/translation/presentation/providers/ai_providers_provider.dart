@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../../core/storage/local_storage_service.dart';
 import '../../../../core/providers/storage_provider.dart';
 import '../../domain/entities/ai_provider.dart';
@@ -113,7 +114,13 @@ List<AiProvider> get _defaultProviders => [
     name: 'OpenRouter',
     type: ProviderType.openrouter,
     baseUrl: 'https://openrouter.ai/api/v1',
-    models: ['openai/gpt-4o-mini', 'openai/gpt-4o', 'anthropic/claude-sonnet-4-20250514', 'google/gemini-2.0-flash-001', 'deepseek/deepseek-chat'],
+    models: [
+      'openai/gpt-4o-mini',
+      'openai/gpt-4o',
+      'anthropic/claude-sonnet-4-20250514',
+      'google/gemini-2.0-flash-001',
+      'deepseek/deepseek-chat',
+    ],
     selectedModel: 'openai/gpt-4o-mini',
     supportsStreaming: true,
     supportsVision: true,
@@ -188,24 +195,35 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
       print('[ProvidersNotifier] Loading saved providers');
       // Merge: add any NEW default providers that don't exist in saved list.
       final savedIds = saved.map((p) => p.id).toSet();
-      final missingDefaults = _defaultProviders.where((d) => !savedIds.contains(d.id)).toList();
+      final missingDefaults = _defaultProviders
+          .where((d) => !savedIds.contains(d.id))
+          .toList();
 
       final merged = [...saved];
 
       // Skip merge for Custom Providers: preserve them as-is
       // Filter out default providers that match a Custom Provider's ID
-      final customProviderIds = saved.where((p) => p.type == ProviderType.custom).map((p) => p.id).toSet();
-      final safeMissingDefaults = missingDefaults.where((p) => !customProviderIds.contains(p.id)).toList();
+      final customProviderIds = saved
+          .where((p) => p.type == ProviderType.custom)
+          .map((p) => p.id)
+          .toSet();
+      final safeMissingDefaults = missingDefaults
+          .where((p) => !customProviderIds.contains(p.id))
+          .toList();
 
       for (final p in safeMissingDefaults) {
-        print('[ProvidersNotifier] Adding missing default provider: ${p.id} (${p.name})');
+        print(
+          '[ProvidersNotifier] Adding missing default provider: ${p.id} (${p.name})',
+        );
         merged.add(p);
         _storage.saveProvider(p);
       }
 
       // Ensure every provider has a valid selectedModel
       final validated = merged.map((p) {
-        print('[ProvidersNotifier] Validating provider: ${p.id} (${p.name}), type: ${p.type}');
+        print(
+          '[ProvidersNotifier] Validating provider: ${p.id} (${p.name}), type: ${p.type}',
+        );
         if (p.selectedModel.isEmpty && p.models.isNotEmpty) {
           final fixed = p.copyWith(selectedModel: p.models.first);
           _storage.saveProvider(fixed);
@@ -213,7 +231,9 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
         }
         // Ensure selectedModel is in models
         if (p.selectedModel.isNotEmpty && !p.models.contains(p.selectedModel)) {
-          final fixed = p.copyWith(selectedModel: p.models.isNotEmpty ? p.models.first : '');
+          final fixed = p.copyWith(
+            selectedModel: p.models.isNotEmpty ? p.models.first : '',
+          );
           _storage.saveProvider(fixed);
           return fixed;
         }
@@ -231,7 +251,9 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
     final newProvider = provider.id.isEmpty
         ? provider.copyWith(id: _uuid.v4())
         : provider;
-    print('[ProvidersNotifier] Adding provider: ${newProvider.id} (${newProvider.name}), type: ${newProvider.type}');
+    print(
+      '[ProvidersNotifier] Adding provider: ${newProvider.id} (${newProvider.name}), type: ${newProvider.type}',
+    );
     state = ProviderRegistry(providers: [...state.providers, newProvider]);
     await _storage.saveProvider(newProvider);
   }
@@ -241,20 +263,32 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
       throw Exception('ProviderRegistry is invalid: duplicate IDs');
     }
     // Ensure selectedModel is in models
-    final validatedProvider = provider.selectedModel.isNotEmpty && !provider.models.contains(provider.selectedModel)
-        ? provider.copyWith(selectedModel: provider.models.isNotEmpty ? provider.models.first : '')
+    final validatedProvider =
+        provider.selectedModel.isNotEmpty &&
+            !provider.models.contains(provider.selectedModel)
+        ? provider.copyWith(
+            selectedModel: provider.models.isNotEmpty
+                ? provider.models.first
+                : '',
+          )
         : provider;
-    
-    print('[ProvidersNotifier] Updating provider: ${validatedProvider.id} (${validatedProvider.name}), type: ${validatedProvider.type}');
+
+    print(
+      '[ProvidersNotifier] Updating provider: ${validatedProvider.id} (${validatedProvider.name}), type: ${validatedProvider.type}',
+    );
     state = ProviderRegistry(
-      providers: state.providers.map((p) => p.id == validatedProvider.id ? validatedProvider : p).toList(),
+      providers: state.providers
+          .map((p) => p.id == validatedProvider.id ? validatedProvider : p)
+          .toList(),
     );
     await _storage.saveProvider(validatedProvider);
   }
 
   Future<void> remove(String id) async {
     print('[ProvidersNotifier] Removing provider: $id');
-    state = ProviderRegistry(providers: state.providers.where((p) => p.id != id).toList());
+    state = ProviderRegistry(
+      providers: state.providers.where((p) => p.id != id).toList(),
+    );
     await _storage.deleteProvider(id);
   }
 
@@ -276,7 +310,9 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
   }
 
   List<AiProvider> get activeProviders {
-    final userProviders = state.providers.where((p) => p.isActive && p.apiKey.isNotEmpty).toList();
+    final userProviders = state.providers
+        .where((p) => p.isActive && p.apiKey.isNotEmpty)
+        .toList();
     // Always include free providers at the top
     return [...kFreeProviders, ...userProviders];
   }
@@ -286,15 +322,17 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
 
 final providersProvider =
     StateNotifierProvider<ProvidersNotifier, ProviderRegistry>((ref) {
-  final storage = ref.watch(localStorageServiceProvider);
-  return ProvidersNotifier(storage);
-});
+      final storage = ref.watch(localStorageServiceProvider);
+      return ProvidersNotifier(storage);
+    });
 
 /// Only providers that have an API key set and are active.
 /// Google Free is ALWAYS included as the built-in default.
 final activeProvidersProvider = Provider<List<AiProvider>>((ref) {
   final registry = ref.watch(providersProvider);
-  final userProviders = registry.providers.where((p) => p.isActive && p.apiKey.isNotEmpty).toList();
+  final userProviders = registry.providers
+      .where((p) => p.isActive && p.apiKey.isNotEmpty)
+      .toList();
   // Always include Google Free as the first (default) provider
   return [kGoogleFreeProvider, ...userProviders];
 });

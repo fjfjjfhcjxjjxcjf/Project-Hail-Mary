@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+
 import 'package:characters/characters.dart';
 import 'package:flutter/services.dart' show rootBundle, FontLoader;
 import 'package:image/image.dart' as img;
+
 import 'manga_text_layout.dart';
 import 'text_render_engine.dart';
 
@@ -73,9 +75,7 @@ class CanvasRenderEngine implements TextRenderEngine {
 
   /// Pick the font family for [text] based on the dominant script.
   static String? fontFamilyFor(String text) {
-    final scores = <String, int>{
-      for (final k in _fontAssets.keys) k: 0,
-    };
+    final scores = <String, int>{for (final k in _fontAssets.keys) k: 0};
 
     for (final rune in text.runes) {
       if (_inAny(rune, const [
@@ -92,10 +92,7 @@ class CanvasRenderEngine implements TextRenderEngine {
         scores['NotoSansJP'] = scores['NotoSansJP']! + 1;
       } else if (_inAny(rune, const [(0xAC00, 0xD7AF), (0x1100, 0x11FF)])) {
         scores['NotoSansKR'] = scores['NotoSansKR']! + 1;
-      } else if (_inAny(rune, const [
-        (0x4E00, 0x9FFF),
-        (0x3400, 0x4DBF),
-      ])) {
+      } else if (_inAny(rune, const [(0x4E00, 0x9FFF), (0x3400, 0x4DBF)])) {
         // Shared CJK ideographs — JP font covers most manga usage.
         scores['NotoSansJP'] = scores['NotoSansJP']! + 1;
       } else if (_inAny(rune, const [(0x0900, 0x097F)])) {
@@ -130,7 +127,11 @@ class CanvasRenderEngine implements TextRenderEngine {
         scores['NotoSansGeorgian'] = scores['NotoSansGeorgian']! + 1;
       } else if (_inAny(rune, const [(0x0530, 0x058F), (0xFB13, 0xFB17)])) {
         scores['NotoSansArmenian'] = scores['NotoSansArmenian']! + 1;
-      } else if (_inAny(rune, const [(0x1200, 0x137F), (0x1380, 0x139F), (0x2D80, 0x2DDF)])) {
+      } else if (_inAny(rune, const [
+        (0x1200, 0x137F),
+        (0x1380, 0x139F),
+        (0x2D80, 0x2DDF),
+      ])) {
         scores['NotoSansEthiopic'] = scores['NotoSansEthiopic']! + 1;
       } else if (_inAny(rune, const [
         // Latin extended, Cyrillic, Greek, Vietnamese diacritics
@@ -155,8 +156,9 @@ class CanvasRenderEngine implements TextRenderEngine {
     });
     // Pure Latin ASCII → NotoSans for consistent metrics; empty → null.
     if (bestScore == 0) {
-      final hasLatin = text.runes.any((r) =>
-          (r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A));
+      final hasLatin = text.runes.any(
+        (r) => (r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A),
+      );
       return hasLatin ? 'NotoSans' : null;
     }
     return best;
@@ -205,24 +207,21 @@ class CanvasRenderEngine implements TextRenderEngine {
       padding: padding,
     );
 
-    final layer = await renderTextLayer(RenderTextOptions(
-      text: text,
-      maxWidth: width - padding * 2,
-      maxHeight: height - padding * 2,
-      fontSize: layout.fontSize,
-      rtl: rtl,
-      direction: direction,
-      colorValue: colorValue,
-      padding: padding,
-    ));
+    final layer = await renderTextLayer(
+      RenderTextOptions(
+        text: text,
+        maxWidth: width - padding * 2,
+        maxHeight: height - padding * 2,
+        fontSize: layout.fontSize,
+        rtl: rtl,
+        direction: direction,
+        colorValue: colorValue,
+        padding: padding,
+      ),
+    );
 
     final result = img.Image.from(image);
-    img.compositeImage(
-      result,
-      layer.image,
-      dstX: x.round(),
-      dstY: y.round(),
-    );
+    img.compositeImage(result, layer.image, dstX: x.round(), dstY: y.round());
     return result;
   }
 
@@ -240,7 +239,8 @@ class CanvasRenderEngine implements TextRenderEngine {
     double padding = 4,
   }) async {
     final family = fontFamilyFor(text);
-    final size = fontSize ??
+    final size =
+        fontSize ??
         const MangaTextLayout().fitFontSize(
           text,
           maxWidth: height - padding * 2,
@@ -282,12 +282,7 @@ class CanvasRenderEngine implements TextRenderEngine {
     for (final col in cols) {
       var rowY = startY;
       for (final ch in col) {
-        final glyphLayer = await _renderGlyph(
-          ch,
-          size,
-          colorValue,
-          family,
-        );
+        final glyphLayer = await _renderGlyph(ch, size, colorValue, family);
         img.compositeImage(
           result,
           glyphLayer,
@@ -317,12 +312,14 @@ class CanvasRenderEngine implements TextRenderEngine {
       maxLines: 1,
     );
     final builder = ui.ParagraphBuilder(style)
-      ..pushStyle(ui.TextStyle(
-        color: ui.Color(colorValue),
-        fontSize: size,
-        fontWeight: ui.FontWeight.bold,
-        fontFamily: family,
-      ))
+      ..pushStyle(
+        ui.TextStyle(
+          color: ui.Color(colorValue),
+          fontSize: size,
+          fontWeight: ui.FontWeight.bold,
+          fontFamily: family,
+        ),
+      )
       ..addText(ch);
     final paragraph = builder.build()
       ..layout(const ui.ParagraphConstraints(width: 4096));
@@ -356,16 +353,18 @@ class CanvasRenderEngine implements TextRenderEngine {
       maxLines: 16,
     );
     final builder = ui.ParagraphBuilder(style)
-      ..pushStyle(ui.TextStyle(
-        color: ui.Color(options.colorValue),
-        fontSize: options.fontSize,
-        height: 1.35,
-        fontWeight: ui.FontWeight.bold,
-        fontFamily: fontFamily,
-        shadows: const [
-          ui.Shadow(color: ui.Color(0x33000000), blurRadius: 2),
-        ],
-      ))
+      ..pushStyle(
+        ui.TextStyle(
+          color: ui.Color(options.colorValue),
+          fontSize: options.fontSize,
+          height: 1.35,
+          fontWeight: ui.FontWeight.bold,
+          fontFamily: fontFamily,
+          shadows: const [
+            ui.Shadow(color: ui.Color(0x33000000), blurRadius: 2),
+          ],
+        ),
+      )
       ..addText(options.text);
 
     final paragraph = builder.build()
@@ -388,6 +387,10 @@ class CanvasRenderEngine implements TextRenderEngine {
       bytes: rgba.buffer,
       numChannels: 4,
     );
-    return RenderedTextLayer(image: out, width: w.toDouble(), height: h.toDouble());
+    return RenderedTextLayer(
+      image: out,
+      width: w.toDouble(),
+      height: h.toDouble(),
+    );
   }
 }

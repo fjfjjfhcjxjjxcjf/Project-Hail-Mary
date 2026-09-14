@@ -1,18 +1,20 @@
 import 'dart:io';
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:archive/archive.dart';
+
 import '../../../translation/domain/entities/translation_job.dart';
+
 import 'package:flutter/material.dart';
 
 /// Handles exporting translated documents to various formats.
 /// Supports both Share and Save operations.
 /// Preserves images from original files when available.
 class ExportService {
-
   /// Get translated text from job
   static String _getTranslatedText(TranslationJob job) {
     return job.chunks
@@ -61,7 +63,9 @@ class ExportService {
     required String direction,
   }) async {
     final path = await exportToTxt(job: job, direction: direction);
-    await Share.shareXFiles([XFile(path)], text: 'Translated: ${job.documentName}');
+    await Share.shareXFiles([
+      XFile(path),
+    ], text: 'Translated: ${job.documentName}');
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -97,10 +101,10 @@ class ExportService {
     final graphics = page.graphics;
 
     // Use custom font if available, otherwise fallback to Helvetica
-    final titleFont = customFont ??
+    final titleFont =
+        customFont ??
         PdfStandardFont(PdfFontFamily.helvetica, 18, style: PdfFontStyle.bold);
-    final bodyFont = customFont ??
-        PdfStandardFont(PdfFontFamily.helvetica, 12);
+    final bodyFont = customFont ?? PdfStandardFont(PdfFontFamily.helvetica, 12);
 
     // Draw title
     graphics.drawString(
@@ -162,7 +166,10 @@ class ExportService {
   }
 
   /// Embed images from original PDF into the exported PDF
-  static Future<void> _embedPdfImages(PdfDocument document, String originalPath) async {
+  static Future<void> _embedPdfImages(
+    PdfDocument document,
+    String originalPath,
+  ) async {
     // This is a placeholder - full implementation would parse original PDF
     // and extract/reinsert images
   }
@@ -172,7 +179,9 @@ class ExportService {
     required String direction,
   }) async {
     final path = await exportToPdf(job: job, direction: direction);
-    await Share.shareXFiles([XFile(path)], text: 'Translated: ${job.documentName}');
+    await Share.shareXFiles([
+      XFile(path),
+    ], text: 'Translated: ${job.documentName}');
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -203,24 +212,45 @@ class ExportService {
     return file.path;
   }
 
-  static Uint8List _createDocxZip(String text, String title, String direction, List<_FileEntry> images) {
+  static Uint8List _createDocxZip(
+    String text,
+    String title,
+    String direction,
+    List<_FileEntry> images,
+  ) {
     final archive = Archive();
 
     // [Content_Types].xml - UTF-8 encoded
     final contentTypeBytes = utf8.encode(_contentTypeXml(images));
-    archive.add(ArchiveFile('[Content_Types].xml', contentTypeBytes.length, contentTypeBytes));
+    archive.add(
+      ArchiveFile(
+        '[Content_Types].xml',
+        contentTypeBytes.length,
+        contentTypeBytes,
+      ),
+    );
 
     // _rels/.rels
     final relsBytes = utf8.encode(_relsXml());
     archive.add(ArchiveFile('_rels/.rels', relsBytes.length, relsBytes));
 
     // word/document.xml - UTF-8 encoded
-    final docXmlBytes = utf8.encode(_documentXml(text, title, direction, images));
-    archive.add(ArchiveFile('word/document.xml', docXmlBytes.length, docXmlBytes));
+    final docXmlBytes = utf8.encode(
+      _documentXml(text, title, direction, images),
+    );
+    archive.add(
+      ArchiveFile('word/document.xml', docXmlBytes.length, docXmlBytes),
+    );
 
     // word/_rels/document.xml.rels
     final docRelsBytes = utf8.encode(_docRelsXml(images));
-    archive.add(ArchiveFile('word/_rels/document.xml.rels', docRelsBytes.length, docRelsBytes));
+    archive.add(
+      ArchiveFile(
+        'word/_rels/document.xml.rels',
+        docRelsBytes.length,
+        docRelsBytes,
+      ),
+    );
 
     // Add images
     for (final img in images) {
@@ -233,15 +263,27 @@ class ExportService {
   static String _contentTypeXml(List<_FileEntry> images) {
     final buffer = StringBuffer();
     buffer.writeln('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
-    buffer.writeln('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">');
-    buffer.writeln('  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>');
-    buffer.writeln('  <Default Extension="xml" ContentType="application/xml"/>');
+    buffer.writeln(
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
+    );
+    buffer.writeln(
+      '  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
+    );
+    buffer.writeln(
+      '  <Default Extension="xml" ContentType="application/xml"/>',
+    );
     for (final img in images) {
       final ext = img.path.split('.').last.toLowerCase();
-      final ct = ext == 'png' ? 'image/png' : ext == 'jpg' || ext == 'jpeg' ? 'image/jpeg' : 'image/$ext';
+      final ct = ext == 'png'
+          ? 'image/png'
+          : ext == 'jpg' || ext == 'jpeg'
+          ? 'image/jpeg'
+          : 'image/$ext';
       buffer.writeln('  <Default Extension="$ext" ContentType="$ct"/>');
     }
-    buffer.writeln('  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>');
+    buffer.writeln(
+      '  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>',
+    );
     buffer.writeln('</Types>');
     return buffer.toString();
   }
@@ -256,18 +298,29 @@ class ExportService {
   static String _docRelsXml(List<_FileEntry> images) {
     final buffer = StringBuffer();
     buffer.writeln('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
-    buffer.writeln('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">');
+    buffer.writeln(
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
+    );
     for (int i = 0; i < images.length; i++) {
-      buffer.writeln('  <Relationship Id="rImg${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${images[i].path.split('/').last}"/>');
+      buffer.writeln(
+        '  <Relationship Id="rImg${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${images[i].path.split('/').last}"/>',
+      );
     }
     buffer.writeln('</Relationships>');
     return buffer.toString();
   }
 
-  static String _documentXml(String text, String title, String direction, List<_FileEntry> images) {
+  static String _documentXml(
+    String text,
+    String title,
+    String direction,
+    List<_FileEntry> images,
+  ) {
     final buffer = StringBuffer();
     buffer.writeln('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
-    buffer.writeln('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">');
+    buffer.writeln(
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">',
+    );
     buffer.writeln('<w:body>');
 
     // Title
@@ -286,7 +339,9 @@ class ExportService {
         final align = direction == 'rtl' ? 'right' : 'left';
         buffer.writeln('<w:p>');
         buffer.writeln('<w:pPr><w:jc w:val="$align"/></w:pPr>');
-        buffer.writeln('<w:r><w:t xml:space="preserve">${_xmlEscape(para)}</w:t></w:r>');
+        buffer.writeln(
+          '<w:r><w:t xml:space="preserve">${_xmlEscape(para)}</w:t></w:r>',
+        );
         buffer.writeln('</w:p>');
       }
     }
@@ -296,14 +351,28 @@ class ExportService {
       buffer.writeln('<w:p>');
       buffer.writeln('<w:pPr><w:jc w:val="center"/></w:pPr>');
       buffer.writeln('<w:r><w:drawing>');
-      buffer.writeln('<wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">');
+      buffer.writeln(
+        '<wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">',
+      );
       buffer.writeln('<wp:extent cx="5000000" cy="5000000"/>');
-      buffer.writeln('<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">');
-      buffer.writeln('<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">');
-      buffer.writeln('<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">');
-      buffer.writeln('<pic:nvPicPr><pic:cNvPr id="${i + 1}" name="img${i + 1}"/></pic:nvPicPr>');
-      buffer.writeln('<pic:blipFill><a:blip r:embed="rImg${i + 1}"/></pic:blipFill>');
-      buffer.writeln('<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="5000000" cy="5000000"/></a:xfrm></pic:spPr>');
+      buffer.writeln(
+        '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">',
+      );
+      buffer.writeln(
+        '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">',
+      );
+      buffer.writeln(
+        '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">',
+      );
+      buffer.writeln(
+        '<pic:nvPicPr><pic:cNvPr id="${i + 1}" name="img${i + 1}"/></pic:nvPicPr>',
+      );
+      buffer.writeln(
+        '<pic:blipFill><a:blip r:embed="rImg${i + 1}"/></pic:blipFill>',
+      );
+      buffer.writeln(
+        '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="5000000" cy="5000000"/></a:xfrm></pic:spPr>',
+      );
       buffer.writeln('</pic:pic>');
       buffer.writeln('</a:graphicData></a:graphic></wp:inline>');
       buffer.writeln('</w:drawing></w:r>');
@@ -320,7 +389,9 @@ class ExportService {
     required String direction,
   }) async {
     final path = await exportToDocx(job: job, direction: direction);
-    await Share.shareXFiles([XFile(path)], text: 'Translated: ${job.documentName}');
+    await Share.shareXFiles([
+      XFile(path),
+    ], text: 'Translated: ${job.documentName}');
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -351,7 +422,12 @@ class ExportService {
     return file.path;
   }
 
-  static Uint8List _createEpubZip(String text, String title, String direction, List<_FileEntry> images) {
+  static Uint8List _createEpubZip(
+    String text,
+    String title,
+    String direction,
+    List<_FileEntry> images,
+  ) {
     final archive = Archive();
 
     // mimetype (must be first, uncompressed)
@@ -359,7 +435,13 @@ class ExportService {
 
     // META-INF/container.xml - UTF-8
     final containerBytes = utf8.encode(_containerXml());
-    archive.add(ArchiveFile('META-INF/container.xml', containerBytes.length, containerBytes));
+    archive.add(
+      ArchiveFile(
+        'META-INF/container.xml',
+        containerBytes.length,
+        containerBytes,
+      ),
+    );
 
     // content.opf - UTF-8
     final opfBytes = utf8.encode(_contentOpf(title, images));
@@ -370,12 +452,22 @@ class ExportService {
     archive.add(ArchiveFile('OEBPS/toc.ncx', ncxBytes.length, ncxBytes));
 
     // content.xhtml - UTF-8
-    final contentHtmlBytes = utf8.encode(_contentXhtml(text, title, direction, images));
-    archive.add(ArchiveFile('OEBPS/content.xhtml', contentHtmlBytes.length, contentHtmlBytes));
+    final contentHtmlBytes = utf8.encode(
+      _contentXhtml(text, title, direction, images),
+    );
+    archive.add(
+      ArchiveFile(
+        'OEBPS/content.xhtml',
+        contentHtmlBytes.length,
+        contentHtmlBytes,
+      ),
+    );
 
     // Add images
     for (final img in images) {
-      archive.add(ArchiveFile('OEBPS/${img.path}', img.bytes.length, img.bytes));
+      archive.add(
+        ArchiveFile('OEBPS/${img.path}', img.bytes.length, img.bytes),
+      );
     }
 
     return Uint8List.fromList(ZipEncoder().encode(archive));
@@ -393,19 +485,29 @@ class ExportService {
   static String _contentOpf(String title, List<_FileEntry> images) {
     final buffer = StringBuffer();
     buffer.writeln('<?xml version="1.0" encoding="UTF-8"?>');
-    buffer.writeln('<package xmlns="http://www.idpf.org/2007/opf" unique-identifier="id" version="2.0">');
+    buffer.writeln(
+      '<package xmlns="http://www.idpf.org/2007/opf" unique-identifier="id" version="2.0">',
+    );
     buffer.writeln('<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">');
     buffer.writeln('  <dc:title>${_xmlEscape(title)} - Translation</dc:title>');
     buffer.writeln('  <dc:language>en</dc:language>');
-    buffer.writeln('  <dc:identifier id="id">holkimanyus-\${DateTime.now().millisecondsSinceEpoch}</dc:identifier>');
+    buffer.writeln(
+      '  <dc:identifier id="id">holkimanyus-\${DateTime.now().millisecondsSinceEpoch}</dc:identifier>',
+    );
     buffer.writeln('</metadata>');
     buffer.writeln('<manifest>');
-    buffer.writeln('  <item id="content" href="content.xhtml" media-type="application/xhtml+xml"/>');
-    buffer.writeln('  <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>');
+    buffer.writeln(
+      '  <item id="content" href="content.xhtml" media-type="application/xhtml+xml"/>',
+    );
+    buffer.writeln(
+      '  <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>',
+    );
     for (int i = 0; i < images.length; i++) {
       final ext = images[i].path.split('.').last.toLowerCase();
       final ct = ext == 'png' ? 'image/png' : 'image/$ext';
-      buffer.writeln('  <item id="img$i" href="${images[i].path}" media-type="$ct"/>');
+      buffer.writeln(
+        '  <item id="img$i" href="${images[i].path}" media-type="$ct"/>',
+      );
     }
     buffer.writeln('</manifest>');
     buffer.writeln('<spine toc="ncx">');
@@ -429,16 +531,26 @@ class ExportService {
 </ncx>''';
   }
 
-  static String _contentXhtml(String text, String title, String direction, List<_FileEntry> images) {
+  static String _contentXhtml(
+    String text,
+    String title,
+    String direction,
+    List<_FileEntry> images,
+  ) {
     final dir = direction == 'rtl' ? 'dir="rtl"' : '';
-    final paragraphs = text.split('\n').map((line) {
-      if (line.trim().isEmpty) return '<p>&#160;</p>';
-      return '<p>${_xmlEscape(line)}</p>';
-    }).join('\n      ');
+    final paragraphs = text
+        .split('\n')
+        .map((line) {
+          if (line.trim().isEmpty) return '<p>&#160;</p>';
+          return '<p>${_xmlEscape(line)}</p>';
+        })
+        .join('\n      ');
 
-    final imageHtml = images.map((img) {
-      return '    <p style="text-align:center"><img src="${img.path}" alt="image" style="max-width:100%"/></p>';
-    }).join('\n');
+    final imageHtml = images
+        .map((img) {
+          return '    <p style="text-align:center"><img src="${img.path}" alt="image" style="max-width:100%"/></p>';
+        })
+        .join('\n');
 
     return '''<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
@@ -464,7 +576,9 @@ class ExportService {
     required String direction,
   }) async {
     final path = await exportToEpub(job: job, direction: direction);
-    await Share.shareXFiles([XFile(path)], text: 'Translated: ${job.documentName}');
+    await Share.shareXFiles([
+      XFile(path),
+    ], text: 'Translated: ${job.documentName}');
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -482,9 +596,14 @@ class ExportService {
       for (final file in archive) {
         if (file.isFile) {
           final name = file.name.toLowerCase();
-          if (name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg') || name.endsWith('.gif')) {
+          if (name.endsWith('.png') ||
+              name.endsWith('.jpg') ||
+              name.endsWith('.jpeg') ||
+              name.endsWith('.gif')) {
             // Move to word/media/ path
-            final newName = name.contains('/') ? name : 'word/media/${name.split('/').last}';
+            final newName = name.contains('/')
+                ? name
+                : 'word/media/${name.split('/').last}';
             images.add(_FileEntry(newName, file.content as List<int>));
           }
         }
@@ -504,9 +623,14 @@ class ExportService {
       for (final file in archive) {
         if (file.isFile) {
           final name = file.name.toLowerCase();
-          if (name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg') || name.endsWith('.gif')) {
+          if (name.endsWith('.png') ||
+              name.endsWith('.jpg') ||
+              name.endsWith('.jpeg') ||
+              name.endsWith('.gif')) {
             // Use OEBPS/ prefix
-            final newName = name.startsWith('OEBPS/') ? name : 'OEBPS/${name.split('/').last}';
+            final newName = name.startsWith('OEBPS/')
+                ? name
+                : 'OEBPS/${name.split('/').last}';
             images.add(_FileEntry(newName, file.content as List<int>));
           }
         }
@@ -525,11 +649,16 @@ class ExportService {
     required String direction,
   }) async {
     switch (format.toLowerCase()) {
-      case 'txt': return exportToTxt(job: job, direction: direction);
-      case 'pdf': return exportToPdf(job: job, direction: direction);
-      case 'docx': return exportToDocx(job: job, direction: direction);
-      case 'epub': return exportToEpub(job: job, direction: direction);
-      default: throw Exception('Unsupported format: $format');
+      case 'txt':
+        return exportToTxt(job: job, direction: direction);
+      case 'pdf':
+        return exportToPdf(job: job, direction: direction);
+      case 'docx':
+        return exportToDocx(job: job, direction: direction);
+      case 'epub':
+        return exportToEpub(job: job, direction: direction);
+      default:
+        throw Exception('Unsupported format: $format');
     }
   }
 
@@ -538,8 +667,14 @@ class ExportService {
     required String format,
     required String direction,
   }) async {
-    final path = await exportFile(job: job, format: format, direction: direction);
-    await Share.shareXFiles([XFile(path)], text: 'Translated: ${job.documentName}');
+    final path = await exportFile(
+      job: job,
+      format: format,
+      direction: direction,
+    );
+    await Share.shareXFiles([
+      XFile(path),
+    ], text: 'Translated: ${job.documentName}');
   }
 }
 

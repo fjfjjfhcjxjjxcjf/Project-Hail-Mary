@@ -12,7 +12,7 @@ class TypographyProfile {
   final TextAlign alignment;
   final int color;
   final bool isVertical;
-  
+
   const TypographyProfile({
     this.fontFamily = 'serif',
     this.fontSize = 12.0,
@@ -27,33 +27,17 @@ class TypographyProfile {
 }
 
 /// Font weight options.
-enum FontWeight {
-  thin,
-  light,
-  normal,
-  medium,
-  bold,
-  black,
-}
+enum FontWeight { thin, light, normal, medium, bold, black }
 
 /// Font style options.
-enum FontStyle {
-  normal,
-  italic,
-  oblique,
-}
+enum FontStyle { normal, italic, oblique }
 
 /// Text alignment options.
-enum TextAlign {
-  left,
-  center,
-  right,
-  justify,
-}
+enum TextAlign { left, center, right, justify }
 
 /// Stage: Typography Analysis
 /// Analyzes and matches typography properties for text blocks.
-/// 
+///
 /// Features:
 /// - Detect font properties from PDF/DOCX
 /// - Match equivalent fonts (source → target language)
@@ -62,40 +46,40 @@ enum TextAlign {
 class TypographyAnalysisStage extends PipelineStage {
   @override
   String get name => 'TypographyAnalysis';
-  
+
   @override
   Future<PageLayout> process(PageLayout page, PipelineContext context) async {
     final typographyProfiles = <int, TypographyProfile>{};
-    
+
     for (final element in page.elements) {
       if (element is TextBlock) {
         final profile = _analyzeTypography(element);
         typographyProfiles[element.readingOrder] = profile;
       }
     }
-    
+
     // Store profiles in context
     context.setState('typography_${page.pageNumber}', typographyProfiles);
-    
+
     return page;
   }
-  
+
   TypographyProfile _analyzeTypography(TextBlock block) {
     // Parse font weight
     final weight = _parseFontWeight(block.fontWeight);
-    
+
     // Parse font style
     final style = _parseFontStyle(block.fontStyle);
-    
+
     // Check for vertical text (CJK)
     final isVertical = _isVerticalText(block);
-    
+
     // Calculate line height based on font size
     final lineHeight = _calculateLineHeight(block.fontSize);
-    
+
     // Determine alignment
     final alignment = _detectAlignment(block);
-    
+
     return TypographyProfile(
       fontFamily: block.fontFamily,
       fontSize: block.fontSize,
@@ -108,7 +92,7 @@ class TypographyAnalysisStage extends PipelineStage {
       isVertical: isVertical,
     );
   }
-  
+
   FontWeight _parseFontWeight(String weight) {
     switch (weight.toLowerCase()) {
       case 'thin':
@@ -133,7 +117,7 @@ class TypographyAnalysisStage extends PipelineStage {
         return FontWeight.normal;
     }
   }
-  
+
   FontStyle _parseFontStyle(String style) {
     switch (style.toLowerCase()) {
       case 'italic':
@@ -144,7 +128,7 @@ class TypographyAnalysisStage extends PipelineStage {
         return FontStyle.normal;
     }
   }
-  
+
   bool _isVerticalText(TextBlock block) {
     // Check for CJK characters that might be vertical
     for (final char in block.text.runes) {
@@ -158,7 +142,7 @@ class TypographyAnalysisStage extends PipelineStage {
     }
     return false;
   }
-  
+
   double _calculateLineHeight(double fontSize) {
     // Standard line height ratios
     if (fontSize < 10) return 1.4; // Small text needs more line height
@@ -166,15 +150,15 @@ class TypographyAnalysisStage extends PipelineStage {
     if (fontSize < 20) return 1.2; // Subheadings
     return 1.1; // Headings
   }
-  
+
   TextAlign _detectAlignment(TextBlock block) {
     // Simple heuristic: if text is centered in its bounding box
     // This is a simplification - real implementation would analyze text positions
-    
+
     // Default to left alignment
     return TextAlign.left;
   }
-  
+
   /// Match font for target language.
   /// Returns appropriate font family for the target language.
   static String matchFontForLanguage(String sourceFont, String targetLanguage) {
@@ -208,7 +192,7 @@ class TypographyAnalysisStage extends PipelineStage {
         return 'NotoSans';
     }
   }
-  
+
   /// Adjust font size for target language.
   /// Some languages need larger/smaller fonts for readability.
   static double adjustFontSize(double sourceSize, String targetLanguage) {

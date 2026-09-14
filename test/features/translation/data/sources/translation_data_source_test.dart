@@ -5,6 +5,7 @@ import 'package:holkimanyus/features/translation/domain/entities/ai_provider.dar
 import 'package:holkimanyus/features/translation/domain/entities/translation_job.dart';
 import 'package:holkimanyus/core/errors/app_failure.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+
 import 'dart:io';
 
 // ── Test fixtures ───────────────────────────────────────────────
@@ -80,7 +81,14 @@ final _custom = AiProvider(
 );
 
 /// All OpenAI-compatible providers that use /chat/completions
-final _openAICompatible = [_openRouterProxy, _openRouter, _googleAI, _openAI, _deepseek, _custom];
+final _openAICompatible = [
+  _openRouterProxy,
+  _openRouter,
+  _googleAI,
+  _openAI,
+  _deepseek,
+  _custom,
+];
 
 void main() {
   late Directory tempDir;
@@ -124,10 +132,7 @@ void main() {
           profile: TranslationProfile.balanced,
           provider: _openRouterProxy.copyWith(selectedModel: ''),
         );
-        expect(
-          stream.toList(),
-          throwsA(isA<AppFailure>()),
-        );
+        expect(stream.toList(), throwsA(isA<AppFailure>()));
       });
 
       test('vision throws when no model selected', () async {
@@ -196,9 +201,7 @@ void main() {
             sourceLanguage: 'auto',
             targetLanguage: 'fa',
             profile: TranslationProfile.balanced,
-            provider: _googleAI.copyWith(
-              baseUrl: 'https://invalid.host.test',
-            ),
+            provider: _googleAI.copyWith(baseUrl: 'https://invalid.host.test'),
           );
           fail('Should have thrown');
         } on AppFailure catch (_) {}
@@ -231,9 +234,7 @@ void main() {
             sourceLanguage: 'auto',
             targetLanguage: 'fa',
             profile: TranslationProfile.balanced,
-            provider: _claude.copyWith(
-              baseUrl: 'https://invalid.host.test',
-            ),
+            provider: _claude.copyWith(baseUrl: 'https://invalid.host.test'),
           );
           fail('Should have thrown');
         } on AppFailure catch (_) {}
@@ -246,9 +247,7 @@ void main() {
             sourceLanguage: 'auto',
             targetLanguage: 'fa',
             profile: TranslationProfile.balanced,
-            provider: _custom.copyWith(
-              baseUrl: 'https://invalid.host.test',
-            ),
+            provider: _custom.copyWith(baseUrl: 'https://invalid.host.test'),
           );
           fail('Should have thrown');
         } on AppFailure catch (_) {}
@@ -266,9 +265,7 @@ void main() {
               sourceLanguage: 'auto',
               targetLanguage: 'fa',
               profile: TranslationProfile.balanced,
-              provider: provider.copyWith(
-                baseUrl: 'https://invalid.host.test',
-              ),
+              provider: provider.copyWith(baseUrl: 'https://invalid.host.test'),
             );
           } on AppFailure catch (_) {
             // Expected - host doesn't exist
@@ -309,10 +306,7 @@ void main() {
 
         cancelToken.cancel('Test cancel');
 
-        expect(
-          () => future,
-          throwsA(isA<AppFailure>()),
-        );
+        expect(() => future, throwsA(isA<AppFailure>()));
       });
     });
   });

@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'document_element.freezed.dart';
@@ -33,16 +34,18 @@ class BoundingBox {
 
   /// Check if point is inside bounding box.
   bool containsPoint(Point point) =>
-      point.x >= left && point.x <= right &&
-      point.y >= top && point.y <= bottom;
+      point.x >= left &&
+      point.x <= right &&
+      point.y >= top &&
+      point.y <= bottom;
 
   /// Merge two bboxes into one that contains both.
   BoundingBox merge(BoundingBox other) => BoundingBox(
-        left: left < other.left ? left : other.left,
-        top: top < other.top ? top : other.top,
-        width: (right > other.right ? right : other.right) - left,
-        height: (bottom > other.bottom ? bottom : other.bottom) - top,
-      );
+    left: left < other.left ? left : other.left,
+    top: top < other.top ? top : other.top,
+    width: (right > other.right ? right : other.right) - left,
+    height: (bottom > other.bottom ? bottom : other.bottom) - top,
+  );
 }
 
 /// Provenance: where this element came from (page, position, char span).
@@ -50,6 +53,7 @@ class BoundingBox {
 class ProvenanceItem {
   final int pageNo;
   final BoundingBox bbox;
+
   /// Character span in the original text: (start, end) inclusive.
   final (int, int)? charspan;
 
@@ -62,9 +66,9 @@ class ProvenanceItem {
 
 /// Content layer — where this element lives in the document hierarchy.
 enum ContentLayer {
-  body,       // Main content
-  furniture,  // Headers, footers, page numbers
-  notes,      // Annotations, margin notes
+  body, // Main content
+  furniture, // Headers, footers, page numbers
+  notes, // Annotations, margin notes
 }
 
 /// Labels for different types of document elements.
@@ -94,33 +98,27 @@ enum DocItemLabel {
 }
 
 /// Shape of a speech balloon (manga/comics).
-enum BalloonShape {
-  oval,
-  rectangle,
-  cloud,
-  thought,
-  shout,
-  custom,
-}
+enum BalloonShape { oval, rectangle, cloud, thought, shout, custom }
 
 /// Type of visual effect (manga/comics).
 enum EffectType {
-  sfx,         // Sound effect (BOOM, BAM)
-  thought,     // Thought bubble
-  narration,   // Narrator box
-  emotion,     // Emotional indicator (sweat, anger marks)
-  action,      // Action lines
+  sfx, // Sound effect (BOOM, BAM)
+  thought, // Thought bubble
+  narration, // Narrator box
+  emotion, // Emotional indicator (sweat, anger marks)
+  action, // Action lines
 }
 
 /// Polygon with multiple vertices (for non-rectangular regions).
 class Polygon {
   final List<Point> points;
-  
+
   const Polygon({required this.points});
-  
+
   /// Get bounding box that contains all points.
   BoundingBox get boundingBox {
-    if (points.isEmpty) return const BoundingBox(left: 0, top: 0, width: 0, height: 0);
+    if (points.isEmpty)
+      return const BoundingBox(left: 0, top: 0, width: 0, height: 0);
     double minX = points.first.x, maxX = points.first.x;
     double minY = points.first.y, maxY = points.first.y;
     for (final p in points) {
@@ -129,15 +127,24 @@ class Polygon {
       if (p.y < minY) minY = p.y;
       if (p.y > maxY) maxY = p.y;
     }
-    return BoundingBox(left: minX, top: minY, width: maxX - minX, height: maxY - minY);
+    return BoundingBox(
+      left: minX,
+      top: minY,
+      width: maxX - minX,
+      height: maxY - minY,
+    );
   }
-  
+
   /// Check if point is inside polygon (ray casting algorithm).
   bool containsPoint(Point point) {
     bool inside = false;
     for (int i = 0, j = points.length - 1; i < points.length; j = i++) {
       if ((points[i].y > point.y) != (points[j].y > point.y) &&
-          point.x < (points[j].x - points[i].x) * (point.y - points[i].y) / (points[j].y - points[i].y) + points[i].x) {
+          point.x <
+              (points[j].x - points[i].x) *
+                      (point.y - points[i].y) /
+                      (points[j].y - points[i].y) +
+                  points[i].x) {
         inside = !inside;
       }
     }
@@ -149,7 +156,7 @@ class Polygon {
 class Point {
   final double x;
   final double y;
-  
+
   const Point({required this.x, required this.y});
 }
 
@@ -165,6 +172,7 @@ class DocumentElement with _$DocumentElement {
 
   const factory DocumentElement.textBlock({
     required String text,
+
     /// Original text (preserved during translation). If null, use [text].
     String? orig,
     @Default(0.0) double x,
@@ -179,8 +187,10 @@ class DocumentElement with _$DocumentElement {
     @Default('') String language,
     @Default(DocItemLabel.text) DocItemLabel label,
     @Default(ContentLayer.body) ContentLayer contentLayer,
+
     /// Unique self-reference path (e.g., "#/body/texts/0").
     @Default('') String selfRef,
+
     /// Reading order index across all pages.
     @Default(0) int readingOrder,
   }) = TextBlock;
@@ -205,6 +215,7 @@ class DocumentElement with _$DocumentElement {
     @Default(0.0) double y,
     @Default(0.0) double width,
     @Default(0.0) double height,
+
     /// Cell-level positions: list of (row, col, bbox) for each cell.
     @Default([]) List<TableCellPosition> cellPositions,
     @Default(DocItemLabel.table) DocItemLabel label,
@@ -274,7 +285,8 @@ class DocumentElement with _$DocumentElement {
   }
 
   /// Check if this element has been translated (has orig set).
-  bool get isTranslated => this is TextBlock && (this as TextBlock).orig != null;
+  bool get isTranslated =>
+      this is TextBlock && (this as TextBlock).orig != null;
 }
 
 /// Position of a table cell.
@@ -306,28 +318,24 @@ class PageLayout with _$PageLayout {
   }) = _PageLayout;
 
   /// Get text elements only.
-  List<TextBlock> get textBlocks =>
-      elements.whereType<TextBlock>().toList();
+  List<TextBlock> get textBlocks => elements.whereType<TextBlock>().toList();
 
   /// Get balloon elements only.
   List<BalloonBlock> get balloonBlocks =>
       elements.whereType<BalloonBlock>().toList();
 
   /// Get panel elements only.
-  List<PanelBlock> get panelBlocks =>
-      elements.whereType<PanelBlock>().toList();
+  List<PanelBlock> get panelBlocks => elements.whereType<PanelBlock>().toList();
 
   /// Get effect elements only.
   List<EffectBlock> get effectBlocks =>
       elements.whereType<EffectBlock>().toList();
 
   /// Get image elements only.
-  List<ImageBlock> get imageBlocks =>
-      elements.whereType<ImageBlock>().toList();
+  List<ImageBlock> get imageBlocks => elements.whereType<ImageBlock>().toList();
 
   /// Get table elements only.
-  List<TableBlock> get tableBlocks =>
-      elements.whereType<TableBlock>().toList();
+  List<TableBlock> get tableBlocks => elements.whereType<TableBlock>().toList();
 
   /// Total element count.
   int get elementCount => elements.length;
@@ -359,8 +367,7 @@ class DocumentLayout with _$DocumentLayout {
   }
 
   /// Total element count across all pages.
-  int get totalElements =>
-      pages.fold(0, (sum, p) => sum + p.elementCount);
+  int get totalElements => pages.fold(0, (sum, p) => sum + p.elementCount);
 
   /// Get elements by label type.
   List<DocumentElement> getElementsOfType(DocItemLabel label) =>

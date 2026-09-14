@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'dart:convert';
+
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
+
 import '../../domain/entities/document_content.dart';
 import '../../domain/entities/document_parser.dart';
 
@@ -65,9 +67,9 @@ class EpubParser extends DocumentParser {
       }
 
       // Validate EPUB structure
-      final containerFile = archive.files.where(
-        (f) => f.name == 'META-INF/container.xml',
-      ).toList();
+      final containerFile = archive.files
+          .where((f) => f.name == 'META-INF/container.xml')
+          .toList();
 
       if (containerFile.isEmpty) {
         sw.stop();
@@ -110,9 +112,7 @@ class EpubParser extends DocumentParser {
       }
 
       // Parse OPF
-      final opfFile = archive.files.where(
-        (f) => f.name == opfPath,
-      ).toList();
+      final opfFile = archive.files.where((f) => f.name == opfPath).toList();
 
       if (opfFile.isEmpty) {
         sw.stop();
@@ -146,9 +146,7 @@ class EpubParser extends DocumentParser {
       final tocItems = <_TocItem>[];
       if (opfData.tocHref != null) {
         final tocPath = opfDir + opfData.tocHref!;
-        final tocFile = archive.files.where(
-          (f) => f.name == tocPath,
-        ).toList();
+        final tocFile = archive.files.where((f) => f.name == tocPath).toList();
         if (tocFile.isNotEmpty) {
           final tocXml = _decodeFile(tocFile.first);
           if (tocXml != null) {
@@ -166,23 +164,23 @@ class EpubParser extends DocumentParser {
         final href = opfData.spineHrefs[i];
         final fullPath = opfDir + href;
 
-        final contentFile = archive.files.where(
-          (f) => f.name == fullPath,
-        ).toList();
+        final contentFile = archive.files
+            .where((f) => f.name == fullPath)
+            .toList();
 
         if (contentFile.isEmpty) {
-          warnings.add(ImportWarning(
-            'Content file not found: $href',
-            details: 'Skipped in reading order',
-          ));
+          warnings.add(
+            ImportWarning(
+              'Content file not found: $href',
+              details: 'Skipped in reading order',
+            ),
+          );
           continue;
         }
 
         final contentBytes = _decodeFileBytes(contentFile.first);
         if (contentBytes == null) {
-          warnings.add(ImportWarning(
-            'Cannot decode: $href',
-          ));
+          warnings.add(ImportWarning('Cannot decode: $href'));
           continue;
         }
 
@@ -190,12 +188,14 @@ class EpubParser extends DocumentParser {
         final parsed = _parseXhtmlContent(contentBytes, fullPath);
 
         if (parsed.text.isNotEmpty) {
-          pages.add(DocumentPage(
-            pageNumber: i + 1,
-            text: parsed.text,
-            images: parsed.images,
-            readingDirection: parsed.readingDirection,
-          ));
+          pages.add(
+            DocumentPage(
+              pageNumber: i + 1,
+              text: parsed.text,
+              images: parsed.images,
+              readingDirection: parsed.readingDirection,
+            ),
+          );
           allText.write(parsed.text);
           allText.write('\n\n');
           allImages.addAll(parsed.images);
@@ -330,10 +330,13 @@ class EpubParser extends DocumentParser {
           data.readingDirection = DocumentReadingDirection.rtl;
         } else if (data.language != null) {
           final lang = data.language!.toLowerCase();
-          if (lang.startsWith('ar') || lang.startsWith('he') ||
-              lang.startsWith('fa') || lang.startsWith('ur')) {
+          if (lang.startsWith('ar') ||
+              lang.startsWith('he') ||
+              lang.startsWith('fa') ||
+              lang.startsWith('ur')) {
             data.readingDirection = DocumentReadingDirection.rtl;
-          } else if (lang.startsWith('ja') || lang.startsWith('zh') ||
+          } else if (lang.startsWith('ja') ||
+              lang.startsWith('zh') ||
               lang.startsWith('ko')) {
             data.readingDirection = DocumentReadingDirection.vertical;
           }
@@ -403,9 +406,15 @@ class EpubParser extends DocumentParser {
       final navPoints = doc.findAllElements('navPoint');
 
       for (final np in navPoints) {
-        final label = np.findAllElements('navLabel').firstOrNull
-            ?.findAllElements('text').firstOrNull?.innerText;
-        final src = np.findAllElements('content').firstOrNull
+        final label = np
+            .findAllElements('navLabel')
+            .firstOrNull
+            ?.findAllElements('text')
+            .firstOrNull
+            ?.innerText;
+        final src = np
+            .findAllElements('content')
+            .firstOrNull
             ?.getAttribute('src');
         if (label != null && src != null) {
           items.add(_TocItem(label: label, src: src));
@@ -480,22 +489,39 @@ class EpubParser extends DocumentParser {
       }
 
       if (tag == 'img' || tag == 'image') {
-        final src = child.getAttribute('src') ?? child.getAttribute('xlink:href');
+        final src =
+            child.getAttribute('src') ?? child.getAttribute('xlink:href');
         if (src != null) {
           final imgPath = _resolveRelativePath(basePath, src);
-          images.add(DocumentImage(
-            label: child.getAttribute('alt') ?? 'Image',
-            bytes: [], // Bytes loaded later in pipeline
-            pageNumber: null,
-          ));
+          images.add(
+            DocumentImage(
+              label: child.getAttribute('alt') ?? 'Image',
+              bytes: [], // Bytes loaded later in pipeline
+              pageNumber: null,
+            ),
+          );
         }
         continue;
       }
 
       // Preserve block isolation for Calibre-style typesetting
-      final isBlockLevel = ['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'li', 'tr'].contains(tag);
-      
-      if (isBlockLevel && text.isNotEmpty && !text.toString().endsWith('\n\n')) {
+      final isBlockLevel = [
+        'p',
+        'div',
+        'h1',
+        'h2',
+        'h3',
+        'h4',
+        'h5',
+        'h6',
+        'blockquote',
+        'li',
+        'tr',
+      ].contains(tag);
+
+      if (isBlockLevel &&
+          text.isNotEmpty &&
+          !text.toString().endsWith('\n\n')) {
         text.write('\n\n');
       }
 

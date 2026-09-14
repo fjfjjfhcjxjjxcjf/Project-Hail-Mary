@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'dart:async';
 
 /// Widget that only loads content when it's visible on screen
@@ -53,8 +54,9 @@ class _LazyLoadingWidgetState extends ConsumerState<LazyLoadingWidget>
     final renderObject = context.findRenderObject();
     if (renderObject is RenderBox) {
       final position = renderObject.localToGlobal(Offset.zero);
-      final isVisible = position.dy > -widget.threshold &&
-                        position.dy < (MediaQuery.of(context).size.height + widget.threshold);
+      final isVisible =
+          position.dy > -widget.threshold &&
+          position.dy < (MediaQuery.of(context).size.height + widget.threshold);
 
       if (isVisible != _isVisible) {
         _isVisible = isVisible;
@@ -76,7 +78,7 @@ class _LazyLoadingWidgetState extends ConsumerState<LazyLoadingWidget>
 
   Future<void> _loadData() async {
     if (!mounted) return;
-    
+
     setState(() {
       _isLoading = true;
     });
@@ -106,12 +108,12 @@ class _LazyLoadingWidgetState extends ConsumerState<LazyLoadingWidget>
   Widget build(BuildContext context) {
     if (_isLoading) {
       return widget.placeholder ??
-        const Center(child: CircularProgressIndicator());
+          const Center(child: CircularProgressIndicator());
     }
 
     if (_error != null) {
       return widget.errorWidget ??
-        const Center(child: Icon(Icons.error_outline, color: Colors.red));
+          const Center(child: Icon(Icons.error_outline, color: Colors.red));
     }
 
     return widget.builder(context, _data);

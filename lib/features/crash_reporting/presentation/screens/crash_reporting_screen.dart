@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../domain/services/crash_reporting_service.dart';
 
 /// Screen to view crash history and report
@@ -36,10 +37,7 @@ class CrashReportingScreen extends ConsumerWidget {
                 children: [
                   Icon(Icons.check_circle, size: 64, color: Colors.green),
                   SizedBox(height: 16),
-                  Text(
-                    'No crashes recorded',
-                    style: TextStyle(fontSize: 18),
-                  ),
+                  Text('No crashes recorded', style: TextStyle(fontSize: 18)),
                 ],
               ),
             )
@@ -65,7 +63,8 @@ class CrashReportingScreen extends ConsumerWidget {
                       '${crash.timestamp.day}/${crash.timestamp.month}/${crash.timestamp.year}',
                       style: const TextStyle(color: Colors.grey),
                     ),
-                    onTap: () => _showCrashDetails(context, crashService, crash),
+                    onTap: () =>
+                        _showCrashDetails(context, crashService, crash),
                   ),
                 );
               },

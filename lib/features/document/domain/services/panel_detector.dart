@@ -33,15 +33,6 @@ class Panel {
   });
 }
 
-enum PanelShape {
-  rectangle,
-  borderless,
-  fullPage,
-  spread,
-  irregular,
-}
+enum PanelShape { rectangle, borderless, fullPage, spread, irregular }
 
-enum ReadingDirection {
-  rightToLeftTopToBottom,
-  leftToRightTopToBottom,
-}
+enum ReadingDirection { rightToLeftTopToBottom, leftToRightTopToBottom }

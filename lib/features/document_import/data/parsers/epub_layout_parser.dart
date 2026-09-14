@@ -1,8 +1,10 @@
 import 'dart:io';
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
+
 import '../../domain/entities/document_element.dart';
 import '../../domain/entities/layout_parser.dart';
 
@@ -47,7 +49,10 @@ class EpubLayoutParser implements LayoutParser {
     for (final f in archive) {
       if (f.isFile) {
         final name = f.name.toLowerCase();
-        if (name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg') || name.endsWith('.gif')) {
+        if (name.endsWith('.png') ||
+            name.endsWith('.jpg') ||
+            name.endsWith('.jpeg') ||
+            name.endsWith('.gif')) {
           imageFiles[f.name] = Uint8List.fromList(f.content as List<int>);
         }
       }
@@ -58,18 +63,24 @@ class EpubLayoutParser implements LayoutParser {
 
     for (final contentFile in contentFiles) {
       try {
-        final normalizedPath = contentFile.startsWith('/') ? contentFile : '/$contentFile';
-        final fileEntry = archive.firstWhere((f) => f.name.endsWith(normalizedPath));
+        final normalizedPath = contentFile.startsWith('/')
+            ? contentFile
+            : '/$contentFile';
+        final fileEntry = archive.firstWhere(
+          (f) => f.name.endsWith(normalizedPath),
+        );
         final html = utf8.decode(fileEntry.content as List<int>);
         final elements = _parseXhtml(html, imageFiles, contentFile);
 
         if (elements.isNotEmpty) {
-          pages.add(PageLayout(
-            pageNumber: pageNum++,
-            elements: elements,
-            pageWidth: 612,
-            pageHeight: 800,
-          ));
+          pages.add(
+            PageLayout(
+              pageNumber: pageNum++,
+              elements: elements,
+              pageWidth: 612,
+              pageHeight: 800,
+            ),
+          );
         }
       } catch (_) {}
     }
@@ -81,7 +92,11 @@ class EpubLayoutParser implements LayoutParser {
     );
   }
 
-  List<DocumentElement> _parseXhtml(String html, Map<String, Uint8List> imageFiles, String basePath) {
+  List<DocumentElement> _parseXhtml(
+    String html,
+    Map<String, Uint8List> imageFiles,
+    String basePath,
+  ) {
     final elements = <DocumentElement>[];
     double currentY = 0;
 
@@ -107,18 +122,23 @@ class EpubLayoutParser implements LayoutParser {
       final rows = <List<String>>[];
       for (final tr in element.findAllElements('tr')) {
         final cells = <String>[];
-        for (final td in [...tr.findAllElements('td'), ...tr.findAllElements('th')]) {
+        for (final td in [
+          ...tr.findAllElements('td'),
+          ...tr.findAllElements('th'),
+        ]) {
           cells.add(td.innerText.trim());
         }
         if (cells.isNotEmpty) rows.add(cells);
       }
       if (rows.isNotEmpty) {
-        elements.add(DocumentElement.tableBlock(
-          rows: rows,
-          y: y,
-          label: DocItemLabel.table,
-          selfRef: '#/table${elements.length}',
-        ));
+        elements.add(
+          DocumentElement.tableBlock(
+            rows: rows,
+            y: y,
+            label: DocItemLabel.table,
+            selfRef: '#/table${elements.length}',
+          ),
+        );
       }
       return; // Don't recurse into table children
     }
@@ -136,29 +156,37 @@ class EpubLayoutParser implements LayoutParser {
 
           final style = element.getAttribute('style');
           if (style != null) {
-            final widthMatch = RegExp(r'width:(\d+(\.\d+)?)(px)?').firstMatch(style);
-            final heightMatch = RegExp(r'height:(\d+(\.\d+)?)(px)?').firstMatch(style);
-            if (widthMatch != null) imgWidth = double.parse(widthMatch.group(1)!);
-            if (heightMatch != null) imgHeight = double.parse(heightMatch.group(1)!);
+            final widthMatch = RegExp(r'width:(\d+(\.\d+)?)(px)?')
+                .firstMatch(style);
+            final heightMatch = RegExp(r'height:(\d+(\.\d+)?)(px)?')
+                .firstMatch(style);
+            if (widthMatch != null)
+              imgWidth = double.parse(widthMatch.group(1)!);
+            if (heightMatch != null)
+              imgHeight = double.parse(heightMatch.group(1)!);
           } else {
             final widthAttr = element.getAttribute('width');
             final heightAttr = element.getAttribute('height');
-            if (widthAttr != null) imgWidth = double.tryParse(widthAttr) ?? imgWidth;
-            if (heightAttr != null) imgHeight = double.tryParse(heightAttr) ?? imgHeight;
+            if (widthAttr != null)
+              imgWidth = double.tryParse(widthAttr) ?? imgWidth;
+            if (heightAttr != null)
+              imgHeight = double.tryParse(heightAttr) ?? imgHeight;
           }
 
-          elements.add(DocumentElement.imageBlock(
-            imageBytes: imageBytes,
-            x: 0, // Approximate position - need better parsing for EPUB layout
-            y: y,
-            width: imgWidth,
-            height: imgHeight,
-            mimeType: _getMimeType(src.toLowerCase()), // Infer mime type
-            altText: 'Image: ${imagePath.split('/').last}',
-            label: DocItemLabel.picture,
-            selfRef: '#/images/${elements.whereType<ImageBlock>().length}',
-            readingOrder: _readingOrder++,
-          ));
+          elements.add(
+            DocumentElement.imageBlock(
+              imageBytes: imageBytes,
+              x: 0, // Approximate position - need better parsing for EPUB layout
+              y: y,
+              width: imgWidth,
+              height: imgHeight,
+              mimeType: _getMimeType(src.toLowerCase()), // Infer mime type
+              altText: 'Image: ${imagePath.split('/').last}',
+              label: DocItemLabel.picture,
+              selfRef: '#/images/${elements.whereType<ImageBlock>().length}',
+              readingOrder: _readingOrder++,
+            ),
+          );
           y += imgHeight + 10; // Move down for next element
         }
       }
@@ -166,27 +194,38 @@ class EpubLayoutParser implements LayoutParser {
     }
 
     // Text paragraphs
-    if (tagName == 'p' || tagName == 'h1' || tagName == 'h2' || tagName == 'h3' || tagName == 'h4' || tagName == 'div') {
+    if (tagName == 'p' ||
+        tagName == 'h1' ||
+        tagName == 'h2' ||
+        tagName == 'h3' ||
+        tagName == 'h4' ||
+        tagName == 'div') {
       final text = element.innerText.trim();
       if (text.isNotEmpty) {
         final isHeading = tagName.startsWith('h');
-        final fontSize = isHeading ? (24.0 - (int.tryParse(tagName.substring(1)) ?? 1) * 2) : 12.0;
+        final fontSize = isHeading
+            ? (24.0 - (int.tryParse(tagName.substring(1)) ?? 1) * 2)
+            : 12.0;
         final label = isHeading
-            ? (tagName == 'h1' ? DocItemLabel.title : DocItemLabel.sectionHeader)
+            ? (tagName == 'h1'
+                  ? DocItemLabel.title
+                  : DocItemLabel.sectionHeader)
             : DocItemLabel.text;
 
-        elements.add(DocumentElement.textBlock(
-          text: text,
-          x: 0,
-          y: y,
-          width: 400,
-          height: isHeading ? 30 : 20,
-          fontSize: fontSize,
-          fontWeight: isHeading ? 'bold' : 'normal',
-          label: label,
-          selfRef: '#/texts/${elements.length}',
-          readingOrder: _readingOrder++,
-        ));
+        elements.add(
+          DocumentElement.textBlock(
+            text: text,
+            x: 0,
+            y: y,
+            width: 400,
+            height: isHeading ? 30 : 20,
+            fontSize: fontSize,
+            fontWeight: isHeading ? 'bold' : 'normal',
+            label: label,
+            selfRef: '#/texts/${elements.length}',
+            readingOrder: _readingOrder++,
+          ),
+        );
       }
     }
 

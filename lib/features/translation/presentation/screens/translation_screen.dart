@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -52,7 +53,9 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
   }
 
   void _persistLanguages() {
-    ref.read(settingsProvider.notifier).updateLanguages(_sourceLanguage, _targetLanguage);
+    ref
+        .read(settingsProvider.notifier)
+        .updateLanguages(_sourceLanguage, _targetLanguage);
   }
 
   /// Enterprise Smart File Router
@@ -86,7 +89,9 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     try {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Routed CBZ to Manga Pipeline: $_loadedFileName')),
+          SnackBar(
+            content: Text('Routed CBZ to Manga Pipeline: $_loadedFileName'),
+          ),
         );
       }
     } finally {
@@ -103,12 +108,17 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
       final result = await stream.first;
 
       if (result.isError) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import failed: ${result.error!.message}')));
+        if (mounted)
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Import failed: ${result.error!.message}')),
+          );
         return;
       }
       _sourceTextController.text = result.content!.extractedText;
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import error: $e')));
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Import error: $e')));
     } finally {
       if (mounted) setState(() => _loadingFile = false);
     }
@@ -125,11 +135,15 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     setState(() => _loadingFile = true);
     try {
       if (_selectedProfile == null || _selectedProviderId == null) {
-        throw Exception('Please select a Translation Profile and AI Engine first.');
+        throw Exception(
+          'Please select a Translation Profile and AI Engine first.',
+        );
       }
 
       final activeProviders = ref.read(activeProvidersProvider);
-      final provider = activeProviders.firstWhere((p) => p.id == _selectedProviderId);
+      final provider = activeProviders.firstWhere(
+        (p) => p.id == _selectedProviderId,
+      );
       final orchestrator = ref.read(translationOrchestratorProvider);
 
       final pipeline = SubtitlePipeline(orchestrator);
@@ -151,12 +165,11 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Subtitle translated successfully! Saved to: $newPath'),
-            duration: const Duration(seconds: 5),
-            action: SnackBarAction(
-              label: 'OK',
-              onPressed: () {},
+            content: Text(
+              'Subtitle translated successfully! Saved to: $newPath',
             ),
+            duration: const Duration(seconds: 5),
+            action: SnackBarAction(label: 'OK', onPressed: () {}),
           ),
         );
       }
@@ -189,14 +202,16 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
       orElse: () => TranslationProfile.balanced,
     );
 
-    ref.read(translationJobProvider.notifier).start(
-      text: text,
-      sourceLanguage: _sourceLanguage,
-      targetLanguage: _targetLanguage,
-      profile: profile,
-      providerId: providerId,
-      documentName: _loadedFileName ?? 'Text Input',
-    );
+    ref
+        .read(translationJobProvider.notifier)
+        .start(
+          text: text,
+          sourceLanguage: _sourceLanguage,
+          targetLanguage: _targetLanguage,
+          profile: profile,
+          providerId: providerId,
+          documentName: _loadedFileName ?? 'Text Input',
+        );
   }
 
   @override
@@ -218,13 +233,22 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Holkimanyus Translator', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Holkimanyus Translator',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
         actions: [
           IconButton(icon: const Icon(Icons.history), onPressed: () {}),
           PopupMenuButton(
             itemBuilder: (ctx) => [
-              const PopupMenuItem(value: 'profiles', child: Text('Edit Profiles')),
-              const PopupMenuItem(value: 'glossaries', child: Text('Manage Glossaries')),
+              const PopupMenuItem(
+                value: 'profiles',
+                child: Text('Edit Profiles'),
+              ),
+              const PopupMenuItem(
+                value: 'glossaries',
+                child: Text('Manage Glossaries'),
+              ),
             ],
             onSelected: (v) {
               if (v == 'profiles') context.push('/prompts');
@@ -240,12 +264,29 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
             padding: const EdgeInsets.all(16.0),
             child: Row(
               children: [
-                Expanded(child: _buildLanguageSelector(Languages.findByCode(_sourceLanguage)?.name ?? 'Auto', true)),
-                IconButton.filledTonal(icon: const Icon(Icons.swap_horiz), onPressed: () {
-                  setState(() { final t = _sourceLanguage; _sourceLanguage = _targetLanguage; _targetLanguage = t; });
-                  _persistLanguages();
-                }),
-                Expanded(child: _buildLanguageSelector(Languages.findByCode(_targetLanguage)?.name ?? 'Select', false)),
+                Expanded(
+                  child: _buildLanguageSelector(
+                    Languages.findByCode(_sourceLanguage)?.name ?? 'Auto',
+                    true,
+                  ),
+                ),
+                IconButton.filledTonal(
+                  icon: const Icon(Icons.swap_horiz),
+                  onPressed: () {
+                    setState(() {
+                      final t = _sourceLanguage;
+                      _sourceLanguage = _targetLanguage;
+                      _targetLanguage = t;
+                    });
+                    _persistLanguages();
+                  },
+                ),
+                Expanded(
+                  child: _buildLanguageSelector(
+                    Languages.findByCode(_targetLanguage)?.name ?? 'Select',
+                    false,
+                  ),
+                ),
               ],
             ),
           ),
@@ -257,18 +298,39 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
               children: [
                 Expanded(
                   child: DropdownButtonFormField<PromptTemplate>(
-                    decoration: const InputDecoration(labelText: 'Translation Profile', border: OutlineInputBorder(), isDense: true),
+                    decoration: const InputDecoration(
+                      labelText: 'Translation Profile',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
                     value: _selectedProfile,
-                    items: templates.map((t) => DropdownMenuItem(value: t, child: Text(t.name))).toList(),
+                    items: templates
+                        .map(
+                          (t) =>
+                              DropdownMenuItem(value: t, child: Text(t.name)),
+                        )
+                        .toList(),
                     onChanged: (v) => setState(() => _selectedProfile = v),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    decoration: const InputDecoration(labelText: 'AI Engine', border: OutlineInputBorder(), isDense: true),
-                    value: _selectedProviderId ?? activeProviders.firstOrNull?.id,
-                    items: activeProviders.map((p) => DropdownMenuItem(value: p.id, child: Text(p.name))).toList(),
+                    decoration: const InputDecoration(
+                      labelText: 'AI Engine',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    value:
+                        _selectedProviderId ?? activeProviders.firstOrNull?.id,
+                    items: activeProviders
+                        .map(
+                          (p) => DropdownMenuItem(
+                            value: p.id,
+                            child: Text(p.name),
+                          ),
+                        )
+                        .toList(),
                     onChanged: (v) => setState(() => _selectedProviderId = v),
                   ),
                 ),
@@ -284,11 +346,17 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: TextField(
                 controller: _sourceTextController,
-                maxLines: null, expands: true, textAlignVertical: TextAlignVertical.top,
+                maxLines: null,
+                expands: true,
+                textAlignVertical: TextAlignVertical.top,
                 decoration: InputDecoration(
-                  hintText: 'Enter text, drop a file, or open a Document/Manga...',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  filled: true, fillColor: colorScheme.surfaceContainerLowest,
+                  hintText:
+                      'Enter text, drop a file, or open a Document/Manga...',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  filled: true,
+                  fillColor: colorScheme.surfaceContainerLowest,
                 ),
               ),
             ),
@@ -313,19 +381,43 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('ORCHESTRATOR QUEUE', style: TextStyle(color: Colors.greenAccent, fontFamily: 'monospace', fontWeight: FontWeight.bold, fontSize: 12)),
-                        Text('Status: ${isTranslating ? "RUNNING" : "IDLE"}', style: const TextStyle(color: Colors.white70, fontFamily: 'monospace', fontSize: 12)),
+                        const Text(
+                          'ORCHESTRATOR QUEUE',
+                          style: TextStyle(
+                            color: Colors.greenAccent,
+                            fontFamily: 'monospace',
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
+                        Text(
+                          'Status: ${isTranslating ? "RUNNING" : "IDLE"}',
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontFamily: 'monospace',
+                            fontSize: 12,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 12),
                     Text(
                       '[████████░░░░░░░░░░] ${((job?.progress ?? 0) * 100).toInt()}%',
-                      style: const TextStyle(color: Colors.greenAccent, fontFamily: 'monospace', fontSize: 16, letterSpacing: 2),
+                      style: const TextStyle(
+                        color: Colors.greenAccent,
+                        fontFamily: 'monospace',
+                        fontSize: 16,
+                        letterSpacing: 2,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       '> Translating chunk ${job?.chunks.where((c) => c.isComplete).length ?? 0} of ${job?.chunks.length ?? 0}..',
-                      style: const TextStyle(color: Colors.white54, fontFamily: 'monospace', fontSize: 12),
+                      style: const TextStyle(
+                        color: Colors.white54,
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                      ),
                     ),
                   ],
                 ),
@@ -339,22 +431,31 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
               children: [
                 Expanded(
                   child: isTranslating
-                    ? FilledButton.icon(
-                        onPressed: () => ref.read(translationJobProvider.notifier).cancel(),
-                        icon: const Icon(Icons.stop), label: const Text('Abort Process'),
-                        style: FilledButton.styleFrom(backgroundColor: colorScheme.error),
-                      )
-                    : FilledButton.icon(
-                        onPressed: _translate,
-                        icon: const Icon(Icons.auto_awesome), label: const Text('Start Pipeline'),
-                        style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
-                      ),
+                      ? FilledButton.icon(
+                          onPressed: () => ref
+                              .read(translationJobProvider.notifier)
+                              .cancel(),
+                          icon: const Icon(Icons.stop),
+                          label: const Text('Abort Process'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: colorScheme.error,
+                          ),
+                        )
+                      : FilledButton.icon(
+                          onPressed: _translate,
+                          icon: const Icon(Icons.auto_awesome),
+                          label: const Text('Start Pipeline'),
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                          ),
+                        ),
                 ),
                 const SizedBox(width: 12),
                 OutlinedButton.icon(
                   onPressed: () {},
-                  icon: const Icon(Icons.save_alt), label: const Text('Export'),
-                )
+                  icon: const Icon(Icons.save_alt),
+                  label: const Text('Export'),
+                ),
               ],
             ),
           ),

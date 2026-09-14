@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:logger/logger.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -30,7 +31,10 @@ class BackupService {
   }
 
   /// Backup a project (JSON export).
-  Future<String> backupProject(Map<String, dynamic> projectData, String projectId) async {
+  Future<String> backupProject(
+    Map<String, dynamic> projectData,
+    String projectId,
+  ) async {
     final dir = await getApplicationDocumentsDirectory();
     final backupDir = Directory('${dir.path}/backups');
     await backupDir.create(recursive: true);

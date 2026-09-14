@@ -17,9 +17,7 @@ class ChartFormulaStage extends PipelineStage {
         // Check for mathematical formulas
         final detectedType = _detectFormulaOrChart(element);
         if (detectedType != null) {
-          elements.add(element.copyWith(
-            label: detectedType,
-          ));
+          elements.add(element.copyWith(label: detectedType));
         } else {
           elements.add(element);
         }
@@ -27,9 +25,7 @@ class ChartFormulaStage extends PipelineStage {
         // Check for chart/diagram images
         final isChart = _detectChartImage(element);
         if (isChart) {
-          elements.add(element.copyWith(
-            label: DocItemLabel.picture,
-          ));
+          elements.add(element.copyWith(label: DocItemLabel.picture));
         } else {
           elements.add(element);
         }
@@ -83,7 +79,10 @@ class ChartFormulaStage extends PipelineStage {
       // Axis labels
       RegExp(r'(x|y|z)\s*axis|horizontal|vertical'),
       // Chart keywords
-      RegExp(r'(chart|graph|figure|diagram|plot|table|data)', caseSensitive: false),
+      RegExp(
+        r'(chart|graph|figure|diagram|plot|table|data)',
+        caseSensitive: false,
+      ),
     ];
 
     int chartScore = 0;
@@ -105,7 +104,8 @@ class ChartFormulaStage extends PipelineStage {
     // 2. Specific aspect ratios (16:9, 4:3, etc.)
     // 3. Empty alt text or placeholder
 
-    final aspectRatio = element.width / (element.height > 0 ? element.height : 1);
+    final aspectRatio =
+        element.width / (element.height > 0 ? element.height : 1);
 
     // Common chart aspect ratios
     final isChartRatio = aspectRatio > 1.2 && aspectRatio < 2.0;

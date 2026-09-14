@@ -1,6 +1,8 @@
 import 'package:hive_flutter/hive_flutter.dart';
+
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../../domain/entities/provider_registry.dart';
+
 import 'package:path_provider/path_provider.dart';
 
 /// Data source for persisting provider registry to Hive.
@@ -19,7 +21,7 @@ class ProviderRegistryDataSource {
   /// Load the provider registry from storage
   ProviderRegistry load() {
     final providers = <AiProvider>[];
-    
+
     for (final key in _box.keys) {
       final json = _box.get(key);
       if (json != null) {
@@ -76,7 +78,9 @@ class ProviderRegistryDataSource {
 
   /// Convert Map to JSON string
   String _toJsonString(Map<String, dynamic> json) {
-    return json.entries.map((e) => '"${e.key}":${_toJsonValue(e.value)}').join(',');
+    return json.entries
+        .map((e) => '"${e.key}":${_toJsonValue(e.value)}')
+        .join(',');
   }
 
   /// Convert value to JSON representation
@@ -90,7 +94,9 @@ class ProviderRegistryDataSource {
       return '[$items]';
     }
     if (value is Map) {
-      final entries = value.entries.map((e) => '"${e.key}":${_toJsonValue(e.value)}').join(',');
+      final entries = value.entries
+          .map((e) => '"${e.key}":${_toJsonValue(e.value)}')
+          .join(',');
       return '{$entries}';
     }
     return '"$value"';

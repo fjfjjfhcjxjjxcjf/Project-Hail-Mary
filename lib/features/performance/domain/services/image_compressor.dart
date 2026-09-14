@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:image/image.dart';
 import 'package:logger/logger.dart';
 
@@ -36,15 +37,17 @@ class ImageCompressor {
 
       // Resize image
       final resized = resize(image, width: width, height: height);
-      
+
       // Encode as JPEG with quality
       final compressed = encodeJpg(resized, quality: (quality * 100).toInt());
-      
+
       if (compressed == null) {
         return bytes;
       }
 
-      _logger.i('Compressed image: ${bytes.length} → ${compressed.length} bytes');
+      _logger.i(
+        'Compressed image: ${bytes.length} → ${compressed.length} bytes',
+      );
       return compressed;
     } catch (e) {
       _logger.e('Image compression error: $e');
@@ -59,22 +62,19 @@ class ImageCompressor {
   }) async {
     var currentBytes = bytes;
     double quality = 0.9;
-    
+
     final targetSize = targetSizeKB * 1024;
-    
+
     // Iteratively reduce quality until target size is reached
     for (int i = 0; i < 5; i++) {
       if (currentBytes.length <= targetSize) break;
-      
-      currentBytes = await compress(
-        currentBytes,
-        quality: quality,
-      );
-      
+
+      currentBytes = await compress(currentBytes, quality: quality);
+
       quality -= 0.15;
       if (quality < 0.3) break;
     }
-    
+
     return currentBytes;
   }
 
@@ -116,20 +116,20 @@ class ImageCache {
   Uint8List? get(String key) {
     final cachedAt = _timestamps[key];
     if (cachedAt == null) return null;
-    
+
     if (DateTime.now().difference(cachedAt) > _cacheValidity) {
       _cache.remove(key);
       _timestamps.remove(key);
       return null;
     }
-    
+
     return _cache[key];
   }
 
   void put(String key, Uint8List value) {
     _cache[key] = value;
     _timestamps[key] = DateTime.now();
-    
+
     // Evict old entries if cache is too large
     if (_cache.length > 100) {
       _evictOldEntries();
@@ -142,10 +142,9 @@ class ImageCache {
   }
 
   void _evictOldEntries() {
-    final sorted = _timestamps.entries
-        .toList()
+    final sorted = _timestamps.entries.toList()
       ..sort((a, b) => a.value.compareTo(b.value));
-    
+
     // Remove oldest 50%
     for (int i = 0; i < sorted.length ~/ 2; i++) {
       _cache.remove(sorted[i].key);

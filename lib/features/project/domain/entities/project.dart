@@ -27,10 +27,20 @@ class TranslationProject with _$TranslationProject {
     @Default({}) Map<String, dynamic> metadata,
   }) = _TranslationProject;
 
-  factory TranslationProject.fromJson(Map<String, dynamic> json) => _$TranslationProjectFromJson(json);
+  factory TranslationProject.fromJson(Map<String, dynamic> json) =>
+      _$TranslationProjectFromJson(json);
 }
 
-enum EntityType { character, place, organization, skill, item, magicSystem, terminology, other }
+enum EntityType {
+  character,
+  place,
+  organization,
+  skill,
+  item,
+  magicSystem,
+  terminology,
+  other,
+}
 
 @freezed
 class KnownEntity with _$KnownEntity {
@@ -46,5 +56,6 @@ class KnownEntity with _$KnownEntity {
     required DateTime createdAt,
   }) = _KnownEntity;
 
-  factory KnownEntity.fromJson(Map<String, dynamic> json) => _$KnownEntityFromJson(json);
+  factory KnownEntity.fromJson(Map<String, dynamic> json) =>
+      _$KnownEntityFromJson(json);
 }

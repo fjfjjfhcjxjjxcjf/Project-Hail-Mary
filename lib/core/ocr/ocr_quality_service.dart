@@ -46,12 +46,14 @@ class OcrQualityService {
         wordConfidence -= 0.1;
       }
 
-      results.add(OcrWordConfidence(
-        word: word,
-        confidence: wordConfidence.clamp(0.0, 1.0),
-        startIndex: index,
-        endIndex: index + word.length,
-      ));
+      results.add(
+        OcrWordConfidence(
+          word: word,
+          confidence: wordConfidence.clamp(0.0, 1.0),
+          startIndex: index,
+          endIndex: index + word.length,
+        ),
+      );
 
       index += word.length + 1; // +1 for space
     }
@@ -60,7 +62,10 @@ class OcrQualityService {
   }
 
   /// Get words that need review (low confidence).
-  List<OcrWordConfidence> getUncertainWords(List<OcrWordConfidence> words, {double threshold = 0.7}) {
+  List<OcrWordConfidence> getUncertainWords(
+    List<OcrWordConfidence> words, {
+    double threshold = 0.7,
+  }) {
     return words.where((w) => w.confidence < threshold).toList();
   }
 
@@ -71,7 +76,9 @@ class OcrQualityService {
 
     int total = words.length;
     int high = words.where((w) => w.confidence >= 0.9).length;
-    int medium = words.where((w) => w.confidence >= 0.7 && w.confidence < 0.9).length;
+    int medium = words
+        .where((w) => w.confidence >= 0.7 && w.confidence < 0.9)
+        .length;
     int low = words.where((w) => w.confidence < 0.7).length;
 
     buffer.writeln('Total words: $total');
@@ -82,7 +89,9 @@ class OcrQualityService {
     if (low > 0) {
       buffer.writeln('\nWords needing review:');
       for (final word in getUncertainWords(words)) {
-        buffer.writeln('  "${word.word}" (${(word.confidence * 100).toStringAsFixed(0)}%)');
+        buffer.writeln(
+          '  "${word.word}" (${(word.confidence * 100).toStringAsFixed(0)}%)',
+        );
       }
     }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../domain/services/image_compressor.dart';
 import '../../domain/services/caching_service.dart';
 import '../../domain/services/background_translation_service.dart';
@@ -45,9 +46,9 @@ class PerformanceDashboardScreen extends ConsumerWidget {
               ),
             ],
           ),
-          
+
           const SizedBox(height: 16),
-          
+
           // Cache Section
           _buildSection(
             context,
@@ -82,9 +83,9 @@ class PerformanceDashboardScreen extends ConsumerWidget {
               ),
             ],
           ),
-          
+
           const SizedBox(height: 16),
-          
+
           // Background Jobs Section
           _buildSection(
             context,
@@ -99,9 +100,9 @@ class PerformanceDashboardScreen extends ConsumerWidget {
               ),
             ],
           ),
-          
+
           const SizedBox(height: 16),
-          
+
           // Image Compression Section
           _buildSection(
             context,
@@ -127,9 +128,9 @@ class PerformanceDashboardScreen extends ConsumerWidget {
               ),
             ],
           ),
-          
+
           const SizedBox(height: 16),
-          
+
           // Tips Section
           _buildSection(
             context,
@@ -198,7 +199,8 @@ class PerformanceDashboardScreen extends ConsumerWidget {
         statusColor = Colors.red;
         break;
       default:
-        statusColor = Theme.of(context).textTheme.bodyMedium?.color ?? Colors.black;
+        statusColor =
+            Theme.of(context).textTheme.bodyMedium?.color ?? Colors.black;
     }
 
     return Padding(

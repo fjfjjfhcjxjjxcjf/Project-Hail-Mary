@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:dio_smart_retry/dio_smart_retry.dart';
 import 'package:logger/logger.dart';
+
 import '../debug/debug_log.dart';
 
 class ApiClient {
@@ -9,7 +10,8 @@ class ApiClient {
   String? _apiKey;
 
   ApiClient({String? baseUrl, Map<String, String>? defaultHeaders})
-      : _dio = Dio(BaseOptions(
+    : _dio = Dio(
+        BaseOptions(
           baseUrl: baseUrl ?? '',
           connectTimeout: const Duration(seconds: 30),
           receiveTimeout: const Duration(minutes: 5),
@@ -17,7 +19,8 @@ class ApiClient {
             'Content-Type': 'application/json',
             if (defaultHeaders != null) ...defaultHeaders,
           },
-        )) {
+        ),
+      ) {
     _dio.interceptors.addAll([
       // Auth interceptor runs FIRST to guarantee the Authorization
       // header is present on EVERY request, regardless of how Dio
@@ -31,7 +34,11 @@ class ApiClient {
         },
       ),
       _DebugInterceptor(),
-      LogInterceptor(requestBody: false, responseBody: false, logPrint: _logger.d),
+      LogInterceptor(
+        requestBody: false,
+        responseBody: false,
+        logPrint: _logger.d,
+      ),
       RetryInterceptor(
         dio: _dio,
         retries: 3,
@@ -63,12 +70,30 @@ class ApiClient {
     _dio.options.baseUrl = url;
   }
 
-  Future<Response<T>> get<T>(String path, {Map<String, dynamic>? queryParams, CancelToken? cancelToken}) {
-    return _dio.get<T>(path, queryParameters: queryParams, cancelToken: cancelToken);
+  Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? queryParams,
+    CancelToken? cancelToken,
+  }) {
+    return _dio.get<T>(
+      path,
+      queryParameters: queryParams,
+      cancelToken: cancelToken,
+    );
   }
 
-  Future<Response<T>> post<T>(String path, {dynamic data, CancelToken? cancelToken, Options? options}) {
-    return _dio.post<T>(path, data: data, cancelToken: cancelToken, options: options);
+  Future<Response<T>> post<T>(
+    String path, {
+    dynamic data,
+    CancelToken? cancelToken,
+    Options? options,
+  }) {
+    return _dio.post<T>(
+      path,
+      data: data,
+      cancelToken: cancelToken,
+      options: options,
+    );
   }
 
   void dispose() {
@@ -106,13 +131,17 @@ class _DebugInterceptor extends Interceptor {
       dlog('HTTP', '    body: ${options.data?.runtimeType}');
     }
 
-    dlog('HTTP', '    cancelToken: ${options.cancelToken != null ? "attached" : "NONE"}');
+    dlog(
+      'HTTP',
+      '    cancelToken: ${options.cancelToken != null ? "attached" : "NONE"}',
+    );
     super.onRequest(options, handler);
   }
 
   @override
   void onResponse(Response response, ResponseInterceptorHandler handler) {
-    final uri = '${response.requestOptions.baseUrl}${response.requestOptions.path}';
+    final uri =
+        '${response.requestOptions.baseUrl}${response.requestOptions.path}';
     dlog('HTTP', '<<< ${response.statusCode} $uri');
     if (response.data is Map) {
       final data = response.data as Map;
@@ -124,7 +153,10 @@ class _DebugInterceptor extends Interceptor {
           final msg = choices[0]['message'];
           if (msg is Map) {
             final content = msg['content'] as String? ?? '';
-            dlog('HTTP', '    content (${content.length} chars): "${content.length > 200 ? content.substring(0, 200) : content}"');
+            dlog(
+              'HTTP',
+              '    content (${content.length} chars): "${content.length > 200 ? content.substring(0, 200) : content}"',
+            );
           }
         }
       }
@@ -132,7 +164,10 @@ class _DebugInterceptor extends Interceptor {
         dlog('HTTP', '    ERROR: ${data['error']}');
       }
     } else {
-      dlog('HTTP', '    data: ${response.data?.runtimeType} (${response.data.toString().length} chars)');
+      dlog(
+        'HTTP',
+        '    data: ${response.data?.runtimeType} (${response.data.toString().length} chars)',
+      );
     }
     super.onResponse(response, handler);
   }
@@ -156,7 +191,10 @@ class _DebugInterceptor extends Interceptor {
 
     if (err.response?.data != null) {
       final respData = err.response!.data.toString();
-      dlog('HTTP', '    response: ${respData.length > 500 ? respData.substring(0, 500) : respData}');
+      dlog(
+        'HTTP',
+        '    response: ${respData.length > 500 ? respData.substring(0, 500) : respData}',
+      );
     }
     dlog('HTTP', '    error: ${err.error}');
     super.onError(err, handler);

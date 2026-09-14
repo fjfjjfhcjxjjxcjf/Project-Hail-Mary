@@ -3,7 +3,14 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'plugin_manifest.freezed.dart';
 part 'plugin_manifest.g.dart';
 
-enum PluginType { aiProvider, ocr, translationEngine, parser, exporter, imageProcessor }
+enum PluginType {
+  aiProvider,
+  ocr,
+  translationEngine,
+  parser,
+  exporter,
+  imageProcessor,
+}
 
 enum PluginStatus { installed, active, disabled, error }
 
@@ -24,5 +31,6 @@ class PluginManifest with _$PluginManifest {
     DateTime? lastUpdated,
   }) = _PluginManifest;
 
-  factory PluginManifest.fromJson(Map<String, dynamic> json) => _$PluginManifestFromJson(json);
+  factory PluginManifest.fromJson(Map<String, dynamic> json) =>
+      _$PluginManifestFromJson(json);
 }

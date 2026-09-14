@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import '../entities/document_content.dart';
 import '../entities/document_parser.dart';
 import '../../data/file_type_detector.dart';
@@ -8,14 +9,16 @@ import '../../data/parser_registry.dart';
 /// Separates content into translatable text and non-text elements.
 class DocumentProcessor {
   /// Process a document file and extract structured content.
-  static Future<DocumentProcessingResult> processDocument(String filePath) async {
+  static Future<DocumentProcessingResult> processDocument(
+    String filePath,
+  ) async {
     final stopwatch = Stopwatch()..start();
-    
+
     try {
       final registry = ParserRegistry();
       // ParserRegistry.detectParser uses FileTypeDetector internally
       final parser = await registry.detectParser(filePath);
-      
+
       if (parser == null) {
         return DocumentProcessingResult.error(
           error: ImportError(
@@ -32,12 +35,12 @@ class DocumentProcessor {
       }
 
       final document = parseResult.content!;
-      
+
       // Process the document content
       final processedContent = _processContent(document);
-      
+
       stopwatch.stop();
-      
+
       return DocumentProcessingResult.success(
         originalDocument: document,
         processedContent: processedContent,
@@ -129,13 +132,8 @@ class DocumentProcessingResult {
     );
   }
 
-  factory DocumentProcessingResult.error({
-    required ImportError error,
-  }) {
-    return DocumentProcessingResult._(
-      isSuccess: false,
-      error: error,
-    );
+  factory DocumentProcessingResult.error({required ImportError error}) {
+    return DocumentProcessingResult._(isSuccess: false, error: error);
   }
 }
 

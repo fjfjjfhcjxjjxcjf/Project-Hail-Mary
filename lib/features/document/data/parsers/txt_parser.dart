@@ -1,5 +1,7 @@
 import 'dart:io';
+
 import 'package:uuid/uuid.dart';
+
 import '../../domain/entities/document_block.dart';
 import '../../domain/entities/document_page.dart';
 import '../../domain/entities/document_analysis.dart';
@@ -47,19 +49,22 @@ class TxtParser implements DocumentParser {
 
       // Detect if it's a title (short, no period, capitalized)
       final hasNewline = trimmed.contains('\n');
-      final isTitle = trimmed.length < 80 && !trimmed.contains('.') && !hasNewline;
+      final isTitle =
+          trimmed.length < 80 && !trimmed.contains('.') && !hasNewline;
 
-      blocks.add(DocumentBlock(
-        id: _uuid.v4(),
-        type: isTitle ? BlockType.title : BlockType.paragraph,
-        role: isTitle ? BlockRole.heading : BlockRole.text,
-        text: trimmed,
-        originalText: trimmed,
-        confidence: ConfidenceLevel.high,
-        readingOrder: readingOrder++,
-        pageNumber: 0,
-        sourceFormat: 'txt',
-      ));
+      blocks.add(
+        DocumentBlock(
+          id: _uuid.v4(),
+          type: isTitle ? BlockType.title : BlockType.paragraph,
+          role: isTitle ? BlockRole.heading : BlockRole.text,
+          text: trimmed,
+          originalText: trimmed,
+          confidence: ConfidenceLevel.high,
+          readingOrder: readingOrder++,
+          pageNumber: 0,
+          sourceFormat: 'txt',
+        ),
+      );
     }
 
     final page = DocumentPage(

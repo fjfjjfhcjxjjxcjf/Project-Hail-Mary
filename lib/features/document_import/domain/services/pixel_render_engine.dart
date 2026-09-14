@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+
 import 'package:characters/characters.dart';
 import 'package:image/image.dart' as img;
+
 import 'manga_text_layout.dart';
 import 'text_render_engine.dart';
 
@@ -109,7 +111,9 @@ class PixelRenderEngine implements TextRenderEngine {
         placement.x,
         placement.y,
         layout.fontSize,
-        r, g, b,
+        r,
+        g,
+        b,
       );
     }
   }
@@ -120,7 +124,9 @@ class PixelRenderEngine implements TextRenderEngine {
     double startX,
     double baselineY,
     double size,
-    int r, int g, int b,
+    int r,
+    int g,
+    int b,
   ) {
     var penX = startX;
     for (final rune in line.runes) {
@@ -137,7 +143,9 @@ class PixelRenderEngine implements TextRenderEngine {
     double x,
     double y,
     double size,
-    int r, int g, int b,
+    int r,
+    int g,
+    int b,
   ) {
     final cell = math.max(3, (size * 0.72).round());
     final half = cell ~/ 2;
@@ -173,7 +181,8 @@ class PixelRenderEngine implements TextRenderEngine {
     int colorValue = 0xFF000000,
     double padding = 4,
   }) async {
-    final size = fontSize ??
+    final size =
+        fontSize ??
         const MangaTextLayout().fitFontSize(
           text,
           maxWidth: height - padding * 2,

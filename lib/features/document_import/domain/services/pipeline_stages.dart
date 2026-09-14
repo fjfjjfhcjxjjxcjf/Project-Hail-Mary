@@ -161,51 +161,57 @@ class LayoutPostprocessStage extends PipelineStage {
     for (int i = 0; i < elements.length; i++) {
       final el = elements[i];
       if (el is TextBlock) {
-        orderedElements.add(DocumentElement.textBlock(
-          text: el.text,
-          orig: el.orig,
-          x: el.x,
-          y: el.y,
-          width: el.width,
-          height: el.height,
-          fontSize: el.fontSize,
-          fontWeight: el.fontWeight,
-          fontStyle: el.fontStyle,
-          fontFamily: el.fontFamily,
-          color: el.color,
-          language: el.language,
-          label: el.label,
-          contentLayer: el.contentLayer,
-          selfRef: el.selfRef,
-          readingOrder: i,
-        ));
+        orderedElements.add(
+          DocumentElement.textBlock(
+            text: el.text,
+            orig: el.orig,
+            x: el.x,
+            y: el.y,
+            width: el.width,
+            height: el.height,
+            fontSize: el.fontSize,
+            fontWeight: el.fontWeight,
+            fontStyle: el.fontStyle,
+            fontFamily: el.fontFamily,
+            color: el.color,
+            language: el.language,
+            label: el.label,
+            contentLayer: el.contentLayer,
+            selfRef: el.selfRef,
+            readingOrder: i,
+          ),
+        );
       } else if (el is ImageBlock) {
-        orderedElements.add(DocumentElement.imageBlock(
-          imageBytes: el.imageBytes,
-          x: el.x,
-          y: el.y,
-          width: el.width,
-          height: el.height,
-          mimeType: el.mimeType,
-          altText: el.altText,
-          label: el.label,
-          contentLayer: el.contentLayer,
-          selfRef: el.selfRef,
-          readingOrder: i,
-        ));
+        orderedElements.add(
+          DocumentElement.imageBlock(
+            imageBytes: el.imageBytes,
+            x: el.x,
+            y: el.y,
+            width: el.width,
+            height: el.height,
+            mimeType: el.mimeType,
+            altText: el.altText,
+            label: el.label,
+            contentLayer: el.contentLayer,
+            selfRef: el.selfRef,
+            readingOrder: i,
+          ),
+        );
       } else if (el is TableBlock) {
-        orderedElements.add(DocumentElement.tableBlock(
-          rows: el.rows,
-          x: el.x,
-          y: el.y,
-          width: el.width,
-          height: el.height,
-          cellPositions: el.cellPositions,
-          label: el.label,
-          contentLayer: el.contentLayer,
-          selfRef: el.selfRef,
-          readingOrder: i,
-        ));
+        orderedElements.add(
+          DocumentElement.tableBlock(
+            rows: el.rows,
+            x: el.x,
+            y: el.y,
+            width: el.width,
+            height: el.height,
+            cellPositions: el.cellPositions,
+            label: el.label,
+            contentLayer: el.contentLayer,
+            selfRef: el.selfRef,
+            readingOrder: i,
+          ),
+        );
       } else {
         orderedElements.add(el);
       }
@@ -259,62 +265,70 @@ class ReadingOrderStage extends PipelineStage {
       final reordered = <DocumentElement>[];
       for (final el in sorted) {
         if (el is TextBlock) {
-          reordered.add(DocumentElement.textBlock(
-            text: el.text,
-            orig: el.orig,
-            x: el.x,
-            y: el.y,
-            width: el.width,
-            height: el.height,
-            fontSize: el.fontSize,
-            fontWeight: el.fontWeight,
-            fontStyle: el.fontStyle,
-            fontFamily: el.fontFamily,
-            color: el.color,
-            language: el.language,
-            label: el.label,
-            contentLayer: el.contentLayer,
-            selfRef: el.selfRef,
-            readingOrder: globalOrder++,
-          ));
+          reordered.add(
+            DocumentElement.textBlock(
+              text: el.text,
+              orig: el.orig,
+              x: el.x,
+              y: el.y,
+              width: el.width,
+              height: el.height,
+              fontSize: el.fontSize,
+              fontWeight: el.fontWeight,
+              fontStyle: el.fontStyle,
+              fontFamily: el.fontFamily,
+              color: el.color,
+              language: el.language,
+              label: el.label,
+              contentLayer: el.contentLayer,
+              selfRef: el.selfRef,
+              readingOrder: globalOrder++,
+            ),
+          );
         } else if (el is ImageBlock) {
-          reordered.add(DocumentElement.imageBlock(
-            imageBytes: el.imageBytes,
-            x: el.x,
-            y: el.y,
-            width: el.width,
-            height: el.height,
-            mimeType: el.mimeType,
-            altText: el.altText,
-            label: el.label,
-            contentLayer: el.contentLayer,
-            selfRef: el.selfRef,
-            readingOrder: globalOrder++,
-          ));
+          reordered.add(
+            DocumentElement.imageBlock(
+              imageBytes: el.imageBytes,
+              x: el.x,
+              y: el.y,
+              width: el.width,
+              height: el.height,
+              mimeType: el.mimeType,
+              altText: el.altText,
+              label: el.label,
+              contentLayer: el.contentLayer,
+              selfRef: el.selfRef,
+              readingOrder: globalOrder++,
+            ),
+          );
         } else if (el is TableBlock) {
-          reordered.add(DocumentElement.tableBlock(
-            rows: el.rows,
-            x: el.x,
-            y: el.y,
-            width: el.width,
-            height: el.height,
-            cellPositions: el.cellPositions,
-            label: el.label,
-            contentLayer: el.contentLayer,
-            selfRef: el.selfRef,
-            readingOrder: globalOrder++,
-          ));
+          reordered.add(
+            DocumentElement.tableBlock(
+              rows: el.rows,
+              x: el.x,
+              y: el.y,
+              width: el.width,
+              height: el.height,
+              cellPositions: el.cellPositions,
+              label: el.label,
+              contentLayer: el.contentLayer,
+              selfRef: el.selfRef,
+              readingOrder: globalOrder++,
+            ),
+          );
         } else {
           reordered.add(el);
         }
       }
 
-      updatedPages.add(PageLayout(
-        pageNumber: page.pageNumber,
-        elements: reordered,
-        pageWidth: page.pageWidth,
-        pageHeight: page.pageHeight,
-      ));
+      updatedPages.add(
+        PageLayout(
+          pageNumber: page.pageNumber,
+          elements: reordered,
+          pageWidth: page.pageWidth,
+          pageHeight: page.pageHeight,
+        ),
+      );
     }
 
     return DocumentLayout(
@@ -343,7 +357,7 @@ MultiStagePipeline createDefaultPipeline({String direction = 'ltr'}) {
 
 /// Stage: Layout Analysis
 /// Analyzes page layout and classifies regions into different block types.
-/// 
+///
 /// This stage:
 /// - Groups nearby text blocks into paragraphs
 /// - Detects column structures
@@ -352,20 +366,20 @@ MultiStagePipeline createDefaultPipeline({String direction = 'ltr'}) {
 class LayoutAnalysisStage extends PipelineStage {
   @override
   String get name => 'LayoutAnalysis';
-  
+
   @override
   Future<PageLayout> process(PageLayout page, PipelineContext context) async {
     final elements = List<DocumentElement>.from(page.elements);
-    
+
     // Group nearby text blocks into paragraphs
     final grouped = _groupTextBlocks(elements, page.pageWidth);
-    
+
     // Classify regions
     final classified = _classifyRegions(grouped, page.pageHeight);
-    
+
     // Store analysis in context
     context.setState('layoutAnalysis_${page.pageNumber}', classified);
-    
+
     return PageLayout(
       pageNumber: page.pageNumber,
       elements: classified,
@@ -373,23 +387,26 @@ class LayoutAnalysisStage extends PipelineStage {
       pageHeight: page.pageHeight,
     );
   }
-  
-  List<DocumentElement> _groupTextBlocks(List<DocumentElement> elements, double pageWidth) {
+
+  List<DocumentElement> _groupTextBlocks(
+    List<DocumentElement> elements,
+    double pageWidth,
+  ) {
     final result = <DocumentElement>[];
     final textBlocks = elements.whereType<TextBlock>().toList();
     final nonTextElements = elements.where((e) => e is! TextBlock).toList();
-    
+
     // Sort text blocks by position
     textBlocks.sort((a, b) {
       final yDiff = a.y - b.y;
       if (yDiff.abs() > 5) return yDiff > 0 ? 1 : -1;
       return (a.x - b.x).toInt();
     });
-    
+
     // Group blocks that are close together vertically
     final groups = <List<TextBlock>>[];
     List<TextBlock>? currentGroup;
-    
+
     for (final block in textBlocks) {
       if (currentGroup == null) {
         currentGroup = [block];
@@ -397,7 +414,7 @@ class LayoutAnalysisStage extends PipelineStage {
       } else {
         final lastBlock = currentGroup.last;
         final verticalGap = block.y - (lastBlock.y + lastBlock.height);
-        
+
         // If vertical gap is small (< 20% of font size), same paragraph
         if (verticalGap.abs() < lastBlock.fontSize * 0.5) {
           currentGroup.add(block);
@@ -407,7 +424,7 @@ class LayoutAnalysisStage extends PipelineStage {
         }
       }
     }
-    
+
     // Convert groups back to elements
     for (final group in groups) {
       if (group.length == 1) {
@@ -416,54 +433,59 @@ class LayoutAnalysisStage extends PipelineStage {
         // Merge group into single text block
         final mergedText = group.map((b) => b.text).join('\n');
         final firstBlock = group.first;
-        
+
         // Calculate merged bounding box
         double minX = group.first.x;
         double minY = group.first.y;
         double maxX = group.first.x + group.first.width;
         double maxY = group.first.y + group.first.height;
-        
+
         for (final block in group) {
           if (block.x < minX) minX = block.x;
           if (block.y < minY) minY = block.y;
           if (block.x + block.width > maxX) maxX = block.x + block.width;
           if (block.y + block.height > maxY) maxY = block.y + block.height;
         }
-        
-        result.add(DocumentElement.textBlock(
-          text: mergedText,
-          orig: firstBlock.orig,
-          x: minX,
-          y: minY,
-          width: maxX - minX,
-          height: maxY - minY,
-          fontSize: firstBlock.fontSize,
-          fontWeight: firstBlock.fontWeight,
-          fontStyle: firstBlock.fontStyle,
-          fontFamily: firstBlock.fontFamily,
-          color: firstBlock.color,
-          language: firstBlock.language,
-          label: firstBlock.label,
-          contentLayer: firstBlock.contentLayer,
-          selfRef: firstBlock.selfRef,
-          readingOrder: firstBlock.readingOrder,
-        ));
+
+        result.add(
+          DocumentElement.textBlock(
+            text: mergedText,
+            orig: firstBlock.orig,
+            x: minX,
+            y: minY,
+            width: maxX - minX,
+            height: maxY - minY,
+            fontSize: firstBlock.fontSize,
+            fontWeight: firstBlock.fontWeight,
+            fontStyle: firstBlock.fontStyle,
+            fontFamily: firstBlock.fontFamily,
+            color: firstBlock.color,
+            language: firstBlock.language,
+            label: firstBlock.label,
+            contentLayer: firstBlock.contentLayer,
+            selfRef: firstBlock.selfRef,
+            readingOrder: firstBlock.readingOrder,
+          ),
+        );
       }
     }
-    
+
     // Add back non-text elements
     result.addAll(nonTextElements);
-    
+
     return result;
   }
-  
-  List<DocumentElement> _classifyRegions(List<DocumentElement> elements, double pageHeight) {
+
+  List<DocumentElement> _classifyRegions(
+    List<DocumentElement> elements,
+    double pageHeight,
+  ) {
     return elements.map((element) {
       if (element is! TextBlock) return element;
-      
+
       // Classify based on position
       final relativeY = element.y / pageHeight;
-      
+
       // Header (top 10% of page)
       if (relativeY < 0.1 && element.height < 50) {
         return DocumentElement.textBlock(
@@ -485,7 +507,7 @@ class LayoutAnalysisStage extends PipelineStage {
           readingOrder: element.readingOrder,
         );
       }
-      
+
       // Footer (bottom 10% of page)
       if (relativeY > 0.9 && element.height < 50) {
         return DocumentElement.textBlock(
@@ -507,7 +529,7 @@ class LayoutAnalysisStage extends PipelineStage {
           readingOrder: element.readingOrder,
         );
       }
-      
+
       // Large font = title or section header
       if (element.fontSize > 20) {
         return DocumentElement.textBlock(
@@ -529,7 +551,7 @@ class LayoutAnalysisStage extends PipelineStage {
           readingOrder: element.readingOrder,
         );
       }
-      
+
       return element;
     }).toList();
   }

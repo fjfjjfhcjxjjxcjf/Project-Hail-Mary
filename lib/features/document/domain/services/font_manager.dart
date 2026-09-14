@@ -27,17 +27,31 @@ class FontManager {
   }
 
   void _registerDefaults() {
-    registerFont(const FontInfo(family: 'Noto Sans', languages: ['en', 'fr', 'de', 'es', 'it', 'pt']));
+    registerFont(
+      const FontInfo(
+        family: 'Noto Sans',
+        languages: ['en', 'fr', 'de', 'es', 'it', 'pt'],
+      ),
+    );
     registerFont(const FontInfo(family: 'Noto Sans Arabic', languages: ['ar']));
     registerFont(const FontInfo(family: 'Vazirmatn', languages: ['fa']));
     registerFont(const FontInfo(family: 'Noto Sans Hebrew', languages: ['he']));
-    registerFont(const FontInfo(family: 'Noto Sans Devanagari', languages: ['hi', 'mr', 'ne']));
+    registerFont(
+      const FontInfo(
+        family: 'Noto Sans Devanagari',
+        languages: ['hi', 'mr', 'ne'],
+      ),
+    );
     registerFont(const FontInfo(family: 'Noto Sans JP', languages: ['ja']));
-    registerFont(const FontInfo(family: 'Noto Sans SC', languages: ['zh', 'zh-CN']));
+    registerFont(
+      const FontInfo(family: 'Noto Sans SC', languages: ['zh', 'zh-CN']),
+    );
     registerFont(const FontInfo(family: 'Noto Sans TC', languages: ['zh-TW']));
     registerFont(const FontInfo(family: 'Noto Sans KR', languages: ['ko']));
     registerFont(const FontInfo(family: 'Noto Sans Thai', languages: ['th']));
-    registerFont(const FontInfo(family: 'Noto Sans Bengali', languages: ['bn']));
+    registerFont(
+      const FontInfo(family: 'Noto Sans Bengali', languages: ['bn']),
+    );
     registerFont(const FontInfo(family: 'Noto Sans Tamil', languages: ['ta']));
   }
 
@@ -69,12 +83,16 @@ class FontManager {
   /// Export font configuration as JSON.
   String exportConfig() {
     return jsonEncode({
-      'fonts': _fonts.values.map((f) => {
-        'family': f.family,
-        'style': f.style,
-        'weight': f.weight,
-        'languages': f.languages,
-      }).toList(),
+      'fonts': _fonts.values
+          .map(
+            (f) => {
+              'family': f.family,
+              'style': f.style,
+              'weight': f.weight,
+              'languages': f.languages,
+            },
+          )
+          .toList(),
     });
   }
 }

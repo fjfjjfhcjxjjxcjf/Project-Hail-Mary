@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers/translation_job_provider.dart';
 import '../../domain/entities/translation_job.dart';
 
@@ -40,7 +41,10 @@ class _CatStudioScreenState extends ConsumerState<CatStudioScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Live Studio Editor', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Live Studio Editor',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
         actions: [
           FilledButton.icon(
             onPressed: () {
@@ -66,14 +70,20 @@ class _CatStudioScreenState extends ConsumerState<CatStudioScreen> {
                 Expanded(
                   child: Text(
                     'SOURCE (${job.sourceLanguage})',
-                    style: TextStyle(fontWeight: FontWeight.bold, color: colorScheme.primary),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.primary,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Text(
                     'TARGET (${job.targetLanguage})',
-                    style: TextStyle(fontWeight: FontWeight.bold, color: colorScheme.tertiary),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.tertiary,
+                    ),
                   ),
                 ),
               ],
@@ -86,18 +96,25 @@ class _CatStudioScreenState extends ConsumerState<CatStudioScreen> {
               itemCount: job.chunks.length,
               itemBuilder: (context, index) {
                 final chunk = job.chunks[index];
-                
+
                 // Initialize controller if not exists
                 if (!_controllers.containsKey(chunk.id)) {
-                  _controllers[chunk.id] = TextEditingController(text: chunk.translatedText);
+                  _controllers[chunk.id] = TextEditingController(
+                    text: chunk.translatedText,
+                  );
                 }
-                
+
                 // Update controller text ONLY if it's currently empty (first load from AI)
                 if (chunk.isComplete && _controllers[chunk.id]!.text.isEmpty) {
                   _controllers[chunk.id]!.text = chunk.translatedText;
                 }
 
-                return _buildTranslationRow(chunk, _controllers[chunk.id]!, colorScheme, index);
+                return _buildTranslationRow(
+                  chunk,
+                  _controllers[chunk.id]!,
+                  colorScheme,
+                  index,
+                );
               },
             ),
           ),
@@ -106,9 +123,14 @@ class _CatStudioScreenState extends ConsumerState<CatStudioScreen> {
     );
   }
 
-  Widget _buildTranslationRow(TranslatedChunk chunk, TextEditingController controller, ColorScheme colorScheme, int index) {
+  Widget _buildTranslationRow(
+    TranslatedChunk chunk,
+    TextEditingController controller,
+    ColorScheme colorScheme,
+    int index,
+  ) {
     final isProcessing = !chunk.isComplete;
-    
+
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
       shape: RoundedRectangleBorder(
@@ -126,7 +148,9 @@ class _CatStudioScreenState extends ConsumerState<CatStudioScreen> {
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: colorScheme.surfaceContainerLowest,
-                  borderRadius: const BorderRadius.horizontal(left: Radius.circular(12)),
+                  borderRadius: const BorderRadius.horizontal(
+                    left: Radius.circular(12),
+                  ),
                 ),
                 child: SelectableText(
                   chunk.originalText,
@@ -135,14 +159,20 @@ class _CatStudioScreenState extends ConsumerState<CatStudioScreen> {
               ),
             ),
             // Divider
-            VerticalDivider(width: 1, thickness: 1, color: colorScheme.outlineVariant),
+            VerticalDivider(
+              width: 1,
+              thickness: 1,
+              color: colorScheme.outlineVariant,
+            ),
             // Right Pane: Target Text (Editable)
             Expanded(
               child: Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: colorScheme.surface,
-                  borderRadius: const BorderRadius.horizontal(right: Radius.circular(12)),
+                  borderRadius: const BorderRadius.horizontal(
+                    right: Radius.circular(12),
+                  ),
                 ),
                 child: isProcessing
                     ? const Center(
@@ -151,7 +181,10 @@ class _CatStudioScreenState extends ConsumerState<CatStudioScreen> {
                           children: [
                             CircularProgressIndicator(),
                             SizedBox(height: 8),
-                            Text('AI is translating...', style: TextStyle(color: Colors.grey)),
+                            Text(
+                              'AI is translating...',
+                              style: TextStyle(color: Colors.grey),
+                            ),
                           ],
                         ),
                       )
