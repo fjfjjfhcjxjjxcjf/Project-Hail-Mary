@@ -40,6 +40,7 @@ jobs:
           name: nightly-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 7
+        continue-on-error: true
           
       - name: Generate changelog
         run: |

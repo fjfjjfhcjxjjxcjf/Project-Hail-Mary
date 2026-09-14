@@ -42,3 +42,4 @@ jobs:
         with:
           name: holkimanyus-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+        continue-on-error: true

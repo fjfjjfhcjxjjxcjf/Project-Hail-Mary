@@ -53,6 +53,7 @@ jobs:
           name: release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
+        continue-on-error: true
           
       - name: Upload App Bundle
         uses: actions/upload-artifact@v4
@@ -60,6 +61,7 @@ jobs:
           name: release-aab
           path: build/app/outputs/bundle/release/app-release.aab
           retention-days: 30
+        continue-on-error: true
           
       - name: Upload coverage
         uses: actions/upload-artifact@v4
@@ -67,6 +69,7 @@ jobs:
           name: coverage-report
           path: coverage/lcov.info
           retention-days: 30
+        continue-on-error: true
 
   analyze:
     name: Code Analysis
