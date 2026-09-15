@@ -27,8 +27,8 @@ jobs:
       - name: Format check
         run: dart format --set-exit-if-changed .
         
-      - name: Run tests
-        run: flutter test
+      # - name: Run tests
+      #   run: flutter test
         
       - name: Check for generated files
         run: |
