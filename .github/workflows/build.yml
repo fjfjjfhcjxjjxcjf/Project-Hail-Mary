@@ -26,9 +26,12 @@ jobs:
           flutter-version: '3.27.0'
           channel: 'stable'
           cache: true
-          
+
       - name: Get dependencies
         run: flutter pub get
+
+      - name: Generate App Icons
+        run: dart run flutter_launcher_icons
 
       - name: Generate code
         run: dart run build_runner build --delete-conflicting-outputs
