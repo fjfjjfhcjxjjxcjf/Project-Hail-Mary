@@ -34,6 +34,13 @@ jobs:
       - name: Build APK
         run: flutter build apk --debug
 
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: holkimanyus-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+        continue-on-error: true
+
   # Build + publish release APK on version tags
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -57,6 +64,13 @@ jobs:
 
       - name: Build release APK
         run: flutter build apk --release
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: holkimanyus-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+        continue-on-error: true
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
