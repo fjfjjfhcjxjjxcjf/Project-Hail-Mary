@@ -39,6 +39,9 @@ jobs:
       - name: Generate App Icons
         run: dart run flutter_launcher_icons
 
+      - name: Generate code
+        run: dart run build_runner build --delete-conflicting-outputs
+
       # - name: Run tests
       #   run: flutter test
         
