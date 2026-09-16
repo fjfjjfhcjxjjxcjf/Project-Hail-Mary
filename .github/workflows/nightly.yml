@@ -36,24 +36,19 @@ jobs:
 
       - name: Build Debug APK
         run: flutter build apk --debug --target-platform=android-arm64
-        
-      - name: Upload Debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: nightly-debug-apk
-          path: build/app/outputs/flutter-apk/app-debug.apk
-          retention-days: 7
-        continue-on-error: true
-          
+
+      - name: Upload Debug APK to transfer.sh
+        run: |
+          apk_url=$(curl --upload-file build/app/outputs/flutter-apk/app-debug.apk https://transfer.sh/app-debug.apk)
+          echo "Debug APK Download URL: $apk_url"
+
       - name: Generate changelog
         run: |
           echo "## Nightly Build $(date +%Y-%m-%d)" > CHANGELOG.md
           echo "" >> CHANGELOG.md
           git log --oneline -10 >> CHANGELOG.md
-          
-      - name: Upload changelog
-        uses: actions/upload-artifact@v4
-        with:
-          name: nightly-changelog
-          path: CHANGELOG.md
-          retention-days: 7
+
+      - name: Upload changelog to transfer.sh
+        run: |
+          cl_url=$(curl --upload-file CHANGELOG.md https://transfer.sh/nightly-changelog.md)
+          echo "Changelog Download URL: $cl_url"

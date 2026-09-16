@@ -48,12 +48,10 @@ jobs:
       - name: Build APK
         run: flutter build apk --release
 
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: holkimanyus-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-        continue-on-error: true
+      - name: Upload APK to transfer.sh
+        run: |
+          apk_url=$(curl --upload-file build/app/outputs/flutter-apk/app-release.apk https://transfer.sh/app-release.apk)
+          echo "Download URL: $apk_url"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v1
