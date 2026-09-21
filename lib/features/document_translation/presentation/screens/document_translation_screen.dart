@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/data/languages.dart';
 import '../../../../core/widgets/language_picker.dart';
+import '../../../../core/widgets/library_widgets.dart';
 import '../../../translation/domain/entities/translation_job.dart';
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../../../translation/data/sources/translation_data_source.dart';
@@ -42,13 +43,10 @@ class _DocumentTranslationScreenState
   bool _initializedFromSettings = false;
 
   // Layout state
-  String? _importedFilePath;
   String? _importedFileName;
   DocumentLayout? _originalLayout;
   DocumentLayout? _translatedLayout;
   bool _importing = false;
-  bool _translating = false;
-  double _progress = 0;
   String? _statusMessage;
 
   void _initFromSettings() {
@@ -263,10 +261,7 @@ class _DocumentTranslationScreenState
                       Text(
                         _importedFileName ?? 'Document',
                         style: AppTheme.bodyStyle(
-                          size: 14,
-                          color: AppTheme.textDark,
-                          weight: FontWeight.w600,
-                        ),
+                          size: 14, color: AppTheme.textDark),
                       ),
                       Text(
                         '${layout.pages.length} pages • $textCount blocks translated • $imgCount images preserved',
@@ -308,10 +303,8 @@ class _DocumentTranslationScreenState
                           child: SelectableText(
                             el.text,
                             style: AppTheme.bodyStyle(
-                              size: 12,
-                              color: AppTheme.textDark,
-                            ),
-                          ),
+                                size: 14,
+                                color: AppTheme.textDark),
                         );
                       if (el is ImageBlock)
                         return Container(
@@ -769,7 +762,7 @@ class _LanguageBar extends StatelessWidget {
             child: _LanguageChiclet(
               language:
                   Languages.findByCode(sourceLanguage)?.name ?? sourceLanguage,
-              onTap: () => _pickLanguage(isSource: true),
+              onTap: () => _pickLanguage(context, isSource: true),
               icon: Icons.language,
             ),
           ),
@@ -782,7 +775,7 @@ class _LanguageBar extends StatelessWidget {
               language:
                   Languages.findByCode(targetLanguage)?.name ??
                   targetLanguage,
-              onTap: () => _pickLanguage(isSource: false),
+              onTap: () => _pickLanguage(context, isSource: false),
               icon: Icons.translate,
             ),
           ),
@@ -791,9 +784,9 @@ class _LanguageBar extends StatelessWidget {
     );
   }
 
-  Future<void> _pickLanguage({required bool isSource}) async {
+  Future<void> _pickLanguage(BuildContext ctx, {required bool isSource}) async {
     final code = await showLanguagePicker(
-      context,
+      ctx,
       currentCode: isSource ? sourceLanguage : targetLanguage,
     );
     if (code != null) {
@@ -863,7 +856,6 @@ class _ImportZone extends StatelessWidget {
           width: 1,
           strokeAlign: BorderSide.strokeAlignInside,
         ),
-        dashArray: importing ? null : const [4, 4],
       ),
       child: importing
           ? Column(

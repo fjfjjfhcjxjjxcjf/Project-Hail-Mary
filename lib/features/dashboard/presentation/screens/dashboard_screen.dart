@@ -254,7 +254,6 @@ class DashboardScreen extends ConsumerWidget {
                                       style: AppTheme.bodyStyle(
                                         size: 14,
                                         color: AppTheme.textDark,
-                                        weight: FontWeight.w600,
                                       ),
                                     ),
                                     Text(
@@ -387,7 +386,6 @@ class _ActionTile extends StatelessWidget {
                     style: AppTheme.bodyStyle(
                       size: 14,
                       color: AppTheme.textDark,
-                      weight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: 2),
