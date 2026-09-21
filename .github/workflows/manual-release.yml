@@ -13,6 +13,9 @@ on:
         type: string
         default: 'Bug fixes and improvements'
 
+permissions:
+  contents: write
+
 jobs:
   release:
     name: Create Release
@@ -46,15 +49,10 @@ jobs:
       #   run: flutter test
         
       - name: Build APK
-        run: flutter build apk --release
-
-      - name: Upload APK to transfer.sh
-        run: |
-          apk_url=$(curl --upload-file build/app/outputs/flutter-apk/app-release.apk https://transfer.sh/app-release.apk)
-          echo "Download URL: $apk_url"
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v1
+        run: flutter build apk --release --target-platform=android-arm,android-arm64
+      
+      - name: Create and Publish Release
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.version }}
           name: Release ${{ github.event.inputs.version }}

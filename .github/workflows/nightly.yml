@@ -5,6 +5,9 @@ on:
     - cron: '0 2 * * *'  # Every day at 2 AM UTC
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-nightly:
     name: Build Nightly APK
@@ -37,18 +40,16 @@ jobs:
       - name: Build Debug APK
         run: flutter build apk --debug --target-platform=android-arm64
 
-      - name: Upload Debug APK to transfer.sh
-        run: |
-          apk_url=$(curl --upload-file build/app/outputs/flutter-apk/app-debug.apk https://transfer.sh/app-debug.apk)
-          echo "Debug APK Download URL: $apk_url"
-
-      - name: Generate changelog
-        run: |
-          echo "## Nightly Build $(date +%Y-%m-%d)" > CHANGELOG.md
-          echo "" >> CHANGELOG.md
-          git log --oneline -10 >> CHANGELOG.md
-
-      - name: Upload changelog to transfer.sh
-        run: |
-          cl_url=$(curl --upload-file CHANGELOG.md https://transfer.sh/nightly-changelog.md)
-          echo "Changelog Download URL: $cl_url"
+      - name: Create Nightly Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nightly-${{ github.run_id }}
+          name: Nightly Build ${{ github.run_id }}
+          body: |
+            ## Nightly Build ${{ github.run_id }}
+            Created automatically every day at 2 AM UTC.
+          files: build/app/outputs/flutter-apk/app-debug.apk
+          draft: false
+          prerelease: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
