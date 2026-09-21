@@ -108,11 +108,8 @@ class _DocumentTranslationScreenState
               onPressed: () => setState(() {
                 _originalLayout = null;
                 _translatedLayout = null;
-                _importedFilePath = null;
                 _importedFileName = null;
-                _progress = 0;
                 _statusMessage = null;
-                _translating = false;
               }),
             ),
         ],
@@ -426,7 +423,6 @@ class _DocumentTranslationScreenState
       setState(() {
         _importing = true;
         _importedFileName = file.name;
-        _importedFilePath = file.path;
         _statusMessage = 'Parsing document layout...';
         _translatedLayout = null;
       });
@@ -494,8 +490,6 @@ class _DocumentTranslationScreenState
 
     if (!mounted) return;
     setState(() {
-      _translating = true;
-      _progress = 0;
       _statusMessage = 'Translating ${_originalLayout!.pages.length} pages...';
     });
 
@@ -552,7 +546,6 @@ class _DocumentTranslationScreenState
 
         if (mounted) {
           setState(() {
-            _progress = (pi + 1) / _originalLayout!.pages.length;
             _statusMessage =
                 'Translated page ${pi + 1}/${_originalLayout!.pages.length}';
           });
@@ -567,14 +560,11 @@ class _DocumentTranslationScreenState
           defaultDirection: isRtl ? 'rtl' : 'ltr',
           title: _originalLayout!.title,
         );
-        _translating = false;
-        _progress = 1.0;
         _statusMessage = 'Translation complete!';
         _tabController.animateTo(1);
       });
     } catch (e) {
       if (mounted) {
-        setState(() => _translating = false);
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('Translation failed: $e')));
       }
