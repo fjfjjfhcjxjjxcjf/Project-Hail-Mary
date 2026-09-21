@@ -100,7 +100,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   value: settings.autoOcr,
                   onChanged: (v) =>
-                      ref.read(settingsProvider.notifier).toggleAutoSave(v),
+                      ref.read(settingsProvider.notifier).toggleAutoOcr(v),
                   activeColor: AppTheme.accent,
                 ),
               ],

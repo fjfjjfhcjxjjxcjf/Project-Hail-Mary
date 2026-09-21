@@ -49,6 +49,11 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     await _storage.saveSettings(state);
   }
 
+  Future<void> toggleAutoOcr(bool value) async {
+    state = state.copyWith(autoOcr: value);
+    await _storage.saveSettings(state);
+  }
+
   Future<void> toggleBackgroundTranslation(bool value) async {
     state = state.copyWith(backgroundTranslation: value);
     await _storage.saveSettings(state);

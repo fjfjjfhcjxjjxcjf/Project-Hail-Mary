@@ -9,6 +9,9 @@ import 'features/providers/presentation/screens/provider_management_screen.dart'
 import 'features/settings/presentation/screens/settings_screen.dart';
 import 'features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'features/dashboard/presentation/screens/dashboard_screen.dart';
+import 'features/document_translation/presentation/screens/document_translation_screen.dart';
+import 'features/text_translation/presentation/screens/text_translation_screen.dart';
+import 'features/manga_translation/presentation/screens/manga_translation_screen.dart';
 
 /// Main Application Widget
 class DocLingoApp extends ConsumerWidget {
@@ -18,19 +21,24 @@ class DocLingoApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
     final isDark = themeMode == AppThemeMode.dark ||
-                   (themeMode == AppThemeMode.system && MediaQuery.of(context).platformBrightness == Brightness.dark);
+        (themeMode == AppThemeMode.system &&
+            MediaQuery.of(context).platformBrightness == Brightness.dark);
 
     return MaterialApp(
       title: 'Holkimanyus',
       debugShowCheckedModeBanner: false,
       theme: _getTheme(isDark, true),
       darkTheme: _getTheme(true, false),
-      themeMode: themeMode == AppThemeMode.system ? null : (isDark ? ThemeMode.dark : ThemeMode.light),
+      themeMode: themeMode == AppThemeMode.system
+          ? null
+          : (isDark ? ThemeMode.dark : ThemeMode.light),
       initialRoute: '/',
       routes: {
         '/': (context) => const _OnboardingGate(),
         '/home': (context) => const _MainNavigation(),
-        '/translation': (context) => const TranslationScreen(),
+        '/document': (context) => const DocumentTranslationScreen(),
+        '/text': (context) => const TextTranslationScreen(),
+        '/manga': (context) => const MangaTranslationScreen(),
         '/providers': (context) => const ProviderManagementScreen(),
         '/settings': (context) => const SettingsScreen(),
       },
@@ -92,14 +100,14 @@ class _OnboardingGate extends ConsumerWidget {
   }
 }
 
-/// Main navigation with bottom bar
+/// Main navigation with bottom bar — 3 tabs: Dashboard, Translate, Settings
 class _MainNavigation extends ConsumerWidget {
   const _MainNavigation();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final currentIndex = ref.watch(navigationIndexProvider);
-    
+
     return Scaffold(
       body: _screens[currentIndex],
       bottomNavigationBar: NavigationBar(
@@ -109,19 +117,18 @@ class _MainNavigation extends ConsumerWidget {
         },
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.dashboard),
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard),
             label: 'Dashboard',
           ),
           NavigationDestination(
-            icon: Icon(Icons.translate),
+            icon: Icon(Icons.book_outlined),
+            selectedIcon: Icon(Icons.book),
             label: 'Translate',
           ),
           NavigationDestination(
-            icon: Icon(Icons.storage),
-            label: 'Providers',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings),
+            icon: Icon(Icons.settings_outlined),
+            selectedIcon: Icon(Icons.settings),
             label: 'Settings',
           ),
         ],
@@ -129,37 +136,24 @@ class _MainNavigation extends ConsumerWidget {
     );
   }
 
-  static final List<Widget> _screens = const [
-    DashboardScreen(),
-    TranslationScreen(),
-    ProviderManagementScreen(),
-    SettingsScreen(),
+  static final List<Widget> _screens = [
+    const DashboardScreen(),
+    // Translate tab defaults to document translation
+    const DocumentTranslationScreen(),
+    const SettingsScreen(),
   ];
 }
 
 /// Simple navigation index provider
-final navigationIndexProvider = StateNotifierProvider<_NavigationIndexNotifier, int>((ref) {
-  return _NavigationIndexNotifier();
-});
+final navigationIndexProvider =
+    StateNotifierProvider<_NavigationIndexNotifier, int>((ref) {
+      return _NavigationIndexNotifier();
+    });
 
 class _NavigationIndexNotifier extends StateNotifier<int> {
   _NavigationIndexNotifier() : super(0);
 
   void setState(int index) => state = index;
-}
-
-/// Translation Screen (placeholder)
-class TranslationScreen extends StatelessWidget {
-  const TranslationScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(
-        child: Text('Translation Screen'),
-      ),
-    );
-  }
 }
 
 void main() async {
