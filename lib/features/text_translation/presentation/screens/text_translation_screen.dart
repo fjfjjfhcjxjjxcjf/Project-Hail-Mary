@@ -51,7 +51,6 @@ class _TextTranslationScreenState extends ConsumerState<TextTranslationScreen> {
     _initFromSettings();
     final colorScheme = Theme.of(context).colorScheme;
     final job = ref.watch(translationJobProvider);
-    final activeProviders = ref.watch(activeProvidersProvider);
 
     final isTranslating = job?.status == TranslationStatus.inProgress;
     final translatedText = job?.status == TranslationStatus.completed

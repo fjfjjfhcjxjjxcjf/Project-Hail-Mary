@@ -6,7 +6,6 @@ enum AppThemeMode { light, dark, system }
 
 /// Theme service for managing app theme
 class ThemeService {
-  static const String _themeModeKey = 'theme_mode';
 
   /// Get current theme mode from storage
   AppThemeMode getThemeMode() {

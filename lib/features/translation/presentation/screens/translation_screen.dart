@@ -227,7 +227,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
     final job = ref.watch(translationJobProvider);
     final isTranslating = job?.status == TranslationStatus.inProgress;
-    final isFailed = job?.status == TranslationStatus.failed;
 
     WidgetsBinding.instance.addPostFrameCallback((_) => _handleIncomingFile());
 
