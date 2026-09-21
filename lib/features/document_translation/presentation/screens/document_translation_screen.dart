@@ -303,8 +303,10 @@ class _DocumentTranslationScreenState
                           child: SelectableText(
                             el.text,
                             style: AppTheme.bodyStyle(
-                                size: 14,
-                                color: AppTheme.textDark),
+                              size: 12,
+                              color: AppTheme.textDark,
+                            ),
+                          ),
                         );
                       if (el is ImageBlock)
                         return Container(
