@@ -70,7 +70,7 @@ class SettingsScreen extends ConsumerWidget {
                   icon: Icons.translate,
                   title: 'Target Language',
                   subtitle: settings.targetLanguage.toUpperCase(),
-                  onTap: () {},
+                  onTap: () => _showTargetLanguagePicker(context, ref),
                 ),
               ],
             ),
@@ -304,6 +304,67 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 onTap: () {
                   ref.read(settingsProvider.notifier).updateMangaFont(f);
+                  Navigator.pop(ctx);
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showTargetLanguagePicker(BuildContext context, WidgetRef ref) {
+    final languages = [
+      ('English', 'en'),
+      ('العربية', 'ar'),
+      ('فارسی', 'fa'),
+      ('French', 'fr'),
+      ('German', 'de'),
+      ('Japanese', 'ja'),
+      ('Korean', 'ko'),
+      ('Chinese (Simplified)', 'zh'),
+      ('Russian', 'ru'),
+      ('Spanish', 'es'),
+    ];
+    final currentLang = ref.read(settingsProvider).targetLanguage;
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppTheme.parchment,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 12),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppTheme.leatherLight,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Target Language',
+              style: AppTheme.titleStyle(size: 18, color: AppTheme.textDark),
+            ),
+            ...languages.map(
+              (l) => ListTile(
+                title: Text(
+                  l.$1,
+                  style: AppTheme.bodyStyle(size: 14, color: AppTheme.textDark),
+                ),
+                trailing: l.$2 == currentLang
+                    ? Icon(Icons.check, color: AppTheme.accent)
+                    : null,
+                onTap: () {
+                  ref
+                      .read(settingsProvider.notifier)
+                      .updateTargetLanguage(l.$2);
                   Navigator.pop(ctx);
                 },
               ),

@@ -100,7 +100,7 @@ class _OnboardingGate extends ConsumerWidget {
   }
 }
 
-/// Main navigation with bottom bar — 3 tabs: Dashboard, Translate, Settings
+/// Main navigation with bottom bar — 4 tabs: Dashboard, Translate, Providers, Settings
 class _MainNavigation extends ConsumerWidget {
   const _MainNavigation();
 
@@ -127,6 +127,11 @@ class _MainNavigation extends ConsumerWidget {
             label: 'Translate',
           ),
           NavigationDestination(
+            icon: Icon(Icons.api_outlined),
+            selectedIcon: Icon(Icons.api),
+            label: 'Providers',
+          ),
+          NavigationDestination(
             icon: Icon(Icons.settings_outlined),
             selectedIcon: Icon(Icons.settings),
             label: 'Settings',
@@ -138,8 +143,8 @@ class _MainNavigation extends ConsumerWidget {
 
   static final List<Widget> _screens = [
     const DashboardScreen(),
-    // Translate tab defaults to document translation
     const DocumentTranslationScreen(),
+    const ProviderManagementScreen(),
     const SettingsScreen(),
   ];
 }

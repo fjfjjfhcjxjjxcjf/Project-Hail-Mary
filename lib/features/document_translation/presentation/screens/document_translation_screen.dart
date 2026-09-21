@@ -47,6 +47,8 @@ class _DocumentTranslationScreenState
   DocumentLayout? _originalLayout;
   DocumentLayout? _translatedLayout;
   bool _importing = false;
+  bool _translating = false;
+  double _progress = 0;
   String? _statusMessage;
 
   void _initFromSettings() {
@@ -125,8 +127,6 @@ class _DocumentTranslationScreenState
   }
 
   Widget _buildTranslateTab() {
-    final colorScheme = Theme.of(context).colorScheme;
-
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -185,6 +185,33 @@ class _DocumentTranslationScreenState
             _ImportZone(
               importing: true,
               onImport: _importDocument,
+            ),
+
+          // Start translation button — shown after import succeeds
+          if (_originalLayout != null && !_importing && _translatedLayout == null)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: ElevatedButton.icon(
+                onPressed: _startTranslation,
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('Start Translation'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.leather,
+                  foregroundColor: AppTheme.textPrimary,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  textStyle: const TextStyle(fontSize: 16),
+                ),
+              ),
+            ),
+
+          // Progress indicator during translation
+          if (_translating && _translatedLayout == null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: LinearProgressIndicator(
+                value: _progress,
+                minHeight: 4,
+              ),
             ),
 
           if (_statusMessage != null && !_importing)
@@ -417,6 +444,14 @@ class _DocumentTranslationScreenState
           _importing = false;
           _statusMessage = 'Unsupported format. Use PDF, DOCX, or EPUB.';
         });
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Unsupported format. Use PDF, DOCX, or EPUB.'),
+              duration: Duration(seconds: 3),
+            ),
+          );
+        }
         return;
       }
 
@@ -442,7 +477,11 @@ class _DocumentTranslationScreenState
           _statusMessage = 'Import failed: $e';
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Import failed: $e')),
+          SnackBar(
+            content: Text('Import failed: $e'),
+            duration: const Duration(seconds: 4),
+            action: SnackBarAction(label: 'Dismiss', onPressed: () {}),
+          ),
         );
       }
     }
@@ -490,6 +529,8 @@ class _DocumentTranslationScreenState
 
     if (!mounted) return;
     setState(() {
+      _translating = true;
+      _progress = 0;
       _statusMessage = 'Translating ${_originalLayout!.pages.length} pages...';
     });
 
@@ -546,6 +587,7 @@ class _DocumentTranslationScreenState
 
         if (mounted) {
           setState(() {
+            _progress = (pi + 1) / _originalLayout!.pages.length;
             _statusMessage =
                 'Translated page ${pi + 1}/${_originalLayout!.pages.length}';
           });
@@ -560,13 +602,20 @@ class _DocumentTranslationScreenState
           defaultDirection: isRtl ? 'rtl' : 'ltr',
           title: _originalLayout!.title,
         );
+        _translating = false;
+        _progress = 1.0;
         _statusMessage = 'Translation complete!';
         _tabController.animateTo(1);
       });
     } catch (e) {
       if (mounted) {
+        setState(() => _translating = false);
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Translation failed: $e')));
+            .showSnackBar(SnackBar(
+              content: Text('Translation failed: $e'),
+              duration: const Duration(seconds: 4),
+              action: SnackBarAction(label: 'Dismiss', onPressed: () {}),
+            ));
       }
     }
   }
