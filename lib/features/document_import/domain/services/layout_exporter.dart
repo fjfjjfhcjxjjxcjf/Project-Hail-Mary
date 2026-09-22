@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
@@ -293,6 +294,15 @@ class LayoutExporter {
     return lines.isEmpty ? [''] : lines;
   }
 
+  static String _xmlEscape(String text) {
+    return text
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&apos;');
+  }
+
   /// Extracts text from a DocumentLayout as Markdown.
   static String toMarkdown(DocumentLayout layout) {
     final buffer = StringBuffer();
@@ -351,16 +361,118 @@ class LayoutExporter {
     return file.path;
   }
 
-  /// Exports to Epub format (placeholder).
+  /// Exports to EPUB 3 format — proper ZIP archive with manifest, spine, NCX, and XHTML content.
   static Future<String> exportToEpub({
     required DocumentLayout layout,
     required String fileName,
   }) async {
-    final html = toHtml(layout);
+    final archive = Archive();
+
+    // mimetype must be first entry, stored uncompressed
+    archive.add(ArchiveFile('mimetype', 20, 'application/epub+zip'.codeUnits));
+
+    // META-INF/container.xml
+    const containerXml = '''<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>''';
+    archive.add(ArchiveFile(
+      'META-INF/container.xml',
+      utf8.encode(containerXml).length,
+      utf8.encode(containerXml),
+    ));
+
+    // Collect text blocks page by page as XHTML files
+    final chapters = <String>[];
+    for (int pi = 0; pi < layout.pages.length; pi++) {
+      final page = layout.pages[pi];
+      final pageHtml = _buildPageXhtml(layout.title, page, pi);
+      final pageBytes = utf8.encode(pageHtml);
+      final pageNum = pi + 1;
+      archive.add(ArchiveFile('OEBPS/chapter_$pageNum.xhtml', pageBytes.length, pageBytes));
+      chapters.add('chapter_$pageNum.xhtml');
+    }
+
+    // content.opf
+    final opfContent = _buildOpf(layout.title, layout.author, chapters);
+    archive.add(ArchiveFile('OEBPS/content.opf', utf8.encode(opfContent).length, utf8.encode(opfContent)));
+
+    // toc.ncx
+    const ncxContent = '''<?xml version="1.0" encoding="UTF-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+  <head><meta name="dtb:uid" content="holkimanyus"/></head>
+  <docTitle><text>Translation</text></docTitle>
+  <navMap></navMap>
+</ncx>''';
+    archive.add(ArchiveFile('OEBPS/toc.ncx', utf8.encode(ncxContent).length, utf8.encode(ncxContent)));
+
+    final bytes = ZipEncoder().encode(archive)!;
     final dir = await getApplicationDocumentsDirectory();
     final file = File('${dir.path}/$fileName');
-    await file.writeAsString(html);
+    await file.writeAsBytes(bytes);
     return file.path;
+  }
+
+  static String _buildPageXhtml(String title, PageLayout page, int pageNum) {
+    final hasRtl = _containsRtl(page.elements.expand((e) => e is TextBlock ? [e.text] : []).join(''));
+    final dirAttr = hasRtl ? ' dir="rtl"' : '';
+    final langAttr = hasRtl ? ' lang="fa"' : '';
+
+    final buffer = StringBuffer();
+    buffer.writeln('<?xml version="1.0" encoding="UTF-8"?>');
+    buffer.writeln('<!DOCTYPE html>');
+    buffer.writeln('<html xmlns="http://www.w3.org/1999/xhtml"$dirAttr$langAttr>');
+    buffer.writeln('<head>');
+    buffer.writeln('  <title>Page $pageNum</title>');
+    buffer.writeln('  <style>');
+    buffer.writeln('    body { font-family: serif; margin: 1em; line-height: 1.6; }');
+    buffer.writeln('    h1 { text-align: center; margin-bottom: 1em; }');
+    if (hasRtl) {
+      buffer.writeln('    p { direction: rtl; text-align: right; }');
+    }
+    buffer.writeln('  </style>');
+    buffer.writeln('</head>');
+    buffer.writeln('<body>');
+    if (pageNum == 1 && title.isNotEmpty) {
+      buffer.writeln('  <h1>${_xmlEscape(title)}</h1>');
+    }
+    for (final element in page.elements) {
+      if (element is TextBlock && element.text.trim().isNotEmpty) {
+        buffer.writeln('  <p>${_xmlEscape(element.text)}</p>');
+      }
+    }
+    buffer.writeln('</body>');
+    buffer.writeln('</html>');
+    return buffer.toString();
+  }
+
+  static String _buildOpf(String title, String author, List<String> chapters) {
+    final buffer = StringBuffer();
+    buffer.writeln('<?xml version="1.0" encoding="UTF-8"?>');
+    buffer.writeln('<package xmlns="http://www.idpf.org/2007/opf" unique-identifier="id" version="3.0">');
+    buffer.writeln('  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">');
+    buffer.writeln('    <dc:title>${_xmlEscape(title)} - Translation</dc:title>');
+    if (author.isNotEmpty) {
+      buffer.writeln('    <dc:creator>${_xmlEscape(author)}</dc:creator>');
+    }
+    buffer.writeln('    <dc:language>en</dc:language>');
+    buffer.writeln('    <dc:identifier id="id">holkimanyus-${DateTime.now().millisecondsSinceEpoch}</dc:identifier>');
+    buffer.writeln('  </metadata>');
+    buffer.writeln('  <manifest>');
+    buffer.writeln('    <item id="content" href="content.opf" media-type="application/oebps-package+xml" properties="nav"/>');
+    for (int i = 0; i < chapters.length; i++) {
+      buffer.writeln('    <item id="chap$i" href="${chapters[i]}" media-type="application/xhtml+xml"/>');
+    }
+    buffer.writeln('  </manifest>');
+    buffer.writeln('  <spine>');
+    for (int i = 0; i < chapters.length; i++) {
+      buffer.writeln('    <itemref idref="chap$i"/>');
+    }
+    buffer.writeln('  </spine>');
+    buffer.writeln('</package>');
+    return buffer.toString();
   }
 
   /// Exports to JSON format.
