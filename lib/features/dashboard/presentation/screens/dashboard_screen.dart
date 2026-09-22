@@ -7,11 +7,13 @@ import '../../../providers/presentation/providers/provider_registry_provider.dar
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/library_widgets.dart';
 
+/// Dashboard Screen — antique library themed stats + quick actions
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final registry = ref.watch(providerRegistryProvider);
     final stats = ref.watch(registryStatsProvider);
     final activeProviders = ref.watch(activeProvidersProvider);
 
@@ -19,41 +21,41 @@ class DashboardScreen extends ConsumerWidget {
       backgroundColor: AppTheme.wood,
       body: CustomScrollView(
         slivers: [
+          // App Bar
           SliverAppBar(
-            expandedHeight: 160,
+            expandedHeight: 180,
             floating: false,
             pinned: true,
             backgroundColor: AppTheme.primary,
             flexibleSpace: FlexibleSpaceBar(
               title: Text(
                 'Holkimanyus',
-                style: AppTheme.headingStyle(size: 20),
+                style: AppTheme.headingStyle(size: 22),
               ),
               centerTitle: true,
               background: Container(
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [AppTheme.primary, AppTheme.wood],
                   ),
                 ),
-                child: const Center(
+                child: Center(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
                         Icons.auto_stories,
-                        size: 48,
+                        size: 56,
                         color: AppTheme.brass,
                       ),
-                      SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       Text(
                         'Your Private Library',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.brass,
-                          letterSpacing: 0.5,
+                        style: AppTheme.captionStyle(
+                          size: 12,
+                          color: AppTheme.textSecondary,
                         ),
                       ),
                     ],
@@ -62,6 +64,8 @@ class DashboardScreen extends ConsumerWidget {
               ),
             ),
           ),
+
+          // Stats Grid — parchment cards
           SliverPadding(
             padding: const EdgeInsets.all(16),
             sliver: SliverGrid(
@@ -69,7 +73,7 @@ class DashboardScreen extends ConsumerWidget {
                 crossAxisCount: 2,
                 mainAxisSpacing: 12,
                 crossAxisSpacing: 12,
-                childAspectRatio: 1.15,
+                childAspectRatio: 1.4,
               ),
               delegate: SliverChildBuilderDelegate((context, index) {
                 final items = [
@@ -83,7 +87,7 @@ class DashboardScreen extends ConsumerWidget {
                     'label': 'Active',
                     'value': stats['active'] ?? 0,
                     'icon': Icons.check_circle,
-                    'color': Colors.green,
+                    'color': Colors.lightGreenAccent,
                   },
                   {
                     'label': 'Available',
@@ -95,7 +99,7 @@ class DashboardScreen extends ConsumerWidget {
                     'label': 'Free Tier',
                     'value': stats['free'] ?? 0,
                     'icon': Icons.free_breakfast,
-                    'color': Colors.amber.shade700,
+                    'color': Colors.amberAccent,
                   },
                 ][index];
 
@@ -108,7 +112,10 @@ class DashboardScreen extends ConsumerWidget {
               }, childCount: 4),
             ),
           ),
+
           const SliverToBoxAdapter(child: BrassOrnament()),
+
+          // Quick Actions
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             sliver: SliverToBoxAdapter(
@@ -120,7 +127,7 @@ class DashboardScreen extends ConsumerWidget {
                     child: Text(
                       'Quick Actions',
                       style: AppTheme.titleStyle(
-                        size: 15,
+                        size: 14,
                         color: AppTheme.brass,
                       ),
                     ),
@@ -160,7 +167,10 @@ class DashboardScreen extends ConsumerWidget {
               ),
             ),
           ),
+
           const SliverToBoxAdapter(child: BrassOrnament()),
+
+          // Provider Summary
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             sliver: SliverToBoxAdapter(
@@ -172,7 +182,7 @@ class DashboardScreen extends ConsumerWidget {
                     child: Text(
                       'Active Providers',
                       style: AppTheme.titleStyle(
-                        size: 15,
+                        size: 14,
                         color: AppTheme.brass,
                       ),
                     ),
@@ -185,24 +195,23 @@ class DashboardScreen extends ConsumerWidget {
                           children: [
                             Icon(
                               Icons.cloud_off,
-                              size: 36,
-                              color: Colors.brown.shade300,
+                              size: 40,
+                              color: AppTheme.leatherLight.withOpacity(0.6),
                             ),
-                            const SizedBox(height: 8),
-                            const Text(
+                            const SizedBox(height: 12),
+                            Text(
                               'No providers configured',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF2C1810),
+                              style: AppTheme.bodyStyle(
+                                size: 14,
+                                color: AppTheme.textDark,
                               ),
                             ),
                             const SizedBox(height: 4),
-                            const Text(
-                              'Add providers in Settings or Providers tab',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF5D4037),
+                            Text(
+                              'Add providers in Settings to enable translation',
+                              style: AppTheme.captionStyle(
+                                size: 11,
+                                color: AppTheme.textSecondary,
                               ),
                               textAlign: TextAlign.center,
                             ),
@@ -237,29 +246,29 @@ class DashboardScreen extends ConsumerWidget {
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
                                   children: [
                                     Text(
                                       p.name,
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.bold,
-                                        color: Color(0xFF2C1810),
+                                      style: AppTheme.bodyStyle(
+                                        size: 14,
+                                        color: AppTheme.textDark,
                                       ),
                                     ),
                                     Text(
                                       '${p.type.name} • ${p.isFreeTier ? 'Free' : 'Paid'}',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: Color(0xFF5D4037),
+                                      style: AppTheme.captionStyle(
+                                        size: 11,
+                                        color: AppTheme.textSecondary,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-                              const Icon(
+                              Icon(
                                 Icons.check_circle,
-                                color: Colors.green,
+                                color: Colors.lightGreenAccent,
                                 size: 20,
                               ),
                             ],
@@ -271,6 +280,7 @@ class DashboardScreen extends ConsumerWidget {
               ),
             ),
           ),
+
           const SliverToBoxAdapter(child: SizedBox(height: 40)),
         ],
       ),
@@ -294,37 +304,27 @@ class _StatParchmentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ParchmentCard(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.all(16),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: accentColor, size: 28),
-          const SizedBox(height: 4),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              value.toString(),
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF2C1810),
-              ),
+          Icon(icon, color: accentColor, size: 32),
+          const SizedBox(height: 8),
+          Text(
+            value.toString(),
+            style: AppTheme.headingStyle(
+              size: 24,
+              color: AppTheme.textDark,
             ),
           ),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF5D4037),
-              ),
-              textAlign: TextAlign.center,
-              maxLines: 1,
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: AppTheme.captionStyle(
+              size: 11,
+              color: AppTheme.textSecondary,
             ),
+            textAlign: TextAlign.center,
           ),
         ],
       ),
@@ -383,24 +383,23 @@ class _ActionTile extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF2C1810),
+                    style: AppTheme.bodyStyle(
+                      size: 14,
+                      color: AppTheme.textDark,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF5D4037),
+                    style: AppTheme.captionStyle(
+                      size: 11,
+                      color: AppTheme.textSecondary,
                     ),
                   ),
                 ],
               ),
             ),
-            const Icon(
+            Icon(
               Icons.chevron_right,
               color: AppTheme.leatherLight,
               size: 20,
