@@ -21,6 +21,51 @@ class LayoutExporter {
   static final RegExp _markdownItalicRegex = RegExp(r'\*(.*?)\*');
   static final RegExp _markdownHeaderRegex = RegExp(r'^#{1,6}\s+(.*)');
 
+  /// Checks if text contains RTL characters (Arabic, Persian, Hebrew, etc.)
+  static bool _containsRtl(String text) {
+    return RegExp(
+      r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]',
+    ).hasMatch(text);
+  }
+
+  /// Selects appropriate font based on actual text content, not direction flag.
+  /// Returns Helvetica for Latin-only text, Noto Sans Arabic for RTL/CJK text.
+  static Future<PdfFont> _getFontForText(
+    String text,
+    double size, {
+    bool isBold = false,
+  }) async {
+    final hasRtl = _containsRtl(text);
+    if (!hasRtl) {
+      return PdfStandardFont(
+        PdfFontFamily.helvetica,
+        size,
+        style: isBold ? PdfFontStyle.bold : PdfFontStyle.regular,
+      );
+    }
+
+    final cacheKey = size + (isBold ? 10000 : 0);
+    if (_cachedPersianFonts.containsKey(cacheKey)) {
+      return _cachedPersianFonts[cacheKey]!;
+    }
+
+    ByteData fontData;
+    try {
+      // Prioritize Arabic/Persian font for RTL glyphs
+      fontData = await rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf');
+    } catch (_) {
+      try {
+        fontData = await rootBundle.load('assets/fonts/Vazirmatn-Regular.ttf');
+      } catch (_) {
+        return PdfStandardFont(PdfFontFamily.helvetica, size);
+      }
+    }
+
+    final font = PdfTrueTypeFont(fontData.buffer.asUint8List(), size);
+    _cachedPersianFonts[cacheKey] = font;
+    return font;
+  }
+
   static Future<String> exportToPdf({
     required DocumentLayout layout,
     required String fileName,
@@ -29,7 +74,12 @@ class LayoutExporter {
   }) async {
     final document = PdfDocument();
     document.pageSettings.margins.all = 36;
-    final isRtl = direction == 'rtl';
+
+    // Detect RTL from foreword content, not just the direction flag
+    final effectiveDirection = (aiForeword != null && _containsRtl(aiForeword))
+        ? 'rtl'
+        : direction;
+    final isRtl = effectiveDirection == 'rtl';
 
     if (aiForeword != null && aiForeword.trim().isNotEmpty) {
       await _renderForewordPage(document, aiForeword, isRtl);
@@ -52,7 +102,9 @@ class LayoutExporter {
         }
       }
 
-      final footnoteFont = await _getStandardFont(9.0, isRtl);
+      // Footnote font selected based on footnote content
+      String combinedFootnotes = pageFootnotes.join('\n');
+      final footnoteFont = await _getFontForText(combinedFootnotes.isEmpty ? '1. Note' : combinedFootnotes, 9.0);
       double footnoteAreaHeight = pageFootnotes.isEmpty
           ? 0
           : (pageFootnotes.length * 15.0) + 15.0;
@@ -67,18 +119,21 @@ class LayoutExporter {
           double renderSize = isHeader
               ? element.fontSize * 1.5
               : element.fontSize;
-          final font = await _getStandardFont(
-            renderSize,
-            isRtl,
-            isBold: isBold,
-          );
-          final availableWidth = pageWidth - (margin * 2);
-
+          
+          // Strip markdown for display text
           String displayText = element.text
               .replaceAll(_markdownBoldRegex, r'$1')
               .replaceAll(_markdownItalicRegex, r'$1')
               .replaceAll(_markdownHeaderRegex, r'$1')
               .trim();
+
+          // Font selected based on ACTUAL text content, not direction flag
+          final font = await _getFontForText(
+            displayText,
+            renderSize,
+            isBold: isBold,
+          );
+          final availableWidth = pageWidth - (margin * 2);
 
           final lines = _wrapText(
             displayText,
@@ -184,11 +239,13 @@ class LayoutExporter {
     final pageWidth = pdfPage.getClientSize().width;
     final margin = 36.0;
 
-    final titleFont = await _getStandardFont(20.0, isRtl);
-    final bodyFont = await _getStandardFont(12.0, isRtl);
+    // Font selection based on actual content, not assumed direction
+    final titleText = isRtl ? "پیشگفتار" : "Foreword";
+    final titleFont = await _getFontForText(titleText, 20.0);
+    final bodyFont = await _getFontForText(foreword, 12.0);
 
     graphics.drawString(
-      isRtl ? "پیشگفتار" : "Foreword",
+      titleText,
       titleFont,
       bounds: Rect.fromLTWH(margin, margin, pageWidth - (margin * 2), 30),
       format: PdfStringFormat(alignment: PdfTextAlignment.center),
@@ -210,39 +267,6 @@ class LayoutExporter {
             : PdfTextDirection.leftToRight,
       ),
     );
-  }
-
-  static Future<PdfFont> _getStandardFont(
-    double size,
-    bool isRtl, {
-    bool isBold = false,
-  }) async {
-    if (!isRtl)
-      return PdfStandardFont(
-        PdfFontFamily.helvetica,
-        size,
-        style: isBold ? PdfFontStyle.bold : PdfFontStyle.regular,
-      );
-
-    final cache = isBold ? _cachedBoldFonts : _cachedPersianFonts;
-
-    if (cache.containsKey(size)) return cache[size]!;
-
-    ByteData fontData;
-    try {
-      String fontPath = isBold
-          ? 'assets/fonts/Lora-Bold.ttf'
-          : 'assets/fonts/Lora-Regular.ttf';
-      fontData = await rootBundle.load(fontPath);
-    } catch (_) {
-      fontData = await rootBundle.load(
-        'assets/fonts/NotoSansArabic-Regular.ttf',
-      );
-    }
-
-    final font = PdfTrueTypeFont(fontData.buffer.asUint8List(), size);
-    cache[size] = font;
-    return font;
   }
 
   static List<String> _wrapText(
