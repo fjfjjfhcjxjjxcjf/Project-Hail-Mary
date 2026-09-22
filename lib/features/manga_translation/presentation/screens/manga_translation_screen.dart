@@ -49,7 +49,10 @@ class _MangaTranslationScreenState
   bool _importing = false;
   bool _processing = false;
   List<TextRegion> _regions = [];
+  /// Maps page index -> detected text regions for that page's images.
+  Map<int, List<TextRegion>> _pageRegionsMap = {};
   List<String> _processedImages = [];
+  bool _jobComplete = false;
 
   @override
   void dispose() {
@@ -338,7 +341,9 @@ class _MangaTranslationScreenState
                       _importedContent = null;
                       _importedFileName = null;
                       _regions.clear();
+                      _pageRegionsMap.clear();
                       _processedImages.clear();
+                      _jobComplete = false;
                     }),
                   ),
                 ],
@@ -589,13 +594,23 @@ class _MangaTranslationScreenState
   Future<void> _detectTextRegions() async {
     if (_importedContent == null) return;
 
-    setState(() => _processing = true);
+    setState(() {
+      _processing = true;
+      _regions.clear();
+      _pageRegionsMap.clear();
+      _processedImages.clear();
+      _jobComplete = false;
+    });
 
     try {
       final allRegions = <TextRegion>[];
       final tempDir = await getTemporaryDirectory();
+      final Map<int, List<TextRegion>> pageRegionsMap = {};
 
-      for (final page in _importedContent!.pages) {
+      for (int pi = 0; pi < _importedContent!.pages.length; pi++) {
+        final page = _importedContent!.pages[pi];
+        final pageRegions = <TextRegion>[];
+
         for (int i = 0; i < page.images.length; i++) {
           final image = page.images[i];
           // Write image bytes to a temp file since analyzePage requires a file path
@@ -605,20 +620,38 @@ class _MangaTranslationScreenState
           await tempFile.writeAsBytes(image.bytes);
 
           final analysis = await MangaTranslator.analyzePage(tempFile.path);
-          allRegions.addAll(analysis.regions);
+          // Tag each region with its source page number so we can route them correctly later
+          for (final region in analysis.regions) {
+            final tagged = TextRegion(
+              left: region.left,
+              top: region.top,
+              right: region.right,
+              bottom: region.bottom,
+              detectedText: region.detectedText,
+              regionType: region.regionType,
+              direction: region.direction,
+              estimatedFontSize: region.estimatedFontSize,
+              fontFamily: region.fontFamily,
+            );
+            pageRegions.add(tagged);
+            allRegions.add(tagged);
+          }
 
           // Clean up temp file
           await tempFile.delete();
         }
+
+        pageRegionsMap[pi] = pageRegions;
       }
 
       if (mounted) {
         setState(() {
           _regions = allRegions;
+          _pageRegionsMap = pageRegionsMap;
           _processing = false;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Found ${allRegions.length} text regions')),
+          SnackBar(content: Text('Found ${allRegions.length} text regions across ${pageRegionsMap.length} pages')),
         );
       }
     } catch (e) {
@@ -631,60 +664,107 @@ class _MangaTranslationScreenState
   }
 
   Future<void> _startTranslation() async {
+    // Auto-detect regions if user pressed Translate without running OCR first
     if (_importedContent == null || _regions.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No text found. Run "Detect Text" first.'),
-        ),
-      );
-      return;
+      if (_regions.isEmpty) {
+        await _detectTextRegions();
+      }
+      if (_regions.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No text found. Run "Detect Text" first.'),
+          ),
+        );
+        return;
+      }
     }
 
     final activeProviders = ref.read(activeProvidersProvider);
+    if (activeProviders.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No providers configured. Add one in Settings.')),
+      );
+      return;
+    }
     final provider = activeProviders.firstWhere(
       (p) => p.id == _providerDropdownValue(activeProviders),
       orElse: () => activeProviders.first,
     );
 
-    // Combine all text from regions for translation
+    // Combine all text from regions for translation in original order
     final text = _regions.map((r) => r.detectedText ?? '').join('\n\n');
 
-    ref
-        .read(translationJobProvider.notifier)
-        .start(
-          text: text,
-          sourceLanguage: _sourceLanguage,
-          targetLanguage: _targetLanguage,
-          profile: _selectedProfile,
-          providerId: provider.id,
-          documentName: _importedFileName ?? 'Manga',
-        );
+    _jobComplete = false;
+    try {
+      await ref.read(translationJobProvider.notifier).start(
+        text: text,
+        sourceLanguage: _sourceLanguage,
+        targetLanguage: _targetLanguage,
+        profile: _selectedProfile,
+        providerId: provider.id,
+        documentName: _importedFileName ?? 'Manga',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Translation failed: $e')),
+      );
+      setState(() => _processing = false);
+      return;
+    }
 
-    // After translation completes, process images with ImageEditor
-    ref.listen<TranslationJob?>(translationJobProvider, (prev, next) async {
-      if (next != null && next.status == TranslationStatus.completed) {
-        final translatedText = next.chunks
-            .map((c) => c.translatedText)
-            .join('\n\n');
-        if (translatedText.isNotEmpty) {
-          await _processTranslatedImages(translatedText);
-        }
-      }
-    });
+    if (!mounted) return;
+
+    // Poll until translation completes or fails
+    TranslationJob? job = ref.read(translationJobProvider);
+    while (job == null ||
+        (job.status != TranslationStatus.completed &&
+            job.status != TranslationStatus.failed &&
+            job.status != TranslationStatus.cancelled)) {
+      await Future.delayed(const Duration(milliseconds: 300));
+      if (!mounted) return;
+      job = ref.read(translationJobProvider);
+    }
+
+    // Check if translation succeeded
+    if (!mounted) return;
+    final finalJob = ref.read(translationJobProvider);
+    if (finalJob?.status != TranslationStatus.completed) {
+      final reason = finalJob?.status == TranslationStatus.failed
+          ? finalJob?.errorMessage ?? 'Unknown error'
+          : 'Cancelled';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Translation ${reason.toLowerCase()}')),
+      );
+      setState(() => _processing = false);
+      return;
+    }
+
+    // Build ordered list of translations matching regions
+    final translatedTexts = finalJob!.chunks
+        .where((c) => c.isComplete)
+        .map((c) => c.translatedText)
+        .toList();
+
+    await _processTranslatedImages(translatedTexts);
   }
 
   /// Process translated text back onto images using ImageEditor.
-  Future<void> _processTranslatedImages(String translatedText) async {
+  /// Maps translated chunks back to their original page's regions in order.
+  Future<void> _processTranslatedImages(List<String> translatedTexts) async {
     if (_importedContent == null || _regions.isEmpty) return;
 
     setState(() => _processing = true);
 
     try {
-      final translatedTexts = translatedText.split('\n\n');
       final tempDir = await getTemporaryDirectory();
       final processedImages = <String>[];
+      int globalChunkIndex = 0;
 
-      for (final page in _importedContent!.pages) {
+      for (int pi = 0; pi < _importedContent!.pages.length; pi++) {
+        final page = _importedContent!.pages[pi];
+        final pageRegions = _pageRegionsMap[pi] ?? [];
+
         for (int i = 0; i < page.images.length; i++) {
           final image = page.images[i];
           final inputPath =
@@ -694,12 +774,12 @@ class _MangaTranslationScreenState
 
           await File(inputPath).writeAsBytes(image.bytes);
 
-          // Use ImageEditor to replace text on the image
-          final pageRegions = _regions
-              .where((r) => r.left >= 0 && r.top >= 0)
+          // Take only the translations belonging to this page's regions
+          final pageTexts = translatedTexts
+              .skip(globalChunkIndex)
+              .take(pageRegions.length)
               .toList();
-
-          final pageTexts = translatedTexts.take(pageRegions.length).toList();
+          globalChunkIndex += pageRegions.length;
 
           if (pageRegions.isNotEmpty && pageTexts.isNotEmpty) {
             await ImageEditor.replaceTextInImage(
@@ -720,6 +800,7 @@ class _MangaTranslationScreenState
         setState(() {
           _processedImages = processedImages;
           _processing = false;
+          _jobComplete = true;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Processed ${processedImages.length} images')),
