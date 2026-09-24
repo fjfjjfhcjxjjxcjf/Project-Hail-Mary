@@ -5,346 +5,230 @@ import 'package:go_router/go_router.dart';
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
 import '../../../providers/presentation/providers/provider_registry_provider.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/library_widgets.dart';
 
-/// Dashboard Screen — antique library themed stats + quick actions
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final registry = ref.watch(providerRegistryProvider);
     final stats = ref.watch(registryStatsProvider);
     final activeProviders = ref.watch(activeProvidersProvider);
 
     return Scaffold(
-      backgroundColor: AppTheme.wood,
-      body: CustomScrollView(
-        slivers: [
-          // App Bar
-          SliverAppBar(
-            expandedHeight: 180,
-            floating: false,
-            pinned: true,
-            backgroundColor: AppTheme.primary,
-            flexibleSpace: FlexibleSpaceBar(
-              title: Text(
-                'Holkimanyus',
-                style: AppTheme.headingStyle(size: 22),
-              ),
-              centerTitle: true,
-              background: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [AppTheme.primary, AppTheme.wood],
-                  ),
-                ),
-                child: Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.auto_stories,
-                        size: 56,
-                        color: AppTheme.brass,
+      backgroundColor: AppTheme.background,
+      body: SafeArea(
+        child: CustomScrollView(
+          physics: const BouncingScrollPhysics(),
+          slivers: [
+            // Top App Bar
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Holkimanyus', style: AppTheme.headingStyle(size: 22)),
+                        const SizedBox(height: 2),
+                        Text('Neural Translation Studio', style: AppTheme.captionStyle(size: 12)),
+                      ],
+                    ),
+                    IconButton(
+                      onPressed: () => context.push('/providers'),
+                      icon: const Icon(Icons.tune_rounded, color: AppTheme.textSecondary, size: 20),
+                      style: IconButton.styleFrom(
+                        backgroundColor: AppTheme.surface,
+                        side: const BorderSide(color: AppTheme.border),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Your Private Library',
-                        style: AppTheme.captionStyle(
-                          size: 12,
-                          color: AppTheme.textSecondary,
-                        ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // Main Action Hero Card
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: AppTheme.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppTheme.border),
+                  ),
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: AppTheme.accentMuted,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(Icons.bolt_rounded, color: AppTheme.accent, size: 20),
+                          ),
+                          const SizedBox(width: 12),
+                          Text('Quick Workspace', style: AppTheme.titleStyle(size: 16)),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _PrimaryWorkTile(
+                              title: 'Documents',
+                              subtitle: 'PDF, EPUB, DOCX',
+                              icon: Icons.article_outlined,
+                              onTap: () => context.push('/document'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _PrimaryWorkTile(
+                              title: 'Manga & Comic',
+                              subtitle: 'OCR & Inpainting',
+                              icon: Icons.auto_fix_high_rounded,
+                              onTap: () => context.push('/manga'),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
               ),
             ),
-          ),
 
-          // Stats Grid — parchment cards
-          SliverPadding(
-            padding: const EdgeInsets.all(16),
-            sliver: SliverGrid(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: 1.4,
-              ),
-              delegate: SliverChildBuilderDelegate((context, index) {
-                final items = [
-                  {
-                    'label': 'Total Providers',
-                    'value': stats['total'] ?? 0,
-                    'icon': Icons.cloud_queue,
-                    'color': AppTheme.accent,
-                  },
-                  {
-                    'label': 'Active',
-                    'value': stats['active'] ?? 0,
-                    'icon': Icons.check_circle,
-                    'color': Colors.lightGreenAccent,
-                  },
-                  {
-                    'label': 'Available',
-                    'value': stats['available'] ?? 0,
-                    'icon': Icons.sync,
-                    'color': AppTheme.brass,
-                  },
-                  {
-                    'label': 'Free Tier',
-                    'value': stats['free'] ?? 0,
-                    'icon': Icons.free_breakfast,
-                    'color': Colors.amberAccent,
-                  },
-                ][index];
-
-                return _StatParchmentCard(
-                  label: items['label'] as String,
-                  value: items['value'] as int,
-                  icon: items['icon'] as IconData,
-                  accentColor: items['color'] as Color,
-                );
-              }, childCount: 4),
-            ),
-          ),
-
-          const SliverToBoxAdapter(child: BrassOrnament()),
-
-          // Quick Actions
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4, bottom: 12),
-                    child: Text(
-                      'Quick Actions',
-                      style: AppTheme.titleStyle(
-                        size: 14,
-                        color: AppTheme.brass,
-                      ),
+            // Provider Health / Status Row
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                child: Row(
+                  children: [
+                    _MiniStatusBadge(
+                      label: 'Active Engines',
+                      value: '${stats['active'] ?? 0}',
+                      color: AppTheme.success,
                     ),
-                  ),
-                  _ActionTile(
-                    icon: Icons.description,
-                    title: 'Translate Document',
-                    subtitle: 'PDF, DOCX, EPUB with layout preservation',
-                    onTap: () => context.push('/document'),
-                    color: AppTheme.accent,
-                  ),
-                  const SizedBox(height: 8),
-                  _ActionTile(
-                    icon: Icons.text_fields,
-                    title: 'Text Translation',
-                    subtitle: 'Simple text or web content translation',
-                    onTap: () => context.push('/text'),
-                    color: Colors.lightBlueAccent,
-                  ),
-                  const SizedBox(height: 8),
-                  _ActionTile(
-                    icon: Icons.menu_book,
-                    title: 'Manga / Image Translation',
-                    subtitle: 'OCR-based image translation with inpainting',
-                    onTap: () => context.push('/manga'),
-                    color: Colors.pinkAccent,
-                  ),
-                  const SizedBox(height: 8),
-                  _ActionTile(
-                    icon: Icons.api,
-                    title: 'Manage Providers',
-                    subtitle: 'Configure AI translation providers',
-                    onTap: () => context.push('/providers'),
-                    color: AppTheme.brass,
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    _MiniStatusBadge(
+                      label: 'Total Available',
+                      value: '${stats['total'] ?? 0}',
+                      color: AppTheme.accent,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
 
-          const SliverToBoxAdapter(child: BrassOrnament()),
+            // Active Provider Roster
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                child: Text('AI PROVIDERS', style: AppTheme.captionStyle(size: 11)),
+              ),
+            ),
 
-          // Provider Summary
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4, bottom: 12),
-                    child: Text(
-                      'Active Providers',
-                      style: AppTheme.titleStyle(
-                        size: 14,
-                        color: AppTheme.brass,
-                      ),
+            if (activeProviders.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  child: Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppTheme.border),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.info_outline_rounded, color: AppTheme.textMuted, size: 20),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'No AI model connected yet.',
+                            style: AppTheme.bodyStyle(size: 13),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => context.push('/providers'),
+                          child: const Text('Connect', style: TextStyle(color: AppTheme.accent, fontWeight: FontWeight.w600)),
+                        ),
+                      ],
                     ),
                   ),
-                  if (activeProviders.isEmpty)
-                    ParchmentCard(
-                      padding: const EdgeInsets.all(16),
-                      child: Center(
-                        child: Column(
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final p = activeProviders[index];
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: AppTheme.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppTheme.border),
+                        ),
+                        child: Row(
                           children: [
-                            Icon(
-                              Icons.cloud_off,
-                              size: 40,
-                              color: AppTheme.leatherLight.withOpacity(0.6),
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              'No providers configured',
-                              style: AppTheme.bodyStyle(
-                                size: 14,
-                                color: AppTheme.textDark,
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: const BoxDecoration(
+                                color: AppTheme.success,
+                                shape: BoxShape.circle,
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Add providers in Settings to enable translation',
-                              style: AppTheme.captionStyle(
-                                size: 11,
-                                color: AppTheme.textSecondary,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(p.name, style: AppTheme.titleStyle(size: 14)),
+                                  Text('${p.type.name} • ${p.isFreeTier ? 'Free Tier' : 'API Key'}', style: AppTheme.captionStyle()),
+                                ],
                               ),
-                              textAlign: TextAlign.center,
                             ),
-                            const SizedBox(height: 12),
-                            ElevatedButton.icon(
-                              onPressed: () => context.push('/providers'),
-                              icon: const Icon(Icons.add, size: 18),
-                              label: const Text('Add Provider'),
-                            ),
+                            const Icon(Icons.chevron_right_rounded, color: AppTheme.textMuted, size: 18),
                           ],
                         ),
-                      ),
-                    )
-                  else
-                    ...activeProviders.map(
-                      (p) => Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: ParchmentCard(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                p.isFreeTier
-                                    ? Icons.free_breakfast
-                                    : Icons.star,
-                                color: AppTheme.accent,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      p.name,
-                                      style: AppTheme.bodyStyle(
-                                        size: 14,
-                                        color: AppTheme.textDark,
-                                      ),
-                                    ),
-                                    Text(
-                                      '${p.type.name} • ${p.isFreeTier ? 'Free' : 'Paid'}',
-                                      style: AppTheme.captionStyle(
-                                        size: 11,
-                                        color: AppTheme.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Icon(
-                                Icons.check_circle,
-                                color: Colors.lightGreenAccent,
-                                size: 20,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+                      );
+                    },
+                    childCount: activeProviders.length,
+                  ),
+                ),
               ),
-            ),
-          ),
 
-          const SliverToBoxAdapter(child: SizedBox(height: 40)),
-        ],
+            const SliverToBoxAdapter(child: SizedBox(height: 32)),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _StatParchmentCard extends StatelessWidget {
-  final String label;
-  final int value;
-  final IconData icon;
-  final Color accentColor;
-
-  const _StatParchmentCard({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.accentColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return ParchmentCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, color: accentColor, size: 32),
-          const SizedBox(height: 8),
-          Text(
-            value.toString(),
-            style: AppTheme.headingStyle(
-              size: 24,
-              color: AppTheme.textDark,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: AppTheme.captionStyle(
-              size: 11,
-              color: AppTheme.textSecondary,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ActionTile extends StatelessWidget {
-  final IconData icon;
+class _PrimaryWorkTile extends StatelessWidget {
   final String title;
   final String subtitle;
+  final IconData icon;
   final VoidCallback onTap;
-  final Color color;
 
-  const _ActionTile({
-    required this.icon,
+  const _PrimaryWorkTile({
     required this.title,
     required this.subtitle,
+    required this.icon,
     required this.onTap,
-    required this.color,
   });
 
   @override
@@ -353,57 +237,53 @@ class _ActionTile extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: AppTheme.parchment,
+          color: AppTheme.surfaceElevated,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.leatherLight, width: 1),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.15),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
+          border: Border.all(color: AppTheme.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: AppTheme.accent, size: 22),
+            const SizedBox(height: 12),
+            Text(title, style: AppTheme.titleStyle(size: 14, weight: FontWeight.w600)),
+            const SizedBox(height: 2),
+            Text(subtitle, style: AppTheme.captionStyle()),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _MiniStatusBadge extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+
+  const _MiniStatusBadge({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppTheme.border),
+        ),
         child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: color.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(icon, color: color, size: 22),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: AppTheme.bodyStyle(
-                      size: 14,
-                      color: AppTheme.textDark,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: AppTheme.captionStyle(
-                      size: 11,
-                      color: AppTheme.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Icons.chevron_right,
-              color: AppTheme.leatherLight,
-              size: 20,
-            ),
+            Text(label, style: AppTheme.captionStyle(size: 11)),
+            Text(value, style: AppTheme.titleStyle(size: 13, color: color, weight: FontWeight.w700)),
           ],
         ),
       ),
