@@ -25,20 +25,21 @@ class AppTheme {
   static const Color error = Color(0xFFEF4444);
 
   // ── Backward Compatibility Aliases (deprecated — other screens still reference these) ──
-  static Color get wood => background;
-  static Color get woodLight => surfaceElevated;
-  static Color get leather => surfaceElevated;
-  static Color get leatherLight => border;
-  static Color get brass => accent;
-  static Color get brassDark => accentHover;
-  static Color get parchment => surface;
-  static Color get parchmentDark => surfaceElevated;
-  static Color get primary => accent;
-  static Color get secondary => border;
-  static Color get textDark => textPrimary;
-  static Color get divider => borderSubtle;
-  static Color get shadow => const Color(0x26000000);
-  static List<Color> get bookSpines => [accent, accentHover, success, warning, error, border, surfaceElevated, surface, background, textMuted];
+  // These are const so they can be used in const expressions throughout the codebase
+  static const Color wood = background;
+  static const Color woodLight = surfaceElevated;
+  static const Color leather = surfaceElevated;
+  static const Color leatherLight = border;
+  static const Color brass = accent;
+  static const Color brassDark = accentHover;
+  static const Color parchment = surface;
+  static const Color parchmentDark = surfaceElevated;
+  static const Color primary = accent;
+  static const Color secondary = border;
+  static const Color textDark = textPrimary;
+  static const Color divider = borderSubtle;
+  static const Color shadow = Color(0xFF26000000);
+  static const List<Color> bookSpines = [accent, accentHover, success, warning, error, border, surfaceElevated, surface, background, textMuted];
 
   // ── Typography ──
   static TextStyle headingStyle({double size = 20, Color? color, FontWeight weight = FontWeight.w600}) => TextStyle(
