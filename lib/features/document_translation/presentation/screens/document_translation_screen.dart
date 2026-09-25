@@ -178,8 +178,13 @@ class _DocumentTranslationScreenState
           _buildProviderSelector(),
           const SizedBox(height: 24),
 
-          // Import area
-          if (!_importing)
+          // Import area — shows file info if imported
+          if (_originalLayout != null && !_importing)
+            _ImportedFileDisplay(
+              fileName: _importedFileName ?? '',
+              pageCount: _originalLayout!.pages.length,
+            )
+          else if (!_importing)
             _ImportZone(onImport: _importDocument)
           else
             _ImportZone(
@@ -187,8 +192,21 @@ class _DocumentTranslationScreenState
               onImport: _importDocument,
             ),
 
-          // Start translation button — shown after import succeeds
-          if (_originalLayout != null && !_importing && _translatedLayout == null)
+          // Export PDF FAB — prominent action when translation is ready
+          const SizedBox(height: 24),
+          if (_translatedLayout != null)
+            OutlinedButton.icon(
+              onPressed: () => _showExportDialog(),
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('Export & Save PDF'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppTheme.textPrimary,
+                side: const BorderSide(color: AppTheme.accent, width: 1.5),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+              ),
+            )
+          else if (_originalLayout != null && !_importing)
             Padding(
               padding: const EdgeInsets.only(top: 16),
               child: ElevatedButton.icon(
@@ -196,8 +214,8 @@ class _DocumentTranslationScreenState
                 icon: const Icon(Icons.play_arrow),
                 label: const Text('Start Translation'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.leather,
-                  foregroundColor: AppTheme.textPrimary,
+                  backgroundColor: AppTheme.accent,
+                  foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   textStyle: const TextStyle(fontSize: 16),
                 ),
@@ -887,13 +905,13 @@ class _ImportZone extends StatelessWidget {
       padding: const EdgeInsets.all(32),
       decoration: BoxDecoration(
         color: importing
-            ? AppTheme.woodLight.withOpacity(0.5)
+            ? AppTheme.surfaceElevated.withOpacity(0.5)
             : AppTheme.parchment.withOpacity(0.3),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: importing
               ? AppTheme.accent.withOpacity(0.3)
-              : AppTheme.leatherLight,
+              : AppTheme.border,
           width: 1,
           strokeAlign: BorderSide.strokeAlignInside,
         ),
@@ -920,7 +938,7 @@ class _ImportZone extends StatelessWidget {
                 Icon(
                   Icons.file_upload_outlined,
                   size: 56,
-                  color: AppTheme.brass.withOpacity(0.7),
+                  color: AppTheme.accent.withOpacity(0.7),
                 ),
                 const SizedBox(height: 16),
                 Text(
@@ -941,6 +959,55 @@ class _ImportZone extends StatelessWidget {
                 ),
               ],
             ),
+    );
+  }
+}
+
+/// Shows imported file info with name and page count
+class _ImportedFileDisplay extends StatelessWidget {
+  final String fileName;
+  final int pageCount;
+
+  const _ImportedFileDisplay({
+    required this.fileName,
+    required this.pageCount,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final extension = fileName.split('.').last.toUpperCase();
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.accent.withOpacity(0.5)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.insert_drive_file, color: AppTheme.accent, size: 32),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  fileName,
+                  style: AppTheme.titleStyle(color: AppTheme.textPrimary),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '$extension • $pageCount pages',
+                  style: AppTheme.captionStyle(color: AppTheme.textSecondary),
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.check_circle, color: AppTheme.success, size: 24),
+        ],
+      ),
     );
   }
 }

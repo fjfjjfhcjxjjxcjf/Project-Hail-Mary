@@ -12,6 +12,8 @@ import 'features/dashboard/presentation/screens/dashboard_screen.dart';
 import 'features/document_translation/presentation/screens/document_translation_screen.dart';
 import 'features/text_translation/presentation/screens/text_translation_screen.dart';
 import 'features/manga_translation/presentation/screens/manga_translation_screen.dart';
+import 'features/settings/presentation/providers/settings_provider.dart';
+import 'features/settings/domain/entities/app_settings.dart';
 
 /// Main Application Widget
 class DocLingoApp extends ConsumerWidget {
@@ -50,7 +52,7 @@ class DocLingoApp extends ConsumerWidget {
       useMaterial3: true,
       brightness: isDark ? Brightness.dark : Brightness.light,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF2196F3),
+        seedColor: const Color(0xFF6366F1),
         brightness: isDark ? Brightness.dark : Brightness.light,
       ),
       textTheme: GoogleFonts.interTextTheme(
@@ -90,12 +92,28 @@ class DocLingoApp extends ConsumerWidget {
   }
 }
 
-/// Gate that checks if onboarding has been completed
+/// Gate that checks if onboarding has been completed via Settings.
+/// If complete, navigates directly to main app; otherwise shows onboarding.
 class _OnboardingGate extends ConsumerWidget {
   const _OnboardingGate();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Read settings once to check onboarding status
+    final settings = ref.read(settingsProvider);
+    if (settings.onboardingCompleted) {
+      // Navigate directly to main navigation
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Navigator.of(context).pushReplacementNamed('/home');
+      });
+      // Show a placeholder while navigation happens
+      return Scaffold(
+        backgroundColor: const Color(0xFF0B0D13),
+        body: const Center(
+          child: CircularProgressIndicator(color: Color(0xFF6366F1)),
+        ),
+      );
+    }
     return const OnboardingScreen();
   }
 }

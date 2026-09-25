@@ -24,6 +24,7 @@ class AppSettings with _$AppSettings {
     @Default('NotoSans') String mangaFont,
     @Default(true) bool autoOcr,
     @Default(true) bool autoFootnotes,
+    @Default(false) bool onboardingCompleted,
   }) = _AppSettings;
 
   factory AppSettings.fromJson(Map<String, dynamic> json) =>

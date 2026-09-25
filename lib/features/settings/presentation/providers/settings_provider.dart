@@ -54,6 +54,12 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     await _storage.saveSettings(state);
   }
 
+  /// Marks onboarding as completed so user bypasses it next time
+  Future<void> completeOnboarding() async {
+    state = state.copyWith(onboardingCompleted: true);
+    await _storage.saveSettings(state);
+  }
+
   Future<void> toggleBackgroundTranslation(bool value) async {
     state = state.copyWith(backgroundTranslation: value);
     await _storage.saveSettings(state);

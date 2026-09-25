@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/providers/nav_shell_provider.dart';
+import '../../../../main.dart'; // For navigationIndexProvider
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -17,7 +17,13 @@ class DashboardScreen extends ConsumerWidget {
     final activeCount = activeProviders.length;
 
     void switchToTranslateAndNavigate(String path) {
-      goToBranch(ref, index: 1, path: path);
+      ref.read(navigationIndexProvider.notifier).setState(1);
+      // Navigate within Translate tab
+      Future.microtask(() {
+        if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
+      });
     }
 
     return Scaffold(
@@ -164,7 +170,8 @@ class DashboardScreen extends ConsumerWidget {
                           ),
                         ),
                         TextButton(
-                          onPressed: () => goToBranch(ref, index: 2),
+                          onPressed: () =>
+                              ref.read(navigationIndexProvider.notifier).setState(2),
                           child: const Text('Connect', style: TextStyle(color: AppTheme.accent, fontWeight: FontWeight.w600)),
                         ),
                       ],

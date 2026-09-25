@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../settings/presentation/providers/theme_provider.dart';
+import '../../../settings/presentation/providers/settings_provider.dart';
+import '../../../settings/domain/entities/app_settings.dart';
 
 /// Onboarding Screen
 /// Shows welcome screens and allows users to skip
+/// Persists onboarding completion to settings storage
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -85,9 +87,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
     _finishOnboarding();
   }
 
-  void _finishOnboarding() {
-    // Mark onboarding as completed
-    Navigator.of(context).pushReplacementNamed('/home');
+  /// Marks onboarding as completed in settings storage and navigates to main app
+  Future<void> _finishOnboarding() async {
+    await ref.read(settingsProvider.notifier).completeOnboarding();
+    if (mounted) {
+      Navigator.of(context).pushReplacementNamed('/home');
+    }
   }
 
   @override
@@ -207,7 +212,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
           // Description
           Text(
             page.description,
-            style: TextStyle(fontSize: 16, color: Colors.grey[600]),
+            style: const TextStyle(fontSize: 16, color: Colors.grey),
             textAlign: TextAlign.center,
           ),
         ],
