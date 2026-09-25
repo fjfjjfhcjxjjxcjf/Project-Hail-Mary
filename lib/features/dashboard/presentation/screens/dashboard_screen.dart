@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
-import '../../../providers/presentation/providers/provider_registry_provider.dart';
 import '../../../../core/theme/app_theme.dart';
 
 class DashboardScreen extends ConsumerWidget {
@@ -11,8 +10,12 @@ class DashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final stats = ref.watch(registryStatsProvider);
+    // Use the live providersProvider so stats are always accurate
+    final allProviders = ref.watch(providersProvider).toList();
     final activeProviders = ref.watch(activeProvidersProvider);
+    final total = allProviders.length;
+    final activeCount = activeProviders.length;
+    final freeCount = allProviders.where((p) => p.isFreeTier).length;
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -105,7 +108,7 @@ class DashboardScreen extends ConsumerWidget {
               ),
             ),
 
-            // Provider Health / Status Row
+            // Provider Health / Status Row — now using live counts
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -113,13 +116,13 @@ class DashboardScreen extends ConsumerWidget {
                   children: [
                     _MiniStatusBadge(
                       label: 'Active Engines',
-                      value: '${stats['active'] ?? 0}',
+                      value: '$activeCount',
                       color: AppTheme.success,
                     ),
                     const SizedBox(width: 8),
                     _MiniStatusBadge(
                       label: 'Total Available',
-                      value: '${stats['total'] ?? 0}',
+                      value: '$total',
                       color: AppTheme.accent,
                     ),
                   ],
