@@ -8,6 +8,7 @@ import '../../../translation/presentation/providers/ai_providers_provider.dart';
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../providers/settings_provider.dart';
 import '../../domain/entities/app_settings.dart';
+import '../../../../core/providers/nav_shell_provider.dart';
 
 /// Settings screen — modern dark theme with AppTheme colors throughout.
 /// All tile onTap handlers are wired to their respective route/state updates.
@@ -41,7 +42,7 @@ class SettingsScreen extends ConsumerWidget {
                   icon: Icons.cloud,
                   title: 'Provider Management',
                   subtitle: 'Add, remove, or reorder AI providers',
-                  onTap: () => context.push('/providers'),
+                  onTap: () => goToBranch(ref, index: 2),
                 ),
                 const Divider(color: AppTheme.borderSubtle),
                 _SettingsTile(

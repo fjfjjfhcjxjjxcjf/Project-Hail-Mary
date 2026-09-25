@@ -4,18 +4,21 @@ import 'package:go_router/go_router.dart';
 
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/providers/nav_shell_provider.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Use the live providersProvider so stats are always accurate
     final allProviders = ref.watch(providersProvider).toList();
     final activeProviders = ref.watch(activeProvidersProvider);
     final total = allProviders.length;
     final activeCount = activeProviders.length;
-    final freeCount = allProviders.where((p) => p.isFreeTier).length;
+
+    void switchToTranslateAndNavigate(String path) {
+      goToBranch(ref, index: 1, path: path);
+    }
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -38,6 +41,7 @@ class DashboardScreen extends ConsumerWidget {
                         Text('Neural Translation Studio', style: AppTheme.captionStyle(size: 12)),
                       ],
                     ),
+                    // Open Providers sheet via modal as well for quick access
                     IconButton(
                       onPressed: () => context.push('/providers'),
                       icon: const Icon(Icons.tune_rounded, color: AppTheme.textSecondary, size: 20),
@@ -88,7 +92,7 @@ class DashboardScreen extends ConsumerWidget {
                               title: 'Documents',
                               subtitle: 'PDF, EPUB, DOCX',
                               icon: Icons.article_outlined,
-                              onTap: () => context.push('/document'),
+                              onTap: () => switchToTranslateAndNavigate('/document'),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -97,7 +101,7 @@ class DashboardScreen extends ConsumerWidget {
                               title: 'Manga & Comic',
                               subtitle: 'OCR & Inpainting',
                               icon: Icons.auto_fix_high_rounded,
-                              onTap: () => context.push('/manga'),
+                              onTap: () => switchToTranslateAndNavigate('/manga'),
                             ),
                           ),
                         ],
@@ -108,7 +112,7 @@ class DashboardScreen extends ConsumerWidget {
               ),
             ),
 
-            // Provider Health / Status Row — now using live counts
+            // Provider Health / Status Row
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -160,7 +164,7 @@ class DashboardScreen extends ConsumerWidget {
                           ),
                         ),
                         TextButton(
-                          onPressed: () => context.push('/providers'),
+                          onPressed: () => goToBranch(ref, index: 2),
                           child: const Text('Connect', style: TextStyle(color: AppTheme.accent, fontWeight: FontWeight.w600)),
                         ),
                       ],
