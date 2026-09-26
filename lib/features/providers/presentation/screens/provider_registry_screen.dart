@@ -31,7 +31,7 @@ class ProviderRegistryScreen extends ConsumerWidget {
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            onPressed: () => ref.read(providersProvider.notifier).load(),
+            onPressed: () => ref.read(providersProvider.notifier)._load(),
           ),
           IconButton(
             icon: const Icon(Icons.add),
