@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import 'core/storage/local_storage_service.dart';
 import 'core/providers/storage_provider.dart';
-import 'features/settings/presentation/providers/theme_provider.dart';
+import 'features/settings/presentation/providers/theme_provider.dart'
+    hide AppThemeMode;
 import 'features/providers/presentation/screens/provider_management_screen.dart';
 import 'features/settings/presentation/screens/settings_screen.dart';
 import 'features/onboarding/presentation/screens/onboarding_screen.dart';
@@ -22,18 +24,17 @@ class DocLingoApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
-    final isDark = themeMode == AppThemeMode.dark ||
-        (themeMode == AppThemeMode.system &&
+    // Use only the AppThemeMode from theme_provider (not app_settings which redeclares it)
+    final bool isDark = themeMode == ThemeModeEnum.dark ||
+        (themeMode == ThemeModeEnum.system &&
             MediaQuery.of(context).platformBrightness == Brightness.dark);
 
     return MaterialApp(
       title: 'Holkimanyus',
       debugShowCheckedModeBanner: false,
-      theme: _getTheme(isDark, true),
-      darkTheme: _getTheme(true, false),
-      themeMode: themeMode == AppThemeMode.system
-          ? null
-          : (isDark ? ThemeMode.dark : ThemeMode.light),
+      theme: _getTheme(isDark),
+      darkTheme: _getTheme(true),
+      themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
       initialRoute: '/',
       routes: {
         '/': (context) => const _OnboardingGate(),
@@ -47,21 +48,16 @@ class DocLingoApp extends ConsumerWidget {
     );
   }
 
-  ThemeData _getTheme(bool isDark, bool isLight) {
-    final base = ThemeData(
+  ThemeData _getTheme(bool isDark) {
+    return ThemeData(
       useMaterial3: true,
       brightness: isDark ? Brightness.dark : Brightness.light,
       colorScheme: ColorScheme.fromSeed(
         seedColor: const Color(0xFF6366F1),
         brightness: isDark ? Brightness.dark : Brightness.light,
       ),
-      textTheme: GoogleFonts.interTextTheme(
-        isDark ? const TextTheme() : const TextTheme(),
-      ),
-      appBarTheme: const AppBarTheme(
-        centerTitle: true,
-        elevation: 0,
-      ),
+      textTheme: GoogleFonts.interTextTheme(const TextTheme()),
+      appBarTheme: const AppBarTheme(centerTitle: true, elevation: 0),
       cardTheme: CardThemeData(
         elevation: 2,
         shape: RoundedRectangleBorder(
@@ -88,7 +84,6 @@ class DocLingoApp extends ConsumerWidget {
         ),
       ),
     );
-    return base;
   }
 }
 
@@ -99,14 +94,11 @@ class _OnboardingGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Read settings once to check onboarding status
     final settings = ref.read(settingsProvider);
     if (settings.onboardingCompleted) {
-      // Navigate directly to main navigation
       WidgetsBinding.instance.addPostFrameCallback((_) {
         Navigator.of(context).pushReplacementNamed('/home');
       });
-      // Show a placeholder while navigation happens
       return Scaffold(
         backgroundColor: const Color(0xFF0B0D13),
         body: const Center(
