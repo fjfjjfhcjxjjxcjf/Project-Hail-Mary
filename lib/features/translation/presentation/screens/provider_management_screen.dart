@@ -131,14 +131,14 @@ class ProviderManagementScreen extends ConsumerWidget {
 }
 
 /// Registry tab listing all providers with their status.
-class _RegistryTab extends StatelessWidget {
+class _RegistryTab extends ConsumerWidget {
   final List<AiProvider> providers;
   final int activeCount;
 
   const _RegistryTab({required this.providers, required this.activeCount});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return ListView(
       children: [
         Container(
