@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-/// Theme mode enum
-enum AppThemeMode { light, dark, system }
+import '../../domain/entities/app_settings.dart';
 
 /// Theme service for managing app theme
 class ThemeService {
