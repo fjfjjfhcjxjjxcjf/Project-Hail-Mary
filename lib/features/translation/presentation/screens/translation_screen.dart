@@ -21,6 +21,7 @@ import '../providers/translation_job_provider.dart';
 import '../providers/ai_providers_provider.dart';
 import '../providers/prompt_templates_provider.dart';
 import '../providers/translation_orchestrator_provider.dart';
+import '../../../subtitles/domain/services/subtitle_pipeline.dart';
 
 class TranslationScreen extends ConsumerStatefulWidget {
   const TranslationScreen({super.key});

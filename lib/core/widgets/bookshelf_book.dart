@@ -188,7 +188,7 @@ class _BookshelfBookState extends State<BookshelfBook>
                             widget.title,
                             style: AppTheme.bodyStyle(
                               size: 10,
-                              color: AppTheme.ivory,
+                              color: AppTheme.textPrimary,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

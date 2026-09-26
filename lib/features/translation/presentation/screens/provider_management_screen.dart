@@ -192,7 +192,7 @@ class _RegistryTab extends StatelessWidget {
             ],
           ),
           trailing: _buildStatusChip(provider, isAvailable),
-          onTap: () => _showProviderActions(context, provider),
+          onTap: () => _showProviderActions(context, ref, provider),
         ),
       ),
     );
@@ -235,7 +235,7 @@ class _RegistryTab extends StatelessWidget {
     );
   }
 
-  void _showProviderActions(BuildContext context, AiProvider provider) {
+  void _showProviderActions(BuildContext context, WidgetRef ref, AiProvider provider) {
     final keyCtrl = TextEditingController(text: provider.apiKey);
     final modelCtrl = TextEditingController(text: provider.selectedModel);
 
