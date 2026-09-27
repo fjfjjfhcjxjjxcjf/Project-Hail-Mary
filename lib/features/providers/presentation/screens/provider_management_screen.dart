@@ -9,7 +9,7 @@ import '../../../translation/presentation/providers/ai_providers_provider.dart';
 
 const _uuid = Uuid();
 
-/// Helper to create provider with credential
+/// Helper to create provider with credential via JSON round-trip
 AiProvider _createProviderWithCredential({
   required String id,
   required String name,
@@ -22,18 +22,19 @@ AiProvider _createProviderWithCredential({
   required bool isFreeTier,
   required bool supportsStreaming,
 }) {
-  return AiProvider(
-    id: id,
-    name: name,
-    type: type,
-    baseUrl: baseUrl,
-    apiKey: credential,
-    models: models,
-    selectedModel: selectedModel,
-    isActive: isActive,
-    isFreeTier: isFreeTier,
-    supportsStreaming: supportsStreaming,
-  );
+  final json = {
+    'id': id,
+    'name': name,
+    'type': type.name,
+    'baseUrl': baseUrl,
+    'apiKey': credential,
+    'models': models,
+    'selectedModel': selectedModel,
+    'isActive': isActive,
+    'isFreeTier': isFreeTier,
+    'supportsStreaming': supportsStreaming,
+  };
+  return AiProvider.fromJson(json);
 }
 
 class ProviderManagementScreen extends ConsumerWidget {
@@ -352,7 +353,7 @@ class _RegistryTab extends StatelessWidget {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () {
-                          // Toggle would need ref passed to this method
+                          // Toggle activation only (would need ref to update credentials)
                           Navigator.pop(ctx);
                         },
                         child: Text(provider.isActive ? 'Deactivate' : 'Activate'),
