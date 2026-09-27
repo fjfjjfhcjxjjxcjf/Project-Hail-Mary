@@ -209,7 +209,7 @@ class _RegistryTab extends StatelessWidget {
             ],
           ),
         ),
-        ...providers.map((provider) => _buildProviderCard(context, provider)),
+        ...providers.map((provider) => _buildProviderCard(context, ref, provider)),
       ],
     );
   }
@@ -226,7 +226,7 @@ class _RegistryTab extends StatelessWidget {
     );
   }
 
-  Widget _buildProviderCard(BuildContext context, AiProvider provider) {
+  Widget _buildProviderCard(BuildContext context, WidgetRef ref, AiProvider provider) {
     final isAvailable = provider.isActive &&
         (provider.isFreeTier || provider.apiKey.isNotEmpty);
 

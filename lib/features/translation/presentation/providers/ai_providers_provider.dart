@@ -183,6 +183,11 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
     _load();
   }
 
+  /// Public reload method for refreshing providers from storage
+  void reload() {
+    _load();
+  }
+
   void _load() {
     final saved = _storage.getProviders();
     if (saved.isEmpty) {

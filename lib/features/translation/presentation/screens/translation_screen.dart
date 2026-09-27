@@ -233,47 +233,6 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     );
   }
 
-  Future<void> _exportPdf() async {
-    final text = _sourceTextController.text.trim();
-    if (text.isEmpty) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No translated content to export')));
-      }
-      return;
-    }
-    try {
-      final isRtl = ['ar', 'fa', 'he', 'ur'].contains(_targetLanguage);
-      // Build a minimal single-page layout from the current text
-      final docLayout = DocumentLayout(
-        pages: [
-          PageLayout(
-            pageNumber: 1,
-            elements: [
-              DocumentElement.textBlock(
-                text: text,
-                x: 36, y: 36, width: 500, height: 200,
-                fontSize: 12, language: _targetLanguage,
-              ),
-            ],
-            pageWidth: 612, pageHeight: 792,
-          ),
-        ],
-        title: _loadedFileName ?? 'Translated Document',
-        defaultDirection: isRtl ? 'rtl' : 'ltr',
-      );
-      final dir = await getApplicationDocumentsDirectory();
-      final fileName = '${(_loadedFileName ?? 'document').replaceAll(RegExp(r'\.[^.]+$'), '')}_translated.pdf';
-      final path = await LayoutExporter.exportToPdf(layout: docLayout, fileName: fileName, direction: isRtl ? 'rtl' : 'ltr');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('PDF saved to: $path')));
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export failed: $e')));
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     _initFromSettings();
