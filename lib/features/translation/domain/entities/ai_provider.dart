@@ -41,6 +41,7 @@ class AiProvider with _$AiProvider {
     @Default({}) Map<String, String> headers,
     @Default('') String endpointOverride,
     @Default('') String customModelName,
+    @Default('') String customSystemPrompt,
     // Free tier support
     @Default(false) bool isFreeTier,
     @Default('') String freeTierDetails,

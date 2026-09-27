@@ -113,6 +113,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         targetLanguage: targetLanguage,
         customPrompt: customPrompt,
         glossary: glossary,
+        providerCustomPrompt: provider.customSystemPrompt,
       );
       dlog(
         'DS',
@@ -551,14 +552,26 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     required String targetLanguage,
     String customPrompt = '',
     List<GlossaryEntry> glossary = const [],
+    String? providerCustomPrompt,
   }) {
-    final basePrompt =
-        profile == TranslationProfile.custom && customPrompt.isNotEmpty
-        ? customPrompt
-        : profile.systemPrompt;
+    // Start with base prompt from profile or custom prompt
+    String basePrompt;
+    if (profile == TranslationProfile.custom && customPrompt.isNotEmpty) {
+      basePrompt = customPrompt;
+    } else {
+      basePrompt = profile.systemPrompt;
+    }
+
+    // Prepend provider-specific custom system prompt if provided
+    if (providerCustomPrompt != null && providerCustomPrompt.isNotEmpty) {
+      basePrompt = '$providerCustomPrompt\n\n$basePrompt';
+    }
 
     final buffer = StringBuffer(basePrompt);
     buffer.writeln('\n\nTranslate from $sourceLanguage to $targetLanguage.');
+    buffer.writeln(
+      'ABSOLUTE LANGUAGE GUARD: Your ENTIRE output MUST be strictly in the target language ($targetLanguage). NEVER switch languages mid-document. Do NOT include any English text, commentary, or meta-language. The translation must be 100% in the requested target language only.',
+    );
     buffer.writeln(
       'Return ONLY the translated text. No explanations, no notes, no commentary.',
     );

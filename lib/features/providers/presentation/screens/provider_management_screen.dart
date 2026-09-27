@@ -305,6 +305,7 @@ class _RegistryTab extends StatelessWidget {
   void _showProviderActions(BuildContext context, WidgetRef ref, AiProvider provider) {
     final keyCtrl = TextEditingController(text: provider.apiKey);
     final modelCtrl = TextEditingController(text: provider.selectedModel);
+    final systemPromptCtrl = TextEditingController(text: provider.customSystemPrompt);
 
     showModalBottomSheet(
       context: context,
@@ -347,6 +348,25 @@ class _RegistryTab extends StatelessWidget {
                     decoration: const InputDecoration(labelText: 'Model'),
                     onChanged: (_) {},
                   ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Custom System Prompt (Optional)',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const Text(
+                  'Instructions that will be prepended to the base prompt',
+                  style: TextStyle(fontSize: 12, color: Colors.grey),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: systemPromptCtrl,
+                  maxLines: 5,
+                  decoration: const InputDecoration(
+                    hintText: 'e.g., You are a professional literary translator...',
+                    alignLabelWithHint: true,
+                  ),
+                  onChanged: (_) {},
+                ),
                 const SizedBox(height: 24),
                 Row(
                   children: [
@@ -358,6 +378,7 @@ class _RegistryTab extends StatelessWidget {
                               ? modelCtrl.text.trim()
                               : provider.selectedModel;
                           final newActive = !provider.isActive;
+                          final customPrompt = systemPromptCtrl.text.trim();
 
                           // Update credential via notifier method
                           if (newToken.isNotEmpty) {
@@ -366,11 +387,12 @@ class _RegistryTab extends StatelessWidget {
                               newToken,
                             );
                           }
-                          // Toggle active status
+                          // Toggle active status and save custom system prompt
                           ref.read(providersProvider.notifier).update(
                             provider.copyWith(
                               selectedModel: updatedModel,
                               isActive: newActive,
+                              customSystemPrompt: customPrompt,
                             ),
                           );
                           Navigator.pop(ctx);
