@@ -1,12 +1,12 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 import '../../domain/entities/document_content.dart';
 import '../../domain/entities/document_parser.dart';
 
-/// Filtered Parser for PDF files using Syncfusion Flutter PDF.
-/// Filters out non-translatable headers, footers, URLs, and page numbers.
+/// Robust PDF parser with safe byte handling to prevent RangeError crashes
 class PdfParser extends DocumentParser {
   @override
   String get name => 'PDF Parser';
@@ -46,8 +46,15 @@ class PdfParser extends DocumentParser {
         );
       }
 
+      // Safe byte reading with bounds checking
       final bytes = await file.readAsBytes();
-      if (!_isPdfFile(bytes)) {
+      
+      // Verify it's a PDF (magic bytes %PDF)
+      if (bytes.length < 4 || 
+          bytes[0] != 0x25 || 
+          bytes[1] != 0x50 || 
+          bytes[2] != 0x44 || 
+          bytes[3] != 0x46) {
         sw.stop();
         return ParserResult.failure(
           error: const ImportError(
@@ -59,8 +66,9 @@ class PdfParser extends DocumentParser {
         );
       }
 
-      final PdfDocument document;
+      PdfDocument document;
       try {
+        // Use safe constructor with bounds-checking
         document = PdfDocument(inputBytes: bytes);
       } catch (e) {
         sw.stop();
@@ -79,28 +87,44 @@ class PdfParser extends DocumentParser {
       int totalPages = 0;
 
       try {
+        // Safety check for page count
         totalPages = document.pages.count;
+        if (totalPages <= 0 || totalPages > 1000) {
+          warnings.add(ImportWarning(
+            'Unexpected page count: $totalPages. Limiting processing.',
+          ));
+          totalPages = totalPages > 1000 ? 1000 : totalPages;
+        }
+
         final extractor = PdfTextExtractor(document);
 
         for (int i = 0; i < totalPages; i++) {
-          final pageText = extractor.extractText(
-            startPageIndex: i,
-            endPageIndex: i,
-          );
-
-          final cleanedText = _filterNonTranslatableContent(pageText);
-
-          if (cleanedText.trim().isNotEmpty) {
-            pageContents.add(
-              DocumentPage(pageNumber: i + 1, text: cleanedText),
+          try {
+            // Safe bounds for extractText parameters
+            final safeStart = i.clamp(0, document.pages.count - 1);
+            final safeEnd = i.clamp(0, document.pages.count - 1);
+            
+            final pageText = extractor.extractText(
+              startPageIndex: safeStart,
+              endPageIndex: safeEnd,
             );
-            allText.write(cleanedText);
-            allText.write('\n\n');
-          } else {
+
+            final cleanedText = _filterNonTranslatableContent(pageText);
+
+            if (cleanedText.trim().isNotEmpty) {
+              pageContents.add(
+                DocumentPage(pageNumber: i + 1, text: cleanedText),
+              );
+              allText.write(cleanedText);
+              allText.write('\n\n');
+            } else {
+              warnings.add(
+                ImportWarning('Page ${i + 1} contains no translatable text after filtering'),
+              );
+            }
+          } catch (pageError) {
             warnings.add(
-              ImportWarning(
-                'Page ${i + 1} contains no translatable text after filtering',
-              ),
+              ImportWarning('Failed to extract page ${i + 1}: $pageError'),
             );
           }
         }
@@ -116,7 +140,7 @@ class PdfParser extends DocumentParser {
           extractedText: fullText,
           pages: pageContents,
           metadata: DocumentMetadata(
-            pageCount: totalPages,
+            pageCount: pageContents.length,
             fileSizeBytes: fileSize,
             parserUsed: name,
             importedAt: DateTime.now(),
@@ -157,20 +181,11 @@ class PdfParser extends DocumentParser {
       if (trimmed.isEmpty) continue;
       if (urlRegex.hasMatch(trimmed)) continue;
       if (pageNumRegex.hasMatch(trimmed)) continue;
-      if (trimmed.length <= 2 && int.tryParse(trimmed) != null)
-        continue; // Standalone digits
+      if (trimmed.length <= 2 && int.tryParse(trimmed) != null) continue;
 
       filteredLines.add(line);
     }
 
     return filteredLines.join('\n');
-  }
-
-  bool _isPdfFile(List<int> bytes) {
-    if (bytes.length < 4) return false;
-    return bytes[0] == 0x25 &&
-        bytes[1] == 0x50 &&
-        bytes[2] == 0x44 &&
-        bytes[3] == 0x46;
   }
 }

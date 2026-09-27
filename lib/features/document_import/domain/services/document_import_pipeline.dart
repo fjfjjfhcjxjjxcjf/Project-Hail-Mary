@@ -9,7 +9,7 @@ import '../../data/parsers/txt_parser.dart';
 import '../../data/parsers/pdf_parser.dart';
 import '../../data/parsers/epub_parser.dart';
 import '../../data/parsers/docx_parser.dart';
-import '../../data/parsers/comic_parser.dart';
+import '../../data/parsers/cbz_importer.dart';
 
 typedef ImportProgressCallback = void Function(ImportProgress progress);
 
@@ -32,7 +32,7 @@ class DocumentImportPipeline {
     _registry.register(PdfParser());
     _registry.register(EpubParser());
     _registry.register(DocxParser());
-    _registry.register(ComicParser());
+    _registry.register(CbzImporter()); // Replaces ComicParser with robust CBZ importer
   }
 
   Stream<ParserResult> importDocumentStream(

@@ -1,5 +1,6 @@
 import '../domain/entities/document_parser.dart';
 import 'file_type_detector.dart';
+import 'cbz_importer.dart';
 
 /// Central registry for document parsers.
 /// Parsers register themselves here. Adding a new format = register a parser.
