@@ -9,6 +9,33 @@ import '../../../translation/presentation/providers/ai_providers_provider.dart';
 
 const _uuid = Uuid();
 
+/// Helper to create provider with credential
+AiProvider _createProviderWithCredential({
+  required String id,
+  required String name,
+  required ProviderType type,
+  required String baseUrl,
+  required String credential,
+  required List<String> models,
+  required String selectedModel,
+  required bool isActive,
+  required bool isFreeTier,
+  required bool supportsStreaming,
+}) {
+  return AiProvider(
+    id: id,
+    name: name,
+    type: type,
+    baseUrl: baseUrl,
+    apiKey: credential,
+    models: models,
+    selectedModel: selectedModel,
+    isActive: isActive,
+    isFreeTier: isFreeTier,
+    supportsStreaming: supportsStreaming,
+  );
+}
+
 class ProviderManagementScreen extends ConsumerWidget {
   const ProviderManagementScreen({super.key});
 
@@ -114,7 +141,7 @@ class ProviderManagementScreen extends ConsumerWidget {
                     onPressed: () {
                       final name = nameCtrl.text.trim();
                       final baseUrl = urlCtrl.text.trim();
-                      final tokenInput = keyCtrl.text.trim();
+                      final token = keyCtrl.text.trim();
                       final model = modelCtrl.text.trim();
 
                       if (name.isEmpty || baseUrl.isEmpty) {
@@ -124,16 +151,16 @@ class ProviderManagementScreen extends ConsumerWidget {
                         return;
                       }
 
-                      final provider = AiProvider(
+                      final provider = _createProviderWithCredential(
                         id: _uuid.v4(),
                         name: name,
                         type: ProviderType.custom,
                         baseUrl: baseUrl,
-                        apiKey: tokenInput,
+                        credential: token,
                         models: model.isNotEmpty ? [model] : [],
                         selectedModel: model,
                         isActive: true,
-                        isFreeTier: tokenInput.isEmpty,
+                        isFreeTier: token.isEmpty,
                         supportsStreaming: true,
                       );
 
@@ -325,7 +352,7 @@ class _RegistryTab extends StatelessWidget {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () {
-                          // Toggle activation - would need ref to update properly
+                          // Toggle would need ref passed to this method
                           Navigator.pop(ctx);
                         },
                         child: Text(provider.isActive ? 'Deactivate' : 'Activate'),
