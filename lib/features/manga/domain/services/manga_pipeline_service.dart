@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 
 import '../entities/manga_region.dart';
 import '../../../document_import/domain/entities/document_content.dart';
+import '../../../document_import/data/parsers/cbz_importer.dart';
 import '../../../translation/domain/services/translation_orchestrator.dart';
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../../../translation/domain/entities/translation_job.dart';
@@ -32,7 +33,14 @@ class MangaPipelineService {
     String? profileName,
   }) async {
     // Step 1: Parse the CBZ file to extract pages
-    final content = await _parseCbz(cbzPath);
+    final importer = CbzImporter();
+    final result = await importer.parse(cbzPath);
+    
+    if (result.isError) {
+      throw Exception('Failed to parse CBZ: ${result.error?.message}');
+    }
+    
+    final content = result.content!;
     
     if (content.pages.isEmpty) {
       throw Exception('No pages found in CBZ file');
@@ -78,40 +86,33 @@ class MangaPipelineService {
       processedPages.add(renderedImage);
     }
 
+    if (processedPages.isEmpty) {
+      throw Exception('No pages were processed');
+    }
+
     // Step 3: Export to CBZ
-    final tempDir = await getApplicationCacheDirectory();
-    final outputDir = Directory('${tempDir.path}/manga_output_${DateTime.now().millisecondsSinceEpoch}');
-    await outputDir.create(recursive: true);
+    final outputDir = await getApplicationCacheDirectory();
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final tempPath = '${outputDir.path}/manga_output_$timestamp';
+    final tempDir = Directory(tempPath);
+    await tempDir.create(recursive: true);
     
     // Save processed pages as PNG
     for (var i = 0; i < processedPages.length; i++) {
-      final pagePath = '${outputDir.path}/page_${(i + 1).toString().padLeft(3, '0')}.png';
+      final pagePath = '$tempPath/page_${(i + 1).toString().padLeft(3, '0')}.png';
       final file = File(pagePath);
       await file.writeAsBytes(processedPages[i]);
     }
 
     // Create CBZ archive
-    final cbzPath = '${outputDir.path}/translated_manga.cbz';
     final exporter = MangaExporter();
-    await exporter.exportManga(
+    final outputPath = await exporter.exportManga(
       pages: processedPages,
       fileName: 'translated_manga',
       format: MangaExportFormat.cbz,
     );
 
-    return cbzPath;
-  }
-
-  /// Parse CBZ file using CbzImporter
-  Future<DocumentContent> _parseCbz(String filePath) async {
-    final importer = CbzImporter();
-    final result = await importer.parse(filePath);
-    
-    if (result.isError) {
-      throw Exception('Failed to parse CBZ: ${result.error?.message}');
-    }
-    
-    return result.content!;
+    return outputPath;
   }
 
   /// Extract text regions from image (OCR placeholder)

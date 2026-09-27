@@ -85,7 +85,7 @@ class CbzImporter extends DocumentParser {
       }
 
       // Extract only valid image files with size limits
-      final imageFiles = <ArchiveFile>[];
+      final extractedFiles = <_ExtractedImage>[];
       int totalSize = 0;
       
       for (final f in archive.files) {
@@ -120,20 +120,20 @@ class CbzImporter extends DocumentParser {
         totalSize += content.length;
         if (totalSize > _maxTotalSize) {
           warnings.add(ImportWarning(
-            'Reached maximum total size limit ($(_maxTotalSize ~/ 1024 / 1024)MB), stopping extraction',
+            'Reached maximum total size limit (${_maxTotalSize ~/ 1024 ~/ 1024}MB), stopping extraction',
           ));
           break;
         }
 
-        imageFiles.add(ArchiveFile(f.name, content.length, content));
+        extractedFiles.add(_ExtractedImage(f.name, Uint8List.fromList(content)));
 
-        if (imageFiles.length >= _maxImages) {
+        if (extractedFiles.length >= _maxImages) {
           warnings.add(ImportWarning('Reached maximum image limit ($_maxImages), stopping extraction'));
           break;
         }
       }
 
-      if (imageFiles.isEmpty) {
+      if (extractedFiles.isEmpty) {
         sw.stop();
         return ParserResult.failure(
           error: const ImportError(
@@ -146,21 +146,18 @@ class CbzImporter extends DocumentParser {
       }
 
       // Sort using natural alphanumeric order (page_1.jpg, page_2.jpg, page_10.jpg)
-      imageFiles.sort((a, b) => _naturalCompare(a.name, b.name));
+      extractedFiles.sort((a, b) => _naturalCompare(a.name, b.name));
 
       final pages = <DocumentPage>[];
       final allImages = <DocumentImage>[];
 
-      for (var i = 0; i < imageFiles.length; i++) {
-        final imgFile = imageFiles[i];
+      for (var i = 0; i < extractedFiles.length; i++) {
+        final imgFile = extractedFiles[i];
         try {
-          final content = imgFile.content as List<int>;
-          if (content.isEmpty) continue;
-
           final label = _extractFilename(imgFile.name);
           final image = DocumentImage(
             label: label,
-            bytes: Uint8List.fromList(content),
+            bytes: imgFile.bytes,
             pageNumber: i + 1,
           );
           allImages.add(image);
@@ -177,9 +174,7 @@ class CbzImporter extends DocumentParser {
         }
       }
 
-      final isRtl = _detectRtlFromNames(
-        imageFiles.map((f) => f.name).toList(),
-      );
+      final isRtl = _detectRtlFromNames(extractedFiles.map((f) => f.name).toList());
 
       sw.stop();
 
@@ -293,4 +288,12 @@ class CbzImporter extends DocumentParser {
     }
     return false;
   }
+}
+
+/// Helper class to hold extracted image data
+class _ExtractedImage {
+  final String name;
+  final Uint8List bytes;
+  
+  const _ExtractedImage(this.name, this.bytes);
 }
