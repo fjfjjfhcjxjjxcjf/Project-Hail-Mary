@@ -24,6 +24,16 @@ class CbzImporter extends DocumentParser {
 
   @override
   Future<ParserResult> parse(String filePath) async {
+    return _parse(filePath);
+  }
+
+  /// Alias for parse() — compatibility with any parser expecting parseDocument
+  Future<ParserResult> parseDocument(String filePath) async {
+    return _parse(filePath);
+  }
+
+  /// Internal parsing logic shared between parse() and parseDocument()
+  Future<ParserResult> _parse(String filePath) async {
     final sw = Stopwatch()..start();
     final warnings = <ImportWarning>[];
 
