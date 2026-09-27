@@ -97,7 +97,7 @@ class ProviderManagementScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
                 TextField(
                   controller: keyCtrl,
-                  decoration: const InputDecoration(labelText: 'API Key (optional)'),
+                  decoration: const InputDecoration(labelText: 'Secret Token (optional)'),
                   obscureText: true,
                 ),
                 const SizedBox(height: 12),
@@ -115,7 +115,7 @@ class ProviderManagementScreen extends ConsumerWidget {
                     onPressed: () {
                       final name = nameCtrl.text.trim();
                       final baseUrl = urlCtrl.text.trim();
-                      final secretToken = keyCtrl.text.trim();
+                      final secretInput = keyCtrl.text.trim();
                       final model = modelCtrl.text.trim();
                       if (name.isEmpty || baseUrl.isEmpty) {
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -128,11 +128,11 @@ class ProviderManagementScreen extends ConsumerWidget {
                         name: name,
                         type: ProviderType.custom,
                         baseUrl: baseUrl,
-                        apiKey: secretToken,
+                        apiKey: secretInput,
                         models: model.isNotEmpty ? [model] : [],
                         selectedModel: model,
                         isActive: true,
-                        isFreeTier: secretToken.isEmpty,
+                        isFreeTier: secretInput.isEmpty,
                         supportsStreaming: true,
                       );
                       ref.read(providersProvider.notifier).add(provider);
@@ -322,12 +322,12 @@ class _RegistryTab extends ConsumerWidget {
                   style: AppTheme.titleStyle(size: 18),
                 ),
                 const SizedBox(height: 16),
-                Text('API Key', style: AppTheme.captionStyle()),
+                Text('Secret Token', style: AppTheme.captionStyle()),
                 const SizedBox(height: 4),
                 TextField(
                   controller: keyCtrl,
                   obscureText: true,
-                  decoration: const InputDecoration(hintText: 'Enter API key'),
+                  decoration: const InputDecoration(hintText: 'Enter secret token'),
                   onChanged: (_) {},
                 ),
                 const SizedBox(height: 12),
@@ -358,18 +358,18 @@ class _RegistryTab extends ConsumerWidget {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () {
-                          final newSecretValue = keyCtrl.text.trim();
+                          final newTokenValue = keyCtrl.text.trim();
                           final updatedModel = modelCtrl.text.trim().isNotEmpty
                               ? modelCtrl.text.trim()
                               : provider.selectedModel;
                           final newActive = !provider.isActive;
 
                           final updatedProvider = provider.copyWith(
-                            apiKey: newSecretValue,
+                            apiKey: newTokenValue,
                             selectedModel: updatedModel,
                             isActive: newActive,
                             isFreeTier:
-                                newSecretValue.isEmpty && provider.isFreeTier,
+                                newTokenValue.isEmpty && provider.isFreeTier,
                           );
 
                           ref

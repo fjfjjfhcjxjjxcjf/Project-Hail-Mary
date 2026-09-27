@@ -96,7 +96,7 @@ class ProviderManagementScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
                 TextField(
                   controller: keyCtrl,
-                  decoration: const InputDecoration(labelText: 'API Key (optional)'),
+                  decoration: const InputDecoration(labelText: 'Secret Token (optional)'),
                   obscureText: true,
                 ),
                 const SizedBox(height: 12),
@@ -114,7 +114,7 @@ class ProviderManagementScreen extends ConsumerWidget {
                     onPressed: () {
                       final name = nameCtrl.text.trim();
                       final baseUrl = urlCtrl.text.trim();
-                      final credential = keyCtrl.text.trim();
+                      final tokenInput = keyCtrl.text.trim();
                       final model = modelCtrl.text.trim();
 
                       if (name.isEmpty || baseUrl.isEmpty) {
@@ -129,11 +129,11 @@ class ProviderManagementScreen extends ConsumerWidget {
                         name: name,
                         type: ProviderType.custom,
                         baseUrl: baseUrl,
-                        apiKey: credential,
+                        apiKey: tokenInput,
                         models: model.isNotEmpty ? [model] : [],
                         selectedModel: model,
                         isActive: true,
-                        isFreeTier: credential.isEmpty,
+                        isFreeTier: tokenInput.isEmpty,
                         supportsStreaming: true,
                       );
 
@@ -300,7 +300,7 @@ class _RegistryTab extends StatelessWidget {
                 TextField(
                   controller: keyCtrl,
                   obscureText: true,
-                  decoration: const InputDecoration(labelText: 'API Key'),
+                  decoration: const InputDecoration(labelText: 'Secret Token'),
                   onChanged: (_) {},
                 ),
                 const SizedBox(height: 12),
@@ -325,7 +325,7 @@ class _RegistryTab extends StatelessWidget {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () {
-                          // Activate/Deactivate toggle would need ref passed here
+                          // Toggle activation - would need ref to update properly
                           Navigator.pop(ctx);
                         },
                         child: Text(provider.isActive ? 'Deactivate' : 'Activate'),
