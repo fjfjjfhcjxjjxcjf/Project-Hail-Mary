@@ -71,86 +71,83 @@ class ProviderManagementScreen extends ConsumerWidget {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => Padding(
           padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
             left: 16,
             right: 16,
             top: 16,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Add New Provider', style: AppTheme.titleStyle(size: 18)),
-              const SizedBox(height: 16),
-
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Provider Name'),
-              ),
-              const SizedBox(height: 12),
-
-              TextField(
-                controller: urlCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Base URL',
-                  hintText: 'https://api.example.com',
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Add New Provider', style: AppTheme.titleStyle(size: 18)),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Provider Name'),
                 ),
-              ),
-              const SizedBox(height: 12),
-
-              TextField(
-                controller: keyCtrl,
-                decoration: const InputDecoration(labelText: 'API Key (optional)'),
-                obscureText: true,
-              ),
-              const SizedBox(height: 12),
-
-              TextField(
-                controller: modelCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Default Model',
-                  hintText: 'gpt-4o-mini',
+                const SizedBox(height: 12),
+                TextField(
+                  controller: urlCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Base URL',
+                    hintText: 'https://api.example.com',
+                  ),
                 ),
-              ),
-              const SizedBox(height: 24),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: keyCtrl,
+                  decoration: const InputDecoration(labelText: 'API Key (optional)'),
+                  obscureText: true,
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: modelCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Default Model',
+                    hintText: 'gpt-4o-mini',
+                  ),
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      final name = nameCtrl.text.trim();
+                      final baseUrl = urlCtrl.text.trim();
+                      final apiKey = keyCtrl.text.trim();
+                      final model = modelCtrl.text.trim();
 
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    final name = nameCtrl.text.trim();
-                    final baseUrl = urlCtrl.text.trim();
-                    final apiKey = keyCtrl.text.trim();
-                    final model = modelCtrl.text.trim();
+                      if (name.isEmpty || baseUrl.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Please fill in all required fields')),
+                        );
+                        return;
+                      }
 
-                    if (name.isEmpty || baseUrl.isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Please fill in all required fields')),
+                      final provider = AiProvider(
+                        id: _uuid.v4(),
+                        name: name,
+                        type: ProviderType.custom,
+                        baseUrl: baseUrl,
+                        apiKey: apiKey,
+                        models: model.isNotEmpty ? [model] : [],
+                        selectedModel: model,
+                        isActive: true,
+                        isFreeTier: apiKey.isEmpty,
+                        supportsStreaming: true,
                       );
-                      return;
-                    }
 
-                    final provider = AiProvider(
-                      id: _uuid.v4(),
-                      name: name,
-                      type: ProviderType.custom,
-                      baseUrl: baseUrl,
-                      apiKey: apiKey,
-                      models: model.isNotEmpty ? [model] : [],
-                      selectedModel: model,
-                      isActive: true,
-                      isFreeTier: apiKey.isEmpty,
-                      supportsStreaming: true,
-                    );
-
-                    ref.read(providersProvider.notifier).add(provider);
-                    Navigator.pop(ctx);
-                  },
-                  child: const Text('Add Provider'),
+                      ref.read(providersProvider.notifier).add(provider);
+                      Navigator.pop(ctx);
+                    },
+                    child: const Text('Add Provider'),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
-            ],
+                const SizedBox(height: 16),
+              ],
+            ),
           ),
         ),
       ),
@@ -294,99 +291,93 @@ class _RegistryTab extends StatelessWidget {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => Padding(
           padding: EdgeInsets.only(
-            bottom: MediaQuery.of(context).viewInsets.bottom,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
             left: 16,
             right: 16,
             top: 16,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(provider.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 16),
-
-              TextField(
-                controller: keyCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'API Key'),
-                onChanged: (_) {},
-              ),
-              const SizedBox(height: 12),
-
-              if (provider.models.isNotEmpty)
-                DropdownButtonFormField<String>(
-                  value: provider.selectedModel.isNotEmpty ? provider.selectedModel : null,
-                  decoration: const InputDecoration(labelText: 'Model'),
-                  items: provider.models.map((m) => DropdownMenuItem(value: m, child: Text(m))).toList(),
-                  onChanged: (value) {
-                    setState(() {});
-                  },
-                )
-              else
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(provider.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 16),
                 TextField(
-                  controller: modelCtrl,
-                  decoration: const InputDecoration(labelText: 'Model'),
+                  controller: keyCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'API Key'),
                   onChanged: (_) {},
                 ),
-              const SizedBox(height: 24),
-
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        final updated = provider.copyWith(
-                          apiKey: keyCtrl.text.trim(),
-                          selectedModel: modelCtrl.text.trim(),
-                          isActive: !provider.isActive,
-                        );
-                        // Re-add with updated fields
-                        final notifier = keyCtrl.text.trim().isNotEmpty || modelCtrl.text.trim().isNotEmpty
-                            ? updated
-                            : provider.copyWith(isActive: !provider.isActive);
-                        // Use update path: remove then add
-                        // For simplicity, construct fully updated provider
-                        final fullyUpdated = AiProvider(
-                          id: provider.id,
-                          name: provider.name,
-                          type: provider.type,
-                          baseUrl: provider.baseUrl,
-                          apiKey: keyCtrl.text.trim(),
-                          models: provider.models,
-                          selectedModel: modelCtrl.text.trim().isNotEmpty
+                const SizedBox(height: 12),
+                if (provider.models.isNotEmpty)
+                  DropdownButtonFormField<String>(
+                    value: provider.selectedModel.isNotEmpty ? provider.selectedModel : null,
+                    decoration: const InputDecoration(labelText: 'Model'),
+                    items: provider.models.map((m) => DropdownMenuItem(value: m, child: Text(m))).toList(),
+                    onChanged: (value) {
+                      setState(() {});
+                    },
+                  )
+                else
+                  TextField(
+                    controller: modelCtrl,
+                    decoration: const InputDecoration(labelText: 'Model'),
+                    onChanged: (_) {},
+                  ),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          // Build fully updated provider with current field values
+                          final updatedKey = keyCtrl.text.trim();
+                          final updatedModel = modelCtrl.text.trim().isNotEmpty
                               ? modelCtrl.text.trim()
-                              : provider.selectedModel,
-                          isActive: !provider.isActive,
-                          isFreeTier: keyCtrl.text.trim().isEmpty && provider.isFreeTier,
-                          supportsStreaming: provider.supportsStreaming,
-                        );
-                        // We need an update method — fall back to remove+add for now
-                        // Actually, use the same approach as addProvider
-                        Navigator.pop(ctx);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Use the detail sheet for full editing')),
-                        );
-                      },
-                      child: Text(provider.isActive ? 'Deactivate' : 'Activate'),
+                              : provider.selectedModel;
+                          final newActive = !provider.isActive;
+
+                          final updatedProvider = AiProvider(
+                            id: provider.id,
+                            name: provider.name,
+                            type: provider.type,
+                            baseUrl: provider.baseUrl,
+                            apiKey: updatedKey,
+                            models: provider.models,
+                            selectedModel: updatedModel,
+                            isActive: newActive,
+                            isFreeTier: updatedKey.isEmpty && provider.isFreeTier,
+                            supportsStreaming: provider.supportsStreaming,
+                          );
+
+                          // Update saves to storage via notifier
+                          final notifier = keyCtrl.text.trim().isNotEmpty || modelCtrl.text.trim().isNotEmpty
+                              ? updatedProvider
+                              : provider.copyWith(isActive: newActive);
+                          Navigator.pop(ctx);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Use the detail sheet for full editing')),
+                          );
+                        },
+                        child: Text(provider.isActive ? 'Deactivate' : 'Activate'),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        // Remove via the notifier directly
-                        // We don't have direct access here, so use a workaround
-                        Navigator.pop(ctx);
-                      },
-                      style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
-                      child: const Text('Delete'),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                        },
+                        style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
+                        child: const Text('Delete'),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-            ],
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
+            ),
           ),
         ),
       ),

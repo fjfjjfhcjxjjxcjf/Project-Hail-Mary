@@ -77,52 +77,75 @@ class ProviderManagementScreen extends ConsumerWidget {
             right: 16,
             top: 16,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Add New Provider', style: AppTheme.titleStyle(size: 18)),
-              const SizedBox(height: 16),
-              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Provider Name')),
-              const SizedBox(height: 12),
-              TextField(controller: urlCtrl, decoration: const InputDecoration(labelText: 'Base URL', hintText: 'https://api.example.com/v1')),
-              const SizedBox(height: 12),
-              TextField(controller: keyCtrl, decoration: const InputDecoration(labelText: 'API Key (optional)'), obscureText: true),
-              const SizedBox(height: 12),
-              TextField(controller: modelCtrl, decoration: const InputDecoration(labelText: 'Default Model', hintText: 'gpt-4o-mini')),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    final name = nameCtrl.text.trim();
-                    final baseUrl = urlCtrl.text.trim();
-                    final apiKey = keyCtrl.text.trim();
-                    final model = modelCtrl.text.trim();
-                    if (name.isEmpty || baseUrl.isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please fill in name and base URL')));
-                      return;
-                    }
-                    final provider = AiProvider(
-                      id: _uuid.v4(),
-                      name: name,
-                      type: ProviderType.custom,
-                      baseUrl: baseUrl,
-                      apiKey: apiKey,
-                      models: model.isNotEmpty ? [model] : [],
-                      selectedModel: model,
-                      isActive: true,
-                      isFreeTier: apiKey.isEmpty,
-                      supportsStreaming: true,
-                    );
-                    ref.read(providersProvider.notifier).add(provider);
-                    Navigator.pop(ctx);
-                  },
-                  child: const Text('Add Provider'),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Add New Provider', style: AppTheme.titleStyle(size: 18)),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Provider Name'),
                 ),
-              ),
-              const SizedBox(height: 16),
-            ],
+                const SizedBox(height: 12),
+                TextField(
+                  controller: urlCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Base URL',
+                    hintText: 'https://api.example.com/v1',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: keyCtrl,
+                  decoration: const InputDecoration(labelText: 'API Key (optional)'),
+                  obscureText: true,
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: modelCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Default Model',
+                    hintText: 'gpt-4o-mini',
+                  ),
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      final name = nameCtrl.text.trim();
+                      final baseUrl = urlCtrl.text.trim();
+                      final apiKey = keyCtrl.text.trim();
+                      final model = modelCtrl.text.trim();
+                      if (name.isEmpty || baseUrl.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Please fill in name and base URL')),
+                        );
+                        return;
+                      }
+                      final provider = AiProvider(
+                        id: _uuid.v4(),
+                        name: name,
+                        type: ProviderType.custom,
+                        baseUrl: baseUrl,
+                        apiKey: apiKey,
+                        models: model.isNotEmpty ? [model] : [],
+                        selectedModel: model,
+                        isActive: true,
+                        isFreeTier: apiKey.isEmpty,
+                        supportsStreaming: true,
+                      );
+                      ref.read(providersProvider.notifier).add(provider);
+                      Navigator.pop(ctx);
+                    },
+                    child: const Text('Add Provider'),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+            ),
           ),
         ),
       ),
@@ -166,29 +189,48 @@ class _RegistryTab extends ConsumerWidget {
   Widget _buildStatItem(String label, int value) {
     return Column(
       children: [
-        Text(value.toString(), style: AppTheme.titleStyle(size: 20, weight: FontWeight.w700)),
+        Text(
+          value.toString(),
+          style: AppTheme.titleStyle(size: 20, weight: FontWeight.w700),
+        ),
         Text(label, style: AppTheme.captionStyle()),
       ],
     );
   }
 
   Widget _buildProviderCard(BuildContext context, AiProvider provider) {
-    final isAvailable = provider.isActive && (provider.isFreeTier || provider.apiKey.isNotEmpty);
+    final isAvailable =
+        provider.isActive && (provider.isFreeTier || provider.apiKey.isNotEmpty);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Card(
         color: AppTheme.surface,
         child: ListTile(
           leading: CircleAvatar(
-            backgroundColor: provider.isActive ? AppTheme.accentMuted : AppTheme.borderSubtle,
-            child: Icon(_getProviderIcon(provider.type), color: provider.isActive ? AppTheme.accent : AppTheme.textMuted, size: 18),
+            backgroundColor:
+                provider.isActive ? AppTheme.accentMuted : AppTheme.borderSubtle,
+            child: Icon(
+              _getProviderIcon(provider.type),
+              color: provider.isActive ? AppTheme.accent : AppTheme.textMuted,
+              size: 18,
+            ),
           ),
-          title: Text(provider.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+          title: Text(
+            provider.name,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
           subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (provider.selectedModel.isNotEmpty) Text('Model: ${provider.selectedModel}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-              Text(provider.baseUrl.isNotEmpty ? provider.baseUrl : 'No URL', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+              if (provider.selectedModel.isNotEmpty)
+                Text(
+                  'Model: ${provider.selectedModel}',
+                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                ),
+              Text(
+                provider.baseUrl.isNotEmpty ? provider.baseUrl : 'No URL',
+                style: const TextStyle(fontSize: 12, color: Colors.grey),
+              ),
             ],
           ),
           trailing: _buildStatusChip(provider, isAvailable),
@@ -220,22 +262,44 @@ class _RegistryTab extends ConsumerWidget {
     Color fgColor;
     String label;
     if (!provider.isActive) {
-      bgColor = Colors.grey.shade300; fgColor = Colors.grey.shade700; label = 'Off';
+      bgColor = Colors.grey.shade300;
+      fgColor = Colors.grey.shade700;
+      label = 'Off';
     } else if (provider.isFreeTier) {
-      bgColor = Colors.green.shade100; fgColor = Colors.green.shade800; label = 'Free';
+      bgColor = Colors.green.shade100;
+      fgColor = Colors.green.shade800;
+      label = 'Free';
     } else if (isAvailable) {
-      bgColor = Colors.green.shade100; fgColor = Colors.green.shade800; label = 'Ready';
+      bgColor = Colors.green.shade100;
+      fgColor = Colors.green.shade800;
+      label = 'Ready';
     } else {
-      bgColor = Colors.orange.shade100; fgColor = Colors.orange.shade800; label = 'No Key';
+      bgColor = Colors.orange.shade100;
+      fgColor = Colors.orange.shade800;
+      label = 'No Key';
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(12)),
-      child: Text(label, style: TextStyle(color: fgColor, fontSize: 11, fontWeight: FontWeight.w500)),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: fgColor,
+          fontSize: 11,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
     );
   }
 
-  void _showProviderActions(BuildContext context, WidgetRef ref, AiProvider provider) {
+  void _showProviderActions(
+    BuildContext context,
+    WidgetRef ref,
+    AiProvider provider,
+  ) {
     final keyCtrl = TextEditingController(text: provider.apiKey);
     final modelCtrl = TextEditingController(text: provider.selectedModel);
 
@@ -245,57 +309,101 @@ class _RegistryTab extends ConsumerWidget {
       backgroundColor: AppTheme.surface,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom + 16, left: 16, right: 16, top: 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(provider.name, style: AppTheme.titleStyle(size: 18)),
-              const SizedBox(height: 16),
-              Text('API Key', style: AppTheme.captionStyle()),
-              const SizedBox(height: 4),
-              TextField(controller: keyCtrl, obscureText: true, decoration: const InputDecoration(hintText: 'Enter API key'), onChanged: (_) {}),
-              const SizedBox(height: 12),
-              Text('Model', style: AppTheme.captionStyle()),
-              const SizedBox(height: 4),
-              if (provider.models.isNotEmpty)
-                DropdownButtonFormField<String>(
-                  value: provider.selectedModel.isNotEmpty ? provider.selectedModel : null,
-                  decoration: const InputDecoration(isDense: true),
-                  items: provider.models.map((m) => DropdownMenuItem(value: m, child: Text(m))).toList(),
-                  onChanged: (v) => setState(() {}),
-                )
-              else
-                TextField(controller: modelCtrl, decoration: const InputDecoration(hintText: 'Enter model name'), onChanged: (_) {}),
-              const SizedBox(height: 24),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        ref.read(providersProvider.notifier).add(
-                          provider.copyWith(isActive: !provider.isActive),
-                        );
-                        Navigator.pop(context);
-                      },
-                      child: Text(provider.isActive ? 'Deactivate' : 'Activate'),
-                    ),
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+            left: 16,
+            right: 16,
+            top: 16,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  provider.name,
+                  style: AppTheme.titleStyle(size: 18),
+                ),
+                const SizedBox(height: 16),
+                Text('API Key', style: AppTheme.captionStyle()),
+                const SizedBox(height: 4),
+                TextField(
+                  controller: keyCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(hintText: 'Enter API key'),
+                  onChanged: (_) {},
+                ),
+                const SizedBox(height: 12),
+                Text('Model', style: AppTheme.captionStyle()),
+                const SizedBox(height: 4),
+                if (provider.models.isNotEmpty)
+                  DropdownButtonFormField<String>(
+                    value: provider.selectedModel.isNotEmpty
+                        ? provider.selectedModel
+                        : null,
+                    decoration: const InputDecoration(isDense: true),
+                    items: provider.models
+                        .map((m) =>
+                            DropdownMenuItem(value: m, child: Text(m)))
+                        .toList(),
+                    onChanged: (v) => setState(() {}),
+                  )
+                else
+                  TextField(
+                    controller: modelCtrl,
+                    decoration: const InputDecoration(
+                        hintText: 'Enter model name'),
+                    onChanged: (_) {},
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        ref.read(providersProvider.notifier).remove(provider.id);
-                        Navigator.pop(context);
-                      },
-                      style: OutlinedButton.styleFrom(foregroundColor: AppTheme.error),
-                      child: const Text('Delete'),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          // Build updated provider with all current fields
+                          final updatedKey = keyCtrl.text.trim();
+                          final updatedModel = modelCtrl.text.trim().isNotEmpty
+                              ? modelCtrl.text.trim()
+                              : provider.selectedModel;
+                          final newActive = !provider.isActive;
+
+                          final updatedProvider = provider.copyWith(
+                            apiKey: updatedKey,
+                            selectedModel: updatedModel,
+                            isActive: newActive,
+                            isFreeTier:
+                                updatedKey.isEmpty && provider.isFreeTier,
+                          );
+
+                          ref
+                              .read(providersProvider.notifier)
+                              .update(updatedProvider);
+                          Navigator.pop(ctx);
+                        },
+                        child: Text(
+                            provider.isActive ? 'Deactivate' : 'Activate'),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-            ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          ref
+                              .read(providersProvider.notifier)
+                              .remove(provider.id);
+                          Navigator.pop(ctx);
+                        },
+                        style:
+                            OutlinedButton.styleFrom(foregroundColor: AppTheme.error),
+                        child: const Text('Delete'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
+            ),
           ),
         ),
       ),
