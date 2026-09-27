@@ -22,6 +22,7 @@ import '../providers/ai_providers_provider.dart';
 import '../providers/prompt_templates_provider.dart';
 import '../providers/translation_orchestrator_provider.dart';
 import '../../../subtitles/domain/services/subtitle_pipeline.dart';
+import 'export_format_dialog.dart';
 
 class TranslationScreen extends ConsumerStatefulWidget {
   const TranslationScreen({super.key});
@@ -200,6 +201,35 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
       profile: profile,
       providerId: providerId,
       documentName: _loadedFileName ?? 'Text Input',
+    );
+  }
+
+  Future<void> _showExportDialog() async {
+    final job = ref.read(translationJobProvider);
+    if (job == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No translation job to export')));
+      return;
+    }
+
+    final text = _sourceTextController.text.trim();
+    if (text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No translated content to export')));
+      return;
+    }
+
+    // Build chunks map from job
+    final chunks = <String, String>{};
+    for (var i = 0; i < job.chunks.length; i++) {
+      chunks['chunk_$i'] = job.chunks[i].translatedText;
+    }
+
+    await showExportFormatDialog(
+      context: context,
+      documentName: _loadedFileName ?? job.documentName,
+      sourceLanguage: job.sourceLanguage,
+      targetLanguage: job.targetLanguage,
+      chunks: chunks,
+      onClose: () {},
     );
   }
 
@@ -472,9 +502,9 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
                 ),
                 const SizedBox(width: 12),
                 ElevatedButton.icon(
-                  onPressed: _exportPdf,
-                  icon: const Icon(Icons.picture_as_pdf),
-                  label: const Text('Export PDF'),
+                  onPressed: _showExportDialog,
+                  icon: const Icon(Icons.file_download),
+                  label: const Text('Export'),
                 ),
               ],
             ),
