@@ -117,7 +117,7 @@ class ProviderManagementScreen extends ConsumerWidget {
                     onPressed: () {
                       final name = nameCtrl.text.trim();
                       final baseUrl = urlCtrl.text.trim();
-                      final apiKey = keyCtrl.text.trim();
+                      final apiKeyInput = keyCtrl.text.trim();
                       final model = modelCtrl.text.trim();
                       if (name.isEmpty || baseUrl.isEmpty) {
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -130,11 +130,11 @@ class ProviderManagementScreen extends ConsumerWidget {
                         name: name,
                         type: ProviderType.custom,
                         baseUrl: baseUrl,
-                        apiKey: apiKey,
+                        apiKey: apiKeyInput,
                         models: model.isNotEmpty ? [model] : [],
                         selectedModel: model,
                         isActive: true,
-                        isFreeTier: apiKey.isEmpty,
+                        isFreeTier: apiKeyInput.isEmpty,
                         supportsStreaming: true,
                       );
                       ref.read(providersProvider.notifier).add(provider);
@@ -361,7 +361,6 @@ class _RegistryTab extends ConsumerWidget {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () {
-                          // Build updated provider with all current fields
                           final updatedKey = keyCtrl.text.trim();
                           final updatedModel = modelCtrl.text.trim().isNotEmpty
                               ? modelCtrl.text.trim()
