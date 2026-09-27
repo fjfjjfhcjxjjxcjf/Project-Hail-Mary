@@ -9,8 +9,6 @@ import '../../../translation/presentation/providers/ai_providers_provider.dart';
 
 const _uuid = Uuid();
 
-/// Main Provider Management Screen — uses providersProvider so changes
-/// are immediately visible in the translate dropdown.
 class ProviderManagementScreen extends ConsumerWidget {
   const ProviderManagementScreen({super.key});
 
@@ -116,7 +114,7 @@ class ProviderManagementScreen extends ConsumerWidget {
                     onPressed: () {
                       final name = nameCtrl.text.trim();
                       final baseUrl = urlCtrl.text.trim();
-                      final apiKeyInput = keyCtrl.text.trim();
+                      final credential = keyCtrl.text.trim();
                       final model = modelCtrl.text.trim();
 
                       if (name.isEmpty || baseUrl.isEmpty) {
@@ -131,11 +129,11 @@ class ProviderManagementScreen extends ConsumerWidget {
                         name: name,
                         type: ProviderType.custom,
                         baseUrl: baseUrl,
-                        apiKey: apiKeyInput,
+                        apiKey: credential,
                         models: model.isNotEmpty ? [model] : [],
                         selectedModel: model,
                         isActive: true,
-                        isFreeTier: apiKeyInput.isEmpty,
+                        isFreeTier: credential.isEmpty,
                         supportsStreaming: true,
                       );
 
@@ -155,7 +153,6 @@ class ProviderManagementScreen extends ConsumerWidget {
   }
 }
 
-/// Registry Tab — shows all providers with stats
 class _RegistryTab extends StatelessWidget {
   final List<AiProvider> providers;
   final int activeCount;
@@ -167,7 +164,6 @@ class _RegistryTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView(
       children: [
-        // Stats
         Container(
           margin: const EdgeInsets.all(16),
           padding: const EdgeInsets.all(16),
@@ -185,8 +181,6 @@ class _RegistryTab extends StatelessWidget {
             ],
           ),
         ),
-
-        // Provider List
         ...providers.map((provider) => _buildProviderCard(context, provider)),
       ],
     );
@@ -331,18 +325,8 @@ class _RegistryTab extends StatelessWidget {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () {
-                          final updatedKey = keyCtrl.text.trim();
-                          final updatedModel = modelCtrl.text.trim().isNotEmpty
-                              ? modelCtrl.text.trim()
-                              : provider.selectedModel;
-                          final newActive = !provider.isActive;
-
-                          // Need to access ref to update - pass it via callback or state management
-                          // For now, just toggle in local state and show message
+                          // Activate/Deactivate toggle would need ref passed here
                           Navigator.pop(ctx);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Activate/Deactivate toggled for ${provider.name}')),
-                          );
                         },
                         child: Text(provider.isActive ? 'Deactivate' : 'Activate'),
                       ),

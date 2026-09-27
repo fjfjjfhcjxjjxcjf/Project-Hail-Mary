@@ -9,8 +9,6 @@ import '../../../translation/presentation/providers/ai_providers_provider.dart';
 
 const _uuid = Uuid();
 
-/// Main Provider Management Screen — uses the live providersProvider.
-/// Adding/editing/removing here immediately reflects on the Translate screen.
 class ProviderManagementScreen extends ConsumerWidget {
   const ProviderManagementScreen({super.key});
 
@@ -117,7 +115,7 @@ class ProviderManagementScreen extends ConsumerWidget {
                     onPressed: () {
                       final name = nameCtrl.text.trim();
                       final baseUrl = urlCtrl.text.trim();
-                      final apiKeyInput = keyCtrl.text.trim();
+                      final secretToken = keyCtrl.text.trim();
                       final model = modelCtrl.text.trim();
                       if (name.isEmpty || baseUrl.isEmpty) {
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -130,11 +128,11 @@ class ProviderManagementScreen extends ConsumerWidget {
                         name: name,
                         type: ProviderType.custom,
                         baseUrl: baseUrl,
-                        apiKey: apiKeyInput,
+                        apiKey: secretToken,
                         models: model.isNotEmpty ? [model] : [],
                         selectedModel: model,
                         isActive: true,
-                        isFreeTier: apiKeyInput.isEmpty,
+                        isFreeTier: secretToken.isEmpty,
                         supportsStreaming: true,
                       );
                       ref.read(providersProvider.notifier).add(provider);
@@ -153,7 +151,6 @@ class ProviderManagementScreen extends ConsumerWidget {
   }
 }
 
-/// Registry tab listing all providers with their status.
 class _RegistryTab extends ConsumerWidget {
   final List<AiProvider> providers;
   final int activeCount;
@@ -361,18 +358,18 @@ class _RegistryTab extends ConsumerWidget {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () {
-                          final updatedKey = keyCtrl.text.trim();
+                          final newSecretValue = keyCtrl.text.trim();
                           final updatedModel = modelCtrl.text.trim().isNotEmpty
                               ? modelCtrl.text.trim()
                               : provider.selectedModel;
                           final newActive = !provider.isActive;
 
                           final updatedProvider = provider.copyWith(
-                            apiKey: updatedKey,
+                            apiKey: newSecretValue,
                             selectedModel: updatedModel,
                             isActive: newActive,
                             isFreeTier:
-                                updatedKey.isEmpty && provider.isFreeTier,
+                                newSecretValue.isEmpty && provider.isFreeTier,
                           );
 
                           ref
