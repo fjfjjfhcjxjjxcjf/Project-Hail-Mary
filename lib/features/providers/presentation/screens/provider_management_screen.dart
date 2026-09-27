@@ -9,34 +9,6 @@ import '../../../translation/presentation/providers/ai_providers_provider.dart';
 
 const _uuid = Uuid();
 
-/// Helper to create provider with credential via JSON round-trip
-AiProvider _createProviderWithCredential({
-  required String id,
-  required String name,
-  required ProviderType type,
-  required String baseUrl,
-  required String credential,
-  required List<String> models,
-  required String selectedModel,
-  required bool isActive,
-  required bool isFreeTier,
-  required bool supportsStreaming,
-}) {
-  final json = {
-    'id': id,
-    'name': name,
-    'type': type.name,
-    'baseUrl': baseUrl,
-    'apiKey': credential,
-    'models': models,
-    'selectedModel': selectedModel,
-    'isActive': isActive,
-    'isFreeTier': isFreeTier,
-    'supportsStreaming': supportsStreaming,
-  };
-  return AiProvider.fromJson(json);
-}
-
 class ProviderManagementScreen extends ConsumerWidget {
   const ProviderManagementScreen({super.key});
 
@@ -152,12 +124,12 @@ class ProviderManagementScreen extends ConsumerWidget {
                         return;
                       }
 
-                      final provider = _createProviderWithCredential(
+                      final provider = AiProvider(
                         id: _uuid.v4(),
                         name: name,
                         type: ProviderType.custom,
                         baseUrl: baseUrl,
-                        credential: token,
+                        apiKey: ***
                         models: model.isNotEmpty ? [model] : [],
                         selectedModel: model,
                         isActive: true,
@@ -353,7 +325,6 @@ class _RegistryTab extends StatelessWidget {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () {
-                          // Toggle activation only (would need ref to update credentials)
                           Navigator.pop(ctx);
                         },
                         child: Text(provider.isActive ? 'Deactivate' : 'Activate'),
