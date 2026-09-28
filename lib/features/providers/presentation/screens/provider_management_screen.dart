@@ -181,7 +181,7 @@ class ProviderManagementScreen extends ConsumerWidget {
   }
 }
 
-class _RegistryTab extends StatelessWidget {
+class _RegistryTab extends ConsumerWidget {
   final List<AiProvider> providers;
   final int activeCount;
   final int total;
@@ -189,7 +189,7 @@ class _RegistryTab extends StatelessWidget {
   const _RegistryTab({required this.providers, required this.activeCount, required this.total});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return ListView(
       children: [
         Container(

@@ -57,7 +57,7 @@ class MangaPipelineService {
         continue;
       }
 
-      final imageBytes = page.images.first.bytes;
+      final imageBytes = Uint8List.fromList(page.images.first.bytes);
       
       // Step 2a: Extract text regions (OCR placeholder)
       final regions = await _extractTextRegions(imageBytes);
