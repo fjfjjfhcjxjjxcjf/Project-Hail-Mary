@@ -140,7 +140,8 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   void _showGlobalSystemPromptEditor(BuildContext context, WidgetRef ref) {
-    final controller = TextEditingController(text: settings.globalSystemPrompt);
+    final currentSettings = ref.read(settingsProvider);
+    final controller = TextEditingController(text: currentSettings.globalSystemPrompt);
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(

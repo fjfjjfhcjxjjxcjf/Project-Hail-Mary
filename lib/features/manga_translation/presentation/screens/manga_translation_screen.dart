@@ -848,21 +848,21 @@ class _MangaTranslationScreenState
         case 'cbz':
           outputPath = await exporter.exportManga(
             pages: _processedPageBytes,
-            fileName: '$baseName_translated',
+            fileName: '${baseName}_translated',
             format: MangaExportFormat.cbz,
           );
           break;
         case 'pdf':
           outputPath = await exporter.exportManga(
             pages: _processedPageBytes,
-            fileName: '$baseName_translated',
+            fileName: '${baseName}_translated',
             format: MangaExportFormat.pdf,
           );
           break;
         case 'images':
           outputPath = await exporter.exportManga(
             pages: _processedPageBytes,
-            fileName: '$baseName_translated_pages',
+            fileName: '${baseName}_translated_pages',
             format: MangaExportFormat.images,
           );
           break;
