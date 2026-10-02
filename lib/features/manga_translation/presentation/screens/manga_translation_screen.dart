@@ -1,9 +1,11 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../../core/data/languages.dart';
 import '../../../../core/widgets/language_picker.dart';
@@ -18,6 +20,7 @@ import '../../../document_import/domain/entities/document_parser.dart';
 import '../../../document_import/domain/services/document_import_pipeline.dart';
 import '../../../translation/data/services/manga_translator.dart';
 import '../../../translation/data/services/image_editor.dart';
+import '../../../manga/domain/services/manga_exporter.dart';
 
 /// Dedicated screen for manga/comic/image translation.
 /// Import images or CBZ files, OCR text, translate, and replace.
@@ -53,6 +56,7 @@ class _MangaTranslationScreenState
   Map<int, List<TextRegion>> _pageRegionsMap = {};
   List<String> _processedImages = [];
   bool _jobComplete = false;
+  List<Uint8List> _processedPageBytes = [];
 
   @override
   void dispose() {
@@ -99,10 +103,15 @@ class _MangaTranslationScreenState
         title: const Text('Manga Translation'),
         actions: [
           if (job != null && job.status == TranslationStatus.completed)
-            IconButton(
+            PopupMenuButton<String>(
               icon: const Icon(Icons.download),
               tooltip: 'Export',
-              onPressed: () => _showExportDialog(job),
+              itemBuilder: (ctx) => [
+                const PopupMenuItem(value: 'cbz', child: Text('Export as CBZ')),
+                const PopupMenuItem(value: 'pdf', child: Text('Export as PDF')),
+                const PopupMenuItem(value: 'images', child: Text('Export Images')),
+              ],
+              onSelected: (format) => _exportManga(format),
             ),
         ],
       ),
@@ -801,6 +810,8 @@ class _MangaTranslationScreenState
           _processedImages = processedImages;
           _processing = false;
           _jobComplete = true;
+          // Collect raw bytes for CBZ/PDF export
+          _processedPageBytes = processedImages.map((p) => File(p).readAsBytesSync()).toList();
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Processed ${processedImages.length} images')),
@@ -812,6 +823,74 @@ class _MangaTranslationScreenState
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('Image processing failed: $e')));
+      }
+    }
+  }
+
+  Future<void> _exportManga(String format) async {
+    if (_processedPageBytes.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No translated images to export.')),
+        );
+      }
+      return;
+    }
+
+    try {
+      final exporter = MangaExporter();
+      final dir = await getApplicationDocumentsDirectory();
+      final baseName = (_importedFileName ?? 'manga')
+          .replaceAll(RegExp(r'\.[^.]+$'), '');
+      String outputPath;
+
+      switch (format) {
+        case 'cbz':
+          outputPath = await exporter.exportManga(
+            pages: _processedPageBytes,
+            fileName: '$baseName_translated',
+            format: MangaExportFormat.cbz,
+          );
+          break;
+        case 'pdf':
+          outputPath = await exporter.exportManga(
+            pages: _processedPageBytes,
+            fileName: '$baseName_translated',
+            format: MangaExportFormat.pdf,
+          );
+          break;
+        case 'images':
+          outputPath = await exporter.exportManga(
+            pages: _processedPageBytes,
+            fileName: '$baseName_translated_pages',
+            format: MangaExportFormat.images,
+          );
+          break;
+        default:
+          throw Exception('Unknown format: $format');
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Saved to: $outputPath'),
+            duration: const Duration(seconds: 5),
+            action: SnackBarAction(
+              label: 'Share',
+              onPressed: () async {
+                await Share.shareXFiles([XFile(outputPath)],
+                    text: 'Translated manga: $baseName');
+              },
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Export failed: $e'),
+              backgroundColor: Theme.of(context).colorScheme.error),
+        );
       }
     }
   }
