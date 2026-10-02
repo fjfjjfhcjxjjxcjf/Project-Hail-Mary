@@ -24,6 +24,35 @@ import '../providers/translation_orchestrator_provider.dart';
 import '../../../subtitles/domain/services/subtitle_pipeline.dart';
 import 'export_format_dialog.dart';
 
+/// Lightweight export action button for the sticky completion bar
+class _ExportQuickAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _ExportQuickAction({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton.icon(
+      onPressed: onTap,
+      icon: Icon(icon, size: 18),
+      label: Text(label),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: color,
+        side: BorderSide(color: color.withOpacity(0.5)),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      ),
+    );
+  }
+}
+
 class TranslationScreen extends ConsumerStatefulWidget {
   const TranslationScreen({super.key});
 
@@ -233,6 +262,29 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
     );
   }
 
+  /// Quick export helper for the sticky action bar
+  Future<void> _exportAs(ExportFormat format) async {
+    await showExportFormatDialog(
+      context: context,
+      documentName: _loadedFileName ?? 'Translation',
+      sourceLanguage: _sourceLanguage,
+      targetLanguage: _targetLanguage,
+      chunks: _buildChunksMap(),
+      onClose: () {},
+    );
+  }
+
+  Map<String, String> _buildChunksMap() {
+    final job = ref.read(translationJobProvider);
+    final chunks = <String, String>{};
+    if (job != null) {
+      for (var i = 0; i < job.chunks.length; i++) {
+        chunks['chunk_$i'] = job.chunks[i].translatedText;
+      }
+    }
+    return chunks;
+  }
+
   @override
   Widget build(BuildContext context) {
     _initFromSettings();
@@ -439,35 +491,97 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
               ),
             ),
 
-          // 5. Action Controls
-          Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: isTranslating
-                      ? FilledButton.icon(
-                          onPressed: () => ref.read(translationJobProvider.notifier).cancel(),
-                          icon: const Icon(Icons.stop),
-                          label: const Text('Abort Process'),
-                          style: FilledButton.styleFrom(backgroundColor: colorScheme.error),
-                        )
-                      : FilledButton.icon(
-                          onPressed: _translate,
-                          icon: const Icon(Icons.auto_awesome),
-                          label: const Text('Start Pipeline'),
-                          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
-                        ),
-                ),
-                const SizedBox(width: 12),
-                ElevatedButton.icon(
-                  onPressed: _showExportDialog,
-                  icon: const Icon(Icons.file_download),
-                  label: const Text('Export'),
-                ),
-              ],
+          // 5. Action Controls (shown during translation)
+          if (isTranslating)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => ref.read(translationJobProvider.notifier).cancel(),
+                      icon: const Icon(Icons.stop),
+                      label: const Text('Abort Process'),
+                      style: FilledButton.styleFrom(backgroundColor: colorScheme.error),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+
+          // 6. Sticky Export Action Bar (only when job completed)
+          if (job?.status == TranslationStatus.completed)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colorScheme.primary.withOpacity(0.3)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.check_circle, color: colorScheme.primary, size: 20),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Translation Complete',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: colorScheme.onPrimaryContainer,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        '${job!.chunks.where((c) => c.isComplete).length} blocks',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colorScheme.onPrimaryContainer.withOpacity(0.7),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _ExportQuickAction(
+                        icon: Icons.picture_as_pdf,
+                        label: 'PDF',
+                        color: colorScheme.primary,
+                        onTap: () => _exportAs(ExportFormat.pdf),
+                      ),
+                      _ExportQuickAction(
+                        icon: Icons.menu_book,
+                        label: 'EPUB',
+                        color: colorScheme.secondary,
+                        onTap: () => _exportAs(ExportFormat.epub),
+                      ),
+                      _ExportQuickAction(
+                        icon: Icons.text_fields,
+                        label: 'TXT',
+                        color: colorScheme.tertiary,
+                        onTap: () => _exportAs(ExportFormat.txt),
+                      ),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _showExportDialog,
+                          icon: const Icon(Icons.more_horiz, size: 18),
+                          label: const Text('More Options'),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );
