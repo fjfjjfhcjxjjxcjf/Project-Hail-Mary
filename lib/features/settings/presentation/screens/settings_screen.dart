@@ -33,8 +33,8 @@ class SettingsScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // ── Providers Section ──
-          _SectionHeader(title: 'Translation Providers'),
+          // ── Translation Settings Section ──
+          _SectionHeader(title: 'Translation Settings'),
           ParchmentCard(
             child: Column(
               children: [
@@ -45,11 +45,13 @@ class SettingsScreen extends ConsumerWidget {
                   onTap: () => ref.read(navigationIndexProvider.notifier).setState(2),
                 ),
                 const Divider(color: AppTheme.borderSubtle),
-                _SettingsTile(
-                  icon: Icons.tune,
-                  title: 'Translation Profile',
-                  subtitle: settings.translationProfile.toUpperCase(),
-                  onTap: () => _showProfilePicker(context, ref),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  leading: Icon(Icons.edit_note, color: AppTheme.accent, size: 22),
+                  title: Text('Global System Prompt', style: AppTheme.bodyStyle(size: 14, color: AppTheme.textPrimary)),
+                  subtitle: Text(settings.globalSystemPrompt.isNotEmpty ? settings.globalSystemPrompt.substring(0, 30) + '...' : 'Not set — click to configure', style: AppTheme.captionStyle(size: 11, color: AppTheme.textSecondary)),
+                  onTap: () => _showGlobalSystemPromptEditor(context, ref),
+                  trailing: const Icon(Icons.chevron_right, color: AppTheme.textMuted),
                 ),
               ],
             ),
@@ -132,6 +134,36 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 32),
+        ],
+      ),
+    );
+  }
+
+  void _showGlobalSystemPromptEditor(BuildContext context, WidgetRef ref) {
+    final controller = TextEditingController(text: settings.globalSystemPrompt);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surface,
+        title: Text('Global System Prompt', style: AppTheme.titleStyle(size: 16)),
+        content: TextField(
+          controller: controller,
+          maxLines: 8,
+          decoration: const InputDecoration(
+            hintText: 'e.g., You are a professional translator...',
+            alignLabelWithHint: true,
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () {
+              ref.read(settingsProvider.notifier).updateGlobalSystemPrompt(controller.text.trim());
+              Navigator.pop(ctx);
+            },
+            child: const Text('Save'),
+          ),
         ],
       ),
     );

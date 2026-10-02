@@ -23,8 +23,8 @@ class AppSettings with _$AppSettings {
     @Default('fa') String targetLanguage,
     @Default('NotoSans') String mangaFont,
     @Default(true) bool autoOcr,
-    @Default(true) bool autoFootnotes,
     @Default(false) bool onboardingCompleted,
+    @Default('') String globalSystemPrompt,
   }) = _AppSettings;
 
   factory AppSettings.fromJson(Map<String, dynamic> json) =>

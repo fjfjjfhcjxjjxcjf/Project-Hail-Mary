@@ -305,7 +305,6 @@ class _RegistryTab extends ConsumerWidget {
   void _showProviderActions(BuildContext context, WidgetRef ref, AiProvider provider) {
     final keyCtrl = TextEditingController(text: provider.apiKey);
     final modelCtrl = TextEditingController(text: provider.selectedModel);
-    final systemPromptCtrl = TextEditingController(text: provider.customSystemPrompt);
 
     showModalBottomSheet(
       context: context,
@@ -348,25 +347,6 @@ class _RegistryTab extends ConsumerWidget {
                     decoration: const InputDecoration(labelText: 'Model'),
                     onChanged: (_) {},
                   ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Custom System Prompt (Optional)',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const Text(
-                  'Instructions that will be prepended to the base prompt',
-                  style: TextStyle(fontSize: 12, color: Colors.grey),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: systemPromptCtrl,
-                  maxLines: 5,
-                  decoration: const InputDecoration(
-                    hintText: 'e.g., You are a professional literary translator...',
-                    alignLabelWithHint: true,
-                  ),
-                  onChanged: (_) {},
-                ),
                 const SizedBox(height: 24),
                 Row(
                   children: [
@@ -378,23 +358,14 @@ class _RegistryTab extends ConsumerWidget {
                               ? modelCtrl.text.trim()
                               : provider.selectedModel;
                           final newActive = !provider.isActive;
-                          final customPrompt = systemPromptCtrl.text.trim();
 
-                          // Update credential via notifier method
-                          if (newToken.isNotEmpty) {
-                            ref.read(providersProvider.notifier).setApiKey(
-                              provider.id,
-                              newToken,
-                            );
-                          }
-                          // Toggle active status and save custom system prompt
-                          ref.read(providersProvider.notifier).update(
-                            provider.copyWith(
-                              selectedModel: updatedModel,
-                              isActive: newActive,
-                              customSystemPrompt: customPrompt,
-                            ),
+                          // Build updated provider with ALL changes in ONE call
+                          final updatedProvider = provider.copyWith(
+                            apiKey: newToken.isNotEmpty ? newToken : provider.apiKey,
+                            selectedModel: updatedModel,
+                            isActive: newActive,
                           );
+                          ref.read(providersProvider.notifier).update(updatedProvider);
                           Navigator.pop(ctx);
                         },
                         child: Text(provider.isActive ? 'Deactivate' : 'Activate'),

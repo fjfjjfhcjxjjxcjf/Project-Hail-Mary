@@ -90,6 +90,11 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     await _storage.saveSettings(state);
   }
 
+  Future<void> updateGlobalSystemPrompt(String prompt) async {
+    state = state.copyWith(globalSystemPrompt: prompt);
+    await _storage.saveSettings(state);
+  }
+
   Future<void> reset() async {
     const defaults = AppSettings();
     state = defaults;

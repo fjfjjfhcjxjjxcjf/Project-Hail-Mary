@@ -113,7 +113,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         targetLanguage: targetLanguage,
         customPrompt: customPrompt,
         glossary: glossary,
-        providerCustomPrompt: provider.customSystemPrompt,
+        providerCustomPrompt: '', // Global prompt now handled via settingsProvider
       );
       dlog(
         'DS',
