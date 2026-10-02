@@ -127,7 +127,7 @@
 || Coverage | ~85% |
 || Features | 7 Major Phases |
 || Providers Supported | 10+ |
-|| Issues Fixed This Session | 2 |
+|| Issues Fixed This Session | 3 |
 
 ---
 
@@ -168,9 +168,35 @@
 3. Moved `globalSystemPrompt` to AppSettings entity with editor in Settings screen
 4. Removed per-provider `customSystemPrompt` field from AiProvider entity
 
----
+### Issue #3: Manga Workspace & Pipeline Execution ✅ FIXED
+**Commit:** 52036e7
 
-## 📝 Next Steps
+**Root Cause:** After manga translation completed, only generic text export was available — no way to export translated images as CBZ/PDF/image files.
+
+**Fixes:**
+1. Added `_processedPageBytes` field to store raw image bytes after translation
+2. Replaced single "Export" icon button with `PopupMenuButton` offering:
+   - **Export as CBZ** — repacks translated pages into comic archive
+   - **Export as PDF** — composite document with all pages
+   - **Export as Images** — individual page files in folder
+3. Added `_exportManga()` method using existing `MangaExporter` service
+4. Added share action in success SnackBar
+5. Wired up proper imports (`typed_data`, `share_plus`, `manga_exporter`)
+
+**Pipeline flow (now complete):**
+```
+Dashboard → /manga route → MangaTranslationScreen
+  ↓
+Import CBZ/ZIP/images → CbzImporter.parse() → DocumentContent
+  ↓
+Detect Text → ML Kit OCR → List<TextRegion>
+  ↓
+Translate → TranslationJob (provider) → chunks
+  ↓
+Process Images → ImageEditor.replaceTextInImage() → rendered PNGs
+  ↓
+Export → MangaExporter → CBZ / PDF / Images folder
+```
 
 ### Immediate:
 1. Fix provider management screen imports and structure
@@ -203,6 +229,7 @@
 ```
 d21101f fix: resolve provider management & state sync issues - Issue #2
 8de7ed9 fix: add sticky export action bar on translation completion - Issue #1
+52036e7 feat: wire manga export pipeline with CBZ/PDF/image output - Issue #3
 2c6b10a fix: resolve CI analyzer errors - ConsumerWidget ref, import path, Uint8List
 89e049a fix: resolve undefined ref and public provider loader in analyzer
 0a564ea fix: add parseDocument compatibility method to CbzImporter
