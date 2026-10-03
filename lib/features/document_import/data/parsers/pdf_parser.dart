@@ -100,13 +100,12 @@ class PdfParser extends DocumentParser {
 
         for (int i = 0; i < totalPages; i++) {
           try {
-            // Safe bounds for extractText parameters
-            final safeStart = i.clamp(0, document.pages.count - 1);
-            final safeEnd = i.clamp(0, document.pages.count - 1);
-            
+            // Clamp page index to valid bounds to prevent RangeError
+            final safePageIndex = i.clamp(0, document.pages.count - 1);
+
             final pageText = extractor.extractText(
-              startPageIndex: safeStart,
-              endPageIndex: safeEnd,
+              startPageIndex: safePageIndex,
+              endPageIndex: safePageIndex,
             );
 
             final cleanedText = _filterNonTranslatableContent(pageText);

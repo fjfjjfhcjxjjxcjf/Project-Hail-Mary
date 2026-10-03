@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,11 +15,13 @@ import '../../../translation/domain/entities/ai_provider.dart';
 import '../../../translation/data/sources/translation_data_source.dart';
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
+import '../../../document_import/domain/entities/document_content.dart';
 import '../../../document_import/domain/entities/document_element.dart';
 import '../../../document_import/domain/entities/layout_parser.dart';
 import '../../../document_import/data/parsers/pdf_layout_parser.dart';
 import '../../../document_import/data/parsers/docx_layout_parser.dart';
 import '../../../document_import/data/parsers/epub_layout_parser.dart';
+import '../../../document_import/data/parsers/cbz_importer.dart';
 import '../../../document_import/domain/services/layout_exporter.dart';
 import '../../../document_import/domain/services/pipeline_stages.dart';
 
@@ -446,26 +449,118 @@ class _DocumentTranslationScreenState
     }
   }
 
+  /// Convert CbzImporter DocumentContent into DocumentLayout for translation pipeline.
+  DocumentLayout _cbzContentToLayout(DocumentContent content) {
+    final pages = <PageLayout>[];
+    for (var i = 0; i < content.pages.length; i++) {
+      final docPage = content.pages[i];
+      final elements = <DocumentElement>[];
+      // Add image blocks for each page image
+      for (final img in docPage.images) {
+        elements.add(
+          DocumentElement.imageBlock(
+            imageBytes: Uint8List.fromList(img.bytes),
+            x: 0,
+            y: 0,
+            width: 612,
+            height: 792,
+            label: DocItemLabel.picture,
+          ),
+        );
+      }
+      // Add text block if any text was extracted
+      if (docPage.text.trim().isNotEmpty) {
+        elements.add(
+          DocumentElement.textBlock(
+            text: docPage.text,
+            orig: docPage.text,
+            x: 0,
+            y: 0,
+            width: 612,
+            height: 100,
+            fontSize: 12,
+            fontWeight: 'normal',
+            fontStyle: 'normal',
+            fontFamily: 'sans-serif',
+            label: DocItemLabel.text,
+          ),
+        );
+      }
+      pages.add(PageLayout(pageNumber: docPage.pageNumber, elements: elements));
+    }
+    return DocumentLayout(pages: pages, sourceFormat: 'cbz');
+  }
+
   Future<void> _importDocument() async {
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['pdf', 'epub', 'docx'],
+        allowedExtensions: ['pdf', 'epub', 'docx', 'cbz', 'cbr', 'zip'],
       );
       if (result == null || result.files.isEmpty) return;
       final file = result.files.first;
       if (file.path == null) return;
 
+      final ext = file.name.toLowerCase().split('.').last;
+      if (ext == 'cbz' || ext == 'cbr' || ext == 'zip') {
+        // Route archive files directly to CbzImporter — never touch layout parsers
+        final cbzParser = CbzImporter();
+        setState(() {
+          _importing = true;
+          _importedFileName = file.name;
+          _statusMessage = 'Extracting comic pages...';
+          _translatedLayout = null;
+        });
+        try {
+          final result = await cbzParser.parse(file.path!);
+          if (!mounted) return;
+          if (result.isError) {
+            setState(() {
+              _importing = false;
+              _statusMessage = 'Import failed: ${result.error?.message}';
+            });
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Import failed: ${result.error?.message}'),
+                backgroundColor: Colors.red,
+              ),
+            );
+            return;
+          }
+          setState(() {
+            _originalLayout = _cbzContentToLayout(result.content!);
+            _importing = false;
+            _statusMessage =
+                'Loaded ${result.content!.pages.length} comic pages — ready to translate';
+          });
+        } catch (e) {
+          if (mounted) {
+            setState(() {
+              _importing = false;
+              _statusMessage = 'Comic import failed: $e';
+            });
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Comic import failed: $e'),
+                backgroundColor: Colors.red,
+              ),
+            );
+          }
+          return;
+        }
+        return;
+      }
+
       final parser = _getParser(file.path!);
       if (parser == null) {
         setState(() {
           _importing = false;
-          _statusMessage = 'Unsupported format. Use PDF, DOCX, or EPUB.';
+          _statusMessage = 'Unsupported format. Use PDF, DOCX, EPUB, CBZ, or CBR.';
         });
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Unsupported format. Use PDF, DOCX, or EPUB.'),
+              content: Text('Unsupported format. Use PDF, DOCX, EPUB, CBZ, or CBR.'),
               duration: Duration(seconds: 3),
             ),
           );

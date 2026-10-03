@@ -251,57 +251,62 @@ Future<String> _exportToPdf(
       final fontData = await fontFile.readAsBytes();
       customFont = PdfTrueTypeFont(fontData, 12);
     }
-  } catch (_) {}
+  } catch (e) {}
 
-  final document = PdfDocument();
-  document.pageSettings.margins.all = 72;
+  try {
+    final document = PdfDocument();
+    document.pageSettings.margins.all = 72;
 
-  final page = document.pages.add();
-  final pageSize = page.getClientSize();
-  final graphics = page.graphics;
+    final page = document.pages.add();
+    final pageSize = page.getClientSize();
+    final graphics = page.graphics;
 
-  // Use custom font if available, otherwise fallback to Helvetica
-  final titleFont = customFont ?? PdfStandardFont(PdfFontFamily.helvetica, 18, style: PdfFontStyle.bold);
-  final bodyFont = customFont ?? PdfStandardFont(PdfFontFamily.helvetica, 12);
+    // Use custom font if available, otherwise fallback to Helvetica
+    final titleFont = customFont ?? PdfStandardFont(PdfFontFamily.helvetica, 18, style: PdfFontStyle.bold);
+    final bodyFont = customFont ?? PdfStandardFont(PdfFontFamily.helvetica, 12);
 
-  // Draw title
-  graphics.drawString(
-    _applyDirection(baseName, direction),
-    titleFont,
-    bounds: Rect.fromLTWH(0, 0, pageSize.width, 30),
-  );
+    // Draw title
+    graphics.drawString(
+      _applyDirection(baseName, direction),
+      titleFont,
+      bounds: Rect.fromLTWH(0, 0, pageSize.width, 30),
+    );
 
-  // Draw separator line
-  graphics.drawLine(
-    PdfPen(PdfColor(100, 100, 100), width: 0.5),
-    Offset(0, 35),
-    Offset(pageSize.width, 35),
-  );
+    // Draw separator line
+    graphics.drawLine(
+      PdfPen(PdfColor(100, 100, 100), width: 0.5),
+      Offset(0, 35),
+      Offset(pageSize.width, 35),
+    );
 
-  // Draw text
-  final lines = text.split('\n');
-  double y = 50;
-  final lineSpacing = 18.0;
+    // Draw text
+    final lines = text.split('\n');
+    double y = 50;
+    final lineSpacing = 18.0;
 
-  for (final line in lines) {
-    if (y > pageSize.height - 50) {
-      document.pages.add();
-      y = 50;
+    for (final line in lines) {
+      if (y > pageSize.height - 50) {
+        document.pages.add();
+        y = 50;
+      }
+
+      final currentPage = document.pages[document.pages.count - 1];
+      currentPage.graphics.drawString(
+        _applyDirection(line, direction),
+        bodyFont,
+        bounds: Rect.fromLTWH(0, y, pageSize.width, lineSpacing + 5),
+      );
+      y += lineSpacing;
     }
 
-    final currentPage = document.pages[document.pages.count - 1];
-    currentPage.graphics.drawString(
-      _applyDirection(line, direction),
-      bodyFont,
-      bounds: Rect.fromLTWH(0, y, pageSize.width, lineSpacing + 5),
-    );
-    y += lineSpacing;
+    final bytes = document.saveSync();
+    document.dispose();
+    await file.writeAsBytes(bytes);
+    return filePath;
+  } catch (e, stackTrace) {
+    debugPrint('PDF export failed: $e\n$stackTrace');
+    throw Exception('PDF generation failed: $e');
   }
-
-  final bytes = document.saveSync();
-  document.dispose();
-  await file.writeAsBytes(bytes);
-  return filePath;
 }
 
 /// Export as EPUB
