@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 
 /// MethodChannel interface for native high-performance image processing.
 class NativeImageProcessor {
-  static const _channel = MethodChannel('com.holkimanyus.manga/processor');
+  static const _channel = MethodChannel('com.holkimanyus.v2.manga/processor');
 
   /// Requests the native layer (Kotlin/Android) to perform inpainting
   /// using OpenCV for superior speed and quality.

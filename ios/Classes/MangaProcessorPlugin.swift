@@ -4,7 +4,7 @@ import OpenCV
 
 public class MangaProcessorPlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
-    let channel = FlutterMethodChannel(name: "com.holkimanyus.manga/processor", binaryMessenger: registrar.messenger())
+    let channel = FlutterMethodChannel(name: "com.holkimanyus.v2.manga/processor", binaryMessenger: registrar.messenger())
     let instance = MangaProcessorPlugin()
     registrar.addMethodCallDelegate(instance, channel: channel)
   }
