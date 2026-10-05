@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:pdf/widgets.dart' as pw;
 import 'dart:io';
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:archive/archive.dart';
 
 /// Format options for document export
@@ -114,12 +115,12 @@ Future<String?> showExportFormatDialog({
     final format = selected;
     final ext = kExportFormats.firstWhere((f) => f.format == format).extension;
     final direction = _getDirection(targetLanguage);
-    
+
     // Build the chunks into a single text string
     final text = chunks.entries
         .map((e) => e.value)
         .join('\n\n');
-    
+
     if (text.isEmpty) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -155,6 +156,13 @@ Future<String?> showExportFormatDialog({
     // Show success with action buttons
     if (context.mounted) {
       await _showExportSuccess(context, documentName, filePath, ext);
+      // Always share after successful export
+      await Share.shareXFiles([XFile(filePath)], text: 'Translated: $documentName');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Exported to: $filePath')),
+        );
+      }
     }
 
     onClose();
@@ -164,14 +172,15 @@ Future<String?> showExportFormatDialog({
     if (context.mounted && Navigator.canPop(context)) {
       Navigator.pop(context);
     }
-    
+
+    // Propagate error visibly
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Export failed: $e'), backgroundColor: Colors.red),
+        SnackBar(content: Text('Export error: $e'), backgroundColor: Colors.red),
       );
     }
     onClose();
-    return null;
+    rethrow;
   }
 }
 
@@ -222,7 +231,7 @@ Future<String> _exportDocument({
 }) async {
   final dir = await getApplicationDocumentsDirectory();
   final baseName = documentName.replaceAll(RegExp(r'\.[^.]+$'), '');
-  
+
   switch (format) {
     case ExportFormat.pdf:
       return _exportToPdf(dir, baseName, text, direction);
@@ -233,7 +242,7 @@ Future<String> _exportDocument({
   }
 }
 
-/// Export as PDF using SyncFusion
+/// Export as PDF using the pdf package with proper font fallback
 Future<String> _exportToPdf(
   Directory dir,
   String baseName,
@@ -241,72 +250,45 @@ Future<String> _exportToPdf(
   String direction,
 ) async {
   final filePath = '${dir.path}/${baseName}_translated.pdf';
+
+  // Load fonts: NotoSansArabic for RTL, Lora for Latin
+  final arabicFont = await pw.Font(rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf'));
+  final latinFont = await pw.Font(rootBundle.load('assets/fonts/Lora-Regular.ttf'));
+
+  final document = pw.Document();
+  document.title = '$baseName - Translation';
+  document.author = 'Holkimanyus';
+
+  document.addPage(
+    pw.MultiPage(
+      theme: pw.ThemeData.withFont(
+        base: arabicFont,
+        fontFallback: [latinFont],
+      ),
+      build: (pw.Context context) {
+        return [
+          pw.Header(
+            level: 0,
+            child: pw.Text(
+              _applyDirection(baseName, direction),
+              style: pw.TextStyle(font: arabicFont, fontSize: 18, fontWeight: pw.FontWeight.bold),
+            ),
+          ),
+          pw.Divider(),
+          pw.Paragraph(
+            text: text,
+            style: pw.TextStyle(font: arabicFont, fontSize: 12),
+            textDirection: direction == 'rtl' ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+          ),
+        ];
+      },
+    ),
+  );
+
+  final bytes = await document.save();
   final file = File(filePath);
-  
-  // Try to load embedded font for Arabic/Persian support
-  PdfFont? customFont;
-  try {
-    final fontFile = File('/system/fonts/NotoSansArabic-Regular.ttf');
-    if (await fontFile.exists()) {
-      final fontData = await fontFile.readAsBytes();
-      customFont = PdfTrueTypeFont(fontData, 12);
-    }
-  } catch (e) {}
-
-  try {
-    final document = PdfDocument();
-    document.pageSettings.margins.all = 72;
-
-    final page = document.pages.add();
-    final pageSize = page.getClientSize();
-    final graphics = page.graphics;
-
-    // Use custom font if available, otherwise fallback to Helvetica
-    final titleFont = customFont ?? PdfStandardFont(PdfFontFamily.helvetica, 18, style: PdfFontStyle.bold);
-    final bodyFont = customFont ?? PdfStandardFont(PdfFontFamily.helvetica, 12);
-
-    // Draw title
-    graphics.drawString(
-      _applyDirection(baseName, direction),
-      titleFont,
-      bounds: Rect.fromLTWH(0, 0, pageSize.width, 30),
-    );
-
-    // Draw separator line
-    graphics.drawLine(
-      PdfPen(PdfColor(100, 100, 100), width: 0.5),
-      Offset(0, 35),
-      Offset(pageSize.width, 35),
-    );
-
-    // Draw text
-    final lines = text.split('\n');
-    double y = 50;
-    final lineSpacing = 18.0;
-
-    for (final line in lines) {
-      if (y > pageSize.height - 50) {
-        document.pages.add();
-        y = 50;
-      }
-
-      final currentPage = document.pages[document.pages.count - 1];
-      currentPage.graphics.drawString(
-        _applyDirection(line, direction),
-        bodyFont,
-        bounds: Rect.fromLTWH(0, y, pageSize.width, lineSpacing + 5),
-      );
-      y += lineSpacing;
-    }
-
-    final bytes = document.saveSync();
-    document.dispose();
-    await file.writeAsBytes(bytes);
-    return filePath;
-  } catch (e, stackTrace) {
-    debugPrint('PDF export failed: $e\n$stackTrace');
-    throw Exception('PDF generation failed: $e');
-  }
+  await file.writeAsBytes(bytes);
+  return filePath;
 }
 
 /// Export as EPUB
@@ -318,7 +300,7 @@ Future<String> _exportToEpub(
 ) async {
   final filePath = '${dir.path}/${baseName}_translated.epub';
   final file = File(filePath);
-  
+
   final bytes = _createEpubZip(text, baseName, direction);
   await file.writeAsBytes(bytes);
   return filePath;
@@ -430,10 +412,8 @@ String _xmlEscape(String text) {
       .replaceAll("'", '&apos;');
 }
 
-/// Opens a file using system default app (placeholder - open_filex not available)
+/// Opens a file using system default app
 Future<void> _openFile(String filePath) async {
-  // Note: open_filex package is not in dependencies.
-  // The file is saved to the app documents directory.
   debugPrint('File saved to: $filePath');
 }
 

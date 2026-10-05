@@ -4,17 +4,17 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
-import 'package:syncfusion_flutter_pdf/pdf.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../entities/document_element.dart';
 import '../entities/document_content.dart';
 import '../../../translation/domain/entities/translation_job.dart';
 
 class LayoutExporter {
-  static final Map<double, PdfFont> _cachedPersianFonts = {};
-  static final Map<double, PdfFont> _cachedBoldFonts = {};
+  static final Map<String, pw.Font> _fontCache = {};
   static final RegExp _footnoteRegex = RegExp(
     r'\[FOOTNOTE:\s*(.*?)\s*-\s*(.*?)\]',
   );
@@ -29,317 +29,182 @@ class LayoutExporter {
     ).hasMatch(text);
   }
 
-  /// Selects appropriate font based on actual text content, not direction flag.
-  /// Returns Helvetica for Latin-only text, Noto Sans Arabic for RTL/CJK text.
-  static Future<PdfFont> _getFontForText(
-    String text,
-    double size, {
-    bool isBold = false,
-  }) async {
-    final hasRtl = _containsRtl(text);
-    if (!hasRtl) {
-      return PdfStandardFont(
-        PdfFontFamily.helvetica,
-        size,
-        style: isBold ? PdfFontStyle.bold : PdfFontStyle.regular,
-      );
+  /// Loads a font from assets, caching by asset path.
+  static Future<pw.Font> _loadFont(String assetPath) async {
+    if (_fontCache.containsKey(assetPath)) {
+      return _fontCache[assetPath]!;
     }
-
-    final cacheKey = size + (isBold ? 10000 : 0);
-    if (_cachedPersianFonts.containsKey(cacheKey)) {
-      return _cachedPersianFonts[cacheKey]!;
-    }
-
-    ByteData fontData;
-    try {
-      // Prioritize Arabic/Persian font for RTL glyphs
-      fontData = await rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf');
-    } catch (_) {
-      try {
-        fontData = await rootBundle.load('assets/fonts/Vazirmatn-Regular.ttf');
-      } catch (_) {
-        return PdfStandardFont(PdfFontFamily.helvetica, size);
-      }
-    }
-
-    final font = PdfTrueTypeFont(fontData.buffer.asUint8List(), size);
-    _cachedPersianFonts[cacheKey] = font;
+    final data = await rootBundle.load(assetPath);
+    final font = pw.Font(data);
+    _fontCache[assetPath] = font;
     return font;
   }
 
+  /// Exports a DocumentLayout to PDF using the pdf package with MultiPage.
+  /// Respects layout.defaultDirection for RTL/LTR layout.
+  /// Shares the resulting file via system share sheet.
   static Future<String> exportToPdf({
     required DocumentLayout layout,
     required String fileName,
     String direction = 'ltr',
     String? aiForeword,
+    bool share = true,
   }) async {
-    final document = PdfDocument();
-    document.pageSettings.margins.all = 36;
-
-    // Detect RTL from foreword content, not just the direction flag
-    final effectiveDirection = (aiForeword != null && _containsRtl(aiForeword))
-        ? 'rtl'
-        : direction;
+    // Respect layout.defaultDirection over passed direction
+    final effectiveDirection =
+        (layout.defaultDirection == 'rtl' ||
+            (aiForeword != null && _containsRtl(aiForeword)))
+            ? 'rtl'
+            : direction;
     final isRtl = effectiveDirection == 'rtl';
 
+    // Load fonts upfront — Arabic font for RTL text, Lora for Latin fallback
+    final arabicFont = await _loadFont('assets/fonts/NotoSansArabic-Regular.ttf');
+    final latinFont = await _loadFont('assets/fonts/Lora-Regular.ttf');
+
+    final document = pw.Document();
+    document.title = layout.title;
+    document.author = layout.author;
+
+    // Build all pages as widgets for MultiPage
+    final pages = <pw.Widget>[];
+
+    // Optional foreword page
     if (aiForeword != null && aiForeword.trim().isNotEmpty) {
-      await _renderForewordPage(document, aiForeword, isRtl);
+      pages.add(_buildForewordPage(aiForeword, isRtl, arabicFont, latinFont));
     }
 
+    // Content pages — one widget per page
     for (final page in layout.pages) {
-      final pdfPage = document.pages.add();
-      final graphics = pdfPage.graphics;
-      final pageWidth = pdfPage.getClientSize().width;
-      final pageHeight = pdfPage.getClientSize().height;
-      final margin = 36.0;
-
-      final pageFootnotes = <String>[];
-      for (final element in page.elements) {
-        if (element is TextBlock && element.text.isNotEmpty) {
-          final matches = _footnoteRegex.allMatches(element.text);
-          for (final match in matches) {
-            pageFootnotes.add('${match.group(1)}: ${match.group(2)}');
-          }
-        }
-      }
-
-      // Footnote font selected based on footnote content
-      String combinedFootnotes = pageFootnotes.join('\n');
-      final footnoteFont = await _getFontForText(combinedFootnotes.isEmpty ? '1. Note' : combinedFootnotes, 9.0);
-      double footnoteAreaHeight = pageFootnotes.isEmpty
-          ? 0
-          : (pageFootnotes.length * 15.0) + 15.0;
-      double maxMainTextY = pageHeight - margin - footnoteAreaHeight;
-      double currentY = margin;
-
-      for (final element in page.elements) {
-        if (element is TextBlock && element.text.trim().isNotEmpty) {
-          final isHeader = _markdownHeaderRegex.hasMatch(element.text);
-          final isBold = _markdownBoldRegex.hasMatch(element.text);
-
-          double renderSize = isHeader
-              ? element.fontSize * 1.5
-              : element.fontSize;
-          
-          // Strip markdown for display text
-          String displayText = element.text
-              .replaceAll(_markdownBoldRegex, r'$1')
-              .replaceAll(_markdownItalicRegex, r'$1')
-              .replaceAll(_markdownHeaderRegex, r'$1')
-              .trim();
-
-          // Font selected based on ACTUAL text content, not direction flag
-          final font = await _getFontForText(
-            displayText,
-            renderSize,
-            isBold: isBold,
-          );
-          final availableWidth = pageWidth - (margin * 2);
-
-          final lines = _wrapText(
-            displayText,
-            font,
-            renderSize,
-            availableWidth,
-          );
-          final lineHeight = renderSize * 1.4;
-
-          for (final line in lines) {
-            if (currentY + lineHeight > maxMainTextY) break;
-
-            double x = isRtl
-                ? (pageWidth - margin - font.measureString(line).width)
-                : margin;
-            if (!isRtl && element.x > margin) x = element.x;
-            x = x.clamp(margin, pageWidth - margin);
-
-            try {
-              graphics.drawString(
-                line,
-                font,
-                bounds: Rect.fromLTWH(x, currentY, availableWidth, lineHeight),
-                format: PdfStringFormat(
-                  alignment: isRtl
-                      ? PdfTextAlignment.right
-                      : PdfTextAlignment.left,
-                  textDirection: isRtl
-                      ? PdfTextDirection.rightToLeft
-                      : PdfTextDirection.leftToRight,
-                ),
-              );
-            } catch (_) {}
-            currentY += lineHeight;
-          }
-          currentY += 4;
-        } else if (element is ImageBlock) {
-          try {
-            final image = PdfBitmap(element.imageBytes);
-            final imgWidth = element.width
-                .clamp(50.0, pageWidth - margin * 2)
-                .toDouble();
-            final imgHeight = element.height
-                .clamp(50.0, maxMainTextY - currentY)
-                .toDouble();
-
-            if (currentY + imgHeight <= maxMainTextY) {
-              graphics.drawImage(
-                image,
-                Rect.fromLTWH(margin, currentY, imgWidth, imgHeight),
-              );
-              currentY += imgHeight + 8;
-            }
-          } catch (_) {}
-        }
-      }
-
-      if (pageFootnotes.isNotEmpty) {
-        double fnY = pageHeight - margin - footnoteAreaHeight + 5;
-
-        graphics.drawLine(
-          PdfPen(PdfColor(150, 150, 150), width: 1),
-          Offset(isRtl ? pageWidth - margin - 150 : margin, fnY),
-          Offset(isRtl ? pageWidth - margin : margin + 150, fnY),
-        );
-        fnY += 10;
-
-        for (int i = 0; i < pageFootnotes.length; i++) {
-          try {
-            graphics.drawString(
-              '${i + 1}. ${pageFootnotes[i]}',
-              footnoteFont,
-              bounds: Rect.fromLTWH(margin, fnY, pageWidth - (margin * 2), 15),
-              format: PdfStringFormat(
-                alignment: isRtl
-                    ? PdfTextAlignment.right
-                    : PdfTextAlignment.left,
-                textDirection: isRtl
-                    ? PdfTextDirection.rightToLeft
-                    : PdfTextDirection.leftToRight,
-              ),
-            );
-          } catch (_) {}
-          fnY += 15;
-        }
-      }
+      pages.add(_buildContentPage(page, isRtl, arabicFont, latinFont));
     }
 
+    // Add all content via MultiPage for automatic pagination
+    document.addMultiPage(pages);
+
+    final bytes = await document.save();
     final dir = await getApplicationDocumentsDirectory();
-    final file = File('${dir.path}/$fileName');
-    await file.writeAsBytes(document.saveSync());
-    document.dispose();
-    return file.path;
+    final filePath = '${dir.path}/$fileName';
+    final file = File(filePath);
+    await file.writeAsBytes(bytes);
+
+    if (share) {
+      await Share.shareXFiles([XFile(filePath)],
+          subject: fileName, text: 'Translated: ${layout.title}');
+    }
+
+    return filePath;
   }
 
-  static Future<void> _renderForewordPage(
-    PdfDocument document,
+  /// Builds a foreword page widget.
+  static pw.Widget _buildForewordPage(
     String foreword,
     bool isRtl,
-  ) async {
-    final pdfPage = document.pages.add();
-    final graphics = pdfPage.graphics;
-    final pageWidth = pdfPage.getClientSize().width;
-    final margin = 36.0;
-
-    // Font selection based on actual content, not assumed direction
-    final titleText = isRtl ? "پیشگفتار" : "Foreword";
-    final titleFont = await _getFontForText(titleText, 20.0);
-    final bodyFont = await _getFontForText(foreword, 12.0);
-
-    graphics.drawString(
-      titleText,
-      titleFont,
-      bounds: Rect.fromLTWH(margin, margin, pageWidth - (margin * 2), 30),
-      format: PdfStringFormat(alignment: PdfTextAlignment.center),
-    );
-
-    graphics.drawString(
-      foreword,
-      bodyFont,
-      bounds: Rect.fromLTWH(
-        margin,
-        margin + 40,
-        pageWidth - (margin * 2),
-        pdfPage.getClientSize().height - margin - 40,
-      ),
-      format: PdfStringFormat(
-        alignment: isRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
-        textDirection: isRtl
-            ? PdfTextDirection.rightToLeft
-            : PdfTextDirection.leftToRight,
-      ),
-    );
-  }
-
-  static List<String> _wrapText(
-    String text,
-    PdfFont font,
-    double fontSize,
-    double maxWidth,
+    pw.Font arabicFont,
+    pw.Font latinFont,
   ) {
-    final words = text.split(' ');
-    final lines = <String>[];
-    var currentLine = '';
-
-    for (final word in words) {
-      final testLine = currentLine.isEmpty ? word : '$currentLine $word';
-      if (font.measureString(testLine).width > maxWidth &&
-          currentLine.isNotEmpty) {
-        lines.add(currentLine);
-        currentLine = word;
-      } else {
-        currentLine = testLine;
-      }
-    }
-    if (currentLine.isNotEmpty) lines.add(currentLine);
-    return lines.isEmpty ? [''] : lines;
-  }
-
-  static String _xmlEscape(String text) {
-    return text
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&apos;');
-  }
-
-  /// Extracts text from a DocumentLayout as Markdown.
-  static String toMarkdown(DocumentLayout layout) {
-    final buffer = StringBuffer();
-    if (layout.title.isNotEmpty) {
-      buffer.writeln('# ${layout.title}');
-      buffer.writeln();
-    }
-    for (final page in layout.pages) {
-      for (final element in page.elements) {
-        if (element is TextBlock && element.text.isNotEmpty) {
-          buffer.writeln(element.text);
-          buffer.writeln();
-        }
-      }
-    }
-    return buffer.toString();
-  }
-
-  /// Extracts text from a DocumentLayout as HTML.
-  static String toHtml(DocumentLayout layout) {
-    final buffer = StringBuffer();
-    buffer.writeln('<!DOCTYPE html>');
-    buffer.writeln(
-      '<html><head><meta charset="UTF-8"><title>${layout.title}</title></head><body>',
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.Center(
+          child: pw.Text(
+            isRtl ? 'پیشگفتار' : 'Foreword',
+            style: pw.TextStyle(
+              font: arabicFont,
+              fontSize: 20,
+              fontWeight: pw.FontWeight.bold,
+            ),
+          ),
+        ),
+        pw.SizedBox(height: 20),
+        pw.Expanded(
+          child: pw.Text(
+            foreword,
+            style: pw.TextStyle(
+              font: arabicFont,
+              fontSize: 12,
+            ),
+            textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left,
+          ),
+        ),
+      ],
     );
-    if (layout.title.isNotEmpty) {
-      buffer.writeln('<h1>${layout.title}</h1>');
-    }
-    for (final page in layout.pages) {
-      for (final element in page.elements) {
-        if (element is TextBlock && element.text.isNotEmpty) {
-          buffer.writeln('<p>${element.text}</p>');
+  }
+
+  /// Builds a content page widget with proper pagination.
+  static pw.Widget _buildContentPage(
+    PageLayout page,
+    bool isRtl,
+    pw.Font arabicFont,
+    pw.Font latinFont,
+  ) {
+    final widgets = <pw.Widget>[];
+
+    for (final element in page.elements) {
+      if (element is TextBlock && element.text.trim().isNotEmpty) {
+        // Check for footnotes and separate them
+        final footnoteParts = <String>[];
+        for (final match in _footnoteRegex.allMatches(element.text)) {
+          footnoteParts.add('${match.group(1)}: ${match.group(2)}');
         }
+
+        // Remove footnote markers from main text
+        final displayText = _footnoteRegex.replaceAll(
+          element.text,
+          '',
+        ).replaceAll(_markdownBoldRegex, r'$1')
+           .replaceAll(_markdownItalicRegex, r'$1')
+           .trim();
+
+        if (displayText.isEmpty) continue;
+
+        final isHeader = _markdownHeaderRegex.hasMatch(displayText);
+        final isBold = _markdownBoldRegex.hasMatch(element.text);
+
+        widgets.add(
+          pw.Paragraph(
+            text: displayText,
+            style: pw.TextStyle(
+              font: arabicFont,
+              fontSize: isHeader
+                  ? element.fontSize * 1.5
+                  : element.fontSize,
+              fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
+            ),
+            textDirection: isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+          ),
+        );
+
+        // Add footnotes after the paragraph
+        for (final footnote in footnoteParts) {
+          widgets.add(
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(left: 16, bottom: 4),
+              child: pw.Text(
+                footnote,
+                style: pw.TextStyle(font: arabicFont, fontSize: 9),
+              ),
+            ),
+          );
+        }
+      } else if (element is ImageBlock && element.imageBytes.isNotEmpty) {
+        widgets.add(
+          pw.Container(
+            margin: const pw.EdgeInsets.only(bottom: 8),
+            child: pw.Image(
+              pw.MemoryImage(element.imageBytes),
+            ),
+          ),
+        );
       }
     }
-    buffer.writeln('</body></html>');
-    return buffer.toString();
+
+    return pw.Column(
+      crossAxisAlignment: isRtl
+          ? pw.CrossAxisAlignment.end
+          : pw.CrossAxisAlignment.start,
+      children: widgets,
+    );
   }
 
   /// Shares a file using the share_plus package.
@@ -502,5 +367,53 @@ class LayoutExporter {
     final file = File('${dir.path}/$fileName.json');
     await file.writeAsString(jsonEncode(data));
     return file.path;
+  }
+
+  /// Extracts text from a DocumentLayout as Markdown.
+  static String toMarkdown(DocumentLayout layout) {
+    final buffer = StringBuffer();
+    if (layout.title.isNotEmpty) {
+      buffer.writeln('# ${layout.title}');
+      buffer.writeln();
+    }
+    for (final page in layout.pages) {
+      for (final element in page.elements) {
+        if (element is TextBlock && element.text.isNotEmpty) {
+          buffer.writeln(element.text);
+          buffer.writeln();
+        }
+      }
+    }
+    return buffer.toString();
+  }
+
+  /// Extracts text from a DocumentLayout as HTML.
+  static String toHtml(DocumentLayout layout) {
+    final buffer = StringBuffer();
+    buffer.writeln('<!DOCTYPE html>');
+    buffer.writeln(
+      '<html><head><meta charset="UTF-8"><title>${layout.title}</title></head><body>',
+    );
+    if (layout.title.isNotEmpty) {
+      buffer.writeln('<h1>${layout.title}</h1>');
+    }
+    for (final page in layout.pages) {
+      for (final element in page.elements) {
+        if (element is TextBlock && element.text.isNotEmpty) {
+          buffer.writeln('<p>${element.text}</p>');
+        }
+      }
+    }
+    buffer.writeln('</body></html>');
+    return buffer.toString();
+  }
+
+  static String _xmlEscape(String text) {
+    return text
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&apos;');
   }
 }
