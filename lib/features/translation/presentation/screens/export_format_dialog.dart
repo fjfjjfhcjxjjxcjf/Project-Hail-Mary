@@ -252,8 +252,10 @@ Future<String> _exportToPdf(
   final filePath = '${dir.path}/${baseName}_translated.pdf';
 
   // Load fonts: NotoSansArabic for RTL, Lora for Latin
-  final arabicFont = await pw.Font.ttf(rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf'));
-  final latinFont = await pw.Font.ttf(rootBundle.load('assets/fonts/Lora-Regular.ttf'));
+  final arabicFontData = await rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf');
+  final latinFontData = await rootBundle.load('assets/fonts/Lora-Regular.ttf');
+  final arabicFont = pw.Font.ttf(arabicFontData);
+  final latinFont = pw.Font.ttf(latinFontData);
 
   final document = pw.Document(
     title: '$baseName - Translation',

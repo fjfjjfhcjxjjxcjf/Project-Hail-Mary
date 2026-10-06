@@ -35,7 +35,7 @@ class LayoutExporter {
       return _fontCache[assetPath]!;
     }
     final data = await rootBundle.load(assetPath);
-    // Correct API: pw.Font.ttf() takes ByteData directly
+    // Correct API: pw.Font.ttf() takes ByteData (await the future first)
     final font = pw.Font.ttf(data);
     _fontCache[assetPath] = font;
     return font;
