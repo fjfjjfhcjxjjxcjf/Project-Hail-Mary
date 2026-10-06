@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:developer' as dev;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -15,6 +16,15 @@ import '../../../translation/domain/entities/translation_job.dart';
 
 class LayoutExporter {
   static final Map<String, pw.Font> _fontCache = {};
+  static final Map<String, String> _langToFont = {
+    'fa': 'assets/fonts/NotoSansArabic-Regular.ttf',
+    'ar': 'assets/fonts/NotoSansArabic-Regular.ttf',
+    'he': 'assets/fonts/NotoSansHebrew.ttf',
+    'ur': 'assets/fonts/NotoSansArabic-Regular.ttf',
+    'ja': 'assets/fonts/NotoSansJP.ttf',
+    'ko': 'assets/fonts/NotoSansKR.ttf',
+    'zh': 'assets/fonts/NotoSansSC.ttf',
+  };
   static final RegExp _footnoteRegex = RegExp(
     r'\[FOOTNOTE:\s*(.*?)\s*-\s*(.*?)\]',
   );
@@ -29,16 +39,100 @@ class LayoutExporter {
     ).hasMatch(text);
   }
 
+  /// Returns the font asset path for a given language code.
+  static String _fontPathForLanguage(String languageCode) {
+    final lower = languageCode.toLowerCase();
+    if (_langToFont.containsKey(lower)) {
+      return _langToFont[lower]!;
+    }
+    // Check if any stored key contains this language
+    for (final entry in _langToFont.entries) {
+      if (entry.key.contains(lower) || lower.contains(entry.key)) {
+        return entry.value;
+      }
+    }
+    return 'assets/fonts/Lora-Regular.ttf';
+  }
+
   /// Loads a font from assets, caching by asset path.
   static Future<pw.Font> _loadFont(String assetPath) async {
     if (_fontCache.containsKey(assetPath)) {
       return _fontCache[assetPath]!;
     }
-    final data = await rootBundle.load(assetPath);
-    // Correct API: pw.Font.ttf() takes ByteData (await the future first)
-    final font = pw.Font.ttf(data);
-    _fontCache[assetPath] = font;
-    return font;
+    try {
+      final data = await rootBundle.load(assetPath);
+      final font = pw.Font.ttf(data);
+      _fontCache[assetPath] = font;
+      return font;
+    } catch (e, st) {
+      dev.log('Failed to load font $assetPath: $e\n$st', level: 900);
+      // Fallback to Lora for Latin glyphs
+      final fallbackPath = 'assets/fonts/Lora-Regular.ttf';
+      if (assetPath == fallbackPath) rethrow;
+      return _loadFont(fallbackPath);
+    }
+  }
+
+  /// Resolves appropriate fonts based on layout content and language.
+  /// Returns (primaryFont, latinFallbackFont).
+  static Future<(pw.Font primary, pw.Font fallback)> _resolveFonts(
+    DocumentLayout layout,
+    String? aiForeword,
+  ) async {
+    // Determine the dominant language from layout or foreword
+    String primaryLang = 'en';
+    if (layout.defaultDirection == 'rtl') {
+      primaryLang = 'fa';
+    }
+    if (aiForeword != null && _containsRtl(aiForeword)) {
+      primaryLang = 'fa';
+    }
+    // Check first few text blocks for language hint
+    for (final block in layout.allTextBlocks.take(5)) {
+      if (block.language.isNotEmpty &&
+          _langToFont.containsKey(block.language.toLowerCase())) {
+        primaryLang = block.language.toLowerCase();
+        break;
+      }
+    }
+
+    final fontAsset = _fontPathForLanguage(primaryLang);
+    final primaryFont = await _loadFont(fontAsset);
+    final latinFont = await _loadFont('assets/fonts/Lora-Regular.ttf');
+    return (primaryFont, latinFont);
+  }
+
+  /// Paragraph-style merge: groups consecutive TextBlock elements that share
+  /// identical font size and boldness into one combined string.
+  static List<_ParaGroup> _mergeParagraphs(List<DocumentElement> elements) {
+    final result = <_ParaGroup>[];
+    String? lastKey;
+    StringBuffer? buf;
+    double? lastSize;
+    bool? lastBold;
+
+    for (final element in elements) {
+      if (element is! TextBlock || element.text.trim().isEmpty) continue;
+
+      final isBold = _markdownBoldRegex.hasMatch(element.text);
+      final key = '${element.fontSize}_${isBold}';
+
+      if (lastKey != key || lastSize != element.fontSize || lastBold != isBold) {
+        if (buf != null) {
+          result.add(_ParaGroup(lastKey!, buf.toString()));
+        }
+        lastKey = key;
+        lastSize = element.fontSize;
+        lastBold = isBold;
+        buf = StringBuffer(element.text);
+      } else {
+        buf!.write('\n${element.text}');
+      }
+    }
+    if (buf != null) {
+      result.add(_ParaGroup(lastKey!, buf.toString()));
+    }
+    return result;
   }
 
   /// Exports a DocumentLayout to PDF using the pdf package with MultiPage.
@@ -60,8 +154,7 @@ class LayoutExporter {
     final isRtl = effectiveDirection == 'rtl';
 
     // Load fonts upfront — Arabic font for RTL text, Lora for Latin fallback
-    final arabicFont = await _loadFont('assets/fonts/NotoSansArabic-Regular.ttf');
-    final latinFont = await _loadFont('assets/fonts/Lora-Regular.ttf');
+    final (arabicFont, latinFont) = await _resolveFonts(layout, aiForeword);
 
     // Build all pages as widgets for MultiPage
     final pages = <pw.Widget>[];
@@ -71,12 +164,12 @@ class LayoutExporter {
       pages.add(_buildForewordPage(aiForeword, isRtl, arabicFont, latinFont));
     }
 
-    // Content pages — one widget per page
+    // Content pages — merge paragraphs per page
     for (final page in layout.pages) {
       pages.add(_buildContentPage(page, isRtl, arabicFont, latinFont));
     }
 
-    // Create document with metadata and add MultiPage
+    // Create document with metadata
     final document = pw.Document(
       title: layout.title,
       author: layout.author,
@@ -93,7 +186,9 @@ class LayoutExporter {
     );
 
     final bytes = await document.save();
-    final dir = await getApplicationDocumentsDirectory();
+
+    // Write to temporary directory for reliable sharing on Android
+    final dir = await getTemporaryDirectory();
     final filePath = '${dir.path}/$fileName';
     final file = File(filePath);
     await file.writeAsBytes(bytes);
@@ -150,60 +245,60 @@ class LayoutExporter {
   ) {
     final widgets = <pw.Widget>[];
 
-    for (final element in page.elements) {
-      if (element is TextBlock && element.text.trim().isNotEmpty) {
-        // Check for footnotes and separate them
-        final footnoteParts = <String>[];
-        for (final match in _footnoteRegex.allMatches(element.text)) {
-          footnoteParts.add('${match.group(1)}: ${match.group(2)}');
-        }
+    // Group consecutive text blocks with matching styles into paragraphs
+    final paraGroups = _mergeParagraphs(page.elements);
 
-        // Remove footnote markers from main text using string replacement
-        String displayText = element.text;
-        for (final match in _footnoteRegex.allMatches(element.text)) {
-          displayText = displayText.replaceRange(
-            match.start,
-            match.end,
-            '',
-          );
-        }
-        displayText = displayText
-            .replaceAll(_markdownBoldRegex, r'$1')
-            .replaceAll(_markdownItalicRegex, r'$1')
-            .trim();
+    for (final group in paraGroups) {
+      final rawText = group.text;
 
-        if (displayText.isEmpty) continue;
+      // Strip footnote markers from main text
+      String displayText = rawText;
+      for (final match in _footnoteRegex.allMatches(rawText)) {
+        displayText = displayText.replaceRange(match.start, match.end, '');
+      }
+      displayText = displayText
+          .replaceAll(_markdownBoldRegex, r'$1')
+          .replaceAll(_markdownItalicRegex, r'$1')
+          .trim();
 
-        final isHeader = _markdownHeaderRegex.hasMatch(displayText);
-        final isBold = _markdownBoldRegex.hasMatch(element.text);
+      if (displayText.isEmpty) continue;
 
+      // Parse the style key
+      final parts = group.key.split('_');
+      final fontSize = double.tryParse(parts[0] ?? '12') ?? 12.0;
+      final isBold = parts.length > 1 && parts[1] == 'true';
+      final isHeader = _markdownHeaderRegex.hasMatch(displayText);
+      final effectiveSize = isHeader ? fontSize * 1.5 : fontSize;
+
+      widgets.add(
+        pw.Paragraph(
+          text: displayText,
+          style: pw.TextStyle(
+            font: arabicFont,
+            fontSize: effectiveSize,
+            fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
+          ),
+          textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left,
+        ),
+      );
+
+      // Extract and render footnotes separately
+      for (final match in _footnoteRegex.allMatches(rawText)) {
         widgets.add(
-          pw.Paragraph(
-            text: displayText,
-            style: pw.TextStyle(
-              font: arabicFont,
-              fontSize: isHeader
-                  ? element.fontSize * 1.5
-                  : element.fontSize,
-              fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(left: 16, bottom: 4),
+            child: pw.Text(
+              '${match.group(1)}: ${match.group(2)}',
+              style: pw.TextStyle(font: arabicFont, fontSize: 9),
             ),
-            // Correct: textDirection is a property of Paragraph, not a named parameter
           ),
         );
+      }
+    }
 
-        // Add footnotes after the paragraph
-        for (final footnote in footnoteParts) {
-          widgets.add(
-            pw.Padding(
-              padding: const pw.EdgeInsets.only(left: 16, bottom: 4),
-              child: pw.Text(
-                footnote,
-                style: pw.TextStyle(font: arabicFont, fontSize: 9),
-              ),
-            ),
-          );
-        }
-      } else if (element is ImageBlock && element.imageBytes.isNotEmpty) {
+    // Render image blocks
+    for (final element in page.elements) {
+      if (element is ImageBlock && element.imageBytes.isNotEmpty) {
         widgets.add(
           pw.Container(
             margin: const pw.EdgeInsets.only(bottom: 8),
@@ -234,9 +329,8 @@ class LayoutExporter {
     required String fileName,
     String direction = 'ltr',
   }) async {
-    // Placeholder: return HTML as fallback
     final html = toHtml(layout);
-    final dir = await getApplicationDocumentsDirectory();
+    final dir = await getTemporaryDirectory();
     final file = File('${dir.path}/$fileName');
     await file.writeAsString(html);
     return file.path;
@@ -290,7 +384,7 @@ class LayoutExporter {
     archive.add(ArchiveFile('OEBPS/toc.ncx', utf8.encode(ncxContent).length, utf8.encode(ncxContent)));
 
     final bytes = ZipEncoder().encode(archive)!;
-    final dir = await getApplicationDocumentsDirectory();
+    final dir = await getTemporaryDirectory();
     final file = File('${dir.path}/$fileName');
     await file.writeAsBytes(bytes);
     return file.path;
@@ -379,7 +473,7 @@ class LayoutExporter {
           )
           .toList(),
     };
-    final dir = await getApplicationDocumentsDirectory();
+    final dir = await getTemporaryDirectory();
     final file = File('${dir.path}/$fileName.json');
     await file.writeAsString(jsonEncode(data));
     return file.path;
@@ -432,4 +526,11 @@ class LayoutExporter {
         .replaceAll('"', '&quot;')
         .replaceAll("'", '&apos;');
   }
+}
+
+/// Helper class for grouped paragraph data.
+class _ParaGroup {
+  final String key;
+  final String text;
+  const _ParaGroup(this.key, this.text);
 }

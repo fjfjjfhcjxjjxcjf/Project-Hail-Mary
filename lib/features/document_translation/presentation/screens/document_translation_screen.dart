@@ -736,7 +736,7 @@ class _DocumentTranslationScreenState
   void _showExportDialog() {
     if (_translatedLayout == null) return;
     String fmt = 'pdf';
-    String dir = 'ltr';
+    String dir = _translatedLayout?.defaultDirection ?? 'ltr';
     final name = (_importedFileName ?? 'document').replaceAll(
       RegExp(r'\.[^.]+$'),
       '',
@@ -841,6 +841,7 @@ class _DocumentTranslationScreenState
   }
 
   Future<String> _exportFile(String fmt, String dir, String name) async {
+    final tempDir = await getTemporaryDirectory();
     switch (fmt) {
       case 'pdf':
         return LayoutExporter.exportToPdf(
@@ -864,18 +865,22 @@ class _DocumentTranslationScreenState
           fileName: '${name}_translated',
         );
       case 'html':
-        return LayoutExporter.toHtml(_translatedLayout!);
+        final htmlContent = LayoutExporter.toHtml(_translatedLayout!);
+        final htmlFile = File('${tempDir.path}/${name}_translated.html');
+        await htmlFile.writeAsString(htmlContent);
+        return htmlFile.path;
       case 'md':
-        return LayoutExporter.toMarkdown(_translatedLayout!);
+        final mdContent = LayoutExporter.toMarkdown(_translatedLayout!);
+        final mdFile = File('${tempDir.path}/${name}_translated.md');
+        await mdFile.writeAsString(mdContent);
+        return mdFile.path;
       case 'txt':
         final text = _translatedLayout!.pages
             .expand((p) => p.elements)
             .whereType<TextBlock>()
             .map((e) => e.text)
             .join('\n\n');
-        final file = File(
-          '${(await getApplicationDocumentsDirectory()).path}/$name-translated.txt',
-        );
+        final file = File('${tempDir.path}/$name-translated.txt');
         await file.writeAsString(dir == 'rtl' ? '\u200F$text' : text);
         return file.path;
       default:
