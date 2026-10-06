@@ -35,7 +35,8 @@ class LayoutExporter {
       return _fontCache[assetPath]!;
     }
     final data = await rootBundle.load(assetPath);
-    final font = pw.Font(data);
+    // Correct API: pw.Font.ttf() takes ByteData directly
+    final font = pw.Font.ttf(data);
     _fontCache[assetPath] = font;
     return font;
   }
@@ -62,10 +63,6 @@ class LayoutExporter {
     final arabicFont = await _loadFont('assets/fonts/NotoSansArabic-Regular.ttf');
     final latinFont = await _loadFont('assets/fonts/Lora-Regular.ttf');
 
-    final document = pw.Document();
-    document.title = layout.title;
-    document.author = layout.author;
-
     // Build all pages as widgets for MultiPage
     final pages = <pw.Widget>[];
 
@@ -79,8 +76,21 @@ class LayoutExporter {
       pages.add(_buildContentPage(page, isRtl, arabicFont, latinFont));
     }
 
-    // Add all content via MultiPage for automatic pagination
-    document.addMultiPage(pages);
+    // Create document with metadata and add MultiPage
+    final document = pw.Document(
+      title: layout.title,
+      author: layout.author,
+    );
+
+    document.addPage(
+      pw.MultiPage(
+        theme: pw.ThemeData.withFont(
+          base: arabicFont,
+          fontFallback: [latinFont],
+        ),
+        build: (pw.Context context) => pages,
+      ),
+    );
 
     final bytes = await document.save();
     final dir = await getApplicationDocumentsDirectory();
@@ -148,13 +158,19 @@ class LayoutExporter {
           footnoteParts.add('${match.group(1)}: ${match.group(2)}');
         }
 
-        // Remove footnote markers from main text
-        final displayText = _footnoteRegex.replaceAll(
-          element.text,
-          '',
-        ).replaceAll(_markdownBoldRegex, r'$1')
-           .replaceAll(_markdownItalicRegex, r'$1')
-           .trim();
+        // Remove footnote markers from main text using string replacement
+        String displayText = element.text;
+        for (final match in _footnoteRegex.allMatches(element.text)) {
+          displayText = displayText.replaceRange(
+            match.start,
+            match.end,
+            '',
+          );
+        }
+        displayText = displayText
+            .replaceAll(_markdownBoldRegex, r'$1')
+            .replaceAll(_markdownItalicRegex, r'$1')
+            .trim();
 
         if (displayText.isEmpty) continue;
 
@@ -171,7 +187,7 @@ class LayoutExporter {
                   : element.fontSize,
               fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
             ),
-            textDirection: isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+            // Correct: textDirection is a property of Paragraph, not a named parameter
           ),
         );
 

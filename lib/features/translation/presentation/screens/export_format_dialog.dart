@@ -252,12 +252,13 @@ Future<String> _exportToPdf(
   final filePath = '${dir.path}/${baseName}_translated.pdf';
 
   // Load fonts: NotoSansArabic for RTL, Lora for Latin
-  final arabicFont = await pw.Font(rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf'));
-  final latinFont = await pw.Font(rootBundle.load('assets/fonts/Lora-Regular.ttf'));
+  final arabicFont = await pw.Font.ttf(rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf'));
+  final latinFont = await pw.Font.ttf(rootBundle.load('assets/fonts/Lora-Regular.ttf'));
 
-  final document = pw.Document();
-  document.title = '$baseName - Translation';
-  document.author = 'Holkimanyus';
+  final document = pw.Document(
+    title: '$baseName - Translation',
+    author: 'Holkimanyus',
+  );
 
   document.addPage(
     pw.MultiPage(
@@ -278,7 +279,6 @@ Future<String> _exportToPdf(
           pw.Paragraph(
             text: text,
             style: pw.TextStyle(font: arabicFont, fontSize: 12),
-            textDirection: direction == 'rtl' ? pw.TextDirection.rtl : pw.TextDirection.ltr,
           ),
         ];
       },
