@@ -734,7 +734,13 @@ class _DocumentTranslationScreenState
   }
 
   void _showExportDialog() {
+    // Immediate visible feedback that the tap event fired
     debugPrint('EXPORT BUTTON TAPPED: starting export flow');
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Export started...')),
+      );
+    }
     if (_translatedLayout == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
