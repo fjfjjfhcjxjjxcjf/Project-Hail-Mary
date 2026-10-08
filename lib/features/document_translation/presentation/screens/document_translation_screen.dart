@@ -734,7 +734,19 @@ class _DocumentTranslationScreenState
   }
 
   void _showExportDialog() {
-    if (_translatedLayout == null) return;
+    debugPrint('EXPORT BUTTON TAPPED: starting export flow');
+    if (_translatedLayout == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cannot export: Translated layout is null!'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+      debugPrint('_translatedLayout is null — export aborted');
+      return;
+    }
     String fmt = 'pdf';
     String dir = _translatedLayout?.defaultDirection ?? 'ltr';
     final name = (_importedFileName ?? 'document').replaceAll(
