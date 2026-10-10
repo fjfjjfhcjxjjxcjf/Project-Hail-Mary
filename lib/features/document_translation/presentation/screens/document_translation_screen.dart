@@ -900,7 +900,7 @@ class _DocumentTranslationScreenState
                   ? null
                   : () async {
                       Navigator.pop(ctx);
-                      await _doExport(fmt, dir, name, share: false);
+                      await _doExport(fmt, dir, name, false);
                     },
               icon: const Icon(Icons.save_alt),
               label: const Text('Save'),
@@ -910,7 +910,7 @@ class _DocumentTranslationScreenState
                   ? null
                   : () async {
                       Navigator.pop(ctx);
-                      await _doExport(fmt, dir, name, share: true);
+                      await _doExport(fmt, dir, name, true);
                     },
               icon: const Icon(Icons.share),
               label: const Text('Share'),
@@ -1014,7 +1014,7 @@ class _DocumentTranslationScreenState
       // Documents, or any other writable folder.
       final path = await FilePicker.platform.saveFile(
         dialogTitle: 'Save ${fileExtension.toUpperCase()}',
-        name: fileName,
+        fileName: fileName,
         bytes: bytes,
         type: FileType.custom,
         allowedExtensions: [fileExtension],

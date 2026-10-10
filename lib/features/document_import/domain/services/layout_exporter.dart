@@ -400,12 +400,13 @@ class LayoutExporter {
   <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
   <Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-package.extended-properties+xml"/>
 </types>''';
-    archive.add(ArchiveFile(
+    final contentTypesFile = ArchiveFile(
       '[Content_Types].xml',
       utf8.encode(contentTypes).length,
       utf8.encode(contentTypes),
-      compress: false,
-    ));
+    );
+    contentTypesFile.compress = false;
+    archive.add(contentTypesFile);
 
     // _rels/.rels
     const relsXml = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -568,7 +569,9 @@ class LayoutExporter {
     final archive = Archive();
 
     // mimetype must be first entry, stored uncompressed
-    archive.add(ArchiveFile('mimetype', 20, 'application/epub+zip'.codeUnits));
+    final mimetypeFile = ArchiveFile('mimetype', 20, 'application/epub+zip'.codeUnits);
+    mimetypeFile.compress = false;
+    archive.add(mimetypeFile);
 
     // META-INF/container.xml
     const containerXml = '''<?xml version="1.0" encoding="UTF-8"?>
