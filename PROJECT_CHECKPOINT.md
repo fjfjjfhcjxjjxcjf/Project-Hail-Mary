@@ -1,6 +1,70 @@
 # PROJECT_CHECKPOINT.md — Project Hail Mary (DocLingo)
 
-## Current Status: ✅ CI FULLY PASSING - All Tests Green!
+## Status: Export Action Fix Applied (2026-10-09)
+### Flutter SDK: NOT available in current Termux/Android environment — cannot run `flutter analyze` or `flutter test`
+### Last Commit: f3ad5c8
+### Summary: Added visible export action to Results tab + export test coverage
+
+---
+
+## Recent Work (2026-10-09)
+
+### Issue: Missing Export Action in Document Translation Results ✅ FIXED
+**Root Cause:** The Result tab (`_buildResultTab` in `document_translation_screen.dart`) showed translated pages but had no prominent export button. Export was only accessible via a small AppBar IconButton (easy to miss) and a button on the Translate tab (not visible when auto-navigated to Result).
+
+**Additional bugs found and fixed:**
+1. `_exportFile` called `LayoutExporter.exportToPdf()` without `share` parameter (always shared)
+2. No `_exporting` state — duplicate export clicks possible
+3. No loading indicator during export
+4. `_showExportDialog` had `debugPrint` logging and premature SnackBar
+5. Share button had double-share (both inside `exportToPdf` AND `shareFile`)
+
+**Changes:**
+1. `lib/features/document_translation/presentation/screens/document_translation_screen.dart`:
+   - Added `_exporting` state flag
+   - Added `_buildExportButton()` — prominent "Export Translation" ElevatedButton on Result tab
+   - Rewrote `_showExportDialog()` — removed debugPrint, added loading spinner, disabled actions during export, fixed Save/Share with `share` parameter
+   - Added `_doExport()` method — sets `_exporting`, validates file exists/non-empty, shows success/error SnackBar, handles non-PDF sharing
+   - Updated `_exportFile()` to accept `share` parameter, passes to `exportToPdf`
+   - Disabled AppBar IconButton during export (shows hourglass icon)
+   - Disabled "Export & Save PDF" OutlinedButton in Translate tab during export (shows spinner)
+
+2. `test/features/document_translation/export_test.dart` (NEW):
+   - Tests `LayoutExporter.exportToPdf` generates valid, non-empty PDF
+   - Tests RTL (Arabic/Persian) PDF export
+   - Tests empty layout PDF export
+   - Tests `share: false` parameter is supported
+   - Tests `exportToJson` preserves translated text
+   - Tests `DocumentLayout` data model (page order, text preservation, orig field)
+   - Tests `toHtml` and `toMarkdown` output
+
+### Limitation
+Cannot run `flutter analyze` or `flutter test` in this environment (no Flutter SDK). Tests are syntactically valid and structurally correct; await CI for validation.
+
+---
+
+## 2026-10-09 — FilePicker saveFile Path Validation Fix
+
+### Bug Confirmed via source inspection
+FilePicker 8.3.7 `saveFile` on Android writes bytes to the user-chosen SAF URI,
+but returns a **synthetic Downloads path** (`Environment.getExternalStoragePublicDirectory(DIRECTORY_DOWNLOADS) + "/" + fileName`),
+not the actual save location. This is verified in `FilePickerDelegate.java` lines 80-81.
+
+### Effect
+When the user saves to Documents, Drive, or any non-Downloads folder:
+1. The file IS written correctly to the SAF URI (OutputStream write succeeds)
+2. `saveFile` returns a Downloads-constructed path
+3. `File(path).existsSync()` checks the Downloads path → returns `false`
+4. `_doExport` throws "Export produced an empty or missing file"
+5. User sees "Export failed" SnackBar despite the file being saved
+
+### Fix Applied
+- Removed `File.existsSync()` / `file.length()` post-save validation (invalid for SAF return path)
+- Added pre-save `bytes.isNotEmpty` validation (validates before user is prompted)
+- Removed `dart:io` import (no longer needed — `File` was only used for the buggy check)
+- A non-null return from `saveFile` is treated as success (matches `community_catalog_screen.dart` pattern)
+- Added test group "Export byte generation (pre-save validation)" documenting the contract
+- **Share fix:** Changed `LayoutExporter.shareFile` to accept `Uint8List bytes` instead of `String path`, using `XFile.fromData(bytes, name: fileName, mimeType: ...)` — avoids reading from the synthetic Downloads path returned by `saveFile`. Added `_mimeTypeForExtension` helper for PDF/DOCX/EPUB/JSON/HTML/MD/TXT.
 ### Date: 2026-08-25
 ### Repository: fjfjjfhcjxjjxcjf/Project-Hail-Mary
 ### Latest Commit: f3ad5c8
@@ -234,3 +298,18 @@ d21101f fix: resolve provider management & state sync issues - Issue #2
 89e049a fix: resolve undefined ref and public provider loader in analyzer
 0a564ea fix: add parseDocument compatibility method to CbzImporter
 ```
+
+## 2026-10-10 — Silent Translation Failure Fix
+
+### Bug
+When `dataSource.translateChunk()` throws an exception, the catch block added the **original** `TextBlock` element unchanged. The `isTranslated` getter (`orig != null`) returns `true` because `orig` was set at extraction time making failed translations indistinguishable from successful ones. Users had no warning that some blocks were not translated.
+
+### Fix Applied
+- On translation failure, creates a new `TextBlock` preserving all original properties (text, orig, geometry, styling) but sets `label: DocItemLabel.unknown` and `language: _sourceLanguage`
+- Added `_translationErrors` counter incremented on each failed translation
+- Counter reset on Start Over button, pipeline run start, and before translation loop
+- Added warning display in Result tab info card: yellow warning icon + text with failed block count
+- Added tests: "Failed translation block is marked with DocItemLabel.unknown" and "Successful translation block has label text and target language"
+
+### Design Note
+`isTranslated` still returns `true` for failed blocks (because `orig` is set). The `DocItemLabel.unknown` label is the discriminator. The `isTranslated` getter semantics (`orig != null` means "was parsed from source") is preserved unchanged.

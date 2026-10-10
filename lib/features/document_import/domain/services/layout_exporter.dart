@@ -137,7 +137,9 @@ class LayoutExporter {
 
   /// Exports a DocumentLayout to PDF using the pdf package with MultiPage.
   /// Respects layout.defaultDirection for RTL/LTR layout.
-  /// Shares the resulting file via system share sheet.
+  /// When share is true, opens the system share sheet after saving.
+  /// Saves to [getTemporaryDirectory]; use exportPdfBytes + FilePicker for
+  /// user-chosen save locations.
   static Future<String> exportToPdf({
     required DocumentLayout layout,
     required String fileName,
@@ -145,47 +147,11 @@ class LayoutExporter {
     String? aiForeword,
     bool share = true,
   }) async {
-    // Respect layout.defaultDirection over passed direction
-    final effectiveDirection =
-        (layout.defaultDirection == 'rtl' ||
-            (aiForeword != null && _containsRtl(aiForeword)))
-            ? 'rtl'
-            : direction;
-    final isRtl = effectiveDirection == 'rtl';
-
-    // Load fonts upfront — Arabic font for RTL text, Lora for Latin fallback
-    final (arabicFont, latinFont) = await _resolveFonts(layout, aiForeword);
-
-    // Build all pages as widgets for MultiPage
-    final pages = <pw.Widget>[];
-
-    // Optional foreword page
-    if (aiForeword != null && aiForeword.trim().isNotEmpty) {
-      pages.add(_buildForewordPage(aiForeword, isRtl, arabicFont, latinFont));
-    }
-
-    // Content pages — merge paragraphs per page
-    for (final page in layout.pages) {
-      pages.add(_buildContentPage(page, isRtl, arabicFont, latinFont));
-    }
-
-    // Create document with metadata
-    final document = pw.Document(
-      title: layout.title,
-      author: layout.author,
+    final bytes = await exportPdfBytes(
+      layout: layout,
+      direction: direction,
+      aiForeword: aiForeword,
     );
-
-    document.addPage(
-      pw.MultiPage(
-        theme: pw.ThemeData.withFont(
-          base: arabicFont,
-          fontFallback: [latinFont],
-        ),
-        build: (pw.Context context) => pages,
-      ),
-    );
-
-    final bytes = await document.save();
 
     // Write to temporary directory for reliable sharing on Android
     final dir = await getTemporaryDirectory();
@@ -201,11 +167,54 @@ class LayoutExporter {
     return filePath;
   }
 
+  /// Generates PDF bytes only — does NOT write to disk or share.
+  /// Callers can save the returned bytes via FilePicker.platform.saveFile
+  /// to let the user choose a destination directory.
+  static Future<Uint8List> exportPdfBytes({
+    required DocumentLayout layout,
+    String direction = 'ltr',
+    String? aiForeword,
+  }) async {
+    final effectiveDirection =
+        (layout.defaultDirection == 'rtl' ||
+            (aiForeword != null && _containsRtl(aiForeword)))
+        ? 'rtl'
+        : direction;
+    final isRtl = effectiveDirection == 'rtl';
+
+    final (primaryFont, latinFont) = await _resolveFonts(layout, aiForeword);
+
+    final pages = <pw.Widget>[];
+    if (aiForeword != null && aiForeword.trim().isNotEmpty) {
+      pages.add(_buildForewordPage(aiForeword, isRtl, primaryFont, latinFont));
+    }
+    for (final page in layout.pages) {
+      pages.add(_buildContentPage(page, isRtl, primaryFont, latinFont));
+    }
+
+    final document = pw.Document(
+      title: layout.title,
+      author: layout.author,
+    );
+
+    document.addPage(
+      pw.MultiPage(
+        theme: pw.ThemeData.withFont(
+          base: primaryFont,
+          fontFallback: [latinFont],
+        ),
+        build: (pw.Context context) => pages,
+      ),
+    );
+
+    return await document.save();
+  }
+
   /// Builds a foreword page widget.
   static pw.Widget _buildForewordPage(
     String foreword,
     bool isRtl,
-    pw.Font arabicFont,
+    pw.Font primaryFont,
     pw.Font latinFont,
   ) {
     return pw.Column(
@@ -215,7 +224,7 @@ class LayoutExporter {
           child: pw.Text(
             isRtl ? 'پیشگفتار' : 'Foreword',
             style: pw.TextStyle(
-              font: arabicFont,
+              font: primaryFont,
               fontSize: 20,
               fontWeight: pw.FontWeight.bold,
             ),
@@ -226,7 +235,7 @@ class LayoutExporter {
           child: pw.Text(
             foreword,
             style: pw.TextStyle(
-              font: arabicFont,
+              font: primaryFont,
               fontSize: 12,
             ),
             textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left,
@@ -240,7 +249,7 @@ class LayoutExporter {
   static pw.Widget _buildContentPage(
     PageLayout page,
     bool isRtl,
-    pw.Font arabicFont,
+    pw.Font primaryFont,
     pw.Font latinFont,
   ) {
     final widgets = <pw.Widget>[];
@@ -274,7 +283,7 @@ class LayoutExporter {
         pw.Paragraph(
           text: displayText,
           style: pw.TextStyle(
-            font: arabicFont,
+            font: primaryFont,
             fontSize: effectiveSize,
             fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
           ),
@@ -289,7 +298,7 @@ class LayoutExporter {
             padding: const pw.EdgeInsets.only(left: 16, bottom: 4),
             child: pw.Text(
               '${match.group(1)}: ${match.group(2)}',
-              style: pw.TextStyle(font: arabicFont, fontSize: 9),
+              style: pw.TextStyle(font: primaryFont, fontSize: 9),
             ),
           ),
         );
@@ -318,28 +327,243 @@ class LayoutExporter {
     );
   }
 
-  /// Shares a file using the share_plus package.
-  static Future<void> shareFile(String filePath, String fileName) async {
-    await Share.shareXFiles([XFile(filePath)], subject: fileName);
+  static String _mimeTypeForExtension(String ext) {
+    switch (ext.toLowerCase()) {
+      case 'pdf':
+        return 'application/pdf';
+      case 'docx':
+        return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      case 'epub':
+        return 'application/epub+zip';
+      case 'json':
+        return 'application/json';
+      case 'html':
+        return 'text/html';
+      case 'md':
+        return 'text/markdown';
+      case 'txt':
+        return 'text/plain';
+      default:
+        return 'application/octet-stream';
+    }
   }
 
-  /// Exports to Docx format (placeholder - requires additional dependencies).
+  /// Shares file content using the share_plus package.
+  /// Uses XFile.fromData to avoid relying on the file path returned by
+  /// FilePicker.platform.saveFile, which may be a synthetic Downloads path
+  /// rather than the actual save location on Android SAF.
+  /// The name and mimeType are passed so that receiving apps can identify
+  /// the file type correctly. Note: on io platforms, cross_file's XFile.fromData
+  /// ignores the name parameter (uses path instead), so we also pass mimeType
+  /// for content-type identification. The subject parameter provides the name
+  /// in the share sheet UI.
+  static Future<void> shareFile(Uint8List bytes, String fileName) async {
+    final ext = fileName.split('.').last;
+    await Share.shareXFiles(
+      [XFile.fromData(bytes, name: fileName, mimeType: _mimeTypeForExtension(ext))],
+      subject: fileName,
+    );
+  }
+
+  /// Exports to DOCX (Office Open XML) format using the archive package.
+  /// Produces a genuine .docx ZIP archive containing document.xml,
+  /// [Content_Types].xml, and core metadata — valid for Microsoft Word and LibreOffice.
   static Future<String> exportToDocx({
     required DocumentLayout layout,
     required String fileName,
     String direction = 'ltr',
   }) async {
-    final html = toHtml(layout);
+    final bytes = await exportDocxBytes(
+      layout: layout,
+      direction: direction,
+    );
     final dir = await getTemporaryDirectory();
     final file = File('${dir.path}/$fileName');
-    await file.writeAsString(html);
+    await file.writeAsBytes(bytes, flush: true);
     return file.path;
+  }
+
+  /// Generates DOCX (OOXML) bytes only — does NOT write to disk.
+  /// Callers can save the returned bytes via FilePicker.platform.saveFile.
+  static Future<Uint8List> exportDocxBytes({
+    required DocumentLayout layout,
+    String direction = 'ltr',
+  }) async {
+    final archive = Archive();
+
+    // [Content_Types].xml — must be first entry, stored uncompressed
+    const contentTypes = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+  <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
+  <Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-package.extended-properties+xml"/>
+</types>''';
+    archive.add(ArchiveFile(
+      '[Content_Types].xml',
+      utf8.encode(contentTypes).length,
+      utf8.encode(contentTypes),
+      compress: false,
+    ));
+
+    // _rels/.rels
+    const relsXml = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>
+  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/extended-properties" Target="docProps/app.xml"/>
+</Relationships>''';
+    archive.add(ArchiveFile(
+      '_rels/.rels',
+      utf8.encode(relsXml).length,
+      utf8.encode(relsXml),
+    ));
+
+    // docProps/core.xml
+    final coreXml = _buildDocPropsCore(layout.title, layout.author);
+    archive.add(ArchiveFile(
+      'docProps/core.xml',
+      utf8.encode(coreXml).length,
+      utf8.encode(coreXml),
+    ));
+
+    // docProps/app.xml
+    const appXml = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">
+  <Application>Holkimanyus</Application>
+  <DocSecurity>0</DocSecurity>
+  <ScaleFactor>100</ScaleFactor>
+  <Orientation>Portrait</Orientation>
+  <PageSize>Letter</PageSize>
+</Properties>''';
+    archive.add(ArchiveFile(
+      'docProps/app.xml',
+      utf8.encode(appXml).length,
+      utf8.encode(appXml),
+    ));
+
+    // word/_rels/document.xml.rels
+    const docRelsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>';
+    archive.add(ArchiveFile(
+      'word/_rels/document.xml.rels',
+      utf8.encode(docRelsXml).length,
+      utf8.encode(docRelsXml),
+    ));
+
+    // word/document.xml — the actual document content
+    final documentXml = _buildDocxDocumentXml(layout, direction);
+    archive.add(ArchiveFile(
+      'word/document.xml',
+      utf8.encode(documentXml).length,
+      utf8.encode(documentXml),
+    ));
+
+    // word/fontTable.xml
+    const fontTableXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<fonts xmlns="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>';
+    archive.add(ArchiveFile(
+      'word/fontTable.xml',
+      utf8.encode(fontTableXml).length,
+      utf8.encode(fontTableXml),
+    ));
+
+    // word/settings.xml
+    const settingsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>';
+    archive.add(ArchiveFile(
+      'word/settings.xml',
+      utf8.encode(settingsXml).length,
+      utf8.encode(settingsXml),
+    ));
+
+    return Uint8List.fromList(ZipEncoder().encode(archive)!);
+  }
+
+  static String _buildDocPropsCore(String title, String? author) {
+    final now = DateTime.now().toUtc().toIso8601String();
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+        '  <dc:title>${_xmlEscape(title)}</dc:title>\n'
+        '  <dc:creator>${_xmlEscape(author ?? "")}</dc:creator>\n'
+        '  <dcterms:created xsi:type="dcterms:dateTime">${now}</dcterms:created>\n'
+        '  <dcterms:modified xsi:type="dcterms:dateTime">${now}</dcterms:modified>\n'
+        '</cp:coreProperties>';
+  }
+
+  static String _buildDocxDocumentXml(DocumentLayout layout, String direction) {
+    final isRtl = direction == 'rtl' || layout.defaultDirection == 'rtl';
+    final dirAttr = isRtl ? ' w:bidiVisual="1"' : '';
+
+    final buffer = StringBuffer();
+    buffer.writeln('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
+    buffer.writeln('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"$dirAttr>');
+    buffer.writeln('  <w:body>');
+
+    for (final page in layout.pages) {
+      if (layout.pages.length > 1) {
+        buffer.writeln('    <w:p>');
+        buffer.writeln('      <w:r>');
+        buffer.writeln('        <w:t>--- Page ${page.pageNumber} ---</w:t>');
+        buffer.writeln('      </w:r>');
+        buffer.writeln('    </w:p>');
+      }
+      for (final element in page.elements) {
+        if (element is TextBlock && element.text.trim().isNotEmpty) {
+          final lines = element.text.split('\n');
+          for (final line in lines) {
+            final trimmed = line.trim();
+            if (trimmed.isEmpty) continue;
+
+            final headerMatch = _markdownHeaderRegex.firstMatch(trimmed);
+            if (headerMatch != null) {
+              final level = headerMatch.group(0)!.indexOf('#') + 1;
+              final heading = trimmed.replaceAll(RegExp(r'^#{1,6}\s*'), '');
+              buffer.writeln('    <w:p>');
+              buffer.writeln('      <w:pPr><w:pStyle w:val="Heading$level"/></w:pPr>');
+              buffer.writeln('      <w:r>');
+              buffer.writeln('        <w:t>${_xmlEscape(heading)}</w:t>');
+              buffer.writeln('      </w:r>');
+              buffer.writeln('    </w:p>');
+            } else {
+              var text = trimmed;
+              final isBold = _markdownBoldRegex.hasMatch(text);
+              final isItalic = _markdownItalicRegex.hasMatch(text);
+              text = text.replaceAll(_markdownBoldRegex, r'$1');
+              text = text.replaceAll(_markdownItalicRegex, r'$1');
+
+              buffer.writeln('    <w:p>');
+              buffer.writeln('      <w:r>');
+              if (isBold) buffer.writeln('        <w:rPr><w:b/></w:rPr>');
+              if (isItalic) buffer.writeln('        <w:rPr><w:i/></w:rPr>');
+              buffer.writeln('        <w:t>${_xmlEscape(text)}</w:t>');
+              buffer.writeln('      </w:r>');
+              buffer.writeln('    </w:p>');
+            }
+          }
+        }
+      }
+    }
+
+    buffer.writeln('  </w:body>');
+    buffer.writeln('</w:document>');
+    return buffer.toString();
   }
 
   /// Exports to EPUB 3 format — proper ZIP archive with manifest, spine, NCX, and XHTML content.
   static Future<String> exportToEpub({
     required DocumentLayout layout,
     required String fileName,
+  }) async {
+    final bytes = await exportEpubBytes(layout: layout);
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/$fileName');
+    await file.writeAsBytes(bytes);
+    return file.path;
+  }
+
+  /// Generates EPUB 3 bytes only — does NOT write to disk.
+  /// Callers can save the returned bytes via FilePicker.platform.saveFile.
+  static Future<Uint8List> exportEpubBytes({
+    required DocumentLayout layout,
   }) async {
     final archive = Archive();
 
@@ -383,11 +607,7 @@ class LayoutExporter {
 </ncx>''';
     archive.add(ArchiveFile('OEBPS/toc.ncx', utf8.encode(ncxContent).length, utf8.encode(ncxContent)));
 
-    final bytes = ZipEncoder().encode(archive)!;
-    final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/$fileName');
-    await file.writeAsBytes(bytes);
-    return file.path;
+    return Uint8List.fromList(ZipEncoder().encode(archive)!);
   }
 
   static String _buildPageXhtml(String title, PageLayout page, int pageNum) {

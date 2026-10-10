@@ -1,10 +1,9 @@
-import 'dart:io';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/data/languages.dart';
@@ -51,6 +50,8 @@ class _DocumentTranslationScreenState
   DocumentLayout? _translatedLayout;
   bool _importing = false;
   bool _translating = false;
+  bool _exporting = false;
+  int _translationErrors = 0;
   double _progress = 0;
   String? _statusMessage;
 
@@ -102,9 +103,12 @@ class _DocumentTranslationScreenState
         actions: [
           if (hasTranslation)
             IconButton(
-              icon: Icon(Icons.save_alt, color: AppTheme.brass),
+              icon: Icon(
+                _exporting ? Icons.hourglass_empty : Icons.save_alt,
+                color: AppTheme.brass,
+              ),
               tooltip: 'Export',
-              onPressed: _showExportDialog,
+              onPressed: _exporting ? null : _showExportDialog,
             ),
           if (hasDocument)
             IconButton(
@@ -115,6 +119,7 @@ class _DocumentTranslationScreenState
                 _translatedLayout = null;
                 _importedFileName = null;
                 _statusMessage = null;
+                _translationErrors = 0;
               }),
             ),
         ],
@@ -199,9 +204,17 @@ class _DocumentTranslationScreenState
           const SizedBox(height: 24),
           if (_translatedLayout != null)
             OutlinedButton.icon(
-              onPressed: () => _showExportDialog(),
-              icon: const Icon(Icons.picture_as_pdf),
-              label: const Text('Export & Save PDF'),
+              onPressed: _exporting ? null : () => _showExportDialog(),
+              icon: _exporting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.picture_as_pdf),
+              label: _exporting
+                  ? const Text('Exporting...')
+                  : const Text('Export & Save PDF'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppTheme.textPrimary,
                 side: const BorderSide(color: AppTheme.accent, width: 1.5),
@@ -286,6 +299,7 @@ class _DocumentTranslationScreenState
         .expand((p) => p.elements)
         .whereType<ImageBlock>()
         .length;
+    final failedCount = _translationErrors;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -315,6 +329,29 @@ class _DocumentTranslationScreenState
                           color: AppTheme.textSecondary,
                         ),
                       ),
+                      if (failedCount > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.warning,
+                                size: 12,
+                                color: AppTheme.warning,
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  '$failedCount block(s) could not be translated and were kept in the original language',
+                                  style: AppTheme.captionStyle(
+                                    size: 11,
+                                    color: AppTheme.warning,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -323,6 +360,10 @@ class _DocumentTranslationScreenState
             ),
           ),
           const SizedBox(height: 16),
+
+          // Prominent Export button on the Result tab
+          if (_translatedLayout != null) _buildExportButton(),
+          const SizedBox(height: 8),
 
           // Preview
           ...layout.pages.map((page) {
@@ -639,6 +680,7 @@ class _DocumentTranslationScreenState
       _statusMessage = 'Running layout pipeline...';
     });
     _originalLayout = await pipeline.process(_originalLayout!);
+    _translationErrors = 0;
 
     if (!mounted) return;
     setState(() {
@@ -679,10 +721,37 @@ class _DocumentTranslationScreenState
                   fontFamily: element.fontFamily,
                   color: element.color,
                   language: _targetLanguage,
+                  contentLayer: element.contentLayer,
+                  selfRef: element.selfRef,
+                  readingOrder: element.readingOrder,
                 ),
               );
             } catch (_) {
-              newElements.add(element); // Keep original on failure
+              // Translation failed — preserve original text but mark the block
+              // so it can be distinguished from successfully translated blocks.
+              // The label is set to DocItemLabel.unknown; exporters and UI
+              // that check isTranslated are unaffected (orig is still set).
+              newElements.add(
+                DocumentElement.textBlock(
+                  text: element.text,
+                  orig: element.orig ?? element.text,
+                  x: element.x,
+                  y: element.y,
+                  width: element.width,
+                  height: element.height,
+                  fontSize: element.fontSize,
+                  fontWeight: element.fontWeight,
+                  fontStyle: element.fontStyle,
+                  fontFamily: element.fontFamily,
+                  color: element.color,
+                  language: _sourceLanguage,
+                  label: DocItemLabel.unknown,
+                  contentLayer: element.contentLayer,
+                  selfRef: element.selfRef,
+                  readingOrder: element.readingOrder,
+                ),
+              );
+              _translationErrors++;
             }
           } else {
             newElements.add(element); // Keep images/tables unchanged
@@ -734,23 +803,13 @@ class _DocumentTranslationScreenState
   }
 
   void _showExportDialog() {
-    // Immediate visible feedback that the tap event fired
-    debugPrint('EXPORT BUTTON TAPPED: starting export flow');
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Export started...')),
-      );
-    }
     if (_translatedLayout == null) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Cannot export: Translated layout is null!'),
-            backgroundColor: Colors.orange,
-          ),
-        );
-      }
-      debugPrint('_translatedLayout is null — export aborted');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Cannot export: no translated content'),
+          backgroundColor: Colors.orange,
+        ),
+      );
       return;
     }
     String fmt = 'pdf';
@@ -769,86 +828,90 @@ class _DocumentTranslationScreenState
             'Export Translation',
             style: AppTheme.titleStyle(color: AppTheme.textDark),
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Format:',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: ['txt', 'pdf', 'docx', 'epub', 'json', 'html', 'md']
-                    .map(
-                      (f) => ChoiceChip(
-                        label: Text(f.toUpperCase()),
-                        selected: fmt == f,
-                        onSelected: (_) => setDlg(() => fmt = f),
-                      ),
-                    )
-                    .toList(),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Direction:',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: [
-                  ChoiceChip(
-                    label: const Text('LTR'),
-                    selected: dir == 'ltr',
-                    onSelected: (_) => setDlg(() => dir = 'ltr'),
-                  ),
-                  ChoiceChip(
-                    label: const Text('RTL'),
-                    selected: dir == 'rtl',
-                    onSelected: (_) => setDlg(() => dir = 'rtl'),
-                  ),
-                ],
-              ),
-            ],
-          ),
+          content: _exporting
+              ? const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    SizedBox(width: 12),
+                    Text('Generating file...'),
+                  ],
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Format:',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: ['txt', 'pdf', 'docx', 'epub', 'json', 'html', 'md']
+                          .map(
+                            (f) => ChoiceChip(
+                              label: Text(f.toUpperCase()),
+                              selected: fmt == f,
+                              onSelected: _exporting
+                                  ? null
+                                  : (_) => setDlg(() => fmt = f),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Direction:',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('LTR'),
+                          selected: dir == 'ltr',
+                          onSelected: _exporting
+                              ? null
+                              : (_) => setDlg(() => dir = 'ltr'),
+                        ),
+                        ChoiceChip(
+                          label: const Text('RTL'),
+                          selected: dir == 'rtl',
+                          onSelected: _exporting
+                              ? null
+                              : (_) => setDlg(() => dir = 'rtl'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: _exporting ? null : () => Navigator.pop(ctx),
               child: const Text('Cancel'),
             ),
             OutlinedButton.icon(
-              onPressed: () async {
-                Navigator.pop(ctx);
-                try {
-                  final path = await _exportFile(fmt, dir, name);
-                  if (mounted)
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Saved: $path')),
-                    );
-                } catch (e) {
-                  if (mounted)
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Export failed: $e')),
-                    );
-                }
-              },
+              onPressed: _exporting
+                  ? null
+                  : () async {
+                      Navigator.pop(ctx);
+                      await _doExport(fmt, dir, name, share: false);
+                    },
               icon: const Icon(Icons.save_alt),
               label: const Text('Save'),
             ),
             FilledButton.icon(
-              onPressed: () async {
-                Navigator.pop(ctx);
-                try {
-                  final path = await _exportFile(fmt, dir, name);
-                  await LayoutExporter.shareFile(path, name);
-                } catch (e) {
-                  if (mounted)
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Export failed: $e')),
-                    );
-                }
-              },
+              onPressed: _exporting
+                  ? null
+                  : () async {
+                      Navigator.pop(ctx);
+                      await _doExport(fmt, dir, name, share: true);
+                    },
               icon: const Icon(Icons.share),
               label: const Text('Share'),
             ),
@@ -858,52 +921,167 @@ class _DocumentTranslationScreenState
     );
   }
 
-  Future<String> _exportFile(String fmt, String dir, String name) async {
-    final tempDir = await getTemporaryDirectory();
-    switch (fmt) {
-      case 'pdf':
-        return LayoutExporter.exportToPdf(
-          layout: _translatedLayout!,
-          fileName: '${name}_translated.pdf',
-          direction: dir,
-        );
-      case 'docx':
-        return LayoutExporter.exportToDocx(
-          layout: _translatedLayout!,
-          fileName: '${name}_translated.docx',
-        );
-      case 'epub':
-        return LayoutExporter.exportToEpub(
-          layout: _translatedLayout!,
-          fileName: '${name}_translated.epub',
-        );
-      case 'json':
-        return LayoutExporter.exportToJson(
-          layout: _translatedLayout!,
-          fileName: '${name}_translated',
-        );
-      case 'html':
-        final htmlContent = LayoutExporter.toHtml(_translatedLayout!);
-        final htmlFile = File('${tempDir.path}/${name}_translated.html');
-        await htmlFile.writeAsString(htmlContent);
-        return htmlFile.path;
-      case 'md':
-        final mdContent = LayoutExporter.toMarkdown(_translatedLayout!);
-        final mdFile = File('${tempDir.path}/${name}_translated.md');
-        await mdFile.writeAsString(mdContent);
-        return mdFile.path;
-      case 'txt':
-        final text = _translatedLayout!.pages
-            .expand((p) => p.elements)
-            .whereType<TextBlock>()
-            .map((e) => e.text)
-            .join('\n\n');
-        final file = File('${tempDir.path}/$name-translated.txt');
-        await file.writeAsString(dir == 'rtl' ? '\u200F$text' : text);
-        return file.path;
-      default:
-        throw Exception('Unsupported: $fmt');
+  /// Executes the export: sets _exporting, generates bytes, validates
+  /// bytes are non-empty, prompts the user for a save location via the
+  /// system file picker (Storage Access Framework on Android), optionally
+  /// shares, shows success/error, then resets _exporting.
+  /// Cancellation (user taps Cancel in the file picker) is handled silently
+  /// without a false success message.
+  /// Note: FilePicker.platform.saveFile writes bytes internally via SAF
+  /// and returns null on cancellation or a path on success. The returned
+  /// path is a synthetic Downloads path (not the actual save location), so
+  /// we cannot re-validate with File.existsSync().
+  Future<void> _doExport(
+    String fmt,
+    String dir,
+    String name,
+    bool share,
+  ) async {
+    setState(() => _exporting = true);
+    try {
+      // Generate export bytes in-memory
+      final Uint8List bytes;
+      final String fileExtension;
+      final String fileName;
+
+      switch (fmt) {
+        case 'pdf':
+          bytes = await LayoutExporter.exportPdfBytes(
+            layout: _translatedLayout!,
+            direction: dir,
+          );
+          fileExtension = 'pdf';
+        case 'docx':
+          bytes = await LayoutExporter.exportDocxBytes(
+            layout: _translatedLayout!,
+            direction: dir,
+          );
+          fileExtension = 'docx';
+        case 'epub':
+          bytes = await LayoutExporter.exportEpubBytes(
+            layout: _translatedLayout!,
+          );
+          fileExtension = 'epub';
+        case 'json':
+          final data = <String, dynamic>{
+            'title': _translatedLayout!.title,
+            'author': _translatedLayout!.author,
+            'pages': _translatedLayout!.pages
+                .map((p) => <String, dynamic>{
+                      'pageNumber': p.pageNumber,
+                      'elements': p.elements
+                          .map((e) => e is TextBlock
+                              ? <String, dynamic>{'type': 'text', 'text': e.text}
+                              : <String, dynamic>{'type': 'image'})
+                          .toList(),
+                    })
+                .toList(),
+          };
+          bytes = Uint8List.fromList(utf8.encode(jsonEncode(data)));
+          fileExtension = 'json';
+        case 'html':
+          bytes = Uint8List.fromList(
+            utf8.encode(LayoutExporter.toHtml(_translatedLayout!)),
+          );
+          fileExtension = 'html';
+        case 'md':
+          bytes = Uint8List.fromList(
+            utf8.encode(LayoutExporter.toMarkdown(_translatedLayout!)),
+          );
+          fileExtension = 'md';
+        case 'txt':
+          final text = _translatedLayout!.pages
+              .expand((p) => p.elements)
+              .whereType<TextBlock>()
+              .map((e) => e.text)
+              .join('\n\n');
+          final finalText = dir == 'rtl' ? '\u200F$text' : text;
+          bytes = Uint8List.fromList(utf8.encode(finalText));
+          fileExtension = 'txt';
+        default:
+          throw Exception('Unsupported format: $fmt');
+      }
+
+      fileName = '${name}_translated.$fileExtension';
+
+      // Validate bytes are non-empty before prompting the user
+      if (bytes.isEmpty) {
+        throw Exception('Export produced empty content for $fileExtension');
+      }
+
+      // Prompt the user for a save location via the system file picker
+      // (Storage Access Framework on Android). The user can pick Downloads,
+      // Documents, or any other writable folder.
+      final path = await FilePicker.platform.saveFile(
+        dialogTitle: 'Save ${fileExtension.toUpperCase()}',
+        name: fileName,
+        bytes: bytes,
+        type: FileType.custom,
+        allowedExtensions: [fileExtension],
+      );
+
+      // Handle cancellation — user pressed Back/Cancel in the file picker
+      if (path == null || path.isEmpty) {
+        // Silently return — no false success message on cancellation
+        return;
+      }
+
+      // FilePicker.platform.saveFile writes bytes internally via SAF and
+      // returns a path on success or null on cancellation. A non-null path
+      // means the file was written — do NOT re-validate with File.existsSync()
+      // since saveFile returns a synthetic Downloads path regardless of the
+      // actual location the user chose (Documents, Drive, etc.).
+
+      // Share opens the sheet exactly once for all formats
+      if (share) {
+        await LayoutExporter.shareFile(bytes, fileName);
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Exported to: $path'),
+          action: SnackBarAction(
+            label: 'OK',
+            onPressed: () => {},
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Export failed: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
     }
+  }
+
+  /// Builds the prominent "Export Translation" button shown at the top of
+  /// the Result tab when translated content is available.
+  Widget _buildExportButton() {
+    return ElevatedButton.icon(
+      onPressed: _exporting ? null : _showExportDialog,
+      icon: _exporting
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.picture_as_pdf),
+      label: _exporting
+          ? const Text('Exporting...')
+          : const Text('Export Translation'),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppTheme.accent,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      ),
+    );
   }
 }
 
