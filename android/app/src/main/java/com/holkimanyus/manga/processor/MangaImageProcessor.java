@@ -1,4 +1,4 @@
-package com.holkimanyus.vtwo.manga.processor;
+package com.holkimanyus.manga.processor;
 import android.graphics.*;
 import android.text.*;
 import java.io.*;

@@ -1,9 +1,9 @@
-package com.holkimanyus.vtwo.manga;
+package com.holkimanyus.manga;
 import androidx.annotation.NonNull;
 import io.flutter.embedding.engine.plugins.FlutterPlugin;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
-import com.holkimanyus.vtwo.manga.processor.MangaImageProcessor;
+import com.holkimanyus.manga.processor.MangaImageProcessor;
 import java.util.List;
 import java.util.Map;
 
@@ -12,7 +12,7 @@ public class MangaProcessorPlugin implements FlutterPlugin {
 
     @Override
     public void onAttachedToEngine(@NonNull FlutterPluginBinding binding) {
-        channel = new MethodChannel(binding.getBinaryMessenger(), "com.holkimanyus.vtwo.manga/processor");
+        channel = new MethodChannel(binding.getBinaryMessenger(), "com.holkimanyus.manga/processor");
         channel.setMethodCallHandler(new MethodChannel.MethodCallHandler() {
             @Override
             public void onMethodCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {

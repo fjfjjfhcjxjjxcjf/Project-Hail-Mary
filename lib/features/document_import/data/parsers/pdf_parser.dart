@@ -103,10 +103,25 @@ class PdfParser extends DocumentParser {
             // Clamp page index to valid bounds to prevent RangeError
             final safePageIndex = i.clamp(0, document.pages.count - 1);
 
-            final pageText = extractor.extractText(
-              startPageIndex: safePageIndex,
-              endPageIndex: safePageIndex,
-            );
+            String pageText;
+            try {
+              pageText = extractor.extractText(
+                startPageIndex: safePageIndex,
+                endPageIndex: safePageIndex,
+              );
+            } catch (re) {
+              // Fallback: try extracting with a wider range to avoid
+              // syncfusion internal chunk boundary RangeError
+              // (error: end < start when chunk math overflows)
+              if (re is RangeError) {
+                pageText = extractor.extractText(
+                  startPageIndex: safePageIndex,
+                  endPageIndex: (safePageIndex + 1).clamp(0, document.pages.count - 1),
+                );
+              } else {
+                rethrow;
+              }
+            }
 
             final cleanedText = _filterNonTranslatableContent(pageText);
 

@@ -1,4 +1,4 @@
-package com.holkimanyus.vtwo
+package com.holkimanyus
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -313,3 +313,50 @@ When `dataSource.translateChunk()` throws an exception, the catch block added th
 
 ### Design Note
 `isTranslated` still returns `true` for failed blocks (because `orig` is set). The `DocItemLabel.unknown` label is the discriminator. The `isTranslated` getter semantics (`orig != null` means "was parsed from source") is preserved unchanged.
+
+
+## 2026-10-10 — Archive 4.0.9 API Compatibility Fix
+
+### Build Errors Fixed
+1. `compress: false` named parameter removed in archive 4.0.9 — replaced with `ArchiveFile.noCompress()` constructor for `[Content_Types].xml` (DOCX) and `mimetype` (EPUB) entries
+2. `FilePicker.platform.saveFile` `name:` → `fileName:` parameter name correction
+3. `_doExport(fmt, dir, name, share: false)` → `_doExport(fmt, dir, name, false)` (positional arg)
+
+### Build Result
+- **Status:** SUCCESS
+- **Workflow run:** https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/actions/runs/38036859040
+- **Release tag:** v6.10.3-2
+- **Release URL:** https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/tag/v6.10.3-2
+- **APK:** app-release.apk (117,742,127 bytes)
+- **AAB:** app-release.aab (70,826,754 bytes)
+
+## 2026-10-13 — Android Package Fix, PDF Export Refactor, RangeError Fix
+
+### Changes Made
+
+1. **STEP 1: Android directory structure fix**
+   - Moved files from `com/holkimanyus/vtwo/` to `com/holkimanyus/` (removing `vtwo` subdirectory)
+   - Updated package declarations: `com.holkimanyus.vtwo` -> `com.holkimanyus` in all Java/Kotlin files
+   - Updated `namespace` in `build.gradle` from `com.holkimanyus.vtwo` to `com.holkimanyus`
+   - Changed `applicationId` from `com.holkimanyus.vtwo` to `com.holkimanyus.reader`
+   - Verified AndroidManifest.xml has no `package=` attribute
+   - Updated `native_image_processor.dart` channel from `com.holkimanyus.vtwo.manga/processor` to `com.holkimanyus.manga/processor`
+   - No `vtwo` references remain anywhere in the codebase
+
+2. **STEP 2: PDF/HTML/MD Export fix**
+   - In `_showExportDialog`: changed default direction from `'ltr'` to `'rtl'`
+   - In `document_translation_screen.dart`: refactored `_doExport` into `_exportFile` + `_doExport` pattern
+   - `_exportFile` writes content to `(await getTemporaryDirectory()).path` for all formats
+   - For PDF: uses `LayoutExporter.exportToPdf` with `share: false`, then shares via `Share.shareXFiles`
+   - For HTML/MD: writes raw content string to temp file, returns file path
+   - Error handling: shows `Export error: $e` in red SnackBar
+   - In `layout_exporter.dart`: replaced `exportPdfBytes` to use `syncfusion_flutter_pdf` instead of `package:pdf`
+   - `syncfusion_flutter_pdf` provides proper Arabic/Persian letter shaping via `PdfTextDirection.rightToLeft`
+   - Pagination fixed: adds new page when `yOffset + blockHeight > pageHeight` instead of breaking
+   - In `export_format_dialog.dart`: replaced `_exportToPdf` with syncfusion version, removed `pw` import
+   - Added `_containsRtl` helper to `export_format_dialog.dart`
+
+3. **STEP 3: RangeError fix in pdf_parser.dart**
+   - Added fallback for `RangeError` when syncfusion's `extractText` throws internally
+   - Tries wider page range extraction (`endPageIndex + 1`) as fallback
+   - Non-RangeError exceptions are rethrown

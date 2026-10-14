@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/data/languages.dart';
@@ -813,7 +815,7 @@ class _DocumentTranslationScreenState
       return;
     }
     String fmt = 'pdf';
-    String dir = _translatedLayout?.defaultDirection ?? 'ltr';
+    String dir = _translatedLayout?.defaultDirection ?? 'rtl';
     final name = (_importedFileName ?? 'document').replaceAll(
       RegExp(r'\.[^.]+$'),
       '',
@@ -921,16 +923,83 @@ class _DocumentTranslationScreenState
     );
   }
 
-  /// Executes the export: sets _exporting, generates bytes, validates
-  /// bytes are non-empty, prompts the user for a save location via the
-  /// system file picker (Storage Access Framework on Android), optionally
-  /// shares, shows success/error, then resets _exporting.
-  /// Cancellation (user taps Cancel in the file picker) is handled silently
-  /// without a false success message.
-  /// Note: FilePicker.platform.saveFile writes bytes internally via SAF
-  /// and returns null on cancellation or a path on success. The returned
-  /// path is a synthetic Downloads path (not the actual save location), so
-  /// we cannot re-validate with File.existsSync().
+  /// Exports content to a file in the temporary directory.
+  /// For PDF, uses LayoutExporter.exportToPdf which writes bytes to temp dir.
+  /// For HTML/MD/JSON/TXT, writes the content string directly to a temp file.
+  /// Returns the file path on success.
+  Future<String> _exportFile(String fmt, String dir, String name) async {
+    final fileName = '${name}_translated.${fmt}';
+    final dir_ = await getTemporaryDirectory();
+    final filePath = '${dir_.path}/${fileName}';
+    final file = File(filePath);
+
+    switch (fmt) {
+      case 'pdf':
+        // exportToPdf writes bytes to temp dir and returns file path
+        final path = await LayoutExporter.exportToPdf(
+          layout: _translatedLayout!,
+          fileName: fileName,
+          direction: dir,
+          share: false, // We share manually after closing the dialog
+        );
+        return path;
+      case 'html':
+        // LayoutExporter.toHtml returns a raw content string, not a file path
+        final content = LayoutExporter.toHtml(_translatedLayout!);
+        await file.writeAsString(content, flush: true);
+        return file.path;
+      case 'md':
+        // LayoutExporter.toMarkdown returns a raw content string, not a file path
+        final content = LayoutExporter.toMarkdown(_translatedLayout!);
+        await file.writeAsString(content, flush: true);
+        return file.path;
+      case 'txt':
+        final text = _translatedLayout!.pages
+              .expand((p) => p.elements)
+              .whereType<TextBlock>()
+              .map((e) => e.text)
+              .join('\n\n');
+        final finalText = dir == 'rtl' ? '\u200F${text}' : text;
+        await file.writeAsString(finalText, flush: true);
+        return file.path;
+      case 'json':
+        final data = <String, dynamic>{
+          'title': _translatedLayout!.title,
+          'author': _translatedLayout!.author,
+          'pages': _translatedLayout!.pages
+              .map((p) => <String, dynamic>{
+                    'pageNumber': p.pageNumber,
+                    'elements': p.elements
+                        .map((e) => e is TextBlock
+                            ? <String, dynamic>{'type': 'text', 'text': e.text}
+                            : <String, dynamic>{'type': 'image'})
+                        .toList(),
+                  })
+              .toList(),
+        };
+        final content = jsonEncode(data);
+        await file.writeAsString(content, flush: true);
+        return file.path;
+      case 'docx':
+        final docxBytes = await LayoutExporter.exportDocxBytes(
+          layout: _translatedLayout!,
+          direction: dir,
+        );
+        await file.writeAsBytes(docxBytes, flush: true);
+        return file.path;
+      case 'epub':
+        final epubBytes = await LayoutExporter.exportEpubBytes(
+          layout: _translatedLayout!,
+        );
+        await file.writeAsBytes(epubBytes, flush: true);
+        return file.path;
+      default:
+        throw Exception('Unsupported format: ${fmt}');
+    }
+  }
+
+  /// Executes the export: sets _exporting, generates the file via _exportFile,
+  /// shares the file after closing the dialog, shows success/error, then resets _exporting.
   Future<void> _doExport(
     String fmt,
     String dir,
@@ -939,108 +1008,17 @@ class _DocumentTranslationScreenState
   ) async {
     setState(() => _exporting = true);
     try {
-      // Generate export bytes in-memory
-      final Uint8List bytes;
-      final String fileExtension;
-      final String fileName;
+      final filePath = await _exportFile(fmt, dir, name);
 
-      switch (fmt) {
-        case 'pdf':
-          bytes = await LayoutExporter.exportPdfBytes(
-            layout: _translatedLayout!,
-            direction: dir,
-          );
-          fileExtension = 'pdf';
-        case 'docx':
-          bytes = await LayoutExporter.exportDocxBytes(
-            layout: _translatedLayout!,
-            direction: dir,
-          );
-          fileExtension = 'docx';
-        case 'epub':
-          bytes = await LayoutExporter.exportEpubBytes(
-            layout: _translatedLayout!,
-          );
-          fileExtension = 'epub';
-        case 'json':
-          final data = <String, dynamic>{
-            'title': _translatedLayout!.title,
-            'author': _translatedLayout!.author,
-            'pages': _translatedLayout!.pages
-                .map((p) => <String, dynamic>{
-                      'pageNumber': p.pageNumber,
-                      'elements': p.elements
-                          .map((e) => e is TextBlock
-                              ? <String, dynamic>{'type': 'text', 'text': e.text}
-                              : <String, dynamic>{'type': 'image'})
-                          .toList(),
-                    })
-                .toList(),
-          };
-          bytes = Uint8List.fromList(utf8.encode(jsonEncode(data)));
-          fileExtension = 'json';
-        case 'html':
-          bytes = Uint8List.fromList(
-            utf8.encode(LayoutExporter.toHtml(_translatedLayout!)),
-          );
-          fileExtension = 'html';
-        case 'md':
-          bytes = Uint8List.fromList(
-            utf8.encode(LayoutExporter.toMarkdown(_translatedLayout!)),
-          );
-          fileExtension = 'md';
-        case 'txt':
-          final text = _translatedLayout!.pages
-              .expand((p) => p.elements)
-              .whereType<TextBlock>()
-              .map((e) => e.text)
-              .join('\n\n');
-          final finalText = dir == 'rtl' ? '\u200F$text' : text;
-          bytes = Uint8List.fromList(utf8.encode(finalText));
-          fileExtension = 'txt';
-        default:
-          throw Exception('Unsupported format: $fmt');
-      }
-
-      fileName = '${name}_translated.$fileExtension';
-
-      // Validate bytes are non-empty before prompting the user
-      if (bytes.isEmpty) {
-        throw Exception('Export produced empty content for $fileExtension');
-      }
-
-      // Prompt the user for a save location via the system file picker
-      // (Storage Access Framework on Android). The user can pick Downloads,
-      // Documents, or any other writable folder.
-      final path = await FilePicker.platform.saveFile(
-        dialogTitle: 'Save ${fileExtension.toUpperCase()}',
-        fileName: fileName,
-        bytes: bytes,
-        type: FileType.custom,
-        allowedExtensions: [fileExtension],
-      );
-
-      // Handle cancellation — user pressed Back/Cancel in the file picker
-      if (path == null || path.isEmpty) {
-        // Silently return — no false success message on cancellation
-        return;
-      }
-
-      // FilePicker.platform.saveFile writes bytes internally via SAF and
-      // returns a path on success or null on cancellation. A non-null path
-      // means the file was written — do NOT re-validate with File.existsSync()
-      // since saveFile returns a synthetic Downloads path regardless of the
-      // actual location the user chose (Documents, Drive, etc.).
-
-      // Share opens the sheet exactly once for all formats
+      // Share opens the sheet exactly once for all formats (after dialog closed)
       if (share) {
-        await LayoutExporter.shareFile(bytes, fileName);
+        await Share.shareXFiles([XFile(filePath)]);
       }
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Exported to: $path'),
+          content: Text('Exported to: ${filePath}'),
           action: SnackBarAction(
             label: 'OK',
             onPressed: () => {},
@@ -1051,7 +1029,7 @@ class _DocumentTranslationScreenState
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Export failed: $e'),
+          content: Text('Export error: ${e}'),
           backgroundColor: Colors.red,
         ),
       );

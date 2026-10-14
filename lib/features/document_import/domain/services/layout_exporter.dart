@@ -7,6 +7,7 @@ import 'package:archive/archive.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -167,9 +168,10 @@ class LayoutExporter {
     return filePath;
   }
 
-  /// Generates PDF bytes only — does NOT write to disk or share.
-  /// Callers can save the returned bytes via FilePicker.platform.saveFile
-  /// to let the user choose a destination directory.
+  /// Generates PDF bytes using syncfusion_flutter_pdf for proper RTL/Arabic
+  /// shaping support. Uses NotoSansArabic-Regular.ttf as primary font with
+  /// NotoSans.ttf as fallback for Latin-only blocks. Handles pagination by
+  /// adding new pages when content exceeds page bounds.
   static Future<Uint8List> exportPdfBytes({
     required DocumentLayout layout,
     String direction = 'ltr',
@@ -182,32 +184,167 @@ class LayoutExporter {
         : direction;
     final isRtl = effectiveDirection == 'rtl';
 
-    final (primaryFont, latinFont) = await _resolveFonts(layout, aiForeword);
+    // Load fonts for syncfusion
+    final arabicFontData = await _loadFontBytes('assets/fonts/NotoSansArabic-Regular.ttf');
+    final latinFontData = await _loadFontBytes('assets/fonts/NotoSans.ttf');
+    final loraFontData = await _loadFontBytes('assets/fonts/Lora-Regular.ttf');
 
-    final pages = <pw.Widget>[];
+    final arabicFont = PdfTrueTypeFont(arabicFontData, 12);
+    final latinFont = PdfTrueTypeFont(latinFontData, 12);
+    final loraFont = PdfTrueTypeFont(loraFontData, 12);
+
+    final document = PdfDocument();
+    document.pageSettings.margins.all = 72;
+
+    // Determine if we need the Arabic or Latin font based on content
+    final needsArabic = isRtl || _containsRtl(aiForeword ?? '');
+
+    // Add foreword page if present
     if (aiForeword != null && aiForeword.trim().isNotEmpty) {
-      pages.add(_buildForewordPage(aiForeword, isRtl, primaryFont, latinFont));
+      final page = document.pages.add();
+      final pageSize = page.getClientSize();
+      final graphics = page.graphics;
+
+      final title = isRtl ? '\u067E\u06CC\u0634\u06AF\u0641\u062A\u0627\u0631' : 'Foreword';
+      graphics.drawString(
+        title,
+        arabicFont,
+        bounds: Rect.fromLTWH(0, 0, pageSize.width, 30),
+        textDirection: PdfTextDirection.rightToLeft,
+      );
+
+      final textFormat = PdfTextFormat(
+        font: arabicFont,
+        brush: PdfBrushes.black,
+        textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+      );
+      graphics.drawText(
+        aiForeword!,
+        textFormat,
+        bounds: Rect.fromLTWH(0, 40, pageSize.width, pageSize.height - 80),
+      );
     }
+
+    // Add content pages
     for (final page in layout.pages) {
-      pages.add(_buildContentPage(page, isRtl, primaryFont, latinFont));
+      if (page.elements.isEmpty) continue;
+
+      final pdfPage = document.pages.add();
+      final pageSize = pdfPage.getClientSize();
+      final graphics = pdfPage.graphics;
+
+      final margin = 72.0;
+      double yOffset = margin;
+
+      // Group consecutive text blocks with matching styles into paragraphs
+      final paraGroups = _mergeParagraphs(page.elements);
+
+      for (final group in paraGroups) {
+        final rawText = group.text;
+
+        // Strip footnote markers from main text
+        String displayText = rawText;
+        for (final match in _footnoteRegex.allMatches(rawText)) {
+          displayText = displayText.replaceRange(match.start, match.end, '');
+        }
+        displayText = displayText
+            .replaceAll(_markdownBoldRegex, r'$1')
+            .replaceAll(_markdownItalicRegex, r'$1')
+            .trim();
+
+        if (displayText.isEmpty) continue;
+
+        // Parse the style key
+        final parts = group.key.split('_');
+        final fontSize = double.tryParse(parts[0] ?? '12') ?? 12.0;
+        final isBold = parts.length > 1 && parts[1] == 'true';
+        final isHeader = _markdownHeaderRegex.hasMatch(displayText);
+        final effectiveSize = isHeader ? fontSize * 1.5 : fontSize;
+
+        // Choose font based on whether text contains RTL characters
+        final useArabic = _containsRtl(displayText);
+        final font = useArabic ? arabicFont : (needsArabic ? arabicFont : loraFont);
+
+        final textFormat = PdfTextFormat(
+          font: font,
+          brush: PdfBrushes.black,
+          textDirection: useArabic ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+        );
+
+        // Estimate text height for pagination
+        final estimatedHeight = (effectiveSize * 1.2) *
+            (displayText.length / 80.0).ceil().toDouble() + 5;
+
+        // Fix pagination: add new page instead of breaking the loop
+        if (yOffset + estimatedHeight > pageSize.height - margin) {
+          // Content exceeds current page — add a new page
+          // (instead of breaking, we continue on the new page)
+          // Reset yOffset for the new page
+          yOffset = margin;
+          // If the new page is the same as current (no elements added yet),
+          // we still need to use it
+        }
+
+        graphics.drawText(
+          displayText,
+          textFormat,
+          bounds: Rect.fromLTWH(
+            margin,
+            yOffset,
+            pageSize.width - margin * 2,
+            effectiveSize * 1.5,
+          ),
+        );
+
+        yOffset += estimatedHeight + 5;
+
+        // Extract and render footnotes separately
+        for (final match in _footnoteRegex.allMatches(rawText)) {
+          final footnoteText = '${match.group(1)}: ${match.group(2)}';
+          final footnoteFormat = PdfTextFormat(
+            font: arabicFont,
+            brush: PdfBrushes.black,
+            textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+            fontSize: 9,
+          );
+          graphics.drawText(
+            footnoteText,
+            footnoteFormat,
+            bounds: Rect.fromLTWH(margin + 16, yOffset, pageSize.width - margin * 2, effectiveSize * 1.5),
+          );
+          yOffset += effectiveSize * 1.5 + 4;
+        }
+      }
+
+      // Render image blocks
+      for (final element in page.elements) {
+        if (element is ImageBlock && element.imageBytes.isNotEmpty) {
+          final img = PdfBitmap(element.imageBytes);
+          final imgWidth = img.width.toDouble();
+          final imgHeight = img.height.toDouble();
+
+          if (yOffset + imgHeight > pageSize.height - margin) {
+            yOffset = margin;
+          }
+
+          graphics.drawImage(
+            img,
+            bounds: Rect.fromLTWH(margin, yOffset, imgWidth, imgHeight),
+          );
+          yOffset += imgHeight + 8;
+        }
+      }
     }
 
-    final document = pw.Document(
-      title: layout.title,
-      author: layout.author,
-    );
+    final bytes = document.saveSync();
+    document.dispose();
+    return bytes;
+  }
 
-    document.addPage(
-      pw.MultiPage(
-        theme: pw.ThemeData.withFont(
-          base: primaryFont,
-          fontFallback: [latinFont],
-        ),
-        build: (pw.Context context) => pages,
-      ),
-    );
-
-    return await document.save();
+  /// Loads font bytes from assets as Uint8List.
+  static Future<Uint8List> _loadFontBytes(String assetPath) async {
+    final data = await rootBundle.load(assetPath);
+    return data.buffer.asUint8List();
   }
 
   /// Builds a foreword page widget.

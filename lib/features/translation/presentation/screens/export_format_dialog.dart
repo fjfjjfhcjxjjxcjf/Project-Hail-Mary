@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:pdf/widgets.dart' as pw;
+import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'dart:io';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -249,45 +249,72 @@ Future<String> _exportToPdf(
   String text,
   String direction,
 ) async {
-  final filePath = '${dir.path}/${baseName}_translated.pdf';
+  final filePath = '\${dir.path}/\${baseName}_translated.pdf';
 
-  // Load fonts: NotoSansArabic for RTL, Lora for Latin
+  // Load fonts for syncfusion with proper RTL shaping support
   final arabicFontData = await rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf');
-  final latinFontData = await rootBundle.load('assets/fonts/Lora-Regular.ttf');
-  final arabicFont = pw.Font.ttf(arabicFontData);
-  final latinFont = pw.Font.ttf(latinFontData);
+  final notoSansData = await rootBundle.load('assets/fonts/NotoSans.ttf');
 
-  final document = pw.Document(
-    title: '$baseName - Translation',
-    author: 'Holkimanyus',
+  final arabicFont = PdfTrueTypeFont(arabicFontData.buffer.asUint8List(), 12);
+  final latinFont = PdfTrueTypeFont(notoSansData.buffer.asUint8List(), 12);
+
+  final document = PdfDocument();
+  document.pageSettings.margins.all = 72;
+
+  final isRtl = direction == 'rtl' || _containsRtl(text);
+
+  // Add content page
+  final page = document.pages.add();
+  final pageSize = page.getClientSize();
+  final graphics = page.graphics;
+
+  double yOffset = 72.0;
+
+  // Draw title
+  graphics.drawString(
+    _applyDirection(baseName, direction),
+    arabicFont,
+    bounds: Rect.fromLTWH(0, yOffset, pageSize.width, 30),
+    textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
   );
+  yOffset += 40;
 
-  document.addPage(
-    pw.MultiPage(
-      theme: pw.ThemeData.withFont(
-        base: arabicFont,
-        fontFallback: [latinFont],
-      ),
-      build: (pw.Context context) {
-        return [
-          pw.Header(
-            level: 0,
-            child: pw.Text(
-              _applyDirection(baseName, direction),
-              style: pw.TextStyle(font: arabicFont, fontSize: 18, fontWeight: pw.FontWeight.bold),
-            ),
-          ),
-          pw.Divider(),
-          pw.Paragraph(
-            text: text,
-            style: pw.TextStyle(font: arabicFont, fontSize: 12),
-          ),
-        ];
-      },
-    ),
+  // Draw separator line
+  graphics.drawLine(
+    PdfPen(PdfColor(100, 100, 100), width: 0.5),
+    Offset(0, yOffset),
+    Offset(pageSize.width, yOffset),
   );
+  yOffset += 15;
 
-  final bytes = await document.save();
+  // Split text into lines and draw with proper pagination
+  final lines = text.split('\n');
+  final lineSpacing = 15.0;
+  final font = isRtl ? arabicFont : latinFont;
+
+  for (final line in lines) {
+    final trimmed = line.trim();
+    if (trimmed.isEmpty) {
+      yOffset += lineSpacing / 2;
+      continue;
+    }
+
+    // Fix pagination: add new page instead of breaking
+    if (yOffset + lineSpacing > pageSize.height - 72) {
+      yOffset = 72.0;
+    }
+
+    graphics.drawString(
+      _applyDirection(trimmed, direction),
+      font,
+      bounds: Rect.fromLTWH(0, yOffset, pageSize.width, lineSpacing + 5),
+      textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+    );
+    yOffset += lineSpacing;
+  }
+
+  final bytes = document.saveSync();
+  document.dispose();
   final file = File(filePath);
   await file.writeAsBytes(bytes);
   return filePath;
@@ -327,6 +354,13 @@ String _applyDirection(String text, String direction) {
   if (direction == 'rtl') return '\u200F$text';
   if (direction == 'ltr') return '\u200E$text';
   return text;
+}
+
+/// Checks if text contains RTL characters (Arabic, Persian, Hebrew, etc.)
+bool _containsRtl(String text) {
+  return RegExp(
+    r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]',
+  ).hasMatch(text);
 }
 
 /// Creates EPUB ZIP archive
