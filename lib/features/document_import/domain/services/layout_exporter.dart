@@ -202,12 +202,13 @@ class LayoutExporter {
       final pageSize = page.getClientSize();
       final graphics = page.graphics;
 
+      const double forewordMargin = 72.0;
       final title = isRtl ? '\u067E\u06CC\u0634\u06AF\u0641\u062A\u0627\u0631' : 'Foreword';
       graphics.drawString(
         title,
         arabicFont,
         brush: PdfBrushes.black,
-        bounds: Rect.fromLTWH(margin, 0, pageSize.width - margin * 2, 50),
+        bounds: Rect.fromLTWH(forewordMargin, 0, pageSize.width - forewordMargin * 2, 50),
         format: PdfStringFormat(
           textDirection: PdfTextDirection.rightToLeft,
           alignment: PdfTextAlignment.right,
@@ -221,7 +222,7 @@ class LayoutExporter {
         aiForeword!,
         arabicFont,
         brush: PdfBrushes.black,
-        bounds: Rect.fromLTWH(margin, 50, pageSize.width - margin * 2, pageSize.height - 60),
+        bounds: Rect.fromLTWH(forewordMargin, 50, pageSize.width - forewordMargin * 2, pageSize.height - 60),
         format: textFormat,
       );
     }
