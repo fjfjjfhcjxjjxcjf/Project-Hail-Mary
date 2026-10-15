@@ -194,8 +194,7 @@ class LayoutExporter {
     final document = PdfDocument();
     document.pageSettings.margins.all = 72;
 
-    // Determine if we need the Arabic or Latin font based on content
-    final needsArabic = isRtl || _containsRtl(aiForeword ?? '');
+    // The font data contains both Arabic/Persian and Latin glyphs (Vazirmatn)
 
     // Add foreword page if present
     if (aiForeword != null && aiForeword.trim().isNotEmpty) {
@@ -207,9 +206,11 @@ class LayoutExporter {
       graphics.drawString(
         title,
         arabicFont,
-        bounds: Rect.fromLTWH(0, 0, pageSize.width, 30),
+        brush: PdfBrushes.black,
+        bounds: Rect.fromLTWH(margin, 0, pageSize.width - margin * 2, 50),
         format: PdfStringFormat(
           textDirection: PdfTextDirection.rightToLeft,
+          alignment: PdfTextAlignment.right,
         ),
       );
 
@@ -220,7 +221,7 @@ class LayoutExporter {
         aiForeword!,
         arabicFont,
         brush: PdfBrushes.black,
-        bounds: Rect.fromLTWH(0, 40, pageSize.width, pageSize.height - 80),
+        bounds: Rect.fromLTWH(margin, 50, pageSize.width - margin * 2, pageSize.height - 60),
         format: textFormat,
       );
     }
@@ -250,6 +251,8 @@ class LayoutExporter {
         displayText = displayText
             .replaceAll(_markdownBoldRegex, r'$1')
             .replaceAll(_markdownItalicRegex, r'$1')
+            .replaceAll('\u200c', '')
+            .replaceAll('\r', '')
             .trim();
 
         if (displayText.isEmpty) continue;
@@ -270,6 +273,7 @@ class LayoutExporter {
         );
         final textFormat = PdfStringFormat(
           textDirection: useArabic ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+          alignment: useArabic ? PdfTextAlignment.right : PdfTextAlignment.left,
         );
 
         // Estimate text height for pagination
@@ -293,7 +297,7 @@ class LayoutExporter {
             margin,
             yOffset,
             pageSize.width - margin * 2,
-            effectiveSize * 1.5,
+            pageSize.height - yOffset - margin,
           ),
           format: textFormat,
         );
@@ -311,7 +315,7 @@ class LayoutExporter {
             footnoteText,
             footnoteFont,
             brush: PdfBrushes.black,
-            bounds: Rect.fromLTWH(margin + 16, yOffset, pageSize.width - margin * 2, effectiveSize * 1.5),
+            bounds: Rect.fromLTWH(margin + 16, yOffset, pageSize.width - margin * 2, pageSize.height - yOffset - margin),
             format: footnoteFormat,
           );
           yOffset += effectiveSize * 1.5 + 4;

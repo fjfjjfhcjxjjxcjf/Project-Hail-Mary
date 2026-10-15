@@ -274,9 +274,11 @@ Future<String> _exportToPdf(
   graphics.drawString(
     _applyDirection(baseName, direction),
     arabicFont,
-    bounds: Rect.fromLTWH(0, yOffset, pageSize.width, 30),
+    brush: PdfBrushes.black,
+    bounds: Rect.fromLTWH(72, yOffset, pageSize.width - 144, pageSize.height - yOffset - 72),
     format: PdfStringFormat(
       textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+      alignment: isRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
     ),
   );
   yOffset += 40;
@@ -312,9 +314,11 @@ Future<String> _exportToPdf(
     graphics.drawString(
       _applyDirection(trimmed, direction),
       font,
-      bounds: Rect.fromLTWH(0, yOffset, pageSize.width, lineSpacing + 5),
+      brush: PdfBrushes.black,
+      bounds: Rect.fromLTWH(72, yOffset, pageSize.width - 144, pageSize.height - yOffset - 72),
       format: PdfStringFormat(
         textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+        alignment: isRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
       ),
     );
     yOffset += lineSpacing;
@@ -358,6 +362,8 @@ Future<String> _exportToTxt(
 
 /// Applies RTL/LTR directional marks
 String _applyDirection(String text, String direction) {
+  // Strip zero-width non-joiner which can cause syncfusion font rendering issues
+  text = text.replaceAll('\u200c', '');
   if (direction == 'rtl') return '\u200F$text';
   if (direction == 'ltr') return '\u200E$text';
   return text;
