@@ -132,9 +132,9 @@ void main() {
       );
 
       expect(layout.pages.length, 3);
-      expect(layout.pages[0].elements.first.text, 'first');
-      expect(layout.pages[1].elements.first.text, 'second');
-      expect(layout.pages[2].elements.first.text, 'third');
+      (layout.pages[0].elements.first as TextBlock).text, 'first');
+      (layout.pages[1].elements.first as TextBlock).text, 'second');
+      (layout.pages[2].elements.first as TextBlock).text, 'third');
     });
 
     test('TextBlock preserves orig field for translated vs original', () {

@@ -334,7 +334,7 @@ class LayoutExporter {
 
           graphics.drawImage(
             img,
-            bounds: Rect.fromLTWH(margin, yOffset, imgWidth, imgHeight),
+            Rect.fromLTWH(margin, yOffset, imgWidth, imgHeight),
           );
           yOffset += imgHeight + 8;
         }
