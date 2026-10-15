@@ -214,12 +214,12 @@ class LayoutExporter {
       );
 
       final textFormat = PdfStringFormat(
-        brush: PdfBrushes.black,
         textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
       );
       graphics.drawString(
         aiForeword!,
         arabicFont,
+        brush: PdfBrushes.black,
         bounds: Rect.fromLTWH(0, 40, pageSize.width, pageSize.height - 80),
         format: textFormat,
       );
@@ -269,7 +269,6 @@ class LayoutExporter {
           effectiveSize,
         );
         final textFormat = PdfStringFormat(
-          brush: PdfBrushes.black,
           textDirection: useArabic ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
         );
 
@@ -289,6 +288,7 @@ class LayoutExporter {
         graphics.drawString(
           displayText,
           scaledFont,
+          brush: PdfBrushes.black,
           bounds: Rect.fromLTWH(
             margin,
             yOffset,
@@ -305,12 +305,12 @@ class LayoutExporter {
           final footnoteText = '${match.group(1)}: ${match.group(2)}';
           final footnoteFont = PdfTrueTypeFont(arabicFontData, 9);
           final footnoteFormat = PdfStringFormat(
-            brush: PdfBrushes.black,
             textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
           );
           graphics.drawString(
             footnoteText,
             footnoteFont,
+            brush: PdfBrushes.black,
             bounds: Rect.fromLTWH(margin + 16, yOffset, pageSize.width - margin * 2, effectiveSize * 1.5),
             format: footnoteFormat,
           );
