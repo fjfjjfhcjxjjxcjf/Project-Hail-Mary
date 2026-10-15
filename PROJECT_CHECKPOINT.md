@@ -324,11 +324,9 @@ When `dataSource.translateChunk()` throws an exception, the catch block added th
 
 ### Build Result
 - **Status:** SUCCESS
-- **Workflow run:** https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/actions/runs/38036859040
-- **Release tag:** v6.10.3-2
-- **Release URL:** https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/tag/v6.10.3-2
-- **APK:** app-release.apk (117,742,127 bytes)
-- **AAB:** app-release.aab (70,826,754 bytes)
+- **Workflow run:** https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/actions/runs/38686570304
+- **APK:** app-release.apk (116,886,607 bytes)
+- **AAB:** app-release.aab (downloaded from CI artifacts)
 
 ## 2026-10-13 — Android Package Fix, PDF Export Refactor, RangeError Fix
 
@@ -360,3 +358,28 @@ When `dataSource.translateChunk()` throws an exception, the catch block added th
    - Added fallback for `RangeError` when syncfusion's `extractText` throws internally
    - Tries wider page range extraction (`endPageIndex + 1`) as fallback
    - Non-RangeError exceptions are rethrown
+
+
+## 2026-10-15 — Build SUCCESS — All fixes verified by CI
+
+### Build Results
+- **Code Analysis (flutter analyze):** PASSED  
+- **Build APK:** PASSED
+- **APK artifact:** 68.1 MB (release-apk)
+- **AAB artifact:** 66.8 MB (release-aab)
+- **CI Run:** https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/actions/runs/38686570304
+
+### Commits pushed to origin/main
+1. `3e46a41` — Android package restructure, syncfusion PDF export, RangeError fix
+2. `22c962c` — Fix drawImage API, test casts, add .gitignore
+3. `5472035` — Fix test file syntax (sed broke expect() wrappers)
+4. `96c1ad3` — Fix Uint8List return type for document.save()
+5. `6d12a67` — Fix Java compilation: box.get(1) instead of block.get(1) in MangaImageProcessor
+
+### All fixes applied
+- `PdfStringFormat` no longer has `brush` param (moved to `drawString`)
+- `document.save()` is async, returns `List<int>` → wrapped in `Uint8List.fromList()`
+- `drawImage` takes positional `Rect`, not named `bounds:` param
+- `PdfStringFormat` doesn't have `fontSize` param (font size on `PdfTrueTypeFont`)
+- Java: `block.get(1)` → `box.get(1)` with `(Integer)` casts
+- `dart:io` import added to `document_translation_screen.dart` for `File` class
