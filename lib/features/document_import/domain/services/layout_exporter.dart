@@ -341,9 +341,9 @@ class LayoutExporter {
       }
     }
 
-    final bytes = await document.save();
+    final List<int> rawBytes = await document.save();
     document.dispose();
-    return bytes;
+    return Uint8List.fromList(rawBytes);
   }
 
   /// Loads font bytes from assets as Uint8List.
