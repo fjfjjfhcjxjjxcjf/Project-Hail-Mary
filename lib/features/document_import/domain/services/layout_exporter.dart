@@ -1,11 +1,12 @@
 import 'dart:convert';
 import 'dart:developer' as dev;
 import 'dart:io';
+import 'dart:ui';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:pdf/pdf.dart';
+import 'package:pdf/pdf.dart' hide PdfDocument;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:flutter/services.dart';
@@ -186,12 +187,9 @@ class LayoutExporter {
 
     // Load fonts for syncfusion
     final arabicFontData = await _loadFontBytes('assets/fonts/NotoSansArabic-Regular.ttf');
-    final latinFontData = await _loadFontBytes('assets/fonts/NotoSans.ttf');
     final loraFontData = await _loadFontBytes('assets/fonts/Lora-Regular.ttf');
 
     final arabicFont = PdfTrueTypeFont(arabicFontData, 12);
-    final latinFont = PdfTrueTypeFont(latinFontData, 12);
-    final loraFont = PdfTrueTypeFont(loraFontData, 12);
 
     final document = PdfDocument();
     document.pageSettings.margins.all = 72;
@@ -210,18 +208,20 @@ class LayoutExporter {
         title,
         arabicFont,
         bounds: Rect.fromLTWH(0, 0, pageSize.width, 30),
-        textDirection: PdfTextDirection.rightToLeft,
+        format: PdfStringFormat(
+          textDirection: PdfTextDirection.rightToLeft,
+        ),
       );
 
-      final textFormat = PdfTextFormat(
-        font: arabicFont,
+      final textFormat = PdfStringFormat(
         brush: PdfBrushes.black,
         textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
       );
-      graphics.drawText(
+      graphics.drawString(
         aiForeword!,
-        textFormat,
+        arabicFont,
         bounds: Rect.fromLTWH(0, 40, pageSize.width, pageSize.height - 80),
+        format: textFormat,
       );
     }
 
@@ -229,9 +229,9 @@ class LayoutExporter {
     for (final page in layout.pages) {
       if (page.elements.isEmpty) continue;
 
-      final pdfPage = document.pages.add();
-      final pageSize = pdfPage.getClientSize();
-      final graphics = pdfPage.graphics;
+      var pdfPage = document.pages.add();
+      var pageSize = pdfPage.getClientSize();
+      var graphics = pdfPage.graphics;
 
       final margin = 72.0;
       double yOffset = margin;
@@ -263,10 +263,12 @@ class LayoutExporter {
 
         // Choose font based on whether text contains RTL characters
         final useArabic = _containsRtl(displayText);
-        final font = useArabic ? arabicFont : (needsArabic ? arabicFont : loraFont);
 
-        final textFormat = PdfTextFormat(
-          font: font,
+        final scaledFont = PdfTrueTypeFont(
+          useArabic ? arabicFontData : loraFontData,
+          effectiveSize,
+        );
+        final textFormat = PdfStringFormat(
           brush: PdfBrushes.black,
           textDirection: useArabic ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
         );
@@ -275,25 +277,25 @@ class LayoutExporter {
         final estimatedHeight = (effectiveSize * 1.2) *
             (displayText.length / 80.0).ceil().toDouble() + 5;
 
-        // Fix pagination: add new page instead of breaking the loop
+        // Fix pagination: add new page when content exceeds page bounds
         if (yOffset + estimatedHeight > pageSize.height - margin) {
           // Content exceeds current page — add a new page
-          // (instead of breaking, we continue on the new page)
-          // Reset yOffset for the new page
+          pdfPage = document.pages.add();
+          pageSize = pdfPage.getClientSize();
+          graphics = pdfPage.graphics;
           yOffset = margin;
-          // If the new page is the same as current (no elements added yet),
-          // we still need to use it
         }
 
-        graphics.drawText(
+        graphics.drawString(
           displayText,
-          textFormat,
+          scaledFont,
           bounds: Rect.fromLTWH(
             margin,
             yOffset,
             pageSize.width - margin * 2,
             effectiveSize * 1.5,
           ),
+          format: textFormat,
         );
 
         yOffset += estimatedHeight + 5;
@@ -301,16 +303,16 @@ class LayoutExporter {
         // Extract and render footnotes separately
         for (final match in _footnoteRegex.allMatches(rawText)) {
           final footnoteText = '${match.group(1)}: ${match.group(2)}';
-          final footnoteFormat = PdfTextFormat(
-            font: arabicFont,
+          final footnoteFont = PdfTrueTypeFont(arabicFontData, 9);
+          final footnoteFormat = PdfStringFormat(
             brush: PdfBrushes.black,
             textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
-            fontSize: 9,
           );
-          graphics.drawText(
+          graphics.drawString(
             footnoteText,
-            footnoteFormat,
+            footnoteFont,
             bounds: Rect.fromLTWH(margin + 16, yOffset, pageSize.width - margin * 2, effectiveSize * 1.5),
+            format: footnoteFormat,
           );
           yOffset += effectiveSize * 1.5 + 4;
         }
@@ -324,6 +326,9 @@ class LayoutExporter {
           final imgHeight = img.height.toDouble();
 
           if (yOffset + imgHeight > pageSize.height - margin) {
+            pdfPage = document.pages.add();
+            pageSize = pdfPage.getClientSize();
+            graphics = pdfPage.graphics;
             yOffset = margin;
           }
 
@@ -336,7 +341,7 @@ class LayoutExporter {
       }
     }
 
-    final bytes = document.saveSync();
+    final bytes = await document.save();
     document.dispose();
     return bytes;
   }

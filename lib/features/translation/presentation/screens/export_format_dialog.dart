@@ -264,9 +264,9 @@ Future<String> _exportToPdf(
   final isRtl = direction == 'rtl' || _containsRtl(text);
 
   // Add content page
-  final page = document.pages.add();
-  final pageSize = page.getClientSize();
-  final graphics = page.graphics;
+  var page = document.pages.add();
+  var pageSize = page.getClientSize();
+  var graphics = page.graphics;
 
   double yOffset = 72.0;
 
@@ -275,7 +275,9 @@ Future<String> _exportToPdf(
     _applyDirection(baseName, direction),
     arabicFont,
     bounds: Rect.fromLTWH(0, yOffset, pageSize.width, 30),
-    textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+    format: PdfStringFormat(
+      textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+    ),
   );
   yOffset += 40;
 
@@ -301,6 +303,9 @@ Future<String> _exportToPdf(
 
     // Fix pagination: add new page instead of breaking
     if (yOffset + lineSpacing > pageSize.height - 72) {
+      page = document.pages.add();
+      pageSize = page.getClientSize();
+      graphics = page.graphics;
       yOffset = 72.0;
     }
 
@@ -308,12 +313,14 @@ Future<String> _exportToPdf(
       _applyDirection(trimmed, direction),
       font,
       bounds: Rect.fromLTWH(0, yOffset, pageSize.width, lineSpacing + 5),
-      textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+      format: PdfStringFormat(
+        textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+      ),
     );
     yOffset += lineSpacing;
   }
 
-  final bytes = document.saveSync();
+  final bytes = await document.save();
   document.dispose();
   final file = File(filePath);
   await file.writeAsBytes(bytes);

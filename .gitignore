@@ -43,3 +43,5 @@ ios/Runner.xcworkspace/xcshareddata/
 
 # Termux-specific (should never be committed)
 android/local.properties.termux
+*.apk
+*.aab
