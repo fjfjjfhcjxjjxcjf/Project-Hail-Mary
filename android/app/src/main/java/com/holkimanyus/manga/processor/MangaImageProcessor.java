@@ -19,9 +19,9 @@ public class MangaImageProcessor {
                 String text = (String) block.get("text");
                 if (box == null || box.size() < 4 || text == null) continue;
 
-                int x = Math.max(0, box.get(0)), y = Math.max(0, block.get(1));
-                int w = Math.min(Math.max(1, box.get(2)), mutable.getWidth() - x);
-                int h = Math.min(Math.max(1, box.get(3)), mutable.getHeight() - y);
+                int x = Math.max(0, (Integer) box.get(0)), y = Math.max(0, (Integer) box.get(1));
+                int w = Math.min(Math.max(1, (Integer) box.get(2)), mutable.getWidth() - x);
+                int h = Math.min(Math.max(1, (Integer) box.get(3)), mutable.getHeight() - y);
 
                 int bgColor = detectColor(mutable, x, y, w, h);
                 Paint fillPaint = new Paint();
