@@ -316,7 +316,7 @@ class LayoutExporter {
             footnoteText,
             footnoteFont,
             brush: PdfBrushes.black,
-            bounds: Rect.fromLTWH(margin + 16, yOffset, pageSize.width - margin * 2, pageSize.height - yOffset - margin),
+            bounds: Rect.fromLTWH(margin + 16, yOffset, pageSize.width - margin * 2 - 16, pageSize.height - yOffset - margin),
             format: footnoteFormat,
           );
           yOffset += effectiveSize * 1.5 + 4;
