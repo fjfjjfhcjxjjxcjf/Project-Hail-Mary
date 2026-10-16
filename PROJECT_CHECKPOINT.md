@@ -382,4 +382,45 @@ When `dataSource.translateChunk()` throws an exception, the catch block added th
 - `drawImage` takes positional `Rect`, not named `bounds:` param
 - `PdfStringFormat` doesn't have `fontSize` param (font size on `PdfTrueTypeFont`)
 - Java: `block.get(1)` → `box.get(1)` with `(Integer)` casts
-- `dart:io` import added to `document_translation_screen.dart` for `File` class
+|- `dart:io` import added to `document_translation_screen.dart` for `File` class
+
+---
+
+## 2026-10-16 — Persian Text Rendering Fixes, Custom Prompt Wiring, Book Layout PDF Export
+
+### Changes Pushed to origin/main
+1. `478c99a` — feat: add book layout headers/footers, fix zwnj word gluing, wire custom prompt, and add provider test button
+2. `be98d4c` — fix: correct document.pages[0] access and epub parser deduplication loop
+
+### STEP 1: ZWNJ Word Gluing & Duplicate Blocks
+- ZWNJ (\u200c) replaced with space `' '` instead of empty string `''` in `layout_exporter.dart` and `export_format_dialog.dart` — preserves Persian compound words (نیمفاصله)
+- Added `_isNearDuplicate()` method to detect 90%+ overlapping consecutive TextBlocks — applied in `_mergeParagraphs()`, `_buildPageXhtml()`, and `epub_layout_parser.dart` `_parseElement()`
+- Duplicate/Refusal blocks (e.g. Andy Weir bio) now skipped instead of rendered twice
+
+### STEP 2: Custom Prompt Injection, LLM Refusals, Silent Fallback, Test Connection
+- Added `_antiRefusalSystemPrompt` constant in `translation_data_source.dart` — prepended to every system prompt to prevent LLM refusals on fictional content
+- Added `_isRefusal()` detection with refusal phrase list (Persian + English) — auto-retries with stricter prompt, throws `AppFailure.translation` if retry also fails
+- Custom prompt wired: `customPrompt: settings.globalSystemPrompt` passed into `translateChunk()` call in `document_translation_screen.dart`
+- Removed silent Google Translate fallback — errors now show red SnackBar with provider name and error details
+- Added "Test Connection" button in `provider_management_screen.dart` — uses existing `dataSource.testConnection()` with green/red SnackBar feedback (401/402/403/404/429 error codes)
+
+### STEP 3: Book Layout PDF Export
+- Refactored `exportPdfBytes` in `layout_exporter.dart` with `PdfTextElement` + `PdfLayoutType.paginate` for continuous text flow (no blank pages)
+- Book margins: left=48, contentWidth=pageWidth-96, topMargin=60, bottomMargin=60
+- Running header (book title, 9pt gray) at y=24 with thin separator line at y=42
+- Page numbers at y=732: "i / totalPages" centered
+- Heading blocks rendered with 16-20pt bold font, centered/right-aligned
+- Same improvements applied to `_exportToPdf` in `export_format_dialog.dart`
+
+### Environment Notes
+- Flutter SDK unavailable in Termux (TLS alignment issue with Bionic libc)
+- Termux-installed `dart` 3.13.5 works for syntax checking — all 6 files verified as having no syntax errors (only import-resolution false positives from missing packages)
+- CI verification pending via GitHub Actions
+
+### Files Modified (6)
+1. `lib/features/document_import/domain/services/layout_exporter.dart` — ZWNJ fix, dedup, book layout refactor
+2. `lib/features/translation/presentation/screens/export_format_dialog.dart` — ZWNJ fix, book layout refactor
+3. `lib/features/translation/data/sources/translation_data_source.dart` — anti-refusal prompt, refusal detection, retry
+4. `lib/features/document_translation/presentation/screens/document_translation_screen.dart` — custom prompt wiring, silent fallback removal
+5. `lib/features/translation/presentation/screens/provider_management_screen.dart` — Test Connection button + method
+6. `lib/features/document_import/data/parsers/epub_layout_parser.dart` — dedup in XHTML parsing
