@@ -242,7 +242,10 @@ Future<String> _exportDocument({
   }
 }
 
-/// Export as PDF using the pdf package with proper font fallback
+/// Export as PDF using syncfusion_flutter_pdf with proper RTL shaping support.
+/// Uses PdfTextElement with automatic pagination for continuous text flow.
+/// ZWNJ (\u200c) is replaced with space — never empty string — to preserve
+/// Persian compound words (نیمفاصله).
 Future<String> _exportToPdf(
   Directory dir,
   String baseName,
@@ -252,76 +255,141 @@ Future<String> _exportToPdf(
   final filePath = '\${dir.path}/\${baseName}_translated.pdf';
 
   // Load fonts for syncfusion with proper RTL shaping support
-  final arabicFontData = await rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf');
-  final notoSansData = await rootBundle.load('assets/fonts/NotoSans.ttf');
+  final arabicFontData = (await rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf')).buffer.asUint8List();
+  final notoSansData = (await rootBundle.load('assets/fonts/NotoSans.ttf')).buffer.asUint8List();
 
-  final arabicFont = PdfTrueTypeFont(arabicFontData.buffer.asUint8List(), 12);
-  final latinFont = PdfTrueTypeFont(notoSansData.buffer.asUint8List(), 12);
+  final arabicBodyFont = PdfTrueTypeFont(arabicFontData, 12);
+  final arabicTitleFont = PdfTrueTypeFont(arabicFontData, 18);
+  arabicTitleFont.getFontStyle().bold = true;
+  final latinBodyFont = PdfTrueTypeFont(notoSansData, 12);
+  final latinTitleFont = PdfTrueTypeFont(notoSansData, 18);
+  latinTitleFont.getFontStyle().bold = true;
+  final headerFooterFont = PdfTrueTypeFont(arabicFontData, 9);
 
   final document = PdfDocument();
-  document.pageSettings.margins.all = 72;
-
   final isRtl = direction == 'rtl' || _containsRtl(text);
 
-  // Add content page
-  var page = document.pages.add();
-  var pageSize = page.getClientSize();
-  var graphics = page.graphics;
+  // Book layout constants
+  const double leftMargin = 48.0;
+  const double rightMargin = 48.0;
+  const double topMargin = 80.0;
+  const double bottomMargin = 60.0;
+  const double headerFooterY = 24.0;
 
-  double yOffset = 72.0;
+  const double pageWidth = 612.0;
+  const double pageHeight = 792.0;
+  const double contentWidth = pageWidth - leftMargin - rightMargin;
+
+  // Clean book title for header
+  String bookTitle = baseName.replaceAll(RegExp(r'\.(pdf|epub|docx?|txt|cbz|cbr)$', caseSensitive: false), '');
+  bookTitle = bookTitle.replaceAll(RegExp(r'\s*\(.*\)\s*'), ' ').trim();
+  if (bookTitle.length > 40) bookTitle = bookTitle.substring(0, 40) + '...';
+
+  // Start on first page
+  var currentPage = document.pages.add();
+  var graphics = currentPage.graphics;
+  double yOffset = topMargin;
 
   // Draw title
+  final titleFont = isRtl ? arabicTitleFont : latinTitleFont;
   graphics.drawString(
     _applyDirection(baseName, direction),
-    arabicFont,
+    titleFont,
     brush: PdfBrushes.black,
-    bounds: Rect.fromLTWH(72, yOffset, pageSize.width - 144, pageSize.height - yOffset - 72),
+    bounds: Rect.fromLTWHR(leftMargin, yOffset, contentWidth, 40),
     format: PdfStringFormat(
       textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
-      alignment: isRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
+      alignment: PdfTextAlignment.center,
     ),
   );
   yOffset += 40;
 
-  // Draw separator line
+  // Draw separator line under title
   graphics.drawLine(
     PdfPen(PdfColor(100, 100, 100), width: 0.5),
-    Offset(0, yOffset),
-    Offset(pageSize.width, yOffset),
+    Offset(leftMargin, yOffset),
+    Offset(pageWidth - rightMargin, yOffset),
   );
-  yOffset += 15;
+  yOffset += 20;
 
-  // Split text into lines and draw with proper pagination
-  final lines = text.split('\n');
-  final lineSpacing = 15.0;
-  final font = isRtl ? arabicFont : latinFont;
+  // Split text into paragraphs and draw with continuous pagination
+  final paragraphs = text.split('\n');
+  final bodyFont = isRtl ? arabicBodyFont : latinBodyFont;
 
-  for (final line in lines) {
-    final trimmed = line.trim();
+  for (final paragraph in paragraphs) {
+    final trimmed = paragraph.trim();
     if (trimmed.isEmpty) {
-      yOffset += lineSpacing / 2;
+      yOffset += 8;
       continue;
     }
 
-    // Fix pagination: add new page instead of breaking
-    if (yOffset + lineSpacing > pageSize.height - 72) {
-      page = document.pages.add();
-      pageSize = page.getClientSize();
-      graphics = page.graphics;
-      yOffset = 72.0;
-    }
-
-    graphics.drawString(
-      _applyDirection(trimmed, direction),
-      font,
+    final element = PdfTextElement(
+      text: _applyDirection(trimmed, direction),
+      font: bodyFont,
       brush: PdfBrushes.black,
-      bounds: Rect.fromLTWH(72, yOffset, pageSize.width - 144, pageSize.height - yOffset - 72),
       format: PdfStringFormat(
         textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
         alignment: isRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
+        lineSpacing: 4.0,
+        wordWrap: PdfWordWrapType.word,
       ),
     );
-    yOffset += lineSpacing;
+
+    final layoutResult = element.draw(
+      page: currentPage,
+      bounds: Rect.fromLTWHR(leftMargin, yOffset, contentWidth, pageHeight - bottomMargin - yOffset),
+      format: PdfLayoutFormat(
+        layoutType: PdfLayoutType.paginate,
+        breakType: PdfLayoutBreakType.fitPage,
+      ),
+    );
+
+    if (layoutResult != null) {
+      currentPage = layoutResult.page;
+      graphics = currentPage.graphics;
+      yOffset = layoutResult.bounds.bottom + 8;
+    } else {
+      yOffset += 15;
+    }
+  }
+
+  // Post-processing: add running header + page numbers to all pages
+  final totalPages = document.pages.count;
+  for (int i = 0; i < totalPages; i++) {
+    final page = document.pages[i];
+    final pg = page.graphics;
+
+    // Header (book title) at top
+    pg.drawString(
+      bookTitle,
+      headerFooterFont,
+      brush: PdfBrushes.gray,
+      bounds: Rect.fromLTWHR(leftMargin, headerFooterY, contentWidth, 20),
+      format: PdfStringFormat(
+        alignment: isRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
+        textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+      ),
+    );
+
+    // Header line
+    pg.drawLine(
+      PdfPen(PdfColor(200, 200, 200), width: 0.5),
+      Offset(leftMargin, 42.0),
+      Offset(pageWidth - rightMargin, 42.0),
+    );
+
+    // Page number at bottom center
+    final pageNumText = '${i + 1} / $totalPages';
+    pg.drawString(
+      pageNumText,
+      headerFooterFont,
+      brush: PdfBrushes.gray,
+      bounds: Rect.fromLTWHR(leftMargin, pageHeight - 35, contentWidth, 20),
+      format: PdfStringFormat(
+        alignment: PdfTextAlignment.center,
+        textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+      ),
+    );
   }
 
   final bytes = await document.save();
@@ -362,8 +430,10 @@ Future<String> _exportToTxt(
 
 /// Applies RTL/LTR directional marks
 String _applyDirection(String text, String direction) {
-  // Strip zero-width non-joiner which can cause syncfusion font rendering issues
-  text = text.replaceAll('\u200c', '');
+  // ZWNJ (\u200c) is critical for Persian compound words (نیمفاصله).
+  // NEVER strip to empty string — that glues words together (e.g. تخم مرغ → تخمرغ).
+  // Replace with a normal space so Syncfusion's font shaper handles it gracefully.
+  text = text.replaceAll('\u200c', ' ');
   if (direction == 'rtl') return '\u200F$text';
   if (direction == 'ltr') return '\u200E$text';
   return text;

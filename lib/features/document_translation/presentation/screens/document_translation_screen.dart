@@ -647,7 +647,7 @@ class _DocumentTranslationScreenState
   Future<void> _startTranslation() async {
     if (_originalLayout == null) return;
 
-    // Get selected provider from settings, fallback to Google Free
+    // Get settings for custom prompt and global system prompt
     final settings = ref.read(settingsProvider);
     final providers = ref.read(activeProvidersProvider);
     AiProvider provider;
@@ -709,6 +709,7 @@ class _DocumentTranslationScreenState
                 targetLanguage: _targetLanguage,
                 profile: _selectedProfile,
                 provider: provider,
+                customPrompt: settings.globalSystemPrompt,
               );
               newElements.add(
                 DocumentElement.textBlock(
@@ -795,12 +796,21 @@ class _DocumentTranslationScreenState
     } catch (e) {
       if (mounted) {
         setState(() => _translating = false);
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(
-              content: Text('Translation failed: $e'),
-              duration: const Duration(seconds: 4),
-              action: SnackBarAction(label: 'Dismiss', onPressed: () {}),
-            ));
+        // Do NOT silently fall back to Google Translate. Show the provider error.
+        final providerName = _selectedProviderId != null
+            ? providers.firstWhere(
+                (p) => p.id == _selectedProviderId,
+                orElse: () => provider,
+              ).name
+            : provider.name;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$providerName error: $e'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 5),
+            action: SnackBarAction(label: 'Dismiss', onPressed: () {}),
+          ),
+        );
       }
     }
   }

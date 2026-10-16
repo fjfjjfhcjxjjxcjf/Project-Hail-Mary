@@ -6,6 +6,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/library_widgets.dart';
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
+import '../../../translation/data/sources/provider_data_source.dart';
 
 const _uuid = Uuid();
 
@@ -412,6 +413,18 @@ class _RegistryTab extends ConsumerWidget {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () {
+                          Navigator.pop(ctx);
+                          _testConnection(context, provider);
+                        },
+                        style: OutlinedButton.styleFrom(
+                            foregroundColor: AppTheme.accent),
+                        child: const Text('Test Connection'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
                           ref
                               .read(providersProvider.notifier)
                               .remove(provider.id);
@@ -431,6 +444,114 @@ class _RegistryTab extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// Tests connection to a provider using its saved API key and model.
+  static Future<void> _testConnection(
+    BuildContext context,
+    AiProvider provider,
+  ) async {
+    final dataSource = ProviderDataSourceImpl();
+    final scaffold = ScaffoldMessenger.of(context);
+
+    // Show a loading SnackBar while testing
+    scaffold.showSnackBar(
+      const SnackBar(
+        content: Row(
+          children: [
+            SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            SizedBox(width: 8),
+            Text('Testing provider connection...'),
+          ],
+        ),
+        duration: Duration(seconds: 30),
+      ),
+    );
+
+    try {
+      // Use the provider data source's built-in testConnection method
+      final result = await dataSource.testConnection(provider);
+
+      scaffold.hideCurrentSnackBar();
+      if (result.success) {
+        // Build a status code string for display
+        final statusCode = result.statusCode;
+        final timeMs = result.responseTime;
+        final responseText = result.errorMessage.isNotEmpty
+            ? result.errorMessage
+            : 'Status: $statusCode, Time: ${timeMs}ms';
+        scaffold.showSnackBar(
+          SnackBar(
+            content: Text(
+              'Connection successful!\n$responseText',
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
+            backgroundColor: Colors.green.shade100,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      } else {
+        // Map HTTP status code to descriptive error
+        String errorCode = 'Unknown error';
+        final sc = result.statusCode;
+        if (sc == 401) {
+          errorCode = '401 Unauthorized';
+        } else if (sc == 402) {
+          errorCode = '402 Insufficient Credits';
+        } else if (sc == 403) {
+          errorCode = '403 Forbidden';
+        } else if (sc == 404) {
+          errorCode = '404 Model Not Found';
+        } else if (sc == 429) {
+          errorCode = '429 Rate Limited';
+        } else if (sc > 0) {
+          errorCode = 'HTTP $sc';
+        }
+        if (result.errorMessage.isNotEmpty && result.errorMessage != errorCode) {
+          errorCode = '$errorCode: ${result.errorMessage}';
+        }
+        scaffold.showSnackBar(
+          SnackBar(
+            content: Text('${provider.name} error: $errorCode'),
+            backgroundColor: Colors.red.shade100,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
+    } catch (e) {
+      scaffold.hideCurrentSnackBar();
+      // Extract HTTP status code from error if available
+      String errorCode = e.toString();
+      if (errorCode.contains('401')) {
+        errorCode = '401 Unauthorized';
+      } else if (errorCode.contains('402')) {
+        errorCode = '402 Insufficient Credits';
+      } else if (errorCode.contains('403')) {
+        errorCode = '403 Forbidden';
+      } else if (errorCode.contains('404')) {
+        errorCode = '404 Model Not Found';
+      } else if (errorCode.contains('429')) {
+        errorCode = '429 Rate Limited';
+      } else if (errorCode.contains('AppFailure')) {
+        errorCode = 'API error';
+      }
+      scaffold.showSnackBar(
+        SnackBar(
+          content: Text('${provider.name} error: $errorCode'),
+          backgroundColor: Colors.red.shade100,
+          duration: const Duration(seconds: 5),
+        ),
+      );
+    }
+  }
+  static void _showSnackBar(ScaffoldMessengerState messenger, String message, {Color? bg}) {
+
+    messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 }
 

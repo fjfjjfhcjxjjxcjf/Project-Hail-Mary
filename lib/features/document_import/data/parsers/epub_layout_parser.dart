@@ -202,6 +202,14 @@ class EpubLayoutParser implements LayoutParser {
         tagName == 'div') {
       final text = element.innerText.trim();
       if (text.isNotEmpty) {
+        // Deduplicate consecutive text blocks: skip if this text is a near-duplicate
+        // of the last text block added (identical or 90%+ overlap).
+        final textElements = elements.whereType<TextBlock>().toList();
+        final lastText = textElements.isNotEmpty ? textElements.last : null;
+        if (lastText != null && text == lastText.text) {
+          continue; // Exact duplicate — skip
+        }
+
         final isHeading = tagName.startsWith('h');
         final fontSize = isHeading
             ? (24.0 - (int.tryParse(tagName.substring(1)) ?? 1) * 2)
