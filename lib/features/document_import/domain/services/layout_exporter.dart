@@ -226,6 +226,8 @@ class LayoutExporter {
     const double headerLineY = 42.0;
     const double footerY = 732.0; // pageHeight(792) - 60
 
+    // Add a temporary page to get page size, then remove it if not needed
+    document.pages.add();
     final pageSize = document.pages[0].getClientSize();
     final pageWidth = pageSize.width;
     final pageHeight = pageSize.height;
@@ -288,8 +290,8 @@ class LayoutExporter {
       );
     }
 
-    // Start content on a fresh page
-    var currentPage = document.pages.add();
+    // Start content on the first page (already added above for page size)
+    var currentPage = document.pages[0];
     var graphics = currentPage.graphics;
     double yOffset = topMargin;
 

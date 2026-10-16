@@ -13,6 +13,22 @@ import '../../domain/entities/layout_parser.dart';
 class EpubLayoutParser implements LayoutParser {
   int _readingOrder = 0;
 
+  /// Checks if [text] is a near-duplicate of [previous] (>= 90% overlap).
+  /// Used to prevent duplicate text blocks from being rendered twice.
+  static bool _isNearDuplicate(String text, String? previous) {
+    if (previous == null || previous.isEmpty) return false;
+    final cleanText = text.trim();
+    if (cleanText == previous) return true;
+    final shorter = cleanText.length < previous.length
+        ? cleanText
+        : previous;
+    final longer = cleanText.length < previous.length
+        ? previous
+        : cleanText;
+    if (longer.isEmpty) return false;
+    return shorter.length / longer.length >= 0.9;
+  }
+
   @override
   List<String> get supportedExtensions => ['.epub'];
 
@@ -206,34 +222,33 @@ class EpubLayoutParser implements LayoutParser {
         // of the last text block added (identical or 90%+ overlap).
         final textElements = elements.whereType<TextBlock>().toList();
         final lastText = textElements.isNotEmpty ? textElements.last : null;
-        if (lastText != null && text == lastText.text) {
-          continue; // Exact duplicate — skip
-        }
-
-        final isHeading = tagName.startsWith('h');
-        final fontSize = isHeading
+        final isDuplicate = lastText != null && _isNearDuplicate(text, lastText.text);
+        if (!isDuplicate) {
+          final isHeading = tagName.startsWith('h');
+          final fontSize = isHeading
             ? (24.0 - (int.tryParse(tagName.substring(1)) ?? 1) * 2)
             : 12.0;
-        final label = isHeading
-            ? (tagName == 'h1'
-                  ? DocItemLabel.title
-                  : DocItemLabel.sectionHeader)
-            : DocItemLabel.text;
+          final label = isHeading
+              ? (tagName == 'h1'
+                    ? DocItemLabel.title
+                    : DocItemLabel.sectionHeader)
+              : DocItemLabel.text;
 
-        elements.add(
-          DocumentElement.textBlock(
-            text: text,
-            x: 0,
-            y: y,
-            width: 400,
-            height: isHeading ? 30 : 20,
-            fontSize: fontSize,
-            fontWeight: isHeading ? 'bold' : 'normal',
-            label: label,
-            selfRef: '#/texts/${elements.length}',
-            readingOrder: _readingOrder++,
-          ),
-        );
+          elements.add(
+            DocumentElement.textBlock(
+              text: text,
+              x: 0,
+              y: y,
+              width: 400,
+              height: isHeading ? 30 : 20,
+              fontSize: fontSize,
+              fontWeight: isHeading ? 'bold' : 'normal',
+              label: label,
+              selfRef: '#/texts/${elements.length}',
+              readingOrder: _readingOrder++,
+            ),
+          );
+        }
       }
     }
 
