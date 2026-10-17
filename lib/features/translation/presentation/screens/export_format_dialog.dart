@@ -294,7 +294,7 @@ Future<String> _exportToPdf(
     _applyDirection(baseName, direction),
     titleFont,
     brush: PdfBrushes.black,
-    bounds: Rect.fromLTWHR(leftMargin, yOffset, contentWidth, 40),
+    bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, 40),
     format: PdfStringFormat(
       textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
       alignment: PdfTextAlignment.center,
@@ -335,7 +335,7 @@ Future<String> _exportToPdf(
 
     final layoutResult = element.draw(
       page: currentPage,
-      bounds: Rect.fromLTWHR(leftMargin, yOffset, contentWidth, pageHeight - bottomMargin - yOffset),
+      bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, pageHeight - bottomMargin - yOffset),
       format: PdfLayoutFormat(
         layoutType: PdfLayoutType.paginate,
         breakType: PdfLayoutBreakType.fitPage,
@@ -362,7 +362,7 @@ Future<String> _exportToPdf(
       bookTitle,
       headerFooterFont,
       brush: PdfBrushes.gray,
-      bounds: Rect.fromLTWHR(leftMargin, headerFooterY, contentWidth, 20),
+      bounds: Rect.fromLTWH(leftMargin, headerFooterY, contentWidth, 20),
       format: PdfStringFormat(
         alignment: isRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
         textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
@@ -382,7 +382,7 @@ Future<String> _exportToPdf(
       pageNumText,
       headerFooterFont,
       brush: PdfBrushes.gray,
-      bounds: Rect.fromLTWHR(leftMargin, pageHeight - 35, contentWidth, 20),
+      bounds: Rect.fromLTWH(leftMargin, pageHeight - 35, contentWidth, 20),
       format: PdfStringFormat(
         alignment: PdfTextAlignment.center,
         textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
