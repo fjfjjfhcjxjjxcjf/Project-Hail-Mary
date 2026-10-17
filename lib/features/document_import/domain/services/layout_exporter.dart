@@ -6,7 +6,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:pdf/pdf.dart' hide PdfDocument;
+import 'package:pdf/pdf.dart' hide PdfDocument, PdfColor;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:flutter/services.dart';
@@ -235,19 +235,14 @@ class LayoutExporter {
 
     // Font sizes
     final bodyFontRegular = PdfTrueTypeFont(arabicFontData, 12);
-    final bodyFontBold = PdfTrueTypeFont(arabicFontData, 12);
-    bodyFontBold.getFontStyle().bold = true;
-    final headingFont = PdfTrueTypeFont(arabicFontData, 16);
-    headingFont.getFontStyle().bold = true;
-    final titleFont = PdfTrueTypeFont(arabicFontData, 20);
-    titleFont.getFontStyle().bold = true;
+    final bodyFontBold = PdfTrueTypeFont(arabicFontData, 12, style: PdfFontStyle.bold);
+    final headingFont = PdfTrueTypeFont(arabicFontData, 16, style: PdfFontStyle.bold);
+    final titleFont = PdfTrueTypeFont(arabicFontData, 20, style: PdfFontStyle.bold);
     final headerFont = PdfTrueTypeFont(arabicFontData, 9);
     final footerFont = PdfTrueTypeFont(arabicFontData, 9);
     final latinBodyFont = PdfTrueTypeFont(loraFontData, 12);
-    final latinBodyBold = PdfTrueTypeFont(loraFontData, 12);
-    latinBodyBold.getFontStyle().bold = true;
-    final latinHeadingFont = PdfTrueTypeFont(loraFontData, 16);
-    latinHeadingFont.getFontStyle().bold = true;
+    final latinBodyBold = PdfTrueTypeFont(loraFontData, 12, style: PdfFontStyle.bold);
+    final latinHeadingFont = PdfTrueTypeFont(loraFontData, 16, style: PdfFontStyle.bold);
 
     // Clean book title for header
     String bookTitle = layout.title;

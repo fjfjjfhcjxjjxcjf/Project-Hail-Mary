@@ -259,11 +259,9 @@ Future<String> _exportToPdf(
   final notoSansData = (await rootBundle.load('assets/fonts/NotoSans.ttf')).buffer.asUint8List();
 
   final arabicBodyFont = PdfTrueTypeFont(arabicFontData, 12);
-  final arabicTitleFont = PdfTrueTypeFont(arabicFontData, 18);
-  arabicTitleFont.getFontStyle().bold = true;
+  final arabicTitleFont = PdfTrueTypeFont(arabicFontData, 18, style: PdfFontStyle.bold);
   final latinBodyFont = PdfTrueTypeFont(notoSansData, 12);
-  final latinTitleFont = PdfTrueTypeFont(notoSansData, 18);
-  latinTitleFont.getFontStyle().bold = true;
+  final latinTitleFont = PdfTrueTypeFont(notoSansData, 18, style: PdfFontStyle.bold);
   final headerFooterFont = PdfTrueTypeFont(arabicFontData, 9);
 
   final document = PdfDocument();
