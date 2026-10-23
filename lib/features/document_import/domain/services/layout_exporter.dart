@@ -208,6 +208,9 @@ class LayoutExporter {
         ? 'rtl'
         : direction;
     final isRtl = effectiveDirection == 'rtl';
+    // Auto-detect RTL from translated content
+    final allText = layout.allTextBlocks.map((b) => b.text).join(' ');
+    final effectiveRtl = isRtl || _containsRtl(allText);
 
     // Load fonts for syncfusion — combined Latin+Arabic via NotoSansArabic (Vazirmatn-based)
     final arabicFontData = await _loadFontBytes('assets/fonts/NotoSansArabic-Regular.ttf');
@@ -217,8 +220,8 @@ class LayoutExporter {
     document.pageSettings.margins.all = 0;
 
     // Book layout constants
-    const double leftMargin = 64.0;
-    const double rightMargin = 64.0;
+    const double leftMargin = 55.0;
+    const double rightMargin = 55.0;
     const double topMargin = 72.0;
     const double bottomMargin = 68.0;
     const double paragraphSpacing = 10.0;
@@ -231,7 +234,7 @@ class LayoutExporter {
     final pageSize = document.pages[0].getClientSize();
     final pageWidth = pageSize.width;
     final pageHeight = pageSize.height;
-    final contentWidth = pageWidth - leftMargin - rightMargin;
+    final contentWidth = pageWidth - leftMargin - rightMargin; // 502.0 with 55pt margins
 
     // Font sizes
     final bodyFontRegular = PdfTrueTypeFont(arabicFontData, 12);
@@ -293,15 +296,34 @@ class LayoutExporter {
     // Track whether we've rendered a chapter/title opening on current page
     bool chapterOpeningRendered = false;
 
-    // Process all pages continuously — do NOT create a new PDF page for each sourcePage
-    for (final page in layout.pages) {
-      // Detect chapter/title heading in first text block of page
+    // Process each source page separately, preserving original page layout
+    for (int pageIdx = 0; pageIdx < layout.pages.length; pageIdx++) {
+      final page = layout.pages[pageIdx];
+
+      // Skip empty pages
+      final hasText = page.elements.any(
+        (e) => e is TextBlock && e.text.trim().isNotEmpty,
+      );
+      final hasImage = page.elements.any((e) => e is ImageBlock && e.imageBytes.isNotEmpty);
+      if (!hasText && !hasImage) {
+        continue;
+      }
+
+      // Start new PDF page for each source page (except first)
+      if (pageIdx > 0) {
+        currentPage = document.pages.add();
+        graphics = currentPage.graphics;
+        yOffset = topMargin;
+      }
+
+      // Detect chapter/title heading in first text block
       final firstTextBlocks = page.elements.whereType<TextBlock>().toList();
+      final isFirstPage = pageIdx == 0;
       final isFirstHeading = firstTextBlocks.isNotEmpty &&
           _markdownHeaderRegex.hasMatch(firstTextBlocks[0].text.trim()) &&
           !chapterOpeningRendered;
 
-      if (isFirstHeading) {
+      if (isFirstHeading && yOffset > topMargin + 40) {
         // Start new page for chapter opening
         currentPage = document.pages.add();
         graphics = currentPage.graphics;
@@ -319,14 +341,14 @@ class LayoutExporter {
             bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, 24),
             format: PdfStringFormat(
               alignment: PdfTextAlignment.center,
-              textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+              textDirection: effectiveRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
             ),
           );
           yOffset += 24.0;
         }
 
         // Draw main title centered in 19pt Bold black
-        final chapterTitleFont = isRtl ? titleFont : latinHeadingFont;
+        final chapterTitleFont = effectiveRtl ? titleFont : latinHeadingFont;
         graphics.drawString(
           subtitleText,
           chapterTitleFont,
@@ -334,7 +356,7 @@ class LayoutExporter {
           bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, 28),
           format: PdfStringFormat(
             alignment: PdfTextAlignment.center,
-            textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+            textDirection: effectiveRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
           ),
         );
         yOffset += 28.0;
@@ -349,15 +371,8 @@ class LayoutExporter {
       } else {
         chapterOpeningRendered = false;
       }
-      // Skip pages with no non-empty text blocks
-      final hasText = page.elements.any(
-        (e) => e is TextBlock && e.text.trim().isNotEmpty,
-      );
-      if (!hasText && !page.elements.any((e) => e is ImageBlock && e.imageBytes.isNotEmpty)) {
-        continue;
-      }
 
-      // Group consecutive text blocks with matching styles into paragraphs
+      // Merge consecutive text blocks into paragraphs
       final paraGroups = _mergeParagraphs(page.elements);
 
       for (final group in paraGroups) {
@@ -397,15 +412,19 @@ class LayoutExporter {
                 : (isBold ? latinBodyBold : latinBodyFont));
 
         // Use PdfTextElement for automatic pagination
+        // Strip internal newlines for continuous paragraph flow
+        final cleanText = displayText.replaceAll(RegExp(r'\s*\n\s*'), ' ').trim();
+        if (cleanText.isEmpty) continue;
+
         final element = PdfTextElement(
-          text: displayText,
+          text: cleanText,
           font: blockFont,
           brush: PdfBrushes.black,
           format: PdfStringFormat(
-            alignment: useArabic ? PdfTextAlignment.justify : PdfTextAlignment.left,
-            textDirection: useArabic ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
-            lineSpacing: 7.0,
-            paragraphIndent: useArabic ? 16.0 : 0.0,
+            alignment: effectiveRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
+            textDirection: effectiveRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+            lineSpacing: 6.0,
+            paragraphIndent: 0.0,
             wordWrap: PdfWordWrapType.word,
           ),
         );
@@ -415,7 +434,7 @@ class LayoutExporter {
           topMargin,
           contentWidth,
           pageHeight - topMargin - bottomMargin,
-        );
+        ); // Ensures overflow text respects margins on new pages
 
         final layoutResult = element.draw(
           page: currentPage,
@@ -451,7 +470,7 @@ class LayoutExporter {
               ? PdfTrueTypeFont(arabicFontData, 9)
               : PdfTrueTypeFont(loraFontData, 9);
           final footnoteFormat = PdfStringFormat(
-            textDirection: useArabic ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+            textDirection: effectiveRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
           );
 
           if (yOffset + 15 > pageHeight - bottomMargin) {

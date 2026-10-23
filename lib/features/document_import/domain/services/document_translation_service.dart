@@ -75,17 +75,55 @@ class DocumentTranslationService {
       // Extract elements for this page
       final List<DocumentElement> pageElements = [];
 
-      // Split page text into paragraphs/blocks safely
-      final paragraphs = pageInfo.text
-          .split('\n\n')
-          .where((t) => t.trim().isNotEmpty)
+      // Split page text into lines, then merge into paragraphs
+      final rawLines = pageInfo.text
+          .split('\n')
+          .map((l) => l.trim())
+          .where((l) => l.isNotEmpty)
           .toList();
-      if (paragraphs.isEmpty && pageInfo.text.trim().isNotEmpty) {
-        paragraphs.add(pageInfo.text.trim());
+
+      // Filter out headers/footers: lines at very top or bottom that are short
+      final pageHeight = pageInfo.layoutInfo?.height ?? 792.0;
+      final filteredLines = <String>[];
+      for (int li = 0; li < rawLines.length; li++) {
+        final line = rawLines[li];
+        // Skip page numbers (single number or "Page X of Y")
+        if (RegExp(r'^\d+$').hasMatch(line) ||
+            RegExp(r'^page\s+\d+\s+of\s+\d+$', caseSensitive: false).hasMatch(line)) {
+          continue;
+        }
+        // Skip running headers/footers (very short lines, typically < 40 chars)
+        // These are usually at position 0 or near end of page text
+        if (line.length < 40 &&
+            (li == 0 || li == rawLines.length - 1) &&
+            !RegExp(r'[.!?,;:\-]").*$').hasMatch(line)) {
+          continue;
+        }
+        filteredLines.add(line);
       }
 
-      for (final textBlock in paragraphs) {
-        final text = textBlock.trim();
+      // Merge consecutive lines into paragraphs
+      // A line continues a paragraph if it doesn't end with sentence-ending punctuation
+      final paragraphs = <String>[];
+      StringBuffer? currentParagraph;
+      for (final line in filteredLines) {
+        final endsSentence = RegExp(r'[.!?,;:\-؟۔]?$').hasMatch(line.trimRight());
+        if (currentParagraph == null) {
+          currentParagraph = StringBuffer(line);
+        } else if (endsSentence) {
+          // End of sentence - close paragraph and start new one
+          paragraphs.add(currentParagraph.toString());
+          currentParagraph = StringBuffer(line);
+        } else {
+          // Continue paragraph - join with space
+          currentParagraph!.write(' $line');
+        }
+      }
+      if (currentParagraph != null) {
+        paragraphs.add(currentParagraph.toString());
+      }
+
+      for (final text in paragraphs) {
         if (text.isEmpty) continue;
 
         String translatedText = text;
@@ -125,15 +163,17 @@ class DocumentTranslationService {
           );
         }
 
+        // Estimate position based on paragraph index
+        final estY = 72.0 + (paragraphs.indexOf(text) * 24.0);
         pageElements.add(
           DocumentElement.textBlock(
             text: translatedText,
             orig: text,
-            x: 0.0,
-            y: 0.0,
-            width: 500.0,
-            height: 50.0,
-            fontSize: 14.0,
+            x: 55.0,
+            y: estY.toDouble(),
+            width: 502.0,
+            height: 20.0,
+            fontSize: 12.0,
             language: targetLanguage,
           ),
         );

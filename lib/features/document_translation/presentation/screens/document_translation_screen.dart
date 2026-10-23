@@ -826,7 +826,16 @@ class _DocumentTranslationScreenState
       return;
     }
     String fmt = 'pdf';
-    String dir = _translatedLayout?.defaultDirection ?? 'rtl';
+    // Always detect RTL from actual content, not source language
+    String dir = 'ltr';
+    if (_translatedLayout != null) {
+      final allText = _translatedLayout!.allTextBlocks.map((b) => b.text).join('');
+      final isTargetRtl = ['fa', 'ar', 'ur', 'he'].contains(_targetLanguage);
+      final hasRtlChars = RegExp(r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]').hasMatch(allText);
+      if (isTargetRtl || hasRtlChars) {
+        dir = 'rtl';
+      }
+    }
     final name = (_importedFileName ?? 'document').replaceAll(
       RegExp(r'\.[^.]+$'),
       '',
