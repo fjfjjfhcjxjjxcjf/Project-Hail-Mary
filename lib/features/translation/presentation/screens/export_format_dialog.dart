@@ -268,11 +268,11 @@ Future<String> _exportToPdf(
   final isRtl = direction == 'rtl' || _containsRtl(text);
 
   // Book layout constants
-  const double leftMargin = 48.0;
-  const double rightMargin = 48.0;
-  const double topMargin = 80.0;
-  const double bottomMargin = 60.0;
-  const double headerFooterY = 24.0;
+  const double leftMargin = 64.0;
+  const double rightMargin = 64.0;
+  const double topMargin = 72.0;
+  const double bottomMargin = 68.0;
+  const double headerFooterY = 32.0;
 
   const double pageWidth = 612.0;
   const double pageHeight = 792.0;
@@ -333,12 +333,20 @@ Future<String> _exportToPdf(
       ),
     );
 
+    final Rect pageContentBounds = Rect.fromLTWH(
+      leftMargin,
+      topMargin,
+      contentWidth,
+      pageHeight - topMargin - bottomMargin,
+    );
+
     final layoutResult = element.draw(
       page: currentPage,
       bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, pageHeight - bottomMargin - yOffset),
       format: PdfLayoutFormat(
         layoutType: PdfLayoutType.paginate,
         breakType: PdfLayoutBreakType.fitPage,
+        paginateBounds: pageContentBounds,
       ),
     );
 
@@ -357,35 +365,44 @@ Future<String> _exportToPdf(
     final page = document.pages[i];
     final pg = page.graphics;
 
-    // Header (book title) at top
-    pg.drawString(
-      bookTitle,
-      headerFooterFont,
-      brush: PdfBrushes.gray,
-      bounds: Rect.fromLTWH(leftMargin, headerFooterY, contentWidth, 20),
-      format: PdfStringFormat(
-        alignment: isRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
-        textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
-      ),
-    );
+    // Skip header on page 0 (title page)
+    if (i >= 1) {
+      pg.drawString(
+        bookTitle,
+        headerFooterFont,
+        brush: PdfSolidBrush(PdfColor(140, 140, 140)),
+        bounds: Rect.fromLTWH(leftMargin, 32.0, contentWidth, 20),
+        format: PdfStringFormat(
+          alignment: isRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
+          textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+        ),
+      );
 
-    // Header line
-    pg.drawLine(
-      PdfPen(PdfColor(200, 200, 200), width: 0.5),
-      Offset(leftMargin, 42.0),
-      Offset(pageWidth - rightMargin, 42.0),
-    );
+      // Faint line well above topMargin
+      pg.drawLine(
+        PdfPen(PdfColor(200, 200, 200), width: 0.5),
+        Offset(leftMargin, 52.0),
+        Offset(pageWidth - rightMargin, 52.0),
+      );
+    }
 
-    // Page number at bottom center
-    final pageNumText = '${i + 1} / $totalPages';
+    // Page number: Persian digits for RTL, no slash format
+    final int pageNumber = i + 1;
+    String pageNumText;
+    if (isRtl) {
+      final persianDigits = '۰۱۲۳۴۵۶۷۸۹';
+      pageNumText = pageNumber.toString().replaceAllMapped(RegExp(r'[0-9]'), (m) => persianDigits[int.parse(m[0])]);
+      pageNumText = '— $pageNumText —';
+    } else {
+      pageNumText = '$pageNumber';
+    }
     pg.drawString(
       pageNumText,
       headerFooterFont,
-      brush: PdfBrushes.gray,
-      bounds: Rect.fromLTWH(leftMargin, pageHeight - 35, contentWidth, 20),
+      brush: PdfSolidBrush(PdfColor(90, 90, 90)),
+      bounds: Rect.fromLTWH(leftMargin, pageHeight - 42.0, contentWidth, 20),
       format: PdfStringFormat(
         alignment: PdfTextAlignment.center,
-        textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
       ),
     );
   }
