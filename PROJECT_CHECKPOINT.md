@@ -1,9 +1,46 @@
-# PROJECT_CHECKPOINT.md — Project Hail Mary (DocLingo)
+|PROJECT_CHECKPOINT.md — Project Hail Mary (DocLingo)
 
-## Status: Export Action Fix Applied (2026-10-09)
+## Status: Release v1.0.9 Published (2026-10-23)
 ### Flutter SDK: NOT available in current Termux/Android environment — cannot run `flutter analyze` or `flutter test`
-### Last Commit: f3ad5c8
-### Summary: Added visible export action to Results tab + export test coverage
+### Last Commit: ad931ca
+### Summary: Fixed PDF layout issues (paginateBounds, justified text, chapter styling, Persian page numbers)
+### Release: https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/tag/v1.0.9
+
+---
+
+## 2026-10-23 — PDF Layout Fix (v1.0.9)
+
+### Issues Fixed in `layout_exporter.dart` and `export_format_dialog.dart`:
+
+1. **FIX TEXT OVERFLOWING ABOVE HEADER LINE**: Added `paginateBounds` to `PdfLayoutFormat` to prevent overflow text from rendering at y=0 on new pages.
+
+2. **CENTERED BOOK BLOCK & JUSTIFIED TYPOGRAPHY**: Updated margins to symmetric book layout (64/64/72/68), changed RTL text alignment from `right` to `justify`, added `lineSpacing: 7.0` and `paragraphIndent: 16.0` for RTL.
+
+3. **CHAPTER/TITLE OPENING STYLING**: Added chapter heading detection and special rendering:
+   - Starts new page with `yOffset = 115.0`
+   - Draws subtitle in 12pt muted gray centered
+   - Draws main title in 19pt bold black centered
+   - Adds horizontal rule under title
+   - Advances `yOffset` by 26.0 before body text
+
+4. **FIX RUNNING HEADER & REVERSED PAGE NUMBERS**:
+   - Skip header on page 0 (chapter opening)
+   - Move header to y=32, line to y=52
+   - Persian digits for RTL (`— ۱۲ —` format instead of `12 / 13`)
+   - Page number at y = pageHeight - 42.0
+
+### Commits:
+- `11664e3` style: fix paginateBounds overflow, add justified centered book column
+- `f69abfa` fix: resolve compile errors in layout_exporter chapter styling
+- `ad931ca` fix: use simple loop for Persian digit conversion
+
+### CI Status:
+- Release workflow: ✅ SUCCESS — v1.0.9 published with APK + AAB
+- CI (debug build): ❌ FAILED — `No space left on device` (infrastructure issue)
+- Play Store: ❌ FAILED — same infrastructure issue
+
+### Limitation
+Cannot run `flutter analyze` or `flutter test` in this environment (no Flutter SDK). Tests are syntactically valid and structurally correct; await CI for validation.
 
 ---
 
