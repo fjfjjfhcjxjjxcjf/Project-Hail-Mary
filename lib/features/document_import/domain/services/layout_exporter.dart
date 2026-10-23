@@ -296,11 +296,9 @@ class LayoutExporter {
     // Process all pages continuously — do NOT create a new PDF page for each sourcePage
     for (final page in layout.pages) {
       // Detect chapter/title heading in first text block of page
-      final firstTextBlock = page.elements.whereType<TextBlock>().firstWhere(
-        (e) => true,
-        orElse: () => TextBlock.empty(),
-      );
-      final isFirstHeading = _markdownHeaderRegex.hasMatch(firstTextBlock.text.trim()) &&
+      final firstTextBlocks = page.elements.whereType<TextBlock>().toList();
+      final isFirstHeading = firstTextBlocks.isNotEmpty &&
+          _markdownHeaderRegex.hasMatch(firstTextBlocks[0].text.trim()) &&
           !chapterOpeningRendered;
 
       if (isFirstHeading) {
@@ -311,7 +309,7 @@ class LayoutExporter {
         chapterOpeningRendered = true;
 
         // Draw subtitle/label centered in muted gray 12pt
-        final subtitleText = firstTextBlock.text.replaceAll(RegExp(r'^#{1,6}\s*'), '').trim();
+        final subtitleText = firstTextBlocks[0].text.replaceAll(RegExp(r'^#{1,6}\s*'), '').trim();
         if (subtitleText.isNotEmpty) {
           final subtitleFont = PdfTrueTypeFont(arabicFontData, 12);
           graphics.drawString(
@@ -328,10 +326,10 @@ class LayoutExporter {
         }
 
         // Draw main title centered in 19pt Bold black
-        final titleFont = isRtl ? titleFont : latinHeadingFont;
+        final chapterTitleFont = isRtl ? titleFont : latinHeadingFont;
         graphics.drawString(
           subtitleText,
-          titleFont,
+          chapterTitleFont,
           brush: PdfBrushes.black,
           bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, 28),
           format: PdfStringFormat(
@@ -549,7 +547,7 @@ class LayoutExporter {
       String pageNumText;
       if (isRtl) {
         final persianDigits = '۰۱۲۳۴۵۶۷۸۹';
-        pageNumText = '${pageNumber.toString().replaceAllMapped(RegExp(r'[0-9]'), (m) => persianDigits[int.parse(m[0])])}';
+        pageNumText = '${pageNumber.toString().replaceAllMapped(RegExp(r'[0-9]'), (m) => persianDigits[int.parse(m[0])])}!';
         pageNumText = '— $pageNumText —';
       } else {
         pageNumText = '$pageNumber';
