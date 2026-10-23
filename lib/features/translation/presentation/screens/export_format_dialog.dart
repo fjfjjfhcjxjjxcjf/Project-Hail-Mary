@@ -391,8 +391,12 @@ Future<String> _exportToPdf(
     String pageNumText;
     if (isRtl) {
       final persianDigits = '۰۱۲۳۴۵۶۷۸۹';
-      pageNumText = '${pageNumber.toString().replaceAllMapped(RegExp(r'[0-9]'), (m) => persianDigits[int.parse(m[0])])!}';
-      pageNumText = '— $pageNumText —';
+      var numStr = pageNumber.toString();
+      String result = '';
+      for (int j = 0; j < numStr.length; j++) {
+        result += persianDigits[int.parse(numStr[j])];
+      }
+      pageNumText = '— $result —';
     } else {
       pageNumText = '$pageNumber';
     }
