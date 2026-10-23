@@ -1,4 +1,4 @@
-|PROJECT_CHECKPOINT.md — Project Hail Mary (DocLingo)
+# PROJECT_CHECKPOINT.md — Project Hail Mary (DocLingo)
 
 ## Status: Release v1.0.10 Published (2026-10-23)
 ### Flutter SDK: NOT available in current Termux/Android environment — cannot run `flutter analyze` or `flutter test`
