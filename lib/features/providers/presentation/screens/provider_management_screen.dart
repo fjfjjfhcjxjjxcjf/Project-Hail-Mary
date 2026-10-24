@@ -6,6 +6,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/library_widgets.dart';
 import '../../../translation/domain/entities/ai_provider.dart';
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
+import '../../../translation/data/sources/provider_data_source.dart';
 
 const _uuid = Uuid();
 
@@ -135,7 +136,41 @@ class ProviderManagementScreen extends ConsumerWidget {
                     hintText: 'gpt-4o-mini',
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
+                // Test button — runs before saving
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final name = nameCtrl.text.trim();
+                      final baseUrl = urlCtrl.text.trim();
+                      final token = keyCtrl.text.trim();
+                      final model = modelCtrl.text.trim();
+                      if (name.isEmpty || baseUrl.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Please fill in name and base URL')),
+                        );
+                        return;
+                      }
+                      final testProvider = _createProviderWithCredential(
+                        id: _uuid.v4(),
+                        name: name,
+                        type: ProviderType.custom,
+                        baseUrl: baseUrl,
+                        credential: token,
+                        models: model.isNotEmpty ? [model] : [],
+                        selectedModel: model,
+                        isActive: true,
+                        isFreeTier: token.isEmpty,
+                        supportsStreaming: true,
+                      );
+                      await _testProviderConnection(context, testProvider);
+                    },
+                    icon: const Icon(Icons.wifi_tethering),
+                    label: const Text('Test Connection'),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
@@ -248,7 +283,18 @@ class _RegistryTab extends ConsumerWidget {
               Text(provider.baseUrl.isNotEmpty ? provider.baseUrl : 'No URL', style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
             ],
           ),
-          trailing: _buildStatusChip(provider, isAvailable),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.wifi_tethering, size: 18),
+                tooltip: 'Test Connection',
+                color: AppTheme.accent,
+                onPressed: () => _testProviderConnection(context, provider),
+              ),
+              _buildStatusChip(provider, isAvailable),
+            ],
+          ),
           onTap: () => _showProviderActions(context, ref, provider),
         ),
       ),
@@ -347,7 +393,23 @@ class _RegistryTab extends ConsumerWidget {
                     decoration: const InputDecoration(labelText: 'Model'),
                     onChanged: (_) {},
                   ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
+                // Test button inside the edit dialog
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final testProvider = provider.copyWith(
+                        apiKey: keyCtrl.text.trim().isNotEmpty ? keyCtrl.text.trim() : provider.apiKey,
+                        selectedModel: modelCtrl.text.trim().isNotEmpty ? modelCtrl.text.trim() : provider.selectedModel,
+                      );
+                      await _testProviderConnection(context, testProvider);
+                    },
+                    icon: const Icon(Icons.wifi_tethering),
+                    label: const Text('Test Key'),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(
@@ -359,7 +421,6 @@ class _RegistryTab extends ConsumerWidget {
                               : provider.selectedModel;
                           final newActive = !provider.isActive;
 
-                          // Build updated provider with ALL changes in ONE call
                           final updatedProvider = provider.copyWith(
                             apiKey: newToken.isNotEmpty ? newToken : provider.apiKey,
                             selectedModel: updatedModel,
@@ -375,6 +436,7 @@ class _RegistryTab extends ConsumerWidget {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () {
+                          ref.read(providersProvider.notifier).remove(provider.id);
                           Navigator.pop(ctx);
                         },
                         style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
@@ -434,6 +496,73 @@ class _CommunityTab extends StatelessWidget {
           const SizedBox(height: 8),
           Text('Coming soon', style: AppTheme.captionStyle()),
         ],
+      ),
+    );
+  }
+}
+
+/// Tests a provider connection by running testConnection() and showing result as SnackBar.
+Future<void> _testProviderConnection(BuildContext context, AiProvider provider) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final dataSource = ProviderDataSourceImpl();
+
+  messenger.showSnackBar(
+    SnackBar(
+      content: Row(
+        children: [
+          const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+          const SizedBox(width: 8),
+          Text('Testing ${provider.name}...'),
+        ],
+      ),
+      duration: const Duration(seconds: 30),
+    ),
+  );
+
+  try {
+    final result = await dataSource.testConnection(provider);
+    messenger.hideCurrentSnackBar();
+    if (result.success) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('✅ ${provider.name} OK — ${result.statusCode} ${result.responseTime}ms'),
+          backgroundColor: Colors.green.shade100,
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    } else {
+      String errorCode = 'Unknown error';
+      final sc = result.statusCode;
+      if (sc == 401) errorCode = '401 Unauthorized';
+      else if (sc == 402) errorCode = '402 Insufficient Credits';
+      else if (sc == 403) errorCode = '403 Forbidden';
+      else if (sc == 404) errorCode = '404 Model Not Found';
+      else if (sc == 429) errorCode = '429 Rate Limited';
+      else if (sc > 0) errorCode = 'HTTP $sc';
+      if (result.errorMessage.isNotEmpty && result.errorMessage != errorCode) {
+        errorCode = '$errorCode: ${result.errorMessage}';
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('❌ ${provider.name}: $errorCode'),
+          backgroundColor: Colors.red.shade100,
+          duration: const Duration(seconds: 5),
+        ),
+      );
+    }
+  } catch (e) {
+    messenger.hideCurrentSnackBar();
+    String errorCode = e.toString();
+    if (errorCode.contains('401')) errorCode = '401 Unauthorized';
+    else if (errorCode.contains('402')) errorCode = '402 Insufficient Credits';
+    else if (errorCode.contains('403')) errorCode = '403 Forbidden';
+    else if (errorCode.contains('404')) errorCode = '404 Model Not Found';
+    else if (errorCode.contains('429')) errorCode = '429 Rate Limited';
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('❌ ${provider.name}: $errorCode'),
+        backgroundColor: Colors.red.shade100,
+        duration: const Duration(seconds: 5),
       ),
     );
   }

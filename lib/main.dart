@@ -29,6 +29,11 @@ class DocLingoApp extends ConsumerWidget {
     return MaterialApp(
       title: 'Holkimanyus',
       debugShowCheckedModeBanner: false,
+      // Custom error widget — never show a gray blank screen
+      builder: (context, child) {
+        if (child == null) return const SizedBox.shrink();
+        return ErrorBoundaryWrapper(child: child);
+      },
       theme: _getTheme(isDark, true),
       darkTheme: _getTheme(true, false),
       themeMode: themeMode == AppThemeMode.system
@@ -92,29 +97,243 @@ class DocLingoApp extends ConsumerWidget {
   }
 }
 
-/// Gate that checks if onboarding has been completed via Settings.
-/// If complete, navigates directly to main app; otherwise shows onboarding.
-class _OnboardingGate extends ConsumerWidget {
-  const _OnboardingGate();
+/// Wraps the entire app in an error boundary so unhandled exceptions
+/// render a recovery UI instead of a dead gray Flutter error screen.
+class ErrorBoundaryWrapper extends StatefulWidget {
+  final Widget child;
+  const ErrorBoundaryWrapper({super.key, required this.child});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Read settings once to check onboarding status
-    final settings = ref.read(settingsProvider);
-    if (settings.onboardingCompleted) {
-      // Navigate directly to main navigation
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        Navigator.of(context).pushReplacementNamed('/home');
-      });
-      // Show a placeholder while navigation happens
+  State<ErrorBoundaryWrapper> createState() => _ErrorBoundaryWrapperState();
+}
+
+class _ErrorBoundaryWrapperState extends State<ErrorBoundaryWrapper> {
+  Object? _error;
+  StackTrace? _stack;
+
+  @override
+  void initState() {
+    super.initState();
+    // Install an uncaught error handler in the zone so async errors
+    // surface as a recovery UI instead of a gray blank screen.
+    _installErrorHandler();
+  }
+
+  void _installErrorHandler() {
+    Zone.current.runZoned<void>(() {
+      FlutterError.onError = (errorDetails) {
+        if (mounted) {
+          setState(() {
+            _error = errorDetails.exception;
+            _stack = errorDetails.stack;
+          });
+        } else {
+          debugPrint('[ErrorBoundary] Unhandled FlutterError: ${errorDetails.exception}');
+        }
+      };
+      // Catch uncaught async errors
+      PlatformDispatcher.instance.onError = (error, stack) {
+        if (mounted) {
+          setState(() {
+            _error = error;
+            _stack = stack;
+          });
+        }
+        return true;
+      };
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_error != null) {
       return Scaffold(
         backgroundColor: const Color(0xFF0B0D13),
-        body: const Center(
-          child: CircularProgressIndicator(color: Color(0xFF6366F1)),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.error_outline, color: Colors.orange, size: 72),
+                const SizedBox(height: 16),
+                const Text(
+                  'Something went wrong',
+                  style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  _error!.toString().substring(0, _error!.toString().length.clamp(0, 300)),
+                  style: const TextStyle(color: Colors.grey, fontSize: 13),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton.icon(
+                  onPressed: () => setState(() { _error = null; _stack = null; }),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Retry'),
+                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF6366F1)),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: () {
+                    // Pop back to root and restart the app route
+                    Navigator.of(context).popUntil((route) => route.isFirst);
+                    Navigator.of(context).pushReplacementNamed('/');
+                  },
+                  child: const Text('Restart App'),
+                ),
+              ],
+            ),
+          ),
         ),
       );
     }
-    return const OnboardingScreen();
+    return widget.child;
+  }
+}
+
+/// Gate that checks if onboarding has been completed via Settings.
+/// If complete, navigates directly to main app; otherwise shows onboarding.
+class _OnboardingGate extends ConsumerStatefulWidget {
+  const _OnboardingGate();
+
+  @override
+  ConsumerState<_OnboardingGate> createState() => _OnboardingGateState();
+}
+
+class _OnboardingGateState extends ConsumerState<_OnboardingGate> {
+  bool _navigating = false;
+  bool _errorState = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkOnboarding();
+  }
+
+  Future<void> _checkOnboarding() async {
+    try {
+      final settings = ref.read(settingsProvider);
+      if (settings.onboardingCompleted && mounted) {
+        setState(() => _navigating = true);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _navigating && !_errorState) {
+            Navigator.of(context).pushReplacementNamed('/home');
+          }
+        });
+      }
+    } catch (e) {
+      debugPrint('[OnboardingGate] Error reading settings: $e — attempting reset');
+      try {
+        await ref.read(settingsProvider.notifier).reset();
+        if (mounted) {
+          setState(() => _errorState = false);
+        }
+      } catch (_) {
+        if (mounted) setState(() => _errorState = true);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_errorState) {
+      return Scaffold(
+        backgroundColor: const Color(0xFF0B0D13),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.error_outline, color: Colors.orange, size: 64),
+                const SizedBox(height: 16),
+                const Text(
+                  'Settings corrupted — resetting',
+                  style: TextStyle(color: Colors.white, fontSize: 16),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  onPressed: () async {
+                    try {
+                      await ref.read(settingsProvider.notifier).reset();
+                    } catch (_) {}
+                    if (mounted) {
+                      Navigator.of(context).pushReplacementNamed('/home');
+                    }
+                  },
+                  child: const Text('Continue to App'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    try {
+      final settings = ref.read(settingsProvider);
+      if (settings.onboardingCompleted) {
+        if (!_navigating) {
+          setState(() => _navigating = true);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _navigating) {
+              Navigator.of(context).pushReplacementNamed('/home');
+            }
+          });
+        }
+        return Scaffold(
+          backgroundColor: const Color(0xFF0B0D13),
+          body: const Center(
+            child: CircularProgressIndicator(color: Color(0xFF6366F1)),
+          ),
+        );
+      }
+      return const OnboardingScreen();
+    } catch (e) {
+      debugPrint('[OnboardingGate] Build-time error: $e');
+      return Scaffold(
+        backgroundColor: const Color(0xFF0B0D13),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.error_outline, color: Colors.orange, size: 64),
+                const SizedBox(height: 16),
+                const Text(
+                  'Settings corrupted — resetting',
+                  style: TextStyle(color: Colors.white, fontSize: 16),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  e.toString().substring(0, e.toString().length.clamp(0, 200)),
+                  style: const TextStyle(color: Colors.grey, fontSize: 12),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  onPressed: () async {
+                    try {
+                      await ref.read(settingsProvider.notifier).reset();
+                    } catch (_) {}
+                    if (mounted) {
+                      Navigator.of(context).pushReplacementNamed('/home');
+                    }
+                  },
+                  child: const Text('Continue to App'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
   }
 }
 
@@ -184,14 +403,25 @@ void main() async {
   await Hive.initFlutter();
 
   final storage = LocalStorageService();
-  await storage.init();
+  try {
+    await storage.init();
+  } catch (e) {
+    debugPrint('[main] Hive init failed — continuing with empty storage: $e');
+  }
 
-  runApp(
-    ProviderScope(
-      overrides: [
-        localStorageServiceProvider.overrideWithValue(storage),
-      ],
-      child: const DocLingoApp(),
-    ),
+  runZonedGuarded(
+    () {
+      runApp(
+        ProviderScope(
+          overrides: [
+            localStorageServiceProvider.overrideWithValue(storage),
+          ],
+          child: const DocLingoApp(),
+        ),
+      );
+    },
+    (error, stack) {
+      debugPrint('[main] Uncaught zone error: $error\n$stack');
+    },
   );
 }
