@@ -1,10 +1,10 @@
 # PROJECT_CHECKPOINT.md — Project Hail Mary (DocLingo)
 
-## Status: Release v1.0.10 Published (2026-10-23)
+## Status: Release v1.0.11 Published (2026-10-24)
 ### Flutter SDK: NOT available in current Termux/Android environment — cannot run `flutter analyze` or `flutter test`
-### Last Commit: d7f2a33
-### Summary: Fixed paragraph merging, page layout preservation, RTL detection
-### Release: https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/tag/v1.0.10
+### Last Commit: 5e7375a
+### Summary: Gray screen crash fix, LLM refusal leak fix, Test Key buttons on all providers
+### Release: https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/tag/v1.0.11
 
 ---
 
