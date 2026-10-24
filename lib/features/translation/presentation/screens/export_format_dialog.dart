@@ -268,11 +268,13 @@ Future<String> _exportToPdf(
   final isRtl = direction == 'rtl' || _containsRtl(text);
 
   // Book layout constants
-  const double leftMargin = 64.0;
-  const double rightMargin = 64.0;
-  const double topMargin = 72.0;
+  const double leftMargin = 58.0;
+  const double rightMargin = 58.0;
+  const double topMargin = 68.0;
   const double bottomMargin = 68.0;
   const double headerFooterY = 32.0;
+  const double footerRuleY = 742.0;
+  const double footerNumY = 754.0;
 
   const double pageWidth = 612.0;
   const double pageHeight = 792.0;
@@ -328,7 +330,8 @@ Future<String> _exportToPdf(
       format: PdfStringFormat(
         textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
         alignment: isRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
-        lineSpacing: 4.0,
+        lineSpacing: 6.5,
+        paragraphIndent: 14.0,
         wordWrap: PdfWordWrapType.word,
       ),
     );
@@ -378,15 +381,17 @@ Future<String> _exportToPdf(
         ),
       );
 
-      // Faint line well above topMargin
-      pg.drawLine(
-        PdfPen(PdfColor(200, 200, 200), width: 0.5),
-        Offset(leftMargin, 52.0),
-        Offset(pageWidth - rightMargin, 52.0),
-      );
+      // No line under the running header
     }
 
-    // Page number: Persian digits for RTL, no slash format
+    // Bottom rule: thin light-gray line across content width
+    pg.drawLine(
+      PdfPen(PdfColor(200, 200, 200), width: 0.5),
+      Offset(leftMargin, footerRuleY),
+      Offset(pageWidth - rightMargin, footerRuleY),
+    );
+
+    // Page number: Persian digits for RTL, plain for LTR — centered below rule
     final int pageNumber = i + 1;
     String pageNumText;
     if (isRtl) {
@@ -396,15 +401,15 @@ Future<String> _exportToPdf(
       for (int j = 0; j < numStr.length; j++) {
         result += persianDigits[int.parse(numStr[j])];
       }
-      pageNumText = '— $result —';
+      pageNumText = result;
     } else {
       pageNumText = '$pageNumber';
     }
     pg.drawString(
       pageNumText,
       headerFooterFont,
-      brush: PdfSolidBrush(PdfColor(90, 90, 90)),
-      bounds: Rect.fromLTWH(leftMargin, pageHeight - 42.0, contentWidth, 20),
+      brush: PdfSolidBrush(PdfColor(100, 100, 100)),
+      bounds: Rect.fromLTWH(leftMargin, footerNumY, contentWidth, 18),
       format: PdfStringFormat(
         alignment: PdfTextAlignment.center,
       ),
