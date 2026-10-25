@@ -123,28 +123,26 @@ class _ErrorBoundaryWrapperState extends State<ErrorBoundaryWrapper> {
   }
 
   void _installErrorHandler() {
-    Zone.current.runZoned<void>(() {
-      FlutterError.onError = (errorDetails) {
-        if (mounted) {
-          setState(() {
-            _error = errorDetails.exception;
-            _stack = errorDetails.stack;
-          });
-        } else {
-          debugPrint('[ErrorBoundary] Unhandled FlutterError: ${errorDetails.exception}');
-        }
-      };
-      // Catch uncaught async errors
-      PlatformDispatcher.instance.onError = (error, stack) {
-        if (mounted) {
-          setState(() {
-            _error = error;
-            _stack = stack;
-          });
-        }
-        return true;
-      };
-    });
+    FlutterError.onError = (errorDetails) {
+      if (mounted) {
+        setState(() {
+          _error = errorDetails.exception;
+          _stack = errorDetails.stack;
+        });
+      } else {
+        debugPrint('[ErrorBoundary] Unhandled FlutterError: ${errorDetails.exception}');
+      }
+    };
+    // Catch uncaught async errors
+    PlatformDispatcher.instance.onError = (error, stack) {
+      if (mounted) {
+        setState(() {
+          _error = error;
+          _stack = stack;
+        });
+      }
+      return true;
+    };
   }
 
   @override
