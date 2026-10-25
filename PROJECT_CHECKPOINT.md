@@ -1,10 +1,46 @@
 # PROJECT_CHECKPOINT.md — Project Hail Mary (DocLingo)
 
-## Status: Release v1.0.13 Published (2026-10-25)
+## Status: Release v1.0.14 Published (2026-10-25)
 ### Flutter SDK: NOT available in current Termux/Android environment — cannot run `flutter analyze` or `flutter test`
-### Last Commit: 3a54c02
-### Summary: Fix missing dart:async/dart:ui imports and Zone.current.runZoned compile errors
-### Release: https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/tag/v1.0.13
+### Last Commit: 8c4360e
+### Summary: v1.0.14 — FIX type index crash + BOOST provider mgmt, prompt integration, PDF layout
+### Release: https://github.com/fjfjjfhcjxjjxcjf/Project-Hail-Mary/releases/tag/v1.0.14
+
+### Changes in v1.0.14:
+
+**PART 1 — Fix `type 'String' is not a subtype of type 'int' of 'index'` crash:**
+- New `ResponseParser` helper (`lib/core/network/response_parser.dart`) with `asMap()`, `extractContent()`, `extractErrorMessage()`
+- Safe response parsing handles `Map`, `String` (jsonDecode), and `List` (array-wrapped) formats
+- Safe `choices[0].message.content` extraction with `String`/`List` (multimodal) support
+- Fixed escape-drift in `translation_data_source.dart` and `provider_data_source.dart`
+- Fixed unsafe `response.data[...]` indexing in `openrouter_manga_service.dart` and `vlm_chart_service.dart`
+- Fixed `_parseChatResponse` to safely handle all response shapes
+
+**PART 2 — Boost Provider Management:**
+- Base URL field in both Add Provider and Edit Provider dialogs
+- Pre-fill default Base URLs per provider type (no more "No URL")
+- Added popular FREE models to OpenRouter and Google AI Studio presets
+- "Custom Model ID" option in dropdown for arbitrary model strings
+- Real end-to-end `testConnection()` with POST `/chat/completions`
+- Detailed result dialog showing model, latency, sample translation, HTTP status
+- Error code mapping (401/402/403/404/429) with descriptive messages
+- Fixed 429 mapping bug (was incorrectly mapped to 404)
+
+**PART 3 — Boost Prompt & Profile Integration:**
+- Added visible expandable Custom Instructions/Prompt box on translation screen
+- Integrated `SettingsProvider.globalSystemPrompt` with translation job
+- Watermark stripping instruction in system prompt
+
+**PART 4 — Boost PDF Book Layout:**
+- `bottomMargin=88.0` for guaranteed 30pt+ footer buffer
+- Dynamic footer positioning from page dimensions
+- Pre-draw page break check (< 32pt remaining → new page)
+- `paragraphIndent=0.0` for razor-sharp RTL alignment
+- `paragraphSpacing=9.5` for clean paragraph separation
+- Year numbers stripped from running header
+
+---
+
 
 ---
 
