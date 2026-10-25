@@ -326,17 +326,17 @@ class LayoutExporter {
     final document = PdfDocument();
     document.pageSettings.margins.all = 0;
 
-    // Book layout constants — match reference book typography
+    // Book layout constants — match reference book typography with safe footer buffer
     const double leftMargin = 58.0;
     const double rightMargin = 58.0;
     const double topMargin = 68.0;
-    const double bottomMargin = 68.0;
-    const double paragraphSpacing = 8.0;
+    const double bottomMargin = 88.0;
+    const double paragraphSpacing = 9.5;
     // Running header: title at y=30, no line underneath
     const double headerY = 30.0;
-    // Bottom rule + page number
-    const double footerRuleY = 742.0; // pageHeight(792) - 50
-    const double footerNumY = 754.0; // pageHeight(792) - 38
+    // Bottom rule + page number — dynamically calculated from page size below
+    double footerRuleY = 740.0; // pageHeight(792) - 52 — fallback for standard US Letter
+    double footerNumY = 752.0;  // pageHeight(792) - 40 — fallback
 
     // Add a temporary page to get page size, then remove it if not needed
     document.pages.add();
@@ -344,6 +344,10 @@ class LayoutExporter {
     final pageWidth = pageSize.width;
     final pageHeight = pageSize.height;
     final contentWidth = pageWidth - leftMargin - rightMargin; // 502.0 with 55pt margins
+
+    // Dynamically calculate footer positions based on actual page height
+    footerRuleY = pageHeight - 52.0;
+    footerNumY = pageHeight - 40.0;
 
     // Font sizes
     final bodyFontRegular = PdfTrueTypeFont(arabicFontData, 12);
@@ -518,6 +522,14 @@ class LayoutExporter {
                 ? latinHeadingFont
                 : (isBold ? latinBodyBold : latinBodyFont));
 
+        // Pre-draw page break check: if remaining space is < 32pt, start a new page
+        // This prevents paragraphs from squeezing onto the footer boundary line.
+        if ((pageHeight - bottomMargin) - yOffset < 32.0) {
+          currentPage = document.pages.add();
+          graphics = currentPage.graphics;
+          yOffset = topMargin;
+        }
+
         // Use PdfTextElement for automatic pagination
         // Strip internal newlines for continuous paragraph flow
         final cleanText = displayText.replaceAll(RegExp(r'\s*\n\s*'), ' ').trim();
@@ -531,7 +543,7 @@ class LayoutExporter {
             alignment: effectiveRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
             textDirection: effectiveRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
             lineSpacing: 6.5,
-            paragraphIndent: 14.0,
+            paragraphIndent: 0.0,
             wordWrap: PdfWordWrapType.word,
           ),
         );
@@ -647,14 +659,28 @@ class LayoutExporter {
       if (block is TextBlock && _containsRtl(block.text) && block.text.trim().length < 40) {
         final t = block.text.trim();
         if (!_junkReleaseRegex.hasMatch(t) && t.length > 1) {
-          persianChapterTitle = t;
-          break;
+          // Strip out year numbers, version metadata, and English duplicates
+          final cleaned = t.replaceAll(RegExp(r'\b\d{4}\b'), '').trim();
+          if (cleaned.isNotEmpty) {
+            persianChapterTitle = cleaned;
+            break;
+          }
         }
       }
     }
-    final headerDisplayText = persianChapterTitle != null && isRtl
-        ? '$persianChapterTitle  |  $bookTitle'
-        : bookTitle;
+    // Build a clean, minimal header — strip year numbers and English duplicates
+    String headerDisplayText;
+    if (persianChapterTitle != null && isRtl) {
+      // Clean book title: strip year numbers from title too
+      String cleanTitle = bookTitle.replaceAll(RegExp(r'\b\d{4}\b'), '').trim();
+      if (cleanTitle.isNotEmpty) {
+        headerDisplayText = '$persianChapterTitle  |  $cleanTitle';
+      } else {
+        headerDisplayText = persianChapterTitle;
+      }
+    } else {
+      headerDisplayText = bookTitle;
+    }
 
     for (int i = 0; i < totalPages; i++) {
       final page = document.pages[i];

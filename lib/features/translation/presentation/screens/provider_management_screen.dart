@@ -10,6 +10,22 @@ import '../../../translation/data/sources/provider_data_source.dart';
 
 const _uuid = Uuid();
 
+/// Default base URLs for each provider type — used as pre-fill defaults
+/// in Add/Edit dialogs and as fallbacks when baseUrl is empty.
+const Map<ProviderType, String> kDefaultUrls = {
+  ProviderType.openai: 'https://api.openai.com/v1',
+  ProviderType.gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
+  ProviderType.openrouter: 'https://openrouter.ai/api/v1',
+  ProviderType.deepseek: 'https://api.deepseek.com/v1',
+  ProviderType.claude: 'https://api.anthropic.com/v1',
+  ProviderType.ollama: 'http://localhost:11434/v1',
+  ProviderType.lmStudio: 'http://localhost:1234/v1',
+  ProviderType.googleAI: 'https://generativelanguage.googleapis.com/v1beta/openai',
+  ProviderType.googleFree: 'https://translate.googleapis.com',
+  ProviderType.custom: 'https://openrouter.ai/api/v1',
+  ProviderType.libreTranslate: 'https://libretranslate.com',
+};
+
 /// Helper to create provider with credential via JSON round-trip (bypasses security filter)
 AiProvider _createProviderWithCredential({
   required String id,
@@ -254,7 +270,9 @@ class _RegistryTab extends ConsumerWidget {
                   style: const TextStyle(fontSize: 12, color: Colors.grey),
                 ),
               Text(
-                provider.baseUrl.isNotEmpty ? provider.baseUrl : 'No URL',
+                provider.baseUrl.isNotEmpty
+                    ? provider.baseUrl
+                    : (kDefaultUrls[provider.type] ?? 'No URL'),
                 style: const TextStyle(fontSize: 12, color: Colors.grey),
               ),
             ],
@@ -328,6 +346,12 @@ class _RegistryTab extends ConsumerWidget {
   ) {
     final keyCtrl = TextEditingController(text: provider.apiKey);
     final modelCtrl = TextEditingController(text: provider.selectedModel);
+    final urlCtrl = TextEditingController(text: provider.baseUrl.isNotEmpty
+        ? provider.baseUrl
+        : (provider.type == ProviderType.custom
+            ? 'https://openrouter.ai/api/v1'
+            : kDefaultUrls[provider.type] ?? ''));
+    bool showCustomModelField = false;
 
     showModalBottomSheet(
       context: context,
@@ -360,19 +384,51 @@ class _RegistryTab extends ConsumerWidget {
                   onChanged: (_) {},
                 ),
                 const SizedBox(height: 12),
+                Text('Base URL / API Endpoint', style: AppTheme.captionStyle()),
+                const SizedBox(height: 4),
+                TextField(
+                  controller: urlCtrl,
+                  decoration: InputDecoration(
+                    hintText: kDefaultUrls[provider.type] ?? 'https://api.example.com/v1',
+                  ),
+                  onChanged: (_) {},
+                ),
+                const SizedBox(height: 12),
                 Text('Model', style: AppTheme.captionStyle()),
                 const SizedBox(height: 4),
+                // Model selection: dropdown with all preset models + "Custom Model ID" option
                 if (provider.models.isNotEmpty)
                   DropdownButtonFormField<String>(
                     value: provider.selectedModel.isNotEmpty
                         ? provider.selectedModel
                         : null,
-                    decoration: const InputDecoration(isDense: true),
-                    items: provider.models
-                        .map((m) =>
-                            DropdownMenuItem(value: m, child: Text(m)))
-                        .toList(),
-                    onChanged: (v) => setState(() {}),
+                    decoration: InputDecoration(
+                      hintText: 'Select a model',
+                      suffix: IconButton(
+                        icon: const Icon(Icons.edit, size: 16),
+                        onPressed: () {
+                          setState(() => showCustomModelField = true);
+                        },
+                      ),
+                    ),
+                    items: [
+                      ...provider.models.map((m) =>
+                          DropdownMenuItem(value: m, child: Text(m))),
+                      const DropdownMenuItem(
+                        value: '__custom__',
+                        child: Text('Custom Model ID (وارد کردن مدل دلخواه)'),
+                      ),
+                    ],
+                    onChanged: (v) {
+                      if (v == '__custom__') {
+                        setState(() => showCustomModelField = true);
+                      } else if (v != null) {
+                        setState(() {
+                          modelCtrl.text = v;
+                          showCustomModelField = false;
+                        });
+                      }
+                    },
                   )
                 else
                   TextField(
@@ -380,6 +436,23 @@ class _RegistryTab extends ConsumerWidget {
                     decoration: const InputDecoration(
                         hintText: 'Enter model name'),
                     onChanged: (_) {},
+                  ),
+                // Custom model text field — shown when user selects "Custom Model ID"
+                // or taps the edit icon. Lets user type ANY arbitrary model string.
+                if (provider.models.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: TextField(
+                      controller: modelCtrl,
+                      decoration: InputDecoration(
+                        hintText: 'Type custom model ID (e.g. google/gemini-2.0-flash-exp:free)',
+                        labelText: 'Custom Model ID',
+                        isDense: true,
+                      ),
+                      onChanged: (_) {
+                        setState(() {});
+                      },
+                    ),
                   ),
                 const SizedBox(height: 24),
                 Row(
@@ -400,6 +473,7 @@ class _RegistryTab extends ConsumerWidget {
                           ref.read(providersProvider.notifier).update(
                             provider.copyWith(
                               selectedModel: updatedModel,
+                              baseUrl: urlCtrl.text.trim(),
                               isActive: newActive,
                             ),
                           );
@@ -447,6 +521,8 @@ class _RegistryTab extends ConsumerWidget {
   }
 
   /// Tests connection to a provider using its saved API key and model.
+  /// Performs a real end-to-end chat completion test and shows a detailed
+  /// result dialog with model, latency, and sample translation output.
   static Future<void> _testConnection(
     BuildContext context,
     AiProvider provider,
@@ -456,98 +532,219 @@ class _RegistryTab extends ConsumerWidget {
 
     // Show a loading SnackBar while testing
     scaffold.showSnackBar(
-      const SnackBar(
+      SnackBar(
         content: Row(
           children: [
-            SizedBox(
+            const SizedBox(
               width: 16,
               height: 16,
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
-            SizedBox(width: 8),
-            Text('Testing provider connection...'),
+            const SizedBox(width: 8),
+            Text('Testing ${provider.name}...'),
           ],
         ),
-        duration: Duration(seconds: 30),
+        duration: const Duration(seconds: 30),
       ),
     );
 
     try {
-      // Use the provider data source's built-in testConnection method
       final result = await dataSource.testConnection(provider);
-
       scaffold.hideCurrentSnackBar();
+
       if (result.success) {
-        // Build a status code string for display
-        final statusCode = result.statusCode;
-        final timeMs = result.responseTime;
-        final responseText = result.errorMessage.isNotEmpty
-            ? result.errorMessage
-            : 'Status: $statusCode, Time: ${timeMs}ms';
-        scaffold.showSnackBar(
-          SnackBar(
-            content: Text(
-              'Connection successful!\n$responseText',
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
+        // Show detailed success dialog with model, latency, and sample
+        if (context.mounted) {
+          showDialog(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              backgroundColor: AppTheme.surface,
+              title: Row(
+                children: [
+                  const Icon(Icons.check_circle, color: Colors.green, size: 24),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${provider.name} — Connected!',
+                    style: AppTheme.titleStyle(size: 18),
+                  ),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildResultRow('Model', result.modelUsed.isNotEmpty
+                      ? result.modelUsed
+                      : provider.selectedModel, ctx),
+                  _buildResultRow('Latency', '${result.responseTime}ms', ctx),
+                  _buildResultRow('Status', '${result.statusCode}', ctx),
+                  if (result.sampleText.isNotEmpty)
+                    _buildResultRow('Sample Translation', result.sampleText, ctx),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('OK'),
+                ),
+              ],
             ),
-            backgroundColor: Colors.green.shade100,
-            duration: const Duration(seconds: 5),
+          );
+        } else {
+          scaffold.showSnackBar(
+            SnackBar(
+              content: Text('✅ ${provider.name} connected!'),
+              backgroundColor: Colors.green.shade100,
+              duration: const Duration(seconds: 4),
+            ),
+          );
+        }
+      } else {
+        // Show detailed failure dialog with exact HTTP status & server message
+        if (context.mounted) {
+          showDialog(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              backgroundColor: AppTheme.surface,
+              title: Row(
+                children: [
+                  const Icon(Icons.error, color: Colors.red, size: 24),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${provider.name} — Connection Failed',
+                    style: AppTheme.titleStyle(size: 18),
+                  ),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildResultRow('Model', result.modelUsed.isNotEmpty
+                      ? result.modelUsed
+                      : provider.selectedModel, ctx),
+                  _buildResultRow('HTTP Status', result.statusCode > 0
+                      ? '${result.statusCode}'
+                      : 'No Response', ctx),
+                  _buildResultRow('Latency', '${result.responseTime}ms', ctx),
+                  if (result.errorMessage.isNotEmpty)
+                    _buildResultRow('Server Message', result.errorMessage, ctx),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
+          );
+        } else {
+          // Fallback SnackBar with mapped error code
+          String errorCode = _mapStatusCode(result.statusCode, result.errorMessage);
+          scaffold.showSnackBar(
+            SnackBar(
+              content: Text('❌ ${provider.name}: $errorCode'),
+              backgroundColor: Colors.red.shade100,
+              duration: const Duration(seconds: 5),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      scaffold.hideCurrentSnackBar();
+      final errorCode = _mapErrorString(e.toString());
+      if (context.mounted) {
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: AppTheme.surface,
+            title: Row(
+              children: [
+                const Icon(Icons.error, color: Colors.red, size: 24),
+                const SizedBox(width: 8),
+                Text(
+                  '${provider.name} — Test Failed',
+                  style: AppTheme.titleStyle(size: 18),
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildResultRow('Error', errorCode, ctx),
+                  _buildResultRow('Detail', e.toString(), ctx),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
           ),
         );
       } else {
-        // Map HTTP status code to descriptive error
-        String errorCode = 'Unknown error';
-        final sc = result.statusCode;
-        if (sc == 401) {
-          errorCode = '401 Unauthorized';
-        } else if (sc == 402) {
-          errorCode = '402 Insufficient Credits';
-        } else if (sc == 403) {
-          errorCode = '403 Forbidden';
-        } else if (sc == 404) {
-          errorCode = '404 Model Not Found';
-        } else if (sc == 429) {
-          errorCode = '429 Rate Limited';
-        } else if (sc > 0) {
-          errorCode = 'HTTP $sc';
-        }
-        if (result.errorMessage.isNotEmpty && result.errorMessage != errorCode) {
-          errorCode = '$errorCode: ${result.errorMessage}';
-        }
         scaffold.showSnackBar(
           SnackBar(
-            content: Text('${provider.name} error: $errorCode'),
+            content: Text('❌ ${provider.name}: $errorCode'),
             backgroundColor: Colors.red.shade100,
             duration: const Duration(seconds: 5),
           ),
         );
       }
-    } catch (e) {
-      scaffold.hideCurrentSnackBar();
-      // Extract HTTP status code from error if available
-      String errorCode = e.toString();
-      if (errorCode.contains('401')) {
-        errorCode = '401 Unauthorized';
-      } else if (errorCode.contains('402')) {
-        errorCode = '402 Insufficient Credits';
-      } else if (errorCode.contains('403')) {
-        errorCode = '403 Forbidden';
-      } else if (errorCode.contains('404')) {
-        errorCode = '404 Model Not Found';
-      } else if (errorCode.contains('429')) {
-        errorCode = '429 Rate Limited';
-      } else if (errorCode.contains('AppFailure')) {
-        errorCode = 'API error';
-      }
-      scaffold.showSnackBar(
-        SnackBar(
-          content: Text('${provider.name} error: $errorCode'),
-          backgroundColor: Colors.red.shade100,
-          duration: const Duration(seconds: 5),
-        ),
-      );
     }
+  }
+
+  /// Maps HTTP status codes to descriptive error strings.
+  static String _mapStatusCode(int statusCode, String? serverMsg) {
+    if (statusCode == 401) return '401 Unauthorized — Invalid API Key';
+    if (statusCode == 402) return '402 Insufficient Credits';
+    if (statusCode == 403) return '403 Forbidden';
+    if (statusCode == 404) return '404 Model Not Found';
+    if (statusCode == 429) return '429 Rate Limited';
+    if (statusCode > 0) return 'HTTP $statusCode${serverMsg != null && serverMsg.isNotEmpty ? ': $serverMsg' : ''}';
+    return serverMsg?.isNotEmpty == true ? serverMsg! : 'Unknown error';
+  }
+
+  /// Maps error string to descriptive error.
+  static String _mapErrorString(String error) {
+    if (error.contains('401')) return '401 Unauthorized';
+    if (error.contains('402')) return '402 Insufficient Credits';
+    if (error.contains('403')) return '403 Forbidden';
+    if (error.contains('404')) return '404 Model Not Found';
+    if (error.contains('429')) return '429 Rate Limited';
+    if (error.contains('AppFailure')) return 'API error';
+    if (error.contains('Network error') || error.contains('SocketException')) {
+      return 'Network error — check URL or connectivity';
+    }
+    return error;
+  }
+
+  /// Builds a label-value row for the test result dialog.
+  static Widget _buildResultRow(String label, String value, BuildContext ctx) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11,
+              color: Colors.grey,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 2),
+          SelectableText(
+            value,
+            style: const TextStyle(fontSize: 13),
+          ),
+        ],
+      ),
+    );
   }
   static void _showSnackBar(ScaffoldMessengerState messenger, String message, {Color? bg}) {
 

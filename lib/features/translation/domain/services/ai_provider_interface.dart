@@ -32,6 +32,8 @@ class TestConnectionResult {
   final String errorMessage;
   final int responseTime;
   final String providerType;
+  final String sampleText;
+  final String modelUsed;
 
   TestConnectionResult({
     required this.success,
@@ -39,5 +41,7 @@ class TestConnectionResult {
     required this.errorMessage,
     required this.responseTime,
     required this.providerType,
+    this.sampleText = '',
+    this.modelUsed = '',
   });
 }

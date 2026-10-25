@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import '../../../translation/domain/entities/ai_provider.dart';
+import '../../../core/network/response_parser.dart';
 
 /// VLM (Vision-Language Model) service for describing charts and diagrams.
 /// Uses AI providers with vision capabilities to extract content from images.
@@ -117,7 +118,11 @@ Preserve all symbols, subscripts, superscripts, and special characters.''';
       );
 
       if (response.statusCode == 200) {
-        return response.data['choices'][0]['message']['content'] ?? '';
+        final map = ResponseParser.asMap(response.data);
+        if (map != null) {
+          return ResponseParser.extractContent(map);
+        }
+        return '';
       }
     } catch (_) {}
     return '';

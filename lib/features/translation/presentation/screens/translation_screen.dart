@@ -72,10 +72,12 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
   String? _loadedFileType;
 
   final _sourceTextController = TextEditingController();
+  final _customPromptController = TextEditingController();
 
   @override
   void dispose() {
     _sourceTextController.dispose();
+    _customPromptController.dispose();
     super.dispose();
   }
 
@@ -223,11 +225,17 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
       (p) => p.name == profileName,
       orElse: () => TranslationProfile.balanced,
     );
+    // Combine profile prompt with global system prompt from settings
+    final settings = ref.read(settingsProvider);
+    final String customPrompt = settings.globalSystemPrompt.isNotEmpty
+        ? settings.globalSystemPrompt
+        : _customPromptController.text.trim();
     ref.read(translationJobProvider.notifier).start(
       text: text,
       sourceLanguage: _sourceLanguage,
       targetLanguage: _targetLanguage,
       profile: profile,
+      customPrompt: customPrompt,
       providerId: providerId,
       documentName: _loadedFileName ?? 'Text Input',
     );
@@ -380,6 +388,34 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
             ),
           ),
           const SizedBox(height: 12),
+
+          // 2.5. Custom Prompt Box (expandable)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+            child: ExpansionTile(
+              title: const Text(
+                'Custom Instructions / Prompt (راهنمایی‌های سفارشی)',
+                style: TextStyle(fontSize: 14),
+              ),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: TextField(
+                    controller: _customPromptController,
+                    maxLines: 4,
+                    decoration: InputDecoration(
+                      hintText: 'Enter custom instructions for the AI model...'
+                          '\n(e.g. "Preserve chapter titles in Persian script")',
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                      hintMaxLines: 3,
+                    ),
+                    onChanged: (_) {},
+                  ),
+                ),
+              ],
+            ),
+          ),
 
           // 3. File status + Text Input Area
           Expanded(

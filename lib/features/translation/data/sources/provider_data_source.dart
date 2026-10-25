@@ -6,9 +6,32 @@ import 'package:logger/logger.dart';
 import '../../domain/entities/ai_provider.dart';
 import '../../../../core/errors/error_handler.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/network/response_parser.dart';
 import '../../domain/services/ai_provider_interface.dart';
 import '../../domain/services/profile_engine.dart';
 import '../../domain/services/prompt_template_engine.dart';
+
+/// Default base URLs for each built-in provider type.
+/// Used as a fallback when a provider has no baseUrl set.
+final Map<ProviderType, String> kDefaultBaseUrls = {
+  ProviderType.openai: 'https://api.openai.com/v1',
+  ProviderType.gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
+  ProviderType.openrouter: 'https://openrouter.ai/api/v1',
+  ProviderType.deepseek: 'https://api.deepseek.com/v1',
+  ProviderType.claude: 'https://api.anthropic.com/v1',
+  ProviderType.ollama: 'http://localhost:11434/v1',
+  ProviderType.lmStudio: 'http://localhost:1234/v1',
+  ProviderType.googleAI: 'https://generativelanguage.googleapis.com/v1beta/openai',
+  ProviderType.googleFree: 'https://translate.googleapis.com',
+  ProviderType.libreTranslate: 'https://libretranslate.com',
+  ProviderType.custom: '', // must be provided by user
+};
+
+/// The test prompt + system message sent during real connection testing.
+const _kTestSystemPrompt =
+    'You are a helpful assistant. Respond with exactly one short Persian word: سلام';
+
+const _kTestUserPrompt = 'Hello, friend.';
 
 abstract class ProviderDataSource {
   Future<List<String>> fetchModels(AiProvider provider);
@@ -57,26 +80,35 @@ class ProviderDataSourceImpl
       }
 
       final response = await client.get<Map<String, dynamic>>(endpoint);
-      final data = response.data;
+      final data = ResponseParser.asMap(response.data);
       if (data == null) return [];
 
       // Parse models based on provider type
       if (provider.type == ProviderType.ollama ||
           provider.type == ProviderType.lmStudio) {
         final models = data['models'] as List? ?? [];
-        return models.map((m) => m['name'] as String).toList();
+        return models
+            .map((m) => m is Map ? (m['name'] as String? ?? '') : m.toString())
+            .where((s) => s.isNotEmpty)
+            .toList();
       }
 
       if (provider.type == ProviderType.gemini) {
         final models = data['models'] as List? ?? [];
         return models
-            .map((m) => (m['name'] as String).replaceAll('models/', ''))
+            .map((m) =>
+                m is Map ? (m['name'] as String? ?? '') : '')
+            .where((s) => s.isNotEmpty)
+            .map((s) => s.replaceAll('models/', ''))
             .toList();
       }
 
       // OpenAI-compatible
       final models = data['data'] as List? ?? [];
-      return models.map((m) => m['id'] as String).toList();
+      return models
+          .map((m) => m is Map ? (m['id'] as String? ?? '') : '')
+          .where((s) => s.isNotEmpty)
+          .toList();
     } on DioException catch (e) {
       _logger.e('Fetch models error: ${e.message}');
       throw mapDioException(e);
@@ -93,6 +125,21 @@ class ProviderDataSourceImpl
     } catch (_) {
       return false;
     }
+  }
+
+  /// Resolves the effective base URL for a provider.
+  /// Falls back to the default endpoint if baseUrl is empty or missing.
+  String _resolveBaseUrl(AiProvider provider) {
+    if (provider.type == ProviderType.custom) {
+      if (provider.baseUrl.isNotEmpty) return provider.baseUrl;
+      // Custom provider with no URL — use a safe default so it doesn't crash
+      return 'https://openrouter.ai/api/v1';
+    }
+    // For built-in types, use the default endpoint (or override if set)
+    final resolved = provider.baseUrl.isNotEmpty
+        ? provider.baseUrl
+        : kDefaultBaseUrls[provider.type] ?? '';
+    return resolved;
   }
 
   @override
@@ -136,33 +183,96 @@ class ProviderDataSourceImpl
         }
       }
 
+      // For all other providers, do a REAL end-to-end chat completion test
       final client = _buildClient(provider);
-      final response = await client.get<Map<String, dynamic>>('/models');
+      final endpoint = _chatEndpoint(provider);
+
+      // Build a real chat request: translate "Hello, friend." into Persian
+      final requestBody = _buildChatRequest(
+        provider: provider,
+        systemPrompt: _kTestSystemPrompt,
+        userContent: _kTestUserPrompt,
+        stream: false,
+      );
+
+      dlog('TEST', 'POST ${provider.baseUrl ?? kDefaultBaseUrls[provider.type] ?? ''}$endpoint');
+      dlog('TEST', '  model: ${provider.selectedModel}');
+
+      final response = await client.post<Map<String, dynamic>>(
+        endpoint,
+        data: requestBody,
+        options: Options(
+          receiveTimeout: const Duration(seconds: 15),
+          sendTimeout: const Duration(seconds: 15),
+        ),
+      ).timeout(const Duration(seconds: 20));
+
       stopwatch.stop();
 
       final statusCode = response.statusCode ?? 0;
       final success = statusCode >= 200 && statusCode < 300;
 
-      return TestConnectionResult(
-        success: success,
-        statusCode: statusCode,
-        errorMessage: success
-            ? ''
-            : response.data?['error']?['message'] ?? 'Unknown error',
-        responseTime: stopwatch.elapsedMilliseconds,
-        providerType: provider.type.name,
-      );
+      // Safely extract sample translation from the response
+      String sampleText = '';
+      String? serverMessage;
+
+      final map = ResponseParser.asMap(response.data);
+      if (map != null) {
+        try {
+          sampleText = ResponseParser.extractContent(map);
+        } catch (e) {
+          // Could be an error response or empty choices
+          serverMessage = ResponseParser.extractErrorMessage(response.data);
+          if (serverMessage == null) {
+            final err = map['error'];
+            if (err is Map) {
+              serverMessage = err['message']?.toString() ??
+                  err['detail']?.toString() ??
+                  err.toString();
+            } else if (err is String) {
+              serverMessage = err;
+            }
+          }
+        }
+      }
+
+      if (success) {
+        return TestConnectionResult(
+          success: true,
+          statusCode: statusCode,
+          errorMessage: '',
+          responseTime: stopwatch.elapsedMilliseconds,
+          providerType: provider.type.name,
+          sampleText: sampleText,
+          modelUsed: provider.selectedModel,
+        );
+      } else {
+        final errMsg = serverMessage ??
+            ResponseParser.extractErrorMessage(response.data) ??
+            'HTTP $statusCode';
+        return TestConnectionResult(
+          success: false,
+          statusCode: statusCode,
+          errorMessage: errMsg,
+          responseTime: stopwatch.elapsedMilliseconds,
+          providerType: provider.type.name,
+          sampleText: '',
+          modelUsed: provider.selectedModel,
+        );
+      }
     } on DioException catch (e) {
       stopwatch.stop();
       return TestConnectionResult(
         success: false,
         statusCode: e.response?.statusCode ?? 0,
         errorMessage:
-            e.response?.data?['error']?['message'] ??
+            ResponseParser.extractErrorMessage(e.response?.data) ??
             e.message ??
             'Network error',
         responseTime: stopwatch.elapsedMilliseconds,
         providerType: provider.type.name,
+        sampleText: '',
+        modelUsed: provider.selectedModel,
       );
     } catch (e) {
       stopwatch.stop();
@@ -225,16 +335,12 @@ class ProviderDataSourceImpl
           },
         );
 
-        final data = response.data;
+        final data = ResponseParser.asMap(response.data);
         if (data == null) throw Exception('Empty response');
 
-        final choices = data['choices'] as List? ?? [];
-        if (choices.isEmpty) throw Exception('No choices in response');
+        // Safely extract content from choices
+        final content = ResponseParser.extractContent(data);
 
-        final message = choices[0]['message'];
-        if (message is! Map) throw Exception('Invalid message format');
-
-        final content = message['content'] as String? ?? '';
         return content;
       } on DioException catch (e) {
         final statusCode = e.response?.statusCode;
@@ -509,44 +615,16 @@ class ProviderDataSourceImpl
 
   @override
   String defaultEndpoint(ProviderType type) {
-    switch (type) {
-      case ProviderType.openai:
-        return 'https://api.openai.com/v1';
-      case ProviderType.gemini:
-        return 'https://generativelanguage.googleapis.com';
-      case ProviderType.openrouter:
-        return 'https://openrouter.ai/api/v1';
-      case ProviderType.deepseek:
-        return 'https://api.deepseek.com/v1';
-      case ProviderType.claude:
-        return 'https://api.anthropic.com/v1';
-      case ProviderType.ollama:
-        return 'http://localhost:11434/v1';
-      case ProviderType.lmStudio:
-        return 'http://localhost:1234/v1';
-      case ProviderType.googleAI:
-        return 'https://generativelanguage.googleapis.com/v1beta/openai';
-      case ProviderType.googleFree:
-        return 'https://translate.googleapis.com';
-      case ProviderType.libreTranslate:
-      case ProviderType.custom:
-        return '';
-    }
+    return kDefaultBaseUrls[type] ?? '';
   }
 
   ApiClient _buildClient(AiProvider provider) {
-    String baseUrl;
-    if (provider.type == ProviderType.custom) {
-      baseUrl = provider.baseUrl;
-      // Normalize baseUrl: remove trailing slashes
-      baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), '');
-      _logger.d('Custom Provider Base URL: $baseUrl');
-    } else {
-      baseUrl = defaultEndpoint(provider.type);
-      _logger.d('Official Provider Base URL: $baseUrl');
-    }
+    final baseUrl = _resolveBaseUrl(provider);
+    // Normalize baseUrl: remove trailing slashes
+    final normalizedBaseUrl = baseUrl.replaceAll(RegExp(r'/+$'), '');
+    _logger.d('Resolved Base URL: $normalizedBaseUrl');
 
-    final client = ApiClient(baseUrl: baseUrl);
+    final client = ApiClient(baseUrl: normalizedBaseUrl);
     if (provider.apiKey.isNotEmpty) {
       client.setAuthToken(provider.apiKey);
     }
@@ -554,7 +632,7 @@ class ProviderDataSourceImpl
     // Add OpenRouter-specific headers
     if (provider.type == ProviderType.openrouter ||
         (provider.type == ProviderType.custom &&
-            baseUrl.contains('openrouter.ai'))) {
+            normalizedBaseUrl.contains('openrouter.ai'))) {
       client.setHeaders({
         'HTTP-Referer': 'https://holkimanyus.app',
         'X-Title': 'Holkimanyus',
@@ -565,5 +643,73 @@ class ProviderDataSourceImpl
     _logger.d('Final Base URL: ${client.dio.options.baseUrl}');
     _logger.d('Headers: ${client.dio.options.headers}');
     return client;
+  }
+
+  /// Builds the chat request body for the given provider and prompt.
+  /// Public for testing only.
+  Map<String, dynamic> buildChatRequest({
+    required AiProvider provider,
+    required String systemPrompt,
+    required String userContent,
+    required bool stream,
+  }) {
+    return _buildChatRequest(
+      provider: provider,
+      systemPrompt: systemPrompt,
+      userContent: userContent,
+      stream: stream,
+    );
+  }
+
+  /// Returns the chat completions endpoint for this provider type.
+  String _chatEndpoint(AiProvider provider) {
+    switch (provider.type) {
+      case ProviderType.gemini:
+        return '/v1beta/openai/chat/completions';
+      case ProviderType.claude:
+        return '/messages';
+      case ProviderType.googleAI:
+        // Google AI Studio uses OpenAI-compatible endpoint
+        return '/chat/completions';
+      case ProviderType.googleFree:
+        return '/chat/completions';
+      default:
+        // OpenAI, OpenRouter, DeepSeek, Custom, etc.
+        return '/chat/completions';
+    }
+  }
+
+  /// Internal implementation of buildChatRequest.
+  Map<String, dynamic> _buildChatRequest({
+    required AiProvider provider,
+    required String systemPrompt,
+    required String userContent,
+    required bool stream,
+  }) {
+    switch (provider.type) {
+      case ProviderType.claude:
+        return {
+          'model': provider.selectedModel,
+          'max_tokens': 4096,
+          'system': systemPrompt,
+          'messages': [
+            {'role': 'user', 'content': userContent},
+          ],
+          'stream': stream,
+        };
+      default:
+        final body = {
+          'model': provider.selectedModel,
+          'messages': [
+            {'role': 'system', 'content': systemPrompt},
+            {'role': 'user', 'content': userContent},
+          ],
+          'temperature': 0.3,
+        };
+        if (stream) {
+          body['stream'] = true;
+        }
+        return body;
+    }
   }
 }

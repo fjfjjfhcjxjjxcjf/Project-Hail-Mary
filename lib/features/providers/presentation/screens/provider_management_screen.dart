@@ -510,7 +510,11 @@ Future<void> _testProviderConnection(BuildContext context, AiProvider provider) 
     SnackBar(
       content: Row(
         children: [
-          const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+          const SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
           const SizedBox(width: 8),
           Text('Testing ${provider.name}...'),
         ],
@@ -523,32 +527,96 @@ Future<void> _testProviderConnection(BuildContext context, AiProvider provider) 
     final result = await dataSource.testConnection(provider);
     messenger.hideCurrentSnackBar();
     if (result.success) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('✅ ${provider.name} OK — ${result.statusCode} ${result.responseTime}ms'),
-          backgroundColor: Colors.green.shade100,
-          duration: const Duration(seconds: 4),
-        ),
-      );
-    } else {
-      String errorCode = 'Unknown error';
-      final sc = result.statusCode;
-      if (sc == 401) errorCode = '401 Unauthorized';
-      else if (sc == 402) errorCode = '402 Insufficient Credits';
-      else if (sc == 403) errorCode = '403 Forbidden';
-      else if (sc == 404) errorCode = '404 Model Not Found';
-      else if (sc == 429) errorCode = '429 Rate Limited';
-      else if (sc > 0) errorCode = 'HTTP $sc';
-      if (result.errorMessage.isNotEmpty && result.errorMessage != errorCode) {
-        errorCode = '$errorCode: ${result.errorMessage}';
+      if (context.mounted) {
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: Colors.white,
+            title: Row(
+              children: [
+                const Icon(Icons.check_circle, color: Colors.green, size: 24),
+                const SizedBox(width: 8),
+                Text('${provider.name} — Connected!',
+                    style: const TextStyle(fontSize: 16)),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildResultRow('Model', result.modelUsed.isNotEmpty
+                    ? result.modelUsed
+                    : provider.selectedModel),
+                _buildResultRow('Latency', '${result.responseTime}ms'),
+                _buildResultRow('Status', '${result.statusCode}'),
+                if (result.sampleText.isNotEmpty)
+                  _buildResultRow('Sample Translation', result.sampleText),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('✅ ${provider.name} OK — ${result.statusCode} ${result.responseTime}ms'),
+            backgroundColor: Colors.green.shade100,
+            duration: const Duration(seconds: 4),
+          ),
+        );
       }
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('❌ ${provider.name}: $errorCode'),
-          backgroundColor: Colors.red.shade100,
-          duration: const Duration(seconds: 5),
-        ),
-      );
+    } else {
+      if (context.mounted) {
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: Colors.white,
+            title: Row(
+              children: [
+                const Icon(Icons.error, color: Colors.red, size: 24),
+                const SizedBox(width: 8),
+                Text('${provider.name} — Connection Failed',
+                    style: const TextStyle(fontSize: 16)),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildResultRow('Model', result.modelUsed.isNotEmpty
+                    ? result.modelUsed
+                    : provider.selectedModel),
+                _buildResultRow('HTTP Status', result.statusCode > 0
+                    ? '${result.statusCode}'
+                    : 'No Response'),
+                _buildResultRow('Latency', '${result.responseTime}ms'),
+                if (result.errorMessage.isNotEmpty)
+                  _buildResultRow('Server Message', result.errorMessage),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        String errorCode = _mapStatusCode(result.statusCode, result.errorMessage);
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('❌ ${provider.name}: $errorCode'),
+            backgroundColor: Colors.red.shade100,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
     }
   } catch (e) {
     messenger.hideCurrentSnackBar();
@@ -558,12 +626,77 @@ Future<void> _testProviderConnection(BuildContext context, AiProvider provider) 
     else if (errorCode.contains('403')) errorCode = '403 Forbidden';
     else if (errorCode.contains('404')) errorCode = '404 Model Not Found';
     else if (errorCode.contains('429')) errorCode = '429 Rate Limited';
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text('❌ ${provider.name}: $errorCode'),
-        backgroundColor: Colors.red.shade100,
-        duration: const Duration(seconds: 5),
-      ),
-    );
+    else if (errorCode.contains('Network error') || errorCode.contains('SocketException')) {
+      errorCode = 'Network error — check URL or connectivity';
+    }
+    if (context.mounted) {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: Colors.white,
+          title: Row(
+            children: [
+              const Icon(Icons.error, color: Colors.red, size: 24),
+              const SizedBox(width: 8),
+              Text('${provider.name} — Test Failed',
+                  style: const TextStyle(fontSize: 16)),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildResultRow('Error', errorCode),
+              _buildResultRow('Detail', e.toString()),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    } else {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('❌ ${provider.name}: $errorCode'),
+          backgroundColor: Colors.red.shade100,
+          duration: const Duration(seconds: 5),
+        ),
+      );
+    }
   }
+}
+
+static String _mapStatusCode(int statusCode, String? serverMsg) {
+  if (statusCode == 401) return '401 Unauthorized — Invalid API Key';
+  if (statusCode == 402) return '402 Insufficient Credits';
+  if (statusCode == 403) return '403 Forbidden';
+  if (statusCode == 404) return '404 Model Not Found';
+  if (statusCode == 429) return '429 Rate Limited';
+  if (statusCode > 0) return 'HTTP $statusCode${serverMsg != null && serverMsg.isNotEmpty ? ': $serverMsg' : ''}';
+  return serverMsg?.isNotEmpty == true ? serverMsg! : 'Unknown error';
+}
+
+static Widget _buildResultRow(String label, String value) {
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11,
+            color: Colors.grey,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(value, style: const TextStyle(fontSize: 13)),
+      ],
+    ),
+  );
 }

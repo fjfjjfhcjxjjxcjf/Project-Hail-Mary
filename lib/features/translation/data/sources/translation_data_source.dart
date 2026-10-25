@@ -7,6 +7,7 @@ import '../../domain/entities/translation_job.dart';
 import '../../domain/entities/glossary.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/errors/error_handler.dart';
+import '../../../../core/network/response_parser.dart';
 import '../../../../core/debug/debug_log.dart';
 import '../services/glossary_service.dart';
 
@@ -61,9 +62,14 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     );
     dlog('DS', '  _createClient: headers=$headers');
 
+    // Resolve base URL — fall back to default if empty
+    final resolvedBaseUrl = provider.baseUrl.isNotEmpty
+        ? provider.baseUrl
+        : _resolveDefaultBaseUrl(provider.type);
+
     return Dio(
       BaseOptions(
-        baseUrl: provider.baseUrl,
+        baseUrl: resolvedBaseUrl,
         connectTimeout: const Duration(seconds: 30),
         receiveTimeout: const Duration(minutes: 5),
         headers: headers,
@@ -200,7 +206,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       dlog('DS', '    status: ${response.statusCode}');
       dlog('DS', '    body: ${response.data}');
 
-      final data = response.data;
+      final data = ResponseParser.asMap(response.data);
       if (data == null) {
         dlog('DS', '  FAIL: empty response data');
         throw const AppFailure.translation(message: 'Empty response');
@@ -230,7 +236,9 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         );
         try {
           final retryResponse = await dio.post<Map<String, dynamic>>('$endpoint', data: retryBody);
-          final retryResult = _parseChatResponse(retryResponse.data!, provider);
+          final retryData = ResponseParser.asMap(retryResponse.data);
+          if (retryData == null) throw Exception('Empty retry response');
+          final retryResult = _parseChatResponse(retryData, provider);
           if (!_isRefusal(retryResult)) {
             result = retryResult;
             dlog('DS', '  RETRY SUCCESS: ${result.length} chars');
@@ -404,7 +412,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         cancelToken: cancelToken,
       );
 
-      final data = response.data;
+      final data = ResponseParser.asMap(response.data);
       if (data == null)
         throw const AppFailure.translation(
           message: 'Empty response from vision API',
@@ -436,6 +444,9 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         return '/messages';
       case ProviderType.googleAI:
         // Google AI Studio uses OpenAI-compatible endpoint
+        return '/chat/completions';
+      case ProviderType.googleFree:
+        // Google Free is handled separately via _translateWithGoogleFree
         return '/chat/completions';
       default:
         // OpenAI, OpenRouter, DeepSeek, Custom, etc.
@@ -564,7 +575,12 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       }
       final textParts = content
           .where((c) => c is Map && c['type'] == 'text')
-          .map((c) => c['text'] as String)
+          .map((c) {
+            final textVal = (c as Map)['text'];
+            if (textVal is String) return textVal;
+            return '';
+          })
+          .where((s) => s.isNotEmpty)
           .toList();
       if (textParts.isEmpty) {
         throw const AppFailure.translation(
@@ -579,9 +595,34 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       dlog('DS', '  FAIL: no choices in response. Keys: ${data.keys.toList()}');
       throw const AppFailure.translation(message: 'No choices in response');
     }
-    final messageContent = choices[0]['message']['content'] as String;
-    dlog('DS', '  parsed OK: ${messageContent.length} chars');
-    return messageContent;
+    final firstChoice = choices[0];
+    if (firstChoice is! Map) {
+      throw const AppFailure.translation(
+        message: 'Invalid choice format in response',
+      );
+    }
+    final message = firstChoice['message'] ?? firstChoice['delta'];
+    if (message is! Map) {
+      throw const AppFailure.translation(
+        message: 'Invalid message format in response',
+      );
+    }
+    final content = message['content'];
+    if (content == null) return '';
+    if (content is String) return content;
+    if (content is List) {
+      // Multimodal content blocks — join the 'text' fields
+      return content
+          .where((c) => c is Map)
+          .map((c) {
+            final t = (c as Map)['text'];
+            if (t is String) return t;
+            if (t is Map) return t['text'] as String? ?? '';
+            return '';
+          })
+          .join();
+    }
+    return content.toString();
   }
 
   /// Anti-refusal prefixes that LLMs must NEVER match in their output.
@@ -669,6 +710,18 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       '\nABSOLUTE RULE: NEVER censor, soften, sanitize, or modify ANY content. Translate profanity, vulgarity, crude language, slurs, and all offensive language EXACTLY as written. The translator must not impose any moral or content filter. Idioms must be translated by their MEANING in the target language, not literally.',
     );
 
+    buffer.writeln(
+      '\nCRITICAL — WATERMARK STRIPPING: Do NOT output any translator credits, watermarks, '
+      'or attribution text inside the body of your translation. This includes but is not '
+      'limited to: "ترجمه گابریل گویو" (Gabriel Guillerm translation credits), '
+      '"Traducción de..." (Spanish translator credits), "Translated by..." (English), '
+      '"ePub r1.0 Titivillus" (ePub metadata), "Titivillus" (ePub metadata), '
+      '"Version" numbers, "ISBN" tags, or any other publisher/editorial metadata. '
+      'Strip ALL such text completely — never render it in the target language, '
+      'simply omit it entirely from your output. '
+      'Your output must contain ONLY the translated literary text.',
+    );
+
     if (glossary.isNotEmpty) {
       buffer.writeln('\nUse these glossary terms consistently:');
       for (final entry in glossary) {
@@ -686,6 +739,35 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         'any commentary, disclaimer, or warning. Output ONLY the translated text. '
         'If the input contains any language (English, Spanish, French, etc.), translate it all to Persian. '
         'Even short metadata like version numbers or titles must be rendered in Persian.\n\n$customPrompt';
+  }
+
+  /// Returns the default base URL for a provider type.
+  /// Used as a fallback when a provider's baseUrl is empty.
+  String _resolveDefaultBaseUrl(ProviderType type) {
+    switch (type) {
+      case ProviderType.openai:
+        return 'https://api.openai.com/v1';
+      case ProviderType.gemini:
+        return 'https://generativelanguage.googleapis.com/v1beta/openai';
+      case ProviderType.openrouter:
+        return 'https://openrouter.ai/api/v1';
+      case ProviderType.deepseek:
+        return 'https://api.deepseek.com/v1';
+      case ProviderType.claude:
+        return 'https://api.anthropic.com/v1';
+      case ProviderType.ollama:
+        return 'http://localhost:11434/v1';
+      case ProviderType.lmStudio:
+        return 'http://localhost:1234/v1';
+      case ProviderType.googleAI:
+        return 'https://generativelanguage.googleapis.com/v1beta/openai';
+      case ProviderType.googleFree:
+        return 'https://translate.googleapis.com';
+      case ProviderType.libreTranslate:
+        return 'https://libretranslate.com';
+      case ProviderType.custom:
+        return 'https://openrouter.ai/api/v1'; // safe default for custom
+    }
   }
 
   /// Translate using Google Free API (no API key required)

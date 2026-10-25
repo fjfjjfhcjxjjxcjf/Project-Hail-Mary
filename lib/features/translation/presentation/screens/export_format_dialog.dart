@@ -271,7 +271,7 @@ Future<String> _exportToPdf(
   const double leftMargin = 58.0;
   const double rightMargin = 58.0;
   const double topMargin = 68.0;
-  const double bottomMargin = 68.0;
+  const double bottomMargin = 88.0;
   const double headerFooterY = 32.0;
   const double footerRuleY = 742.0;
   const double footerNumY = 754.0;
@@ -331,7 +331,7 @@ Future<String> _exportToPdf(
         textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
         alignment: isRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
         lineSpacing: 6.5,
-        paragraphIndent: 14.0,
+        paragraphIndent: 0.0,
         wordWrap: PdfWordWrapType.word,
       ),
     );

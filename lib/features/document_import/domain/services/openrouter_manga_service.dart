@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 
+import '../../../../core/network/response_parser.dart';
+
 /// Professional Manga Vision Service powered by OpenRouter (Gemini / Claude Vision)
 /// Extracts all text regions, precise bounding boxes, and accurate translations in one go.
 class OpenRouterMangaService {
@@ -60,7 +62,9 @@ Return ONLY valid JSON array with no extra text or markdown formatting.''',
         },
       );
 
-      final content = response.data['choices'][0]['message']['content'];
+      final content = ResponseParser.extractContent(
+        ResponseParser.asMap(response.data) ?? {},
+      );
       // Parse JSON from response
       // Clean up markdown code blocks if present
       String cleanedJson = content
