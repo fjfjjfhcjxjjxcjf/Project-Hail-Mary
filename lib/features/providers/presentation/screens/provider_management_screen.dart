@@ -670,7 +670,7 @@ Future<void> _testProviderConnection(BuildContext context, AiProvider provider) 
   }
 }
 
-static String _mapStatusCode(int statusCode, String? serverMsg) {
+String _mapStatusCode(int statusCode, String? serverMsg) {
   if (statusCode == 401) return '401 Unauthorized — Invalid API Key';
   if (statusCode == 402) return '402 Insufficient Credits';
   if (statusCode == 403) return '403 Forbidden';
@@ -680,7 +680,7 @@ static String _mapStatusCode(int statusCode, String? serverMsg) {
   return serverMsg?.isNotEmpty == true ? serverMsg! : 'Unknown error';
 }
 
-static Widget _buildResultRow(String label, String value) {
+Widget _buildResultRow(String label, String value) {
   return Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
     child: Column(
