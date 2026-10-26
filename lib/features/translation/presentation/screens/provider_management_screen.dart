@@ -667,8 +667,9 @@ class _RegistryTab extends ConsumerWidget {
                   '${provider.name} — Test Failed',
                   style: AppTheme.titleStyle(size: 18),
                 ),
-              ),
-              content: Column(
+              ],
+            ),
+            content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
