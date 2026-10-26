@@ -7,6 +7,7 @@ import '../../domain/entities/ai_provider.dart';
 import '../../../../core/errors/error_handler.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/response_parser.dart';
+import '../../../../core/debug/debug_log.dart';
 import '../../domain/services/ai_provider_interface.dart';
 import '../../domain/services/profile_engine.dart';
 import '../../domain/services/prompt_template_engine.dart';
