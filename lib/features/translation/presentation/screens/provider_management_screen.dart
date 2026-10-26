@@ -683,8 +683,7 @@ class _RegistryTab extends ConsumerWidget {
                 ),
               ],
             ),
-          ),
-        );
+          );
       } else {
         scaffold.showSnackBar(
           SnackBar(
