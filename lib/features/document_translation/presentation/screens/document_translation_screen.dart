@@ -39,13 +39,18 @@ class DocumentTranslationScreen extends ConsumerStatefulWidget {
 
 class _DocumentTranslationScreenState
     extends ConsumerState<DocumentTranslationScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   late TabController _tabController;
   late String _sourceLanguage;
   late String _targetLanguage;
   TranslationProfile _selectedProfile = TranslationProfile.novel;
   String? _selectedProviderId;
   bool _initializedFromSettings = false;
+  final _customPromptController = TextEditingController();
+  bool _showCustomPrompt = false;
 
   // Layout state
   String? _importedFileName;
@@ -64,6 +69,9 @@ class _DocumentTranslationScreenState
     final settings = ref.read(settingsProvider);
     _sourceLanguage = settings.sourceLanguage;
     _targetLanguage = settings.targetLanguage;
+    if (_customPromptController.text.isEmpty && settings.globalSystemPrompt.isNotEmpty) {
+      _customPromptController.text = settings.globalSystemPrompt;
+    }
   }
 
   @override
@@ -75,11 +83,13 @@ class _DocumentTranslationScreenState
   @override
   void dispose() {
     _tabController.dispose();
+    _customPromptController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     _initFromSettings();
     final hasDocument = _originalLayout != null;
     final hasTranslation = _translatedLayout != null;
@@ -183,6 +193,48 @@ class _DocumentTranslationScreenState
                 )
                 .toList(),
           ),
+          const SizedBox(height: 12),
+
+          // Custom Prompt / Instructions field synced with globalSystemPrompt
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Custom Prompt / Instructions (دستورات اختصاصی)',
+                style: AppTheme.titleStyle(size: 13, color: AppTheme.brass),
+              ),
+              TextButton.icon(
+                onPressed: () => setState(() => _showCustomPrompt = !_showCustomPrompt),
+                icon: Icon(
+                  _showCustomPrompt ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                  size: 16,
+                  color: AppTheme.brass,
+                ),
+                label: Text(
+                  _showCustomPrompt ? 'Hide' : 'Edit',
+                  style: const TextStyle(fontSize: 11, color: AppTheme.brass),
+                ),
+              ),
+            ],
+          ),
+          if (_showCustomPrompt || _selectedProfile == TranslationProfile.custom) ...[
+            const SizedBox(height: 4),
+            TextField(
+              controller: _customPromptController,
+              maxLines: 3,
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+              decoration: InputDecoration(
+                hintText: 'Enter custom instructions (e.g. Translate into fluent literary Persian)...',
+                hintStyle: const TextStyle(color: Colors.white38),
+                filled: true,
+                fillColor: AppTheme.woodLight.withOpacity(0.5),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              onChanged: (v) {
+                ref.read(settingsProvider.notifier).updateGlobalSystemPrompt(v.trim());
+              },
+            ),
+          ],
           const SizedBox(height: 16),
 
           // Provider selector
@@ -445,6 +497,10 @@ class _DocumentTranslationScreenState
       );
     }
 
+    final activeProvider = _selectedProviderId != null
+        ? providers.firstWhere((p) => p.id == _selectedProviderId, orElse: () => providers.first)
+        : providers.firstWhere((p) => !p.isFreeTier && p.apiKey.isNotEmpty, orElse: () => providers.first);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -465,7 +521,7 @@ class _DocumentTranslationScreenState
                     color: AppTheme.accent,
                   ),
                   label: Text(p.name, style: const TextStyle(fontSize: 11)),
-                  selected: _selectedProviderId == p.id,
+                  selected: (p.id == activeProvider.id),
                   onSelected: (_) =>
                       setState(() => _selectedProviderId = p.id),
                   selectedColor: AppTheme.accent,
@@ -475,6 +531,26 @@ class _DocumentTranslationScreenState
               )
               .toList(),
         ),
+        if (activeProvider.selectedModel.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Icon(Icons.tune, size: 13, color: AppTheme.brass.withOpacity(0.8)),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Model: ${activeProvider.selectedModel}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: AppTheme.textSecondary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -557,32 +633,32 @@ class _DocumentTranslationScreenState
         });
         try {
           final result = await cbzParser.parse(file.path!);
-          if (!mounted) return;
           if (result.isError) {
-            setState(() {
-              _importing = false;
-              _statusMessage = 'Import failed: ${result.error?.message}';
-            });
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Import failed: ${result.error?.message}'),
-                backgroundColor: Colors.red,
-              ),
-            );
+            _importing = false;
+            _statusMessage = 'Import failed: ${result.error?.message}';
+            if (mounted) {
+              setState(() {});
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Import failed: ${result.error?.message}'),
+                  backgroundColor: Colors.red,
+                ),
+              );
+            }
             return;
           }
-          setState(() {
-            _originalLayout = _cbzContentToLayout(result.content!);
-            _importing = false;
-            _statusMessage =
-                'Loaded ${result.content!.pages.length} comic pages — ready to translate';
-          });
-        } catch (e) {
+          _originalLayout = _cbzContentToLayout(result.content!);
+          _importing = false;
+          _statusMessage =
+              'Loaded ${result.content!.pages.length} comic pages — ready to translate';
           if (mounted) {
-            setState(() {
-              _importing = false;
-              _statusMessage = 'Comic import failed: $e';
-            });
+            setState(() {});
+          }
+        } catch (e) {
+          _importing = false;
+          _statusMessage = 'Comic import failed: $e';
+          if (mounted) {
+            setState(() {});
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text('Comic import failed: $e'),
@@ -597,11 +673,10 @@ class _DocumentTranslationScreenState
 
       final parser = _getParser(file.path!);
       if (parser == null) {
-        setState(() {
-          _importing = false;
-          _statusMessage = 'Unsupported format. Use PDF, DOCX, EPUB, CBZ, or CBR.';
-        });
+        _importing = false;
+        _statusMessage = 'Unsupported format. Use PDF, DOCX, EPUB, CBZ, or CBR.';
         if (mounted) {
+          setState(() {});
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Unsupported format. Use PDF, DOCX, EPUB, CBZ, or CBR.'),
@@ -620,13 +695,13 @@ class _DocumentTranslationScreenState
       });
 
       final layout = await parser.parseLayout(file.path!);
-      if (!mounted) return;
-      setState(() {
-        _originalLayout = layout;
-        _importing = false;
-        _statusMessage =
-            'Loaded ${layout.pages.length} pages — ready to translate';
-      });
+      _originalLayout = layout;
+      _importing = false;
+      _statusMessage =
+          'Loaded ${layout.pages.length} pages — ready to translate';
+      if (mounted) {
+        setState(() {});
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -665,32 +740,41 @@ class _DocumentTranslationScreenState
                 isFreeTier: true,
               ),
       );
-    } else if (providers.isNotEmpty) {
-      provider = providers.first;
     } else {
-      provider = AiProvider(
-        id: 'google-free',
-        name: 'Google Translate Free',
-        type: ProviderType.googleFree,
-        baseUrl: '',
-        isFreeTier: true,
+      // Default to user configured active provider if available
+      provider = providers.firstWhere(
+        (p) => !p.isFreeTier && p.apiKey.isNotEmpty,
+        orElse: () => providers.isNotEmpty
+            ? providers.first
+            : AiProvider(
+                id: 'google-free',
+                name: 'Google Translate Free',
+                type: ProviderType.googleFree,
+                baseUrl: '',
+                isFreeTier: true,
+              ),
       );
     }
 
+    final String effectiveCustomPrompt = _customPromptController.text.trim().isNotEmpty
+        ? _customPromptController.text.trim()
+        : settings.globalSystemPrompt;
+
     // Run pipeline: preprocess + classify + order
     final pipeline = createDefaultPipeline();
-    setState(() {
-      _statusMessage = 'Running layout pipeline...';
-    });
+    _statusMessage = 'Running layout pipeline...';
+    if (mounted) {
+      setState(() {});
+    }
     _originalLayout = await pipeline.process(_originalLayout!);
     _translationErrors = 0;
 
-    if (!mounted) return;
-    setState(() {
-      _translating = true;
-      _progress = 0;
-      _statusMessage = 'Translating ${_originalLayout!.pages.length} pages...';
-    });
+    _translating = true;
+    _progress = 0;
+    _statusMessage = 'Translating ${_originalLayout!.pages.length} pages...';
+    if (mounted) {
+      setState(() {});
+    }
 
     final dataSource = TranslationDataSourceImpl();
     final translatedPages = <PageLayout>[];
@@ -709,7 +793,7 @@ class _DocumentTranslationScreenState
                 targetLanguage: _targetLanguage,
                 profile: _selectedProfile,
                 provider: provider,
-                customPrompt: settings.globalSystemPrompt,
+                customPrompt: effectiveCustomPrompt,
               );
               newElements.add(
                 DocumentElement.textBlock(
@@ -771,38 +855,34 @@ class _DocumentTranslationScreenState
           ),
         );
 
+        _progress = (pi + 1) / _originalLayout!.pages.length;
+        _statusMessage =
+            'Translated page ${pi + 1}/${_originalLayout!.pages.length}';
         if (mounted) {
-          setState(() {
-            _progress = (pi + 1) / _originalLayout!.pages.length;
-            _statusMessage =
-                'Translated page ${pi + 1}/${_originalLayout!.pages.length}';
-          });
+          setState(() {});
         }
       }
 
       final isRtl = ['ar', 'fa', 'he', 'ur'].contains(_targetLanguage);
-      if (!mounted) return;
-      setState(() {
-        _translatedLayout = DocumentLayout(
-          pages: translatedPages,
-          defaultDirection: isRtl ? 'rtl' : 'ltr',
-          title: _originalLayout!.title,
-        );
-        _translating = false;
-        _progress = 1.0;
-        _statusMessage = 'Translation complete!';
-        _tabController.animateTo(1);
-      });
-    } catch (e) {
+      _translatedLayout = DocumentLayout(
+        pages: translatedPages,
+        defaultDirection: isRtl ? 'rtl' : 'ltr',
+        title: _originalLayout!.title,
+      );
+      _translating = false;
+      _progress = 1.0;
+      _statusMessage = 'Translation complete!';
       if (mounted) {
-        setState(() => _translating = false);
+        setState(() {
+          _tabController.animateTo(1);
+        });
+      }
+    } catch (e) {
+      _translating = false;
+      if (mounted) {
+        setState(() {});
         // Do NOT silently fall back to Google Translate. Show the provider error.
-        final providerName = _selectedProviderId != null
-            ? providers.firstWhere(
-                (p) => p.id == _selectedProviderId,
-                orElse: () => provider,
-              ).name
-            : provider.name;
+        final providerName = provider.name;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('$providerName error: $e'),

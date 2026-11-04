@@ -347,7 +347,10 @@ class _MainNavigation extends ConsumerWidget {
     final currentIndex = ref.watch(navigationIndexProvider);
 
     return Scaffold(
-      body: _screens[currentIndex],
+      body: IndexedStack(
+        index: currentIndex,
+        children: _screens,
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: currentIndex,
         onDestinationSelected: (index) {

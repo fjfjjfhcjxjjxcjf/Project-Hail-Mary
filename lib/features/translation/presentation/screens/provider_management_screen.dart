@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import 'package:dio/dio.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/library_widgets.dart';
@@ -54,6 +55,60 @@ AiProvider _createProviderWithCredential({
   return AiProvider.fromJson(json);
 }
 
+/// Fetches live free models from OpenRouter's public models endpoint
+Future<List<String>> _fetchOpenRouterFreeModels({String? apiKey}) async {
+  final dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 15),
+      headers: {
+        if (apiKey != null && apiKey.isNotEmpty) 'Authorization': 'Bearer $apiKey',
+        'HTTP-Referer': 'https://holkimanyus.app',
+        'X-Title': 'Holkimanyus',
+      },
+    ),
+  );
+  try {
+    final response = await dio.get('https://openrouter.ai/api/v1/models');
+    if (response.statusCode == 200 && response.data is Map) {
+      final list = (response.data['data'] as List?) ?? [];
+      final freeModels = <String>{};
+      for (final item in list) {
+        if (item is Map) {
+          final id = item['id']?.toString() ?? '';
+          final pricing = item['pricing'];
+          bool isFree = id.endsWith(':free');
+          if (!isFree && pricing is Map) {
+            final prompt = pricing['prompt']?.toString();
+            if (prompt == '0' || prompt == '0.0') {
+              isFree = true;
+            }
+          }
+          if (isFree && id.isNotEmpty && id != 'google/gemini-2.0-flash-exp:free') {
+            freeModels.add(id);
+          }
+        }
+      }
+      final sorted = freeModels.toList()..sort();
+      sorted.remove('openrouter/free');
+      return ['openrouter/free', ...sorted];
+    }
+  } catch (e) {
+    debugPrint('[OpenRouter] Error fetching live models: $e');
+  } finally {
+    dio.close();
+  }
+  return [
+    'openrouter/free',
+    'deepseek/deepseek-chat-v3-0324:free',
+    'deepseek/deepseek-r1:free',
+    'meta-llama/llama-3.3-70b-instruct:free',
+    'qwen/qwen-2.5-72b-instruct:free',
+    'google/gemma-3-27b-it:free',
+    'mistralai/mistral-small-3.1-24b-instruct:free',
+  ];
+}
+
 class ProviderManagementScreen extends ConsumerWidget {
   const ProviderManagementScreen({super.key});
 
@@ -104,14 +159,17 @@ class ProviderManagementScreen extends ConsumerWidget {
 
   void _showAddProviderSheet(BuildContext context, WidgetRef ref) {
     final nameCtrl = TextEditingController();
-    final urlCtrl = TextEditingController();
+    final urlCtrl = TextEditingController(text: 'https://openrouter.ai/api/v1');
     final keyCtrl = TextEditingController();
-    final modelCtrl = TextEditingController();
+    final modelCtrl = TextEditingController(text: 'openrouter/free');
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppTheme.surface,
+      backgroundColor: const Color(0xFF181825),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => Padding(
           padding: EdgeInsets.only(
@@ -125,46 +183,90 @@ class ProviderManagementScreen extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Add New Provider', style: AppTheme.titleStyle(size: 18)),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Add New Provider',
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white70),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 16),
+                const Text('Provider Name', style: TextStyle(color: Color(0xFFA6ADC8), fontSize: 12)),
+                const SizedBox(height: 4),
                 TextField(
                   controller: nameCtrl,
-                  decoration: const InputDecoration(labelText: 'Provider Name'),
+                  style: const TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    hintText: 'e.g. My OpenRouter / Custom LLM',
+                    hintStyle: const TextStyle(color: Colors.white38),
+                    filled: true,
+                    fillColor: const Color(0xFF1E1E2E),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
                 ),
                 const SizedBox(height: 12),
+                const Text('Base URL (آدرس سرویس)', style: TextStyle(color: Color(0xFFA6ADC8), fontSize: 12)),
+                const SizedBox(height: 4),
                 TextField(
                   controller: urlCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Base URL',
-                    hintText: 'https://api.example.com/v1',
+                  style: const TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    hintText: 'https://openrouter.ai/api/v1',
+                    hintStyle: const TextStyle(color: Colors.white38),
+                    filled: true,
+                    fillColor: const Color(0xFF1E1E2E),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                 ),
                 const SizedBox(height: 12),
+                const Text('Secret Token (کلید دسترسی)', style: TextStyle(color: Color(0xFFA6ADC8), fontSize: 12)),
+                const SizedBox(height: 4),
                 TextField(
                   controller: keyCtrl,
-                  decoration: const InputDecoration(labelText: 'Secret Token (optional)'),
                   obscureText: true,
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: modelCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Default Model',
-                    hintText: 'gpt-4o-mini',
+                  style: const TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    hintText: 'sk-or-...',
+                    hintStyle: const TextStyle(color: Colors.white38),
+                    filled: true,
+                    fillColor: const Color(0xFF1E1E2E),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 12),
+                const Text('Model ID (نام مدل — انتخاب یا تایپ دستی)', style: TextStyle(color: Color(0xFFA6ADC8), fontSize: 12)),
+                const SizedBox(height: 4),
+                TextField(
+                  controller: modelCtrl,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    hintText: 'e.g. openrouter/free',
+                    hintStyle: const TextStyle(color: Colors.white38),
+                    filled: true,
+                    fillColor: const Color(0xFF1E1E2E),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+                const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
                     onPressed: () {
                       final name = nameCtrl.text.trim();
-                      final baseUrl = urlCtrl.text.trim();
+                      final baseUrl = urlCtrl.text.trim().isNotEmpty
+                          ? urlCtrl.text.trim()
+                          : 'https://openrouter.ai/api/v1';
                       final token = keyCtrl.text.trim();
-                      final model = modelCtrl.text.trim();
-                      if (name.isEmpty || baseUrl.isEmpty) {
+                      final model = modelCtrl.text.trim().isNotEmpty
+                          ? modelCtrl.text.trim()
+                          : 'openrouter/free';
+                      if (name.isEmpty) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Please fill in name and base URL')),
+                          const SnackBar(content: Text('Please enter a provider name')),
                         );
                         return;
                       }
@@ -174,7 +276,7 @@ class ProviderManagementScreen extends ConsumerWidget {
                         type: ProviderType.custom,
                         baseUrl: baseUrl,
                         credential: token,
-                        models: model.isNotEmpty ? [model] : [],
+                        models: [model],
                         selectedModel: model,
                         isActive: true,
                         isFreeTier: token.isEmpty,
@@ -183,7 +285,13 @@ class ProviderManagementScreen extends ConsumerWidget {
                       ref.read(providersProvider.notifier).add(provider);
                       Navigator.pop(ctx);
                     },
-                    child: const Text('Add Provider'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF6366F1),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: const Text('Add Provider', style: TextStyle(fontWeight: FontWeight.bold)),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -272,12 +380,29 @@ class _RegistryTab extends ConsumerWidget {
               Text(
                 provider.baseUrl.isNotEmpty
                     ? provider.baseUrl
-                    : (kDefaultUrls[provider.type] ?? 'No URL'),
+                    : (kDefaultUrls[provider.type] ?? 'https://openrouter.ai/api/v1'),
                 style: const TextStyle(fontSize: 12, color: Colors.grey),
               ),
             ],
           ),
-          trailing: _buildStatusChip(provider, isAvailable),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildStatusChip(provider, isAvailable),
+              const SizedBox(width: 4),
+              IconButton(
+                icon: const Icon(Icons.wifi_tethering, size: 18),
+                tooltip: 'Test Connection',
+                onPressed: () {
+                  final liveUrl = provider.baseUrl.isNotEmpty
+                      ? provider.baseUrl
+                      : (kDefaultUrls[provider.type] ?? 'https://openrouter.ai/api/v1');
+                  final testProvider = provider.copyWith(baseUrl: liveUrl);
+                  _testConnection(context, testProvider);
+                },
+              ),
+            ],
+          ),
           onTap: () => _showProviderActions(context, ref, provider),
         ),
       ),
@@ -306,20 +431,20 @@ class _RegistryTab extends ConsumerWidget {
     Color fgColor;
     String label;
     if (!provider.isActive) {
-      bgColor = Colors.grey.shade300;
-      fgColor = Colors.grey.shade700;
+      bgColor = Colors.grey.shade800;
+      fgColor = Colors.grey.shade400;
       label = 'Off';
     } else if (provider.isFreeTier) {
-      bgColor = Colors.green.shade100;
-      fgColor = Colors.green.shade800;
+      bgColor = const Color(0xFF142E24);
+      fgColor = const Color(0xFF69F0AE);
       label = 'Free';
     } else if (isAvailable) {
-      bgColor = Colors.green.shade100;
-      fgColor = Colors.green.shade800;
+      bgColor = const Color(0xFF142E24);
+      fgColor = const Color(0xFF69F0AE);
       label = 'Ready';
     } else {
-      bgColor = Colors.orange.shade100;
-      fgColor = Colors.orange.shade800;
+      bgColor = const Color(0xFF332515);
+      fgColor = const Color(0xFFFFB74D);
       label = 'No Key';
     }
     return Container(
@@ -345,192 +470,357 @@ class _RegistryTab extends ConsumerWidget {
     AiProvider provider,
   ) {
     final keyCtrl = TextEditingController(text: provider.apiKey);
-    final modelCtrl = TextEditingController(text: provider.selectedModel);
-    final urlCtrl = TextEditingController(text: provider.baseUrl.isNotEmpty
-        ? provider.baseUrl
-        : (provider.type == ProviderType.custom
-            ? 'https://openrouter.ai/api/v1'
-            : kDefaultUrls[provider.type] ?? ''));
-    bool showCustomModelField = false;
+    final modelCtrl = TextEditingController(
+      text: provider.selectedModel == 'google/gemini-2.0-flash-exp:free'
+          ? (provider.type == ProviderType.openrouter ? 'openrouter/free' : '')
+          : provider.selectedModel,
+    );
+    final defaultUrl = kDefaultUrls[provider.type] ?? 'https://openrouter.ai/api/v1';
+    final urlCtrl = TextEditingController(
+      text: provider.baseUrl.isNotEmpty ? provider.baseUrl : defaultUrl,
+    );
+
+    List<String> currentModels = List<String>.from(provider.models);
+    currentModels.removeWhere((m) => m == 'google/gemini-2.0-flash-exp:free');
+    if (provider.type == ProviderType.openrouter) {
+      const defaultFree = [
+        'openrouter/free',
+        'deepseek/deepseek-chat-v3-0324:free',
+        'deepseek/deepseek-r1:free',
+        'meta-llama/llama-3.3-70b-instruct:free',
+        'qwen/qwen-2.5-72b-instruct:free',
+        'google/gemma-3-27b-it:free',
+        'mistralai/mistral-small-3.1-24b-instruct:free',
+      ];
+      for (final m in defaultFree.reversed) {
+        if (!currentModels.contains(m)) currentModels.insert(0, m);
+      }
+    }
+
+    bool isFetchingModels = false;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppTheme.surface,
+      backgroundColor: const Color(0xFF181825),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
-            left: 16,
-            right: 16,
-            top: 16,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  provider.name,
-                  style: AppTheme.titleStyle(size: 18),
-                ),
-                const SizedBox(height: 16),
-                Text('Secret Token', style: AppTheme.captionStyle()),
-                const SizedBox(height: 4),
-                TextField(
-                  controller: keyCtrl,
-                  obscureText: true,
-                  decoration: const InputDecoration(hintText: 'Enter secret token'),
-                  onChanged: (_) {},
-                ),
-                const SizedBox(height: 12),
-                Text('Base URL / API Endpoint', style: AppTheme.captionStyle()),
-                const SizedBox(height: 4),
-                TextField(
-                  controller: urlCtrl,
-                  decoration: InputDecoration(
-                    hintText: kDefaultUrls[provider.type] ?? 'https://api.example.com/v1',
-                  ),
-                  onChanged: (_) {},
-                ),
-                const SizedBox(height: 12),
-                Text('Model', style: AppTheme.captionStyle()),
-                const SizedBox(height: 4),
-                // Model selection: dropdown with all preset models + "Custom Model ID" option
-                if (provider.models.isNotEmpty)
-                  DropdownButtonFormField<String>(
-                    value: provider.selectedModel.isNotEmpty
-                        ? provider.selectedModel
-                        : null,
-                    decoration: InputDecoration(
-                      hintText: 'Select a model',
-                      suffix: IconButton(
-                        icon: const Icon(Icons.edit, size: 16),
-                        onPressed: () {
-                          setState(() => showCustomModelField = true);
-                        },
+        builder: (ctx, setState) {
+          final effectiveModel = modelCtrl.text.trim().isNotEmpty
+              ? modelCtrl.text.trim()
+              : provider.selectedModel;
+
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+              left: 16,
+              right: 16,
+              top: 16,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        provider.name,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
                       ),
-                    ),
-                    items: [
-                      ...provider.models.map((m) =>
-                          DropdownMenuItem(value: m, child: Text(m))),
-                      const DropdownMenuItem(
-                        value: '__custom__',
-                        child: Text('Custom Model ID (وارد کردن مدل دلخواه)'),
+                      IconButton(
+                        icon: const Icon(Icons.close, color: Colors.white70),
+                        onPressed: () => Navigator.pop(ctx),
                       ),
                     ],
-                    onChanged: (v) {
-                      if (v == '__custom__') {
-                        setState(() => showCustomModelField = true);
-                      } else if (v != null) {
-                        setState(() {
-                          modelCtrl.text = v;
-                          showCustomModelField = false;
-                        });
-                      }
-                    },
-                  )
-                else
-                  TextField(
-                    controller: modelCtrl,
-                    decoration: const InputDecoration(
-                        hintText: 'Enter model name'),
-                    onChanged: (_) {},
                   ),
-                // Custom model text field — shown when user selects "Custom Model ID"
-                // or taps the edit icon. Lets user type ANY arbitrary model string.
-                if (provider.models.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: TextField(
-                      controller: modelCtrl,
-                      decoration: InputDecoration(
-                        hintText: 'Type custom model ID (e.g. google/gemini-2.0-flash-exp:free)',
-                        labelText: 'Custom Model ID',
-                        isDense: true,
+                  const SizedBox(height: 12),
+
+                  // Secret Token
+                  const Text('Secret Token (کلید دسترسی)',
+                      style: TextStyle(color: Color(0xFFA6ADC8), fontSize: 12)),
+                  const SizedBox(height: 4),
+                  TextField(
+                    controller: keyCtrl,
+                    obscureText: true,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      hintText: 'Enter API Key',
+                      hintStyle: const TextStyle(color: Colors.white38),
+                      filled: true,
+                      fillColor: const Color(0xFF1E1E2E),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    onChanged: (v) {
+                      final updated = provider.copyWith(
+                        apiKey: v.trim(),
+                        baseUrl: urlCtrl.text.trim(),
+                        selectedModel: modelCtrl.text.trim(),
+                      );
+                      ref.read(providersProvider.notifier).update(updated);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Base URL Field on EVERY provider
+                  const Text('Base URL / API Endpoint (آدرس سرویس)',
+                      style: TextStyle(color: Color(0xFFA6ADC8), fontSize: 12)),
+                  const SizedBox(height: 4),
+                  TextField(
+                    controller: urlCtrl,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      hintText: defaultUrl,
+                      hintStyle: const TextStyle(color: Colors.white38),
+                      filled: true,
+                      fillColor: const Color(0xFF1E1E2E),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    onChanged: (v) {
+                      final updated = provider.copyWith(
+                        baseUrl: v.trim(),
+                        apiKey: keyCtrl.text.trim(),
+                        selectedModel: modelCtrl.text.trim(),
+                      );
+                      ref.read(providersProvider.notifier).update(updated);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Live Model Fetcher for OpenRouter
+                  if (provider.type == ProviderType.openrouter) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: isFetchingModels
+                            ? null
+                            : () async {
+                                setState(() => isFetchingModels = true);
+                                final fetched = await _fetchOpenRouterFreeModels(apiKey: keyCtrl.text.trim());
+                                if (fetched.isNotEmpty) {
+                                  currentModels = fetched;
+                                  if (!currentModels.contains(modelCtrl.text.trim())) {
+                                    modelCtrl.text = 'openrouter/free';
+                                  }
+                                  await ref.read(providersProvider.notifier).updateModels(provider.id, currentModels);
+                                  await ref.read(providersProvider.notifier).update(
+                                    provider.copyWith(
+                                      models: currentModels,
+                                      selectedModel: modelCtrl.text.trim(),
+                                      apiKey: keyCtrl.text.trim(),
+                                      baseUrl: urlCtrl.text.trim(),
+                                    ),
+                                  );
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text('✅ ${fetched.length} free models loaded!')),
+                                    );
+                                  }
+                                }
+                                setState(() => isFetchingModels = false);
+                              },
+                        icon: isFetchingModels
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Icon(Icons.refresh, size: 16),
+                        label: Text(
+                          isFetchingModels
+                              ? 'Fetching free models...'
+                              : '🔄 Fetch Live Free Models (دریافت مدلهای رایگان فعال)',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF89B4FA),
+                          side: const BorderSide(color: Color(0xFF89B4FA)),
+                          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                        ),
                       ),
-                      onChanged: (_) {
-                        setState(() {});
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+
+                  // Preset Dropdown if models list available
+                  if (currentModels.isNotEmpty) ...[
+                    const Text('Select Preset Model (انتخاب مدل از لیست)',
+                        style: TextStyle(color: Color(0xFFA6ADC8), fontSize: 12)),
+                    const SizedBox(height: 4),
+                    DropdownButtonFormField<String>(
+                      value: currentModels.contains(effectiveModel) ? effectiveModel : null,
+                      dropdownColor: const Color(0xFF1E1E2E),
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      decoration: InputDecoration(
+                        filled: true,
+                        fillColor: const Color(0xFF1E1E2E),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        hintText: 'Choose from presets...',
+                        hintStyle: const TextStyle(color: Colors.white38),
+                      ),
+                      items: currentModels.map((m) {
+                        return DropdownMenuItem<String>(
+                          value: m,
+                          child: Text(m, overflow: TextOverflow.ellipsis),
+                        );
+                      }).toList(),
+                      onChanged: (v) {
+                        if (v != null) {
+                          setState(() {
+                            modelCtrl.text = v;
+                          });
+                          final updated = provider.copyWith(
+                            selectedModel: v,
+                            apiKey: keyCtrl.text.trim(),
+                            baseUrl: urlCtrl.text.trim().isNotEmpty
+                                ? urlCtrl.text.trim()
+                                : defaultUrl,
+                          );
+                          ref.read(providersProvider.notifier).update(updated);
+                        }
                       },
                     ),
-                  ),
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          final newToken = keyCtrl.text.trim();
-                          final updatedModel = modelCtrl.text.trim().isNotEmpty
-                              ? modelCtrl.text.trim()
-                              : provider.selectedModel;
-                          final newActive = !provider.isActive;
-
-                          // Use setApiKey method from notifier
-                          if (newToken.isNotEmpty) {
-                            ref.read(providersProvider.notifier).setApiKey(provider.id, newToken);
-                          }
-                          ref.read(providersProvider.notifier).update(
-                            provider.copyWith(
-                              selectedModel: updatedModel,
-                              baseUrl: urlCtrl.text.trim(),
-                              isActive: newActive,
-                            ),
-                          );
-                          Navigator.pop(ctx);
-                        },
-                        child: Text(
-                            provider.isActive ? 'Deactivate' : 'Activate'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          _testConnection(context, provider);
-                        },
-                        style: OutlinedButton.styleFrom(
-                            foregroundColor: AppTheme.accent),
-                        child: const Text('Test Connection'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          ref
-                              .read(providersProvider.notifier)
-                              .remove(provider.id);
-                          Navigator.pop(ctx);
-                        },
-                        style:
-                            OutlinedButton.styleFrom(foregroundColor: AppTheme.error),
-                        child: const Text('Delete'),
-                      ),
-                    ),
+                    const SizedBox(height: 12),
                   ],
-                ),
-                const SizedBox(height: 16),
-              ],
+
+                  // Editable Custom Model TextField on EVERY provider
+                  const Text('Model ID (نام مدل — انتخاب یا تایپ دستی)',
+                      style: TextStyle(color: Color(0xFFA6ADC8), fontSize: 12)),
+                  const SizedBox(height: 4),
+                  TextField(
+                    controller: modelCtrl,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      hintText: 'e.g. openrouter/free, qwen/qwen-2.5-72b-instruct:free',
+                      hintStyle: const TextStyle(color: Colors.white38),
+                      filled: true,
+                      fillColor: const Color(0xFF1E1E2E),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    onChanged: (v) {
+                      final updated = provider.copyWith(
+                        selectedModel: v.trim(),
+                        apiKey: keyCtrl.text.trim(),
+                        baseUrl: urlCtrl.text.trim().isNotEmpty
+                            ? urlCtrl.text.trim()
+                            : defaultUrl,
+                      );
+                      ref.read(providersProvider.notifier).update(updated);
+                      setState(() {});
+                    },
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Test Key Button
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () async {
+                        final liveKey = keyCtrl.text.trim();
+                        final liveModel = modelCtrl.text.trim().isNotEmpty
+                            ? modelCtrl.text.trim()
+                            : provider.selectedModel;
+                        final liveUrl = urlCtrl.text.trim().isNotEmpty
+                            ? urlCtrl.text.trim()
+                            : defaultUrl;
+
+                        final testProvider = provider.copyWith(
+                          apiKey: liveKey,
+                          selectedModel: liveModel,
+                          baseUrl: liveUrl,
+                          models: currentModels.contains(liveModel)
+                              ? currentModels
+                              : [liveModel, ...currentModels],
+                        );
+                        // Auto-save before testing
+                        await ref.read(providersProvider.notifier).update(testProvider);
+                        if (context.mounted) {
+                          await _testConnection(context, testProvider);
+                        }
+                      },
+                      icon: const Icon(Icons.wifi_tethering),
+                      label: const Text('Test Key (تست اتصال با مدل انتخاب‌شده)',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF6366F1),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Actions row: Activate/Deactivate & Delete
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () {
+                            final liveKey = keyCtrl.text.trim();
+                            final liveModel = modelCtrl.text.trim().isNotEmpty
+                                ? modelCtrl.text.trim()
+                                : provider.selectedModel;
+                            final liveUrl = urlCtrl.text.trim().isNotEmpty
+                                ? urlCtrl.text.trim()
+                                : defaultUrl;
+                            final updated = provider.copyWith(
+                              apiKey: liveKey,
+                              selectedModel: liveModel,
+                              baseUrl: liveUrl,
+                              isActive: !provider.isActive,
+                            );
+                            ref.read(providersProvider.notifier).update(updated);
+                            Navigator.pop(ctx);
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: provider.isActive ? Colors.orange : const Color(0xFF2ECC71),
+                            side: BorderSide(color: provider.isActive ? Colors.orange : const Color(0xFF2ECC71)),
+                          ),
+                          child: Text(provider.isActive ? 'Deactivate' : 'Activate & Save'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () {
+                            ref.read(providersProvider.notifier).remove(provider.id);
+                            Navigator.pop(ctx);
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFFFF4757),
+                            side: const BorderSide(color: Color(0xFFFF4757)),
+                          ),
+                          child: const Text('Delete'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
 
-  /// Tests connection to a provider using its saved API key and model.
-  /// Performs a real end-to-end chat completion test and shows a detailed
-  /// result dialog with model, latency, and sample translation output.
+  /// Tests a provider connection and displays dark-themed results.
   static Future<void> _testConnection(
     BuildContext context,
     AiProvider provider,
   ) async {
-    final dataSource = ProviderDataSourceImpl();
     final scaffold = ScaffoldMessenger.of(context);
+    final dataSource = ProviderDataSourceImpl();
 
-    // Show a loading SnackBar while testing
     scaffold.showSnackBar(
       SnackBar(
         content: Row(
@@ -538,12 +828,18 @@ class _RegistryTab extends ConsumerWidget {
             const SizedBox(
               width: 16,
               height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
             ),
-            const SizedBox(width: 8),
-            Text('Testing ${provider.name}...'),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Testing ${provider.name} with model ${provider.selectedModel}...',
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
           ],
         ),
+        backgroundColor: const Color(0xFF1E1E2E),
         duration: const Duration(seconds: 30),
       ),
     );
@@ -552,104 +848,95 @@ class _RegistryTab extends ConsumerWidget {
       final result = await dataSource.testConnection(provider);
       scaffold.hideCurrentSnackBar();
 
-      if (result.success) {
-        // Show detailed success dialog with model, latency, and sample
-        if (context.mounted) {
-          showDialog(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              backgroundColor: AppTheme.surface,
-              title: Row(
-                children: [
-                  const Icon(Icons.check_circle, color: Colors.green, size: 24),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${provider.name} — Connected!',
-                    style: AppTheme.titleStyle(size: 18),
+      if (context.mounted) {
+        final isSuccess = result.success;
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: const Color(0xFF181825),
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(
+                color: isSuccess ? const Color(0xFF2ECC71) : const Color(0xFFFF4757),
+                width: 1.5,
+              ),
+            ),
+            title: Row(
+              children: [
+                Icon(
+                  isSuccess ? Icons.check_circle : Icons.error,
+                  color: isSuccess ? const Color(0xFF2ECC71) : const Color(0xFFFF4757),
+                  size: 24,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    isSuccess ? '${provider.name} — Connected!' : '${provider.name} — Connection Failed',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ],
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildResultRow('Model', result.modelUsed.isNotEmpty
-                      ? result.modelUsed
-                      : provider.selectedModel, ctx),
-                  _buildResultRow('Latency', '${result.responseTime}ms', ctx),
-                  _buildResultRow('Status', '${result.statusCode}', ctx),
-                  if (result.sampleText.isNotEmpty)
-                    _buildResultRow('Sample Translation', result.sampleText, ctx),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('OK'),
                 ),
               ],
             ),
-          );
-        } else {
-          scaffold.showSnackBar(
-            SnackBar(
-              content: Text('✅ ${provider.name} connected!'),
-              backgroundColor: Colors.green.shade100,
-              duration: const Duration(seconds: 4),
-            ),
-          );
-        }
-      } else {
-        // Show detailed failure dialog with exact HTTP status & server message
-        if (context.mounted) {
-          showDialog(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              backgroundColor: AppTheme.surface,
-              title: Row(
-                children: [
-                  const Icon(Icons.error, color: Colors.red, size: 24),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${provider.name} — Connection Failed',
-                    style: AppTheme.titleStyle(size: 18),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildResultRow('Model', result.modelUsed.isNotEmpty ? result.modelUsed : provider.selectedModel),
+                _buildResultRow('HTTP Status', result.statusCode > 0 ? '${result.statusCode}' : 'No Response'),
+                _buildResultRow('Latency', '${result.responseTime}ms'),
+                if (!isSuccess && result.errorMessage.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  const Text('Server Message',
+                      style: TextStyle(color: Color(0xFFA6ADC8), fontSize: 11, fontWeight: FontWeight.w500)),
+                  const SizedBox(height: 4),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF2D161E),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFFF4757).withOpacity(0.4)),
+                    ),
+                    child: SelectableText(
+                      result.errorMessage,
+                      style: const TextStyle(color: Color(0xFFFF8A80), fontSize: 12),
+                    ),
                   ),
                 ],
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildResultRow('Model', result.modelUsed.isNotEmpty
-                      ? result.modelUsed
-                      : provider.selectedModel, ctx),
-                  _buildResultRow('HTTP Status', result.statusCode > 0
-                      ? '${result.statusCode}'
-                      : 'No Response', ctx),
-                  _buildResultRow('Latency', '${result.responseTime}ms', ctx),
-                  if (result.errorMessage.isNotEmpty)
-                    _buildResultRow('Server Message', result.errorMessage, ctx),
+                if (isSuccess && result.sampleText.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  const Text('Sample Translation',
+                      style: TextStyle(color: Color(0xFFA6ADC8), fontSize: 11, fontWeight: FontWeight.w500)),
+                  const SizedBox(height: 4),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF142E24),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFF2ECC71).withOpacity(0.4)),
+                    ),
+                    child: SelectableText(
+                      result.sampleText,
+                      style: const TextStyle(color: Color(0xFF69F0AE), fontSize: 12),
+                    ),
+                  ),
                 ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('OK'),
-                ),
               ],
             ),
-          );
-        } else {
-          // Fallback SnackBar with mapped error code
-          String errorCode = _mapStatusCode(result.statusCode, result.errorMessage);
-          scaffold.showSnackBar(
-            SnackBar(
-              content: Text('❌ ${provider.name}: $errorCode'),
-              backgroundColor: Colors.red.shade100,
-              duration: const Duration(seconds: 5),
-            ),
-          );
-        }
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('OK', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        );
       }
     } catch (e) {
       scaffold.hideCurrentSnackBar();
@@ -658,59 +945,63 @@ class _RegistryTab extends ConsumerWidget {
         showDialog(
           context: context,
           builder: (ctx) => AlertDialog(
-            backgroundColor: AppTheme.surface,
+            backgroundColor: const Color(0xFF181825),
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: Color(0xFFFF4757), width: 1.5),
+            ),
             title: Row(
               children: [
-                const Icon(Icons.error, color: Colors.red, size: 24),
+                const Icon(Icons.error, color: Color(0xFFFF4757), size: 24),
                 const SizedBox(width: 8),
-                Text(
-                  '${provider.name} — Test Failed',
-                  style: AppTheme.titleStyle(size: 18),
+                Expanded(
+                  child: Text(
+                    '${provider.name} — Test Failed',
+                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
                 ),
               ],
             ),
             content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildResultRow('Error', errorCode, ctx),
-                  _buildResultRow('Detail', e.toString(), ctx),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('OK'),
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildResultRow('Error', errorCode),
+                const SizedBox(height: 10),
+                const Text('Detail',
+                    style: TextStyle(color: Color(0xFFA6ADC8), fontSize: 11, fontWeight: FontWeight.w500)),
+                const SizedBox(height: 4),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF2D161E),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFFF4757).withOpacity(0.4)),
+                  ),
+                  child: SelectableText(
+                    e.toString(),
+                    style: const TextStyle(color: Color(0xFFFF8A80), fontSize: 12),
+                  ),
                 ),
               ],
             ),
-          );
-      } else {
-        scaffold.showSnackBar(
-          SnackBar(
-            content: Text('❌ ${provider.name}: $errorCode'),
-            backgroundColor: Colors.red.shade100,
-            duration: const Duration(seconds: 5),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('OK', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              ),
+            ],
           ),
         );
       }
     }
   }
 
-  /// Maps HTTP status codes to descriptive error strings.
-  static String _mapStatusCode(int statusCode, String? serverMsg) {
-    if (statusCode == 401) return '401 Unauthorized — Invalid API Key';
-    if (statusCode == 402) return '402 Insufficient Credits';
-    if (statusCode == 403) return '403 Forbidden';
-    if (statusCode == 404) return '404 Model Not Found';
-    if (statusCode == 429) return '429 Rate Limited';
-    if (statusCode > 0) return 'HTTP $statusCode${serverMsg != null && serverMsg.isNotEmpty ? ': $serverMsg' : ''}';
-    return serverMsg?.isNotEmpty == true ? serverMsg! : 'Unknown error';
-  }
-
   /// Maps error string to descriptive error.
   static String _mapErrorString(String error) {
-    if (error.contains('401')) return '401 Unauthorized';
+    if (error.contains('401')) return '401 Unauthorized — Invalid API Key';
     if (error.contains('402')) return '402 Insufficient Credits';
     if (error.contains('403')) return '403 Forbidden';
     if (error.contains('404')) return '404 Model Not Found';
@@ -723,32 +1014,36 @@ class _RegistryTab extends ConsumerWidget {
   }
 
   /// Builds a label-value row for the test result dialog.
-  static Widget _buildResultRow(String label, String value, BuildContext ctx) {
+  static Widget _buildResultRow(String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 11,
-              color: Colors.grey,
-              fontWeight: FontWeight.w500,
+          SizedBox(
+            width: 95,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                color: Color(0xFFA6ADC8),
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
-          const SizedBox(height: 2),
-          SelectableText(
-            value,
-            style: const TextStyle(fontSize: 13),
+          Expanded(
+            child: SelectableText(
+              value,
+              style: const TextStyle(
+                fontSize: 13,
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
         ],
       ),
     );
-  }
-  static void _showSnackBar(ScaffoldMessengerState messenger, String message, {Color? bg}) {
-
-    messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
@@ -756,6 +1051,7 @@ class _EmptyTab extends StatelessWidget {
   final String label;
   final IconData icon;
   const _EmptyTab({required this.label, required this.icon});
+
   @override
   Widget build(BuildContext context) {
     return Center(

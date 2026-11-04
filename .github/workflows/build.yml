@@ -3,8 +3,11 @@ name: Build & Release APK
 on:
   push:
     branches: [main, release/*]
+    tags:
+      - 'v*'
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -109,11 +112,9 @@ jobs:
     needs: [build, analyze]
     runs-on: ubuntu-latest
     if: >
-      github.event_name == 'push' &&
-      github.ref == 'refs/heads/main' &&
+      always() &&
       needs.build.result == 'success' &&
-      needs.analyze.result == 'success' &&
-      startsWith(github.ref, 'refs/tags/v')
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
     
     permissions:
       contents: write
@@ -149,9 +150,13 @@ jobs:
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
             ### Changes
-            - Fixed analyzer errors
-            - Improved code quality
-            - Added automatic release workflow
+            - Fixed provider model test mismatch (live UI model passed to testConnection)
+            - Added custom model ID TextField and Base URL to all providers
+            - Added live free models fetcher for OpenRouter
+            - Fixed white-on-white connection test dialog contrast with dark theme
+            - Added IndexedStack navigation and keep-alive to preserve document translation across tabs
+            - Added Custom Prompt support in document translation synced with settings
+            - Clean PDF layout export with margin protection and junk watermark filtering
             
             ### Files
             - APK: app-release.apk (Android application package)

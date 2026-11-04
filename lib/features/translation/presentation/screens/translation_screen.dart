@@ -60,7 +60,10 @@ class TranslationScreen extends ConsumerStatefulWidget {
   ConsumerState<TranslationScreen> createState() => _TranslationScreenState();
 }
 
-class _TranslationScreenState extends ConsumerState<TranslationScreen> {
+class _TranslationScreenState extends ConsumerState<TranslationScreen>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
   late String _sourceLanguage;
   late String _targetLanguage;
   PromptTemplate? _selectedProfile;
@@ -295,6 +298,7 @@ class _TranslationScreenState extends ConsumerState<TranslationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     _initFromSettings();
     final colorScheme = Theme.of(context).colorScheme;
     final activeProviders = ref.watch(activeProvidersProvider);

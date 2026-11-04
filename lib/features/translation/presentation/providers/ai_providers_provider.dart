@@ -116,12 +116,13 @@ List<AiProvider> get _defaultProviders => [
     baseUrl: 'https://openrouter.ai/api/v1',
     models: [
       // Free models first
-      'google/gemini-2.0-flash-exp:free',
+      'openrouter/free',
       'deepseek/deepseek-chat-v3-0324:free',
       'deepseek/deepseek-r1:free',
       'meta-llama/llama-3.3-70b-instruct:free',
       'qwen/qwen-2.5-72b-instruct:free',
       'google/gemma-3-27b-it:free',
+      'mistralai/mistral-small-3.1-24b-instruct:free',
       // Paid models
       'openai/gpt-4o-mini',
       'openai/gpt-4o',
@@ -129,7 +130,7 @@ List<AiProvider> get _defaultProviders => [
       'google/gemini-2.0-flash-001',
       'deepseek/deepseek-chat',
     ],
-    selectedModel: 'google/gemini-2.0-flash-exp:free',
+    selectedModel: 'openrouter/free',
     supportsStreaming: true,
     supportsVision: true,
     maxContextLength: 128000,
@@ -234,25 +235,55 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
         _storage.saveProvider(p);
       }
 
-      // Ensure every provider has a valid selectedModel
+      // Ensure every provider has a valid, non-stale selectedModel and sanitize dead models
       final validated = merged.map((p) {
         print(
           '[ProvidersNotifier] Validating provider: ${p.id} (${p.name}), type: ${p.type}',
         );
-        if (p.selectedModel.isEmpty && p.models.isNotEmpty) {
-          final fixed = p.copyWith(selectedModel: p.models.first);
-          _storage.saveProvider(fixed);
-          return fixed;
+        var models = List<String>.from(p.models);
+        // Purge dead model google/gemini-2.0-flash-exp:free permanently
+        models.removeWhere((m) => m == 'google/gemini-2.0-flash-exp:free');
+
+        var selectedModel = p.selectedModel;
+        if (selectedModel == 'google/gemini-2.0-flash-exp:free') {
+          selectedModel = p.type == ProviderType.openrouter
+              ? 'openrouter/free'
+              : (models.isNotEmpty ? models.first : '');
         }
-        // Ensure selectedModel is in models
-        if (p.selectedModel.isNotEmpty && !p.models.contains(p.selectedModel)) {
-          final fixed = p.copyWith(
-            selectedModel: p.models.isNotEmpty ? p.models.first : '',
-          );
-          _storage.saveProvider(fixed);
-          return fixed;
+
+        // For OpenRouter, ensure working free models are present in the list
+        if (p.type == ProviderType.openrouter) {
+          const freshFreeModels = [
+            'openrouter/free',
+            'deepseek/deepseek-chat-v3-0324:free',
+            'deepseek/deepseek-r1:free',
+            'meta-llama/llama-3.3-70b-instruct:free',
+            'qwen/qwen-2.5-72b-instruct:free',
+            'google/gemma-3-27b-it:free',
+            'mistralai/mistral-small-3.1-24b-instruct:free',
+          ];
+          for (final fm in freshFreeModels.reversed) {
+            if (!models.contains(fm)) {
+              models.insert(0, fm);
+            }
+          }
         }
-        return p;
+
+        if (selectedModel.isEmpty && models.isNotEmpty) {
+          selectedModel = models.first;
+        }
+
+        // If selectedModel is a custom model entered by user, preserve it in models list
+        if (selectedModel.isNotEmpty && !models.contains(selectedModel)) {
+          models.add(selectedModel);
+        }
+
+        final fixed = p.copyWith(
+          models: models,
+          selectedModel: selectedModel,
+        );
+        _storage.saveProvider(fixed);
+        return fixed;
       }).toList();
 
       state = ProviderRegistry(providers: validated);
@@ -277,16 +308,13 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
     if (!state.isValid) {
       throw Exception('ProviderRegistry is invalid: duplicate IDs');
     }
-    // Ensure selectedModel is in models
-    final validatedProvider =
-        provider.selectedModel.isNotEmpty &&
-            !provider.models.contains(provider.selectedModel)
-        ? provider.copyWith(
-            selectedModel: provider.models.isNotEmpty
-                ? provider.models.first
-                : '',
-          )
-        : provider;
+    // If selectedModel is custom, preserve it and include in models
+    final models = List<String>.from(provider.models);
+    if (provider.selectedModel.isNotEmpty &&
+        !models.contains(provider.selectedModel)) {
+      models.add(provider.selectedModel);
+    }
+    final validatedProvider = provider.copyWith(models: models);
 
     print(
       '[ProvidersNotifier] Updating provider: ${validatedProvider.id} (${validatedProvider.name}), type: ${validatedProvider.type}',
@@ -317,11 +345,22 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
   Future<void> setSelectedModel(String id, String model) async {
     final provider = state.getProvider(id);
     if (provider == null) return;
-    // Only allow models that exist in provider.models
-    if (provider.models.contains(model)) {
-      final updated = provider.copyWith(selectedModel: model);
-      await update(updated);
+    final models = List<String>.from(provider.models);
+    if (model.isNotEmpty && !models.contains(model)) {
+      models.add(model);
     }
+    final updated = provider.copyWith(
+      selectedModel: model,
+      models: models,
+    );
+    await update(updated);
+  }
+
+  Future<void> updateModels(String id, List<String> newModels) async {
+    final provider = state.getProvider(id);
+    if (provider == null) return;
+    final updated = provider.copyWith(models: newModels);
+    await update(updated);
   }
 
   List<AiProvider> get activeProviders {

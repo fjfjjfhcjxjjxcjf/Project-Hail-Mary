@@ -32,7 +32,7 @@ class LayoutExporter {
   );
   // EPUB release/junk watermarks that should be silently dropped
   static final RegExp _junkReleaseRegex = RegExp(
-    r'(ePub\s*r\d|Titivillus|تیتیویلوس|z-library|1lib\.sk|calibre)',
+    r'(ePub\s*r\d|Titivillus|تیتیویلوس|z-library|1lib\.sk|calibre|ترجمه\s*گابریل\s*گویو|گابریل\s*گویو)',
     caseSensitive: false,
   );
   // Sentence-ending punctuation (including Arabic/Persian)
@@ -502,7 +502,7 @@ class LayoutExporter {
             .replaceAll('\r', '')
             .trim();
 
-        if (displayText.isEmpty) continue;
+        if (displayText.isEmpty || _junkReleaseRegex.hasMatch(displayText)) continue;
 
         // Parse the style key
         final parts = group.key.split('_');

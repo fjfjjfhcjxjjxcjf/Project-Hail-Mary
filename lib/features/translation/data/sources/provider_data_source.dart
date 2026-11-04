@@ -25,7 +25,7 @@ final Map<ProviderType, String> kDefaultBaseUrls = {
   ProviderType.googleAI: 'https://generativelanguage.googleapis.com/v1beta/openai',
   ProviderType.googleFree: 'https://translate.googleapis.com',
   ProviderType.libreTranslate: 'https://libretranslate.com',
-  ProviderType.custom: '', // must be provided by user
+  ProviderType.custom: 'https://openrouter.ai/api/v1',
 };
 
 /// The test prompt + system message sent during real connection testing.
@@ -283,6 +283,7 @@ class ProviderDataSourceImpl
         errorMessage: e.toString(),
         responseTime: stopwatch.elapsedMilliseconds,
         providerType: provider.type.name,
+        modelUsed: provider.selectedModel,
       );
     }
   }
