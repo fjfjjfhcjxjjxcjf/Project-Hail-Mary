@@ -42,10 +42,18 @@ android {
         targetSdk = 35
         versionCode = flutterVersionCode.toInteger()
         versionName = flutterVersionName
+
+        ndk {
+            abiFilters "arm64-v8a", "armeabi-v7a"
+        }
     }
 
     signingConfigs {
-        debug {
+        release {
+            storeFile file("release.jks")
+            storePassword "holkimanyus2026"
+            keyAlias "holkimanyus"
+            keyPassword "holkimanyus2026"
             v1SigningEnabled true
             v2SigningEnabled true
         }
@@ -53,7 +61,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.debug
+            signingConfig signingConfigs.release
             minifyEnabled false
             shrinkResources false
         }
