@@ -135,12 +135,13 @@ class TranslationDataSourceImpl implements TranslationDataSource {
           provider.baseUrl.contains('generativelanguage.googleapis.com');
       final cleanBaseUrl = provider.baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
       final isGoogleOpenAi = cleanBaseUrl.endsWith('/v1beta/openai') || cleanBaseUrl.endsWith('/openai');
+      final isGoogleNative = isGoogle && !isGoogleOpenAi;
 
       final String postUrl;
       final dynamic effectiveBody;
       final Map<String, dynamic> customHeaders;
 
-      if (isGoogle && !isGoogleOpenAi) {
+      if (isGoogleNative) {
         // Native Google Gemini / Google AI Studio endpoint
         final model = provider.selectedModel.trim().isNotEmpty
             ? provider.selectedModel.trim()
