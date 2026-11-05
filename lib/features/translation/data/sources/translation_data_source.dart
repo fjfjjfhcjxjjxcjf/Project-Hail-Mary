@@ -239,22 +239,51 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       // Retry once with a stricter translation prompt.
       if (_isRefusal(result)) {
         dlog('DS', '  WARNING: LLM refusal detected! Text: ${result.substring(0, result.length.clamp(0, 100))}');
-        final retryPrompt = _buildSystemPrompt(
-          profile: profile,
-          sourceLanguage: sourceLanguage,
-          targetLanguage: targetLanguage,
-          customPrompt: _strictRetryPrompt(customPrompt),
-          glossary: glossary,
-          providerCustomPrompt: '',
-        );
-        final retryBody = _buildChatRequest(
-          provider: provider,
-          systemPrompt: retryPrompt,
-          userContent: userContent,
-          stream: false,
-        );
+        final dynamic retryBody;
+        if (isGoogleNative) {
+          retryBody = {
+            'contents': [
+              {
+                'role': 'user',
+                'parts': [
+                  {
+                    'text':
+                        'System Instruction: ${_strictRetryPrompt(customPrompt)}\n\nTranslate the following text to $targetLanguage:\n\n$text'
+                  }
+                ]
+              }
+            ],
+            'generationConfig': {
+              'temperature': 0.3,
+            }
+          };
+        } else {
+          final retryPrompt = _buildSystemPrompt(
+            profile: profile,
+            sourceLanguage: sourceLanguage,
+            targetLanguage: targetLanguage,
+            customPrompt: _strictRetryPrompt(customPrompt),
+            glossary: glossary,
+            providerCustomPrompt: '',
+          );
+          retryBody = _buildChatRequest(
+            provider: provider,
+            systemPrompt: retryPrompt,
+            userContent: userContent,
+            stream: false,
+          );
+        }
         try {
-          final retryResponse = await dio.post<Map<String, dynamic>>('$endpoint', data: retryBody);
+          final retryResponse = await dio.post<Map<String, dynamic>>(
+            postUrl,
+            data: retryBody,
+            cancelToken: cancelToken,
+            options: Options(
+              headers: customHeaders,
+              receiveTimeout: const Duration(seconds: 30),
+              sendTimeout: const Duration(seconds: 20),
+            ),
+          );
           final retryData = ResponseParser.asMap(retryResponse.data);
           if (retryData == null) throw Exception('Empty retry response');
           final retryResult = _parseChatResponse(retryData, provider);
