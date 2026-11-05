@@ -130,68 +130,87 @@ class TranslationDataSourceImpl implements TranslationDataSource {
           ? 'Previous context for continuity:\n$previousContext\n\n---\n\nText to translate:\n$text'
           : text;
 
-      final requestBody = _buildChatRequest(
-        provider: provider,
-        systemPrompt: systemPrompt,
-        userContent: userContent,
-        stream: false,
-      );
+      final isGoogle = provider.type == ProviderType.gemini ||
+          provider.type == ProviderType.googleAI ||
+          provider.baseUrl.contains('generativelanguage.googleapis.com');
+      final cleanBaseUrl = provider.baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+      final isGoogleOpenAi = cleanBaseUrl.endsWith('/v1beta/openai') || cleanBaseUrl.endsWith('/openai');
 
-      final endpoint = _chatEndpoint(provider);
-      dlog(
-        'DS',
-        '  endpoint: $endpoint [T+${DateTime.now().difference(startTime).inMilliseconds}ms]',
-      );
-      dlog(
-        'DS',
-        '  full URL: ${provider.baseUrl}$endpoint [T+${DateTime.now().difference(startTime).inMilliseconds}ms]',
-      );
+      final String postUrl;
+      final dynamic effectiveBody;
+      final Map<String, dynamic> customHeaders;
 
-      // Log the EXACT request that will be sent
-      final fullUrl = '${provider.baseUrl}$endpoint';
-      dlog('DS', '  REQUEST:');
-      dlog('DS', '    method: POST');
-      dlog('DS', '    url: $fullUrl');
-      dlog('DS', '    model: ${provider.selectedModel}');
-      dlog('DS', '    headers:');
-      dio.options.headers.forEach((key, value) {
-        dlog(
-          'DS',
-          '      $key = ${key == 'Authorization' ? 'Bearer [REDACTED]' : value}',
+      if (isGoogle && !isGoogleOpenAi) {
+        // Native Google Gemini / Google AI Studio endpoint
+        final model = provider.selectedModel.trim().isNotEmpty
+            ? provider.selectedModel.trim()
+            : 'gemini-1.5-flash';
+        final cleanModel = model.startsWith('models/')
+            ? model.substring('models/'.length)
+            : model;
+        postUrl =
+            'https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent?key=${provider.apiKey.trim()}';
+        customHeaders = {'Content-Type': 'application/json'};
+        effectiveBody = {
+          if (systemPrompt.isNotEmpty)
+            'systemInstruction': {
+              'parts': [
+                {'text': systemPrompt}
+              ]
+            },
+          'contents': [
+            {
+              'parts': [
+                {'text': userContent}
+              ]
+            }
+          ]
+        };
+      } else if (isGoogle && isGoogleOpenAi) {
+        final effectiveBase = cleanBaseUrl.isNotEmpty
+            ? cleanBaseUrl
+            : 'https://generativelanguage.googleapis.com/v1beta/openai';
+        postUrl = '$effectiveBase/chat/completions';
+        customHeaders = {
+          'Authorization': 'Bearer ${provider.apiKey.trim()}',
+          'Content-Type': 'application/json',
+        };
+        effectiveBody = _buildChatRequest(
+          provider: provider,
+          systemPrompt: systemPrompt,
+          userContent: userContent,
+          stream: false,
         );
-      });
-      dlog('DS', '    body: $requestBody');
-
-      dlog(
-        'DS',
-        '  ABOUT TO CALL dio.post()... [T+${DateTime.now().difference(startTime).inMilliseconds}ms]',
-      );
-
-      // TEMPORARY DEBUG: Log the EXACT request that will be sent
-      dlog('DS', '[DEBUG] FINAL REQUEST:');
-      dlog('DS', '[DEBUG]   method: POST');
-      dlog('DS', '[DEBUG]   url: $fullUrl');
-      dlog('DS', '[DEBUG]   model: ${provider.selectedModel}');
-      dlog('DS', '[DEBUG]   headers:');
-      dio.options.headers.forEach((key, value) {
-        dlog(
-          'DS',
-          '[DEBUG]     $key = ${key == 'Authorization' ? 'Bearer [REDACTED]' : value}',
+      } else {
+        final endpoint = _chatEndpoint(provider);
+        postUrl = cleanBaseUrl.isNotEmpty ? '$cleanBaseUrl$endpoint' : endpoint;
+        customHeaders = {
+          if (provider.apiKey.isNotEmpty) 'Authorization': 'Bearer ${provider.apiKey.trim()}',
+          'Content-Type': 'application/json',
+        };
+        effectiveBody = _buildChatRequest(
+          provider: provider,
+          systemPrompt: systemPrompt,
+          userContent: userContent,
+          stream: false,
         );
-      });
-      dlog('DS', '[DEBUG]   body: $requestBody');
+      }
+
+      dlog('DS', '  POST url: $postUrl');
+      dlog('DS', '  model: ${provider.selectedModel}');
 
       final response = await dio
           .post<Map<String, dynamic>>(
-            endpoint,
-            data: requestBody,
+            postUrl,
+            data: effectiveBody,
             cancelToken: cancelToken,
             options: Options(
-              receiveTimeout: const Duration(seconds: 15),
-              sendTimeout: const Duration(seconds: 15),
+              headers: customHeaders,
+              receiveTimeout: const Duration(seconds: 30),
+              sendTimeout: const Duration(seconds: 20),
             ),
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 30));
 
       // TEMPORARY DEBUG: Log the response
       dlog('DS', '[DEBUG] RESPONSE:');
@@ -439,7 +458,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
   String _chatEndpoint(AiProvider provider) {
     switch (provider.type) {
       case ProviderType.gemini:
-        return '/v1beta/openai/chat/completions';
+        return '/chat/completions';
       case ProviderType.claude:
         return '/messages';
       case ProviderType.googleAI:
@@ -565,64 +584,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
 
   String _parseChatResponse(Map<String, dynamic> data, AiProvider provider) {
     dlog('DS', '  parsing response (type: ${provider.type.name})');
-
-    if (provider.type == ProviderType.claude) {
-      final content = data['content'] as List?;
-      if (content == null || content.isEmpty) {
-        throw const AppFailure.translation(
-          message: 'Empty response from Claude',
-        );
-      }
-      final textParts = content
-          .where((c) => c is Map && c['type'] == 'text')
-          .map((c) {
-            final textVal = (c as Map)['text'];
-            if (textVal is String) return textVal;
-            return '';
-          })
-          .where((s) => s.isNotEmpty)
-          .toList();
-      if (textParts.isEmpty) {
-        throw const AppFailure.translation(
-          message: 'No text content in Claude response',
-        );
-      }
-      return textParts.join('\n');
-    }
-
-    final choices = data['choices'] as List?;
-    if (choices == null || choices.isEmpty) {
-      dlog('DS', '  FAIL: no choices in response. Keys: ${data.keys.toList()}');
-      throw const AppFailure.translation(message: 'No choices in response');
-    }
-    final firstChoice = choices[0];
-    if (firstChoice is! Map) {
-      throw const AppFailure.translation(
-        message: 'Invalid choice format in response',
-      );
-    }
-    final message = firstChoice['message'] ?? firstChoice['delta'];
-    if (message is! Map) {
-      throw const AppFailure.translation(
-        message: 'Invalid message format in response',
-      );
-    }
-    final content = message['content'];
-    if (content == null) return '';
-    if (content is String) return content;
-    if (content is List) {
-      // Multimodal content blocks — join the 'text' fields
-      return content
-          .where((c) => c is Map)
-          .map((c) {
-            final t = (c as Map)['text'];
-            if (t is String) return t;
-            if (t is Map) return t['text'] as String? ?? '';
-            return '';
-          })
-          .join();
-    }
-    return content.toString();
+    return ResponseParser.extractContent(data);
   }
 
   /// Anti-refusal prefixes that LLMs must NEVER match in their output.

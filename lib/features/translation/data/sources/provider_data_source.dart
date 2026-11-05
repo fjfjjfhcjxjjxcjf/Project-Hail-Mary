@@ -54,6 +54,22 @@ class ProviderDataSourceImpl
     implements ProviderDataSource, AIProviderInterface {
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
 
+  bool _isGoogleProvider(AiProvider provider) {
+    return provider.type == ProviderType.gemini ||
+        provider.type == ProviderType.googleAI ||
+        provider.baseUrl.contains('generativelanguage.googleapis.com');
+  }
+
+  bool _isGoogleOpenAiCompat(AiProvider provider) {
+    final clean = provider.baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (clean.isEmpty) {
+      final defaultUrl = kDefaultBaseUrls[provider.type] ?? '';
+      final cleanDef = defaultUrl.replaceAll(RegExp(r'/+$'), '');
+      return cleanDef.endsWith('/v1beta/openai') || cleanDef.endsWith('/openai');
+    }
+    return clean.endsWith('/v1beta/openai') || clean.endsWith('/openai');
+  }
+
   @override
   Future<List<String>> fetchModels(AiProvider provider) async {
     // Google Free doesn't have models to fetch
@@ -61,16 +77,70 @@ class ProviderDataSourceImpl
       return [];
     }
 
+    if (_isGoogleProvider(provider)) {
+      final apiKey = provider.apiKey.trim();
+      final isOpenAi = _isGoogleOpenAiCompat(provider);
+      final String getUrl;
+      final Map<String, dynamic> headers;
+
+      if (isOpenAi) {
+        final rawBase = provider.baseUrl.trim().isNotEmpty
+            ? provider.baseUrl.trim()
+            : (kDefaultBaseUrls[provider.type] ?? 'https://generativelanguage.googleapis.com/v1beta/openai');
+        final cleanBase = rawBase.replaceAll(RegExp(r'/+$'), '');
+        getUrl = '$cleanBase/models';
+        headers = {
+          if (apiKey.isNotEmpty) 'Authorization': 'Bearer $apiKey',
+        };
+      } else {
+        getUrl = 'https://generativelanguage.googleapis.com/v1beta/models?key=$apiKey';
+        headers = {'Content-Type': 'application/json'};
+      }
+
+      final dio = Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 15),
+          headers: headers,
+        ),
+      );
+
+      try {
+        final response = await dio.get(getUrl);
+        final data = ResponseParser.asMap(response.data);
+        if (data == null) return [];
+
+        if (data.containsKey('models')) {
+          final models = data['models'] as List? ?? [];
+          return models
+              .map((m) => m is Map ? (m['name'] as String? ?? '') : m.toString())
+              .where((s) => s.isNotEmpty)
+              .map((s) => s.replaceFirst(RegExp(r'^models/'), ''))
+              .toList();
+        }
+
+        if (data.containsKey('data')) {
+          final models = data['data'] as List? ?? [];
+          return models
+              .map((m) => m is Map ? (m['id'] as String? ?? '') : m.toString())
+              .where((s) => s.isNotEmpty)
+              .map((s) => s.replaceFirst(RegExp(r'^models/'), ''))
+              .toList();
+        }
+
+        return [];
+      } on DioException catch (e) {
+        _logger.e('Fetch Google models error: ${e.message}');
+        throw mapDioException(e);
+      } finally {
+        dio.close();
+      }
+    }
+
     final client = _buildClient(provider);
     try {
       String endpoint;
       switch (provider.type) {
-        case ProviderType.gemini:
-          endpoint = '/v1beta/models';
-          break;
-        case ProviderType.googleAI:
-          endpoint = '/models';
-          break;
         case ProviderType.ollama:
         case ProviderType.lmStudio:
           endpoint = '/api/tags';
@@ -91,16 +161,6 @@ class ProviderDataSourceImpl
         return models
             .map((m) => m is Map ? (m['name'] as String? ?? '') : m.toString())
             .where((s) => s.isNotEmpty)
-            .toList();
-      }
-
-      if (provider.type == ProviderType.gemini) {
-        final models = data['models'] as List? ?? [];
-        return models
-            .map((m) =>
-                m is Map ? (m['name'] as String? ?? '') : '')
-            .where((s) => s.isNotEmpty)
-            .map((s) => s.replaceAll('models/', ''))
             .toList();
       }
 
@@ -178,9 +238,126 @@ class ProviderDataSourceImpl
             errorMessage: '',
             responseTime: stopwatch.elapsedMilliseconds,
             providerType: provider.type.name,
+            modelUsed: 'gtx',
           );
         } finally {
           client.close();
+        }
+      }
+
+      // Google Gemini & Google AI Studio direct API handling
+      if (_isGoogleProvider(provider)) {
+        final model = provider.selectedModel.trim().isNotEmpty
+            ? provider.selectedModel.trim()
+            : 'gemini-1.5-flash';
+        final cleanModel = model.startsWith('models/')
+            ? model.substring('models/'.length)
+            : model;
+        final apiKey = provider.apiKey.trim();
+        final isOpenAi = _isGoogleOpenAiCompat(provider);
+
+        final String postUrl;
+        final Map<String, dynamic> requestHeaders;
+        final dynamic requestBody;
+
+        if (isOpenAi) {
+          // OpenAI-compatible endpoint: "$baseUrl/chat/completions" (cleanly joined without double slashes)
+          final rawBase = provider.baseUrl.trim().isNotEmpty
+              ? provider.baseUrl.trim()
+              : (kDefaultBaseUrls[provider.type] ?? 'https://generativelanguage.googleapis.com/v1beta/openai');
+          final cleanBase = rawBase.replaceAll(RegExp(r'/+$'), '');
+          postUrl = '$cleanBase/chat/completions';
+          requestHeaders = {
+            'Authorization': 'Bearer $apiKey',
+            'Content-Type': 'application/json',
+          };
+          requestBody = {
+            'model': cleanModel,
+            'messages': [
+              {'role': 'system', 'content': _kTestSystemPrompt},
+              {'role': 'user', 'content': _kTestUserPrompt},
+            ],
+            'temperature': 0.3,
+          };
+        } else {
+          // Native endpoint: https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey
+          postUrl =
+              'https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent?key=$apiKey';
+          requestHeaders = {
+            'Content-Type': 'application/json',
+          };
+          requestBody = {
+            'contents': [
+              {
+                'parts': [
+                  {'text': 'Hello, friend.'}
+                ]
+              }
+            ]
+          };
+        }
+
+        dlog('TEST', 'POST $postUrl');
+        dlog('TEST', '  model: $cleanModel (isNative: ${!isOpenAi})');
+
+        final dio = Dio(
+          BaseOptions(
+            connectTimeout: const Duration(seconds: 15),
+            receiveTimeout: const Duration(seconds: 20),
+            sendTimeout: const Duration(seconds: 15),
+            headers: requestHeaders,
+          ),
+        );
+
+        try {
+          final response = await dio.post(
+            postUrl,
+            data: requestBody,
+          );
+
+          stopwatch.stop();
+
+          final statusCode = response.statusCode ?? 0;
+          final success = statusCode >= 200 && statusCode < 300;
+
+          String sampleText = '';
+          String? serverMessage;
+
+          final map = ResponseParser.asMap(response.data);
+          if (map != null) {
+            try {
+              sampleText = ResponseParser.extractContent(map);
+            } catch (e) {
+              serverMessage = ResponseParser.extractErrorMessage(response.data) ?? e.toString();
+            }
+          }
+
+          if (success) {
+            return TestConnectionResult(
+              success: true,
+              statusCode: statusCode,
+              errorMessage: '',
+              responseTime: stopwatch.elapsedMilliseconds,
+              providerType: provider.type.name,
+              sampleText: sampleText,
+              modelUsed: cleanModel,
+            );
+          } else {
+            final errMsg = serverMessage ??
+                ResponseParser.extractErrorMessage(response.data) ??
+                'HTTP $statusCode';
+            return TestConnectionResult(
+              success: false,
+              statusCode: statusCode,
+              errorMessage: errMsg,
+              responseTime: stopwatch.elapsedMilliseconds,
+              providerType: provider.type.name,
+              sampleText: '',
+              modelUsed: cleanModel,
+            );
+          }
+        } finally {
+          dio.close();
         }
       }
 
@@ -307,25 +484,121 @@ class ProviderDataSourceImpl
     const int maxRetries = 3;
     Duration delay = const Duration(seconds: 2);
 
+    final systemPrompt = PromptTemplateEngine.buildSystemPrompt(
+      contentType: 'novels',
+      sourceLang: sourceLang,
+      targetLang: targetLang,
+      profile:
+          profile ??
+          const TranslationProfileConfig(
+            id: 'default',
+            name: 'Default',
+            description: 'Default translation profile',
+            systemPrompt: '',
+          ),
+    );
+
+    // Direct Google Gemini & Google AI Studio handling
+    if (_isGoogleProvider(provider)) {
+      final model = provider.selectedModel.trim().isNotEmpty
+          ? provider.selectedModel.trim()
+          : 'gemini-1.5-flash';
+      final cleanModel = model.startsWith('models/')
+          ? model.substring('models/'.length)
+          : model;
+      final apiKey = provider.apiKey.trim();
+      final isOpenAi = _isGoogleOpenAiCompat(provider);
+
+      final String postUrl;
+      final Map<String, dynamic> requestHeaders;
+      final dynamic requestBody;
+
+      if (isOpenAi) {
+        final rawBase = provider.baseUrl.trim().isNotEmpty
+            ? provider.baseUrl.trim()
+            : (kDefaultBaseUrls[provider.type] ?? 'https://generativelanguage.googleapis.com/v1beta/openai');
+        final cleanBase = rawBase.replaceAll(RegExp(r'/+$'), '');
+        postUrl = '$cleanBase/chat/completions';
+        requestHeaders = {
+          'Authorization': 'Bearer $apiKey',
+          'Content-Type': 'application/json',
+        };
+        requestBody = {
+          'model': cleanModel,
+          'messages': [
+            {'role': 'system', 'content': systemPrompt},
+            {'role': 'user', 'content': text},
+          ],
+          'temperature': temperature ?? (profile?.defaultTemperature ?? 0.3),
+          'max_tokens': maxTokens ?? 4096,
+        };
+      } else {
+        postUrl =
+            'https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent?key=$apiKey';
+        requestHeaders = {
+          'Content-Type': 'application/json',
+        };
+        requestBody = {
+          if (systemPrompt.isNotEmpty)
+            'systemInstruction': {
+              'parts': [
+                {'text': systemPrompt}
+              ]
+            },
+          'contents': [
+            {
+              'parts': [
+                {'text': text}
+              ]
+            }
+          ],
+          'generationConfig': {
+            'temperature': temperature ?? (profile?.defaultTemperature ?? 0.3),
+            'maxOutputTokens': maxTokens ?? 4096,
+          }
+        };
+      }
+
+      for (int attempt = 1; attempt <= maxRetries; attempt++) {
+        final dio = Dio(
+          BaseOptions(
+            connectTimeout: const Duration(seconds: 30),
+            receiveTimeout: const Duration(minutes: 2),
+            sendTimeout: const Duration(seconds: 30),
+            headers: requestHeaders,
+          ),
+        );
+        try {
+          final response = await dio.post(
+            postUrl,
+            data: requestBody,
+          );
+          final data = ResponseParser.asMap(response.data);
+          if (data == null) throw Exception('Empty response from Google API');
+          return ResponseParser.extractContent(data);
+        } on DioException catch (e) {
+          final statusCode = e.response?.statusCode;
+          if ((statusCode == 429 || (statusCode != null && statusCode >= 500)) &&
+              attempt < maxRetries) {
+            _logger.w('Google API error $statusCode encountered. Retrying in ${delay.inSeconds}s (Attempt $attempt/$maxRetries)...');
+            await Future.delayed(delay);
+            delay *= 2;
+            continue;
+          }
+          final errorMsg = ResponseParser.extractErrorMessage(e.response?.data) ?? e.message ?? 'Google API error';
+          _logger.e('Google translate error: $errorMsg');
+          throw AppFailure.translation(message: errorMsg);
+        } finally {
+          dio.close();
+        }
+      }
+    }
+
     for (int attempt = 1; attempt <= maxRetries; attempt++) {
       final client = _buildClient(provider);
       try {
-        final systemPrompt = PromptTemplateEngine.buildSystemPrompt(
-          contentType: 'novels',
-          sourceLang: sourceLang,
-          targetLang: targetLang,
-          profile:
-              profile ??
-              const TranslationProfileConfig(
-                id: 'default',
-                name: 'Default',
-                description: 'Default translation profile',
-                systemPrompt: '',
-              ),
-        );
-
         final response = await client.post<Map<String, dynamic>>(
-          '/chat/completions',
+          _chatEndpoint(provider),
           data: {
             'model': provider.selectedModel,
             'messages': [
@@ -667,7 +940,7 @@ class ProviderDataSourceImpl
   String _chatEndpoint(AiProvider provider) {
     switch (provider.type) {
       case ProviderType.gemini:
-        return '/v1beta/openai/chat/completions';
+        return '/chat/completions';
       case ProviderType.claude:
         return '/messages';
       case ProviderType.googleAI:

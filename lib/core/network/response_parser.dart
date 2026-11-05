@@ -61,36 +61,65 @@ class ResponseParser {
     return v;
   }
 
-  /// Safely extract the `choices[0].message.content` from an OpenAI-style
-  /// response. Handles:
-  /// - `content` is `String` → returns it directly.
-  /// - `content` is `List` (multimodal blocks) → joins `text` fields.
-  /// - `choices` is null/empty/missing → throws with a helpful message.
+  /// Safely extract response text from either:
+  /// - `candidates[0].content.parts[0].text` (Google Gemini / Google AI Studio native format)
+  /// - `choices[0].message.content` (OpenAI-compatible format)
+  /// - `content` at top level (Claude / Anthropic)
   static String extractContent(Map<String, dynamic> body) {
+    // 1. Google Gemini / Google AI Studio native format: candidates[0].content.parts[0].text
+    final candidates = body['candidates'];
+    if (candidates is List && candidates.isNotEmpty) {
+      final firstCandidate = candidates[0];
+      if (firstCandidate is Map) {
+        final content = firstCandidate['content'];
+        if (content is Map) {
+          final parts = content['parts'];
+          if (parts is List && parts.isNotEmpty) {
+            final textParts = <String>[];
+            for (final part in parts) {
+              if (part is Map && part['text'] != null) {
+                textParts.add(part['text'].toString());
+              } else if (part is String) {
+                textParts.add(part);
+              }
+            }
+            if (textParts.isNotEmpty) {
+              return textParts.join();
+            }
+          }
+        }
+      }
+    }
+
+    // 2. OpenAI-compatible format: choices[0].message.content
     final choices = body['choices'];
-    if (choices is! List || choices.isEmpty) {
-      throw Exception('No choices in response. Keys: ${body.keys.toList()}');
+    if (choices is List && choices.isNotEmpty) {
+      final firstChoice = choices[0];
+      if (firstChoice is Map) {
+        final message = firstChoice['message'] ?? firstChoice['delta'];
+        if (message is Map) {
+          final content = message['content'];
+          if (content != null) {
+            if (content is String) return content;
+            if (content is List) return _joinMultimodalContent(content);
+            return content.toString();
+          }
+        }
+        final directText = firstChoice['text'] ?? firstChoice['content'];
+        if (directText is String) return directText;
+      }
     }
 
-    final firstChoice = choices[0];
-    if (firstChoice is! Map) {
-      throw Exception('Invalid choice format: $firstChoice');
-    }
-
-    final message = firstChoice['message'] ?? firstChoice['delta'];
-    if (message is! Map) {
-      // Some providers (e.g. Claude) use 'content' at top level
-      final content = body['content'];
-      if (content is String) return content;
-      if (content is List) return _joinMultimodalContent(content);
-      throw Exception('Invalid message format in response');
-    }
-
-    final content = message['content'];
-    if (content == null) return '';
+    // 3. Anthropic / Claude or top-level content
+    final content = body['content'];
     if (content is String) return content;
     if (content is List) return _joinMultimodalContent(content);
-    return content.toString();
+
+    // 4. Direct top-level text
+    final text = body['text'];
+    if (text is String) return text;
+
+    throw Exception('No valid choices or candidates in response. Keys: ${body.keys.toList()}');
   }
 
   /// Join multimodal content blocks: `[{"type":"text","text":"..."}]`.
