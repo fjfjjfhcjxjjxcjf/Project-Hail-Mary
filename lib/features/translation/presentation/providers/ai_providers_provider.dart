@@ -241,14 +241,33 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
           '[ProvidersNotifier] Validating provider: ${p.id} (${p.name}), type: ${p.type}',
         );
         var models = List<String>.from(p.models);
-        // Purge dead model google/gemini-2.0-flash-exp:free permanently
+        // Purge dead model google/gemini-2.0-flash-exp:free permanently and typos
         models.removeWhere((m) => m == 'google/gemini-2.0-flash-exp:free');
+        models.removeWhere((m) => m.contains('gemini-3.8'));
 
         var selectedModel = p.selectedModel;
         if (selectedModel == 'google/gemini-2.0-flash-exp:free') {
           selectedModel = p.type == ProviderType.openrouter
               ? 'openrouter/free'
               : (models.isNotEmpty ? models.first : '');
+        }
+        if (selectedModel.contains('gemini-3.8')) {
+          selectedModel = 'gemini-2.5-flash';
+        }
+
+        // For Gemini / Google AI Studio, ensure modern models are present
+        if (p.type == ProviderType.gemini || p.type == ProviderType.googleAI) {
+          const freshGemini = [
+            'gemini-2.5-flash',
+            'gemini-2.0-flash',
+            'gemini-1.5-flash',
+            'gemini-1.5-pro',
+          ];
+          for (final gm in freshGemini.reversed) {
+            if (!models.contains(gm)) {
+              models.insert(0, gm);
+            }
+          }
         }
 
         // For OpenRouter, ensure working free models are present in the list

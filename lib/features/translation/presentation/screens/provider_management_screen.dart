@@ -56,6 +56,7 @@ AiProvider _createProviderWithCredential({
 }
 
 /// Fetches live free models from OpenRouter's public models endpoint
+/// with the most reliable translation models ranked right at the top.
 Future<List<String>> _fetchOpenRouterFreeModels({String? apiKey}) async {
   final dio = Dio(
     BaseOptions(
@@ -89,9 +90,24 @@ Future<List<String>> _fetchOpenRouterFreeModels({String? apiKey}) async {
           }
         }
       }
-      final sorted = freeModels.toList()..sort();
-      sorted.remove('openrouter/free');
-      return ['openrouter/free', ...sorted];
+      // Rank proven, high-capacity models at the very top
+      const preferredFree = [
+        'openrouter/free',
+        'google/gemma-3-27b-it:free',
+        'deepseek/deepseek-chat-v3-0324:free',
+        'deepseek/deepseek-r1:free',
+        'meta-llama/llama-3.3-70b-instruct:free',
+        'qwen/qwen-2.5-72b-instruct:free',
+        'mistralai/mistral-small-3.1-24b-instruct:free',
+      ];
+      final top = <String>[];
+      for (final p in preferredFree) {
+        if (freeModels.remove(p)) {
+          top.add(p);
+        }
+      }
+      final remaining = freeModels.toList()..sort();
+      return [...top, ...remaining];
     }
   } catch (e) {
     debugPrint('[OpenRouter] Error fetching live models: $e');
@@ -100,13 +116,57 @@ Future<List<String>> _fetchOpenRouterFreeModels({String? apiKey}) async {
   }
   return [
     'openrouter/free',
+    'google/gemma-3-27b-it:free',
     'deepseek/deepseek-chat-v3-0324:free',
     'deepseek/deepseek-r1:free',
     'meta-llama/llama-3.3-70b-instruct:free',
     'qwen/qwen-2.5-72b-instruct:free',
-    'google/gemma-3-27b-it:free',
     'mistralai/mistral-small-3.1-24b-instruct:free',
   ];
+}
+
+/// Generic live model fetcher across all provider types
+Future<List<String>> _fetchLiveModelsForProvider(
+  AiProvider provider, {
+  String? apiKey,
+  String? baseUrl,
+}) async {
+  final effectiveKey = apiKey?.trim() ?? provider.apiKey.trim();
+  final effectiveUrl = baseUrl?.trim().isNotEmpty == true
+      ? baseUrl!.trim()
+      : (provider.baseUrl.trim().isNotEmpty
+          ? provider.baseUrl.trim()
+          : (kDefaultUrls[provider.type] ?? ''));
+
+  if (provider.type == ProviderType.openrouter || effectiveUrl.contains('openrouter.ai')) {
+    return _fetchOpenRouterFreeModels(apiKey: effectiveKey);
+  }
+
+  try {
+    final ds = ProviderDataSourceImpl();
+    final testProv = provider.copyWith(
+      apiKey: effectiveKey,
+      baseUrl: effectiveUrl,
+    );
+    final models = await ds.fetchModels(testProv);
+    if (models.isNotEmpty) {
+      return models;
+    }
+  } catch (e) {
+    debugPrint('[fetchLiveModels] Error for ${provider.name}: $e');
+  }
+
+  if (provider.type == ProviderType.gemini || provider.type == ProviderType.googleAI) {
+    return [
+      'gemini-2.5-flash',
+      'gemini-2.0-flash',
+      'gemini-1.5-flash',
+      'gemini-1.5-pro',
+      'gemma-3-27b-it',
+    ];
+  }
+
+  return provider.models;
 }
 
 class ProviderManagementScreen extends ConsumerWidget {
@@ -162,6 +222,8 @@ class ProviderManagementScreen extends ConsumerWidget {
     final urlCtrl = TextEditingController(text: 'https://openrouter.ai/api/v1');
     final keyCtrl = TextEditingController();
     final modelCtrl = TextEditingController(text: 'openrouter/free');
+    bool isFetchingModels = false;
+    List<String> discoveredModels = [];
 
     showModalBottomSheet(
       context: context,
@@ -238,6 +300,95 @@ class ProviderManagementScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
+
+                // Live Model Fetcher for Add Provider
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: isFetchingModels
+                        ? null
+                        : () async {
+                            setState(() => isFetchingModels = true);
+                            final testProv = AiProvider(
+                              id: 'temp-add-provider',
+                              name: nameCtrl.text.trim().isNotEmpty ? nameCtrl.text.trim() : 'Custom Provider',
+                              type: ProviderType.custom,
+                              baseUrl: urlCtrl.text.trim().isNotEmpty ? urlCtrl.text.trim() : 'https://openrouter.ai/api/v1',
+                              apiKey: keyCtrl.text.trim(),
+                              selectedModel: '',
+                            );
+                            final fetched = await _fetchLiveModelsForProvider(
+                              testProv,
+                              apiKey: keyCtrl.text.trim(),
+                              baseUrl: urlCtrl.text.trim(),
+                            );
+                            if (fetched.isNotEmpty) {
+                              discoveredModels = fetched;
+                              modelCtrl.text = fetched.first;
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('✅ ${fetched.length} مدل فعال دریافت شد!')),
+                                );
+                              }
+                            } else {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('⚠️ مدلی یافت نشد. کلید API و آدرس را بررسی کنید.')),
+                                );
+                              }
+                            }
+                            setState(() => isFetchingModels = false);
+                          },
+                    icon: isFetchingModels
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Icon(Icons.refresh, size: 16),
+                    label: Text(
+                      isFetchingModels
+                          ? 'در حال دریافت مدل‌ها...'
+                          : '🔄 دریافت لیست مدل‌های فعال (Fetch Live Models)',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF89B4FA),
+                      side: const BorderSide(color: Color(0xFF89B4FA)),
+                      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                if (discoveredModels.isNotEmpty) ...[
+                  const Text('Select Discovered Model (انتخاب از مدل‌های یافت‌شده)',
+                      style: TextStyle(color: Color(0xFFA6ADC8), fontSize: 12)),
+                  const SizedBox(height: 4),
+                  DropdownButtonFormField<String>(
+                    value: discoveredModels.contains(modelCtrl.text.trim()) ? modelCtrl.text.trim() : discoveredModels.first,
+                    dropdownColor: const Color(0xFF1E1E2E),
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: const Color(0xFF1E1E2E),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    items: discoveredModels.map((m) {
+                      return DropdownMenuItem<String>(
+                        value: m,
+                        child: Text(m, overflow: TextOverflow.ellipsis),
+                      );
+                    }).toList(),
+                    onChanged: (v) {
+                      if (v != null) {
+                        setState(() => modelCtrl.text = v);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                ],
+
                 const Text('Model ID (نام مدل — انتخاب یا تایپ دستی)', style: TextStyle(color: Color(0xFFA6ADC8), fontSize: 12)),
                 const SizedBox(height: 4),
                 TextField(
@@ -276,7 +427,7 @@ class ProviderManagementScreen extends ConsumerWidget {
                         type: ProviderType.custom,
                         baseUrl: baseUrl,
                         credential: token,
-                        models: [model],
+                        models: discoveredModels.isNotEmpty ? discoveredModels : [model],
                         selectedModel: model,
                         isActive: true,
                         isFreeTier: token.isEmpty,
@@ -594,8 +745,8 @@ class _RegistryTab extends ConsumerWidget {
                   ),
                   const SizedBox(height: 12),
 
-                  // Live Model Fetcher for OpenRouter
-                  if (provider.type == ProviderType.openrouter) ...[
+                  // Live Model Fetcher for ALL providers (except googleFree)
+                  if (provider.type != ProviderType.googleFree) ...[
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(
@@ -603,24 +754,38 @@ class _RegistryTab extends ConsumerWidget {
                             ? null
                             : () async {
                                 setState(() => isFetchingModels = true);
-                                final fetched = await _fetchOpenRouterFreeModels(apiKey: keyCtrl.text.trim());
+                                final effectiveKey = keyCtrl.text.trim();
+                                final effectiveUrl = urlCtrl.text.trim().isNotEmpty
+                                    ? urlCtrl.text.trim()
+                                    : defaultUrl;
+                                final fetched = await _fetchLiveModelsForProvider(
+                                  provider,
+                                  apiKey: effectiveKey,
+                                  baseUrl: effectiveUrl,
+                                );
                                 if (fetched.isNotEmpty) {
                                   currentModels = fetched;
                                   if (!currentModels.contains(modelCtrl.text.trim())) {
-                                    modelCtrl.text = 'openrouter/free';
+                                    modelCtrl.text = currentModels.first;
                                   }
                                   await ref.read(providersProvider.notifier).updateModels(provider.id, currentModels);
                                   await ref.read(providersProvider.notifier).update(
                                     provider.copyWith(
                                       models: currentModels,
                                       selectedModel: modelCtrl.text.trim(),
-                                      apiKey: keyCtrl.text.trim(),
-                                      baseUrl: urlCtrl.text.trim(),
+                                      apiKey: effectiveKey,
+                                      baseUrl: effectiveUrl,
                                     ),
                                   );
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text('✅ ${fetched.length} free models loaded!')),
+                                      SnackBar(content: Text('✅ ${fetched.length} مدل فعال دریافت و ذخیره شد!')),
+                                    );
+                                  }
+                                } else {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(content: Text('⚠️ مدلی دریافت نشد. کلید API و آدرس را بررسی کنید.')),
                                     );
                                   }
                                 }
@@ -635,8 +800,8 @@ class _RegistryTab extends ConsumerWidget {
                             : const Icon(Icons.refresh, size: 16),
                         label: Text(
                           isFetchingModels
-                              ? 'Fetching free models...'
-                              : '🔄 Fetch Live Free Models (دریافت مدلهای رایگان فعال)',
+                              ? 'در حال دریافت مدل‌ها...'
+                              : '🔄 دریافت لیست مدل‌های فعال (Fetch Live Models)',
                           style: const TextStyle(fontSize: 12),
                         ),
                         style: OutlinedButton.styleFrom(
@@ -867,12 +1032,14 @@ class _RegistryTab extends ConsumerWidget {
                 Icon(
                   isSuccess ? Icons.check_circle : Icons.error,
                   color: isSuccess ? const Color(0xFF2ECC71) : const Color(0xFFFF4757),
-                  size: 24,
+                  size: 26,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    isSuccess ? '${provider.name} — Connected!' : '${provider.name} — Connection Failed',
+                    isSuccess
+                        ? '✅ کلید و اتصال کاملاً سالم است!'
+                        : '❌ خطا در برقراری اتصال (${provider.name})',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 16,
@@ -884,14 +1051,50 @@ class _RegistryTab extends ConsumerWidget {
             ),
             content: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildResultRow('Model', result.modelUsed.isNotEmpty ? result.modelUsed : provider.selectedModel),
-                _buildResultRow('HTTP Status', result.statusCode > 0 ? '${result.statusCode}' : 'No Response'),
-                _buildResultRow('Latency', '${result.responseTime}ms'),
+                if (isSuccess) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF142E24),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFF2ECC71).withOpacity(0.5)),
+                    ),
+                    child: const Text(
+                      'ارتباط با سرور و مدل انتخاب‌شده با موفقیت برقرار شد. این پرووایدر آماده ترجمه است.',
+                      style: TextStyle(
+                        color: Color(0xFF69F0AE),
+                        fontSize: 13,
+                        height: 1.4,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      textAlign: TextAlign.right,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                _buildResultRow(
+                  'مدل فعال (Model)',
+                  result.modelUsed.isNotEmpty ? result.modelUsed : provider.selectedModel,
+                ),
+                _buildResultRow(
+                  'سرعت پاسخ (Latency)',
+                  '${result.responseTime}ms',
+                ),
+                _buildResultRow(
+                  'کد وضعیت (HTTP)',
+                  result.statusCode > 0 ? '${result.statusCode}' : 'No Response',
+                ),
+                if (isSuccess)
+                  _buildResultRow(
+                    'تست ترجمه آزمایشی',
+                    'موفق ✓',
+                  ),
                 if (!isSuccess && result.errorMessage.isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  const Text('Server Message',
+                  const Text('پیام سرور (Server Message)',
                       style: TextStyle(color: Color(0xFFA6ADC8), fontSize: 11, fontWeight: FontWeight.w500)),
                   const SizedBox(height: 4),
                   Container(
@@ -905,25 +1108,6 @@ class _RegistryTab extends ConsumerWidget {
                     child: SelectableText(
                       result.errorMessage,
                       style: const TextStyle(color: Color(0xFFFF8A80), fontSize: 12),
-                    ),
-                  ),
-                ],
-                if (isSuccess && result.sampleText.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  const Text('Sample Translation',
-                      style: TextStyle(color: Color(0xFFA6ADC8), fontSize: 11, fontWeight: FontWeight.w500)),
-                  const SizedBox(height: 4),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF142E24),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFF2ECC71).withOpacity(0.4)),
-                    ),
-                    child: SelectableText(
-                      result.sampleText,
-                      style: const TextStyle(color: Color(0xFF69F0AE), fontSize: 12),
                     ),
                   ),
                 ],

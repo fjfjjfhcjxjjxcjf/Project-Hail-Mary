@@ -112,21 +112,62 @@ class ProviderDataSourceImpl
         if (data == null) return [];
 
         if (data.containsKey('models')) {
-          final models = data['models'] as List? ?? [];
-          return models
-              .map((m) => m is Map ? (m['name'] as String? ?? '') : m.toString())
-              .where((s) => s.isNotEmpty)
-              .map((s) => s.replaceFirst(RegExp(r'^models/'), ''))
-              .toList();
+          final list = data['models'] as List? ?? [];
+          final models = <String>[];
+          for (final item in list) {
+            if (item is Map) {
+              final name = (item['name']?.toString() ?? '').replaceFirst(RegExp(r'^models/'), '');
+              final methods = (item['supportedGenerationMethods'] as List?)?.map((e) => e.toString()).toList() ?? [];
+              if (methods.isEmpty || methods.contains('generateContent')) {
+                if (name.isNotEmpty && !name.contains('embedding') && !name.contains('aqa') && !name.contains('imagen')) {
+                  models.add(name);
+                }
+              }
+            }
+          }
+          models.removeWhere((m) => m.contains('gemini-3.8'));
+          const preferredGemini = [
+            'gemini-2.5-flash',
+            'gemini-2.0-flash',
+            'gemini-1.5-flash',
+            'gemini-1.5-pro',
+            'gemini-2.0-flash-lite',
+            'gemma-3-27b-it',
+          ];
+          final top = <String>[];
+          for (final p in preferredGemini) {
+            if (models.remove(p)) {
+              top.add(p);
+            }
+          }
+          models.sort();
+          return [...top, ...models];
         }
 
         if (data.containsKey('data')) {
-          final models = data['data'] as List? ?? [];
-          return models
+          final list = data['data'] as List? ?? [];
+          final models = list
               .map((m) => m is Map ? (m['id'] as String? ?? '') : m.toString())
               .where((s) => s.isNotEmpty)
               .map((s) => s.replaceFirst(RegExp(r'^models/'), ''))
               .toList();
+          models.removeWhere((m) => m.contains('gemini-3.8'));
+          const preferredGemini = [
+            'gemini-2.5-flash',
+            'gemini-2.0-flash',
+            'gemini-1.5-flash',
+            'gemini-1.5-pro',
+            'gemini-2.0-flash-lite',
+            'gemma-3-27b-it',
+          ];
+          final top = <String>[];
+          for (final p in preferredGemini) {
+            if (models.remove(p)) {
+              top.add(p);
+            }
+          }
+          models.sort();
+          return [...top, ...models];
         }
 
         return [];
@@ -166,11 +207,34 @@ class ProviderDataSourceImpl
       }
 
       // OpenAI-compatible
-      final models = data['data'] as List? ?? [];
-      return models
+      final list = data['data'] as List? ?? [];
+      final models = list
           .map((m) => m is Map ? (m['id'] as String? ?? '') : '')
           .where((s) => s.isNotEmpty)
           .toList();
+
+      if (provider.type == ProviderType.openrouter) {
+        const preferredFree = [
+          'openrouter/free',
+          'google/gemma-3-27b-it:free',
+          'deepseek/deepseek-chat-v3-0324:free',
+          'deepseek/deepseek-r1:free',
+          'meta-llama/llama-3.3-70b-instruct:free',
+          'qwen/qwen-2.5-72b-instruct:free',
+          'mistralai/mistral-small-3.1-24b-instruct:free',
+        ];
+        final top = <String>[];
+        for (final p in preferredFree) {
+          if (models.remove(p)) {
+            top.add(p);
+          }
+        }
+        models.sort();
+        return [...top, ...models];
+      }
+
+      models.sort();
+      return models;
     } on DioException catch (e) {
       _logger.e('Fetch models error: ${e.message}');
       throw mapDioException(e);
@@ -248,9 +312,12 @@ class ProviderDataSourceImpl
 
       // Google Gemini & Google AI Studio direct API handling
       if (_isGoogleProvider(provider)) {
-        final model = provider.selectedModel.trim().isNotEmpty
+        var model = provider.selectedModel.trim().isNotEmpty
             ? provider.selectedModel.trim()
-            : 'gemini-1.5-flash';
+            : 'gemini-2.5-flash';
+        if (model.contains('gemini-3.8')) {
+          model = 'gemini-2.5-flash';
+        }
         final cleanModel = model.startsWith('models/')
             ? model.substring('models/'.length)
             : model;

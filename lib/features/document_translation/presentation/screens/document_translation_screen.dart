@@ -756,9 +756,13 @@ class _DocumentTranslationScreenState
       );
     }
 
-    final String effectiveCustomPrompt = _customPromptController.text.trim().isNotEmpty
-        ? _customPromptController.text.trim()
-        : settings.globalSystemPrompt;
+    final String textCustom = _customPromptController.text.trim();
+    final String globalCustom = settings.globalSystemPrompt.trim();
+    final String effectiveCustomPrompt = textCustom.isNotEmpty
+        ? (globalCustom.isNotEmpty && textCustom != globalCustom
+            ? '$textCustom\n$globalCustom'
+            : textCustom)
+        : globalCustom;
 
     // Run pipeline: preprocess + classify + order
     final pipeline = createDefaultPipeline();
@@ -782,22 +786,70 @@ class _DocumentTranslationScreenState
     try {
       for (int pi = 0; pi < _originalLayout!.pages.length; pi++) {
         final page = _originalLayout!.pages[pi];
-        final newElements = <DocumentElement>[];
+        final newElements = List<DocumentElement>.from(page.elements);
 
-        for (final element in page.elements) {
+        // Find all translatable TextBlock indices
+        final translatableIndices = <int>[];
+        for (int ei = 0; ei < page.elements.length; ei++) {
+          final element = page.elements[ei];
           if (element is TextBlock && element.text.trim().isNotEmpty) {
+            translatableIndices.add(ei);
+          }
+        }
+
+        if (translatableIndices.isNotEmpty) {
+          // Group consecutive blocks into batches of up to 15 blocks or ~2,800 characters
+          final batches = <List<int>>[];
+          var currentBatch = <int>[];
+          int currentChars = 0;
+
+          for (final idx in translatableIndices) {
+            final block = page.elements[idx] as TextBlock;
+            final len = block.text.length;
+            if (currentBatch.isNotEmpty &&
+                (currentBatch.length >= 15 || (currentChars + len > 2800))) {
+              batches.add(currentBatch);
+              currentBatch = <int>[];
+              currentChars = 0;
+            }
+            currentBatch.add(idx);
+            currentChars += len;
+          }
+          if (currentBatch.isNotEmpty) {
+            batches.add(currentBatch);
+          }
+
+          for (int bi = 0; bi < batches.length; bi++) {
+            final batchIndices = batches[bi];
+            final batchTexts = batchIndices
+                .map((idx) => (page.elements[idx] as TextBlock).text)
+                .toList();
+
+            _statusMessage =
+                'Translating page ${pi + 1}/${_originalLayout!.pages.length} (batch ${bi + 1}/${batches.length})...';
+            _progress = (pi + (bi / batches.length)) / _originalLayout!.pages.length;
+            if (mounted) setState(() {});
+
             try {
-              final translated = await dataSource.translateChunk(
-                text: element.text,
+              final translatedBatch = await dataSource.translateBatch(
+                texts: batchTexts,
                 sourceLanguage: _sourceLanguage,
                 targetLanguage: _targetLanguage,
                 profile: _selectedProfile,
                 provider: provider,
                 customPrompt: effectiveCustomPrompt,
               );
-              newElements.add(
-                DocumentElement.textBlock(
-                  text: translated,
+
+              for (int k = 0; k < batchIndices.length; k++) {
+                final elemIdx = batchIndices[k];
+                final element = page.elements[elemIdx] as TextBlock;
+                final translatedText = (k < translatedBatch.length &&
+                        translatedBatch[k].trim().isNotEmpty)
+                    ? translatedBatch[k]
+                    : element.text;
+
+                newElements[elemIdx] = DocumentElement.textBlock(
+                  text: translatedText,
                   orig: element.text,
                   x: element.x,
                   y: element.y,
@@ -812,16 +864,40 @@ class _DocumentTranslationScreenState
                   contentLayer: element.contentLayer,
                   selfRef: element.selfRef,
                   readingOrder: element.readingOrder,
-                ),
-              );
-            } catch (_) {
-              // Translation failed — preserve original text but mark the block
-              // so it can be distinguished from successfully translated blocks.
-              // The label is set to DocItemLabel.unknown; exporters and UI
-              // that check isTranslated are unaffected (orig is still set).
-              newElements.add(
-                DocumentElement.textBlock(
-                  text: element.text,
+                );
+              }
+            } catch (batchErr) {
+              // Guaranteed emergency fallback: translate with Google Free per block
+              for (int k = 0; k < batchIndices.length; k++) {
+                final elemIdx = batchIndices[k];
+                final element = page.elements[elemIdx] as TextBlock;
+                String fallbackText = element.text;
+                try {
+                  final fb = await dataSource.translateChunk(
+                    text: element.text,
+                    sourceLanguage: _sourceLanguage,
+                    targetLanguage: _targetLanguage,
+                    profile: _selectedProfile,
+                    provider: AiProvider(
+                      id: 'google-free',
+                      name: 'Google Translate Free',
+                      type: ProviderType.googleFree,
+                      baseUrl: '',
+                      isFreeTier: true,
+                    ),
+                    customPrompt: effectiveCustomPrompt,
+                  );
+                  if (fb.trim().isNotEmpty) {
+                    fallbackText = fb;
+                  } else {
+                    _translationErrors++;
+                  }
+                } catch (_) {
+                  _translationErrors++;
+                }
+
+                newElements[elemIdx] = DocumentElement.textBlock(
+                  text: fallbackText,
                   orig: element.orig ?? element.text,
                   x: element.x,
                   y: element.y,
@@ -832,17 +908,18 @@ class _DocumentTranslationScreenState
                   fontStyle: element.fontStyle,
                   fontFamily: element.fontFamily,
                   color: element.color,
-                  language: _sourceLanguage,
-                  label: DocItemLabel.unknown,
+                  language: fallbackText == element.text
+                      ? _sourceLanguage
+                      : _targetLanguage,
+                  label: fallbackText == element.text
+                      ? DocItemLabel.unknown
+                      : element.label,
                   contentLayer: element.contentLayer,
                   selfRef: element.selfRef,
                   readingOrder: element.readingOrder,
-                ),
-              );
-              _translationErrors++;
+                );
+              }
             }
-          } else {
-            newElements.add(element); // Keep images/tables unchanged
           }
         }
 

@@ -39,21 +39,20 @@ class LayoutTranslationPipeline {
       // 2. Context-Aware Batched Translation
       final List<String> translatedNodes = [];
       if (textNodes.isNotEmpty) {
-        final batchedText = textNodes.join(_blockSeparator);
-        final translatedBatch = await _translateText(
-          text: batchedText,
-          sourceLanguage: sourceLanguage,
-          targetLanguage: targetLanguage,
-          profile: profile,
-          provider: provider,
-        );
-
-        final splitTranslated = translatedBatch.split(
-          RegExp(r'\n*\s*---BLOCK---\s*\n*'),
-        );
-        if (splitTranslated.length == textNodes.length) {
-          translatedNodes.addAll(splitTranslated);
-        } else {
+        try {
+          final batchResult = await _dataSource.translateBatch(
+            texts: textNodes,
+            sourceLanguage: sourceLanguage,
+            targetLanguage: targetLanguage,
+            profile: profile,
+            provider: provider,
+          );
+          if (batchResult.length == textNodes.length) {
+            translatedNodes.addAll(batchResult);
+          } else {
+            translatedNodes.addAll(textNodes);
+          }
+        } catch (_) {
           translatedNodes.addAll(textNodes);
         }
       }
