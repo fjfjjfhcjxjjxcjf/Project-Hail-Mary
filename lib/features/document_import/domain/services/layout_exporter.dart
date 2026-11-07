@@ -428,6 +428,7 @@ class LayoutExporter {
       }
 
       // Collect genuine chapter heading blocks on this source page
+      final firstTextBlocks = page.elements.whereType<TextBlock>().toList();
       final headingBlocks = firstTextBlocks
           .where((b) =>
               _markdownHeaderRegex.hasMatch(b.text.trim()) ||
@@ -601,7 +602,7 @@ class LayoutExporter {
             ),
             format: footnoteFormat,
           );
-          yOffset += effectiveSize * 1.5 + 4;
+          yOffset += 18.0;
         }
       }
 

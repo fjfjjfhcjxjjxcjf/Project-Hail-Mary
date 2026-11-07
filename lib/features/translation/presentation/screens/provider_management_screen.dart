@@ -810,10 +810,10 @@ class ProviderManagementScreen extends ConsumerWidget {
                             final testProv = AiProvider(
                               id: 'temp-add-provider',
                               name: nameCtrl.text.trim().isNotEmpty ? nameCtrl.text.trim() : 'Custom Provider',
-                              type: selectedType,
+                              type: ProviderType.custom,
                               baseUrl: urlCtrl.text.trim().isNotEmpty
                                   ? urlCtrl.text.trim()
-                                  : (kDefaultUrls[selectedType] ?? 'https://openrouter.ai/api/v1'),
+                                  : 'https://openrouter.ai/api/v1',
                               apiKey: keyCtrl.text.trim(),
                               selectedModel: '',
                             );
@@ -906,7 +906,7 @@ class ProviderManagementScreen extends ConsumerWidget {
                     }).toList(),
                     onChanged: (v) {
                       if (v != null) {
-                        setState(() => modelCtrl.text = v);
+                        setModalState(() => modelCtrl.text = v);
                       }
                     },
                   ),
@@ -1389,7 +1389,7 @@ class _RegistryTab extends ConsumerWidget {
                       }).toList(),
                       onChanged: (v) {
                         if (v != null) {
-                          setState(() {
+                          setModalState(() {
                             modelCtrl.text = v;
                           });
                           final updated = provider.copyWith(
@@ -1429,7 +1429,7 @@ class _RegistryTab extends ConsumerWidget {
                             : defaultUrl,
                       );
                       ref.read(providersProvider.notifier).update(updated);
-                      setState(() {});
+                      setModalState(() {});
                     },
                   ),
                   const SizedBox(height: 20),
