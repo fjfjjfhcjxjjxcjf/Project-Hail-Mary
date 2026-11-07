@@ -15,6 +15,7 @@ import 'package:share_plus/share_plus.dart';
 import '../entities/document_element.dart';
 import '../entities/document_content.dart';
 import '../../../translation/domain/entities/translation_job.dart';
+import '../../../translation/data/sources/translation_data_source.dart';
 
 class LayoutExporter {
   static final Map<String, pw.Font> _fontCache = {};
@@ -46,6 +47,10 @@ class LayoutExporter {
   static final RegExp _markdownBoldRegex = RegExp(r'\*\*(.*?)\*\*');
   static final RegExp _markdownItalicRegex = RegExp(r'\*(.*?)\*');
   static final RegExp _markdownHeaderRegex = RegExp(r'^#{1,6}\s+(.*)');
+  static final RegExp _explicitChapterRegex = RegExp(
+    r'^(فصل|بخش|قسمت|گفتار|باب|مبحث|دفتر|chapter|part|section|act|book)\b',
+    caseSensitive: false,
+  );
 
   /// Checks if text contains RTL characters (Arabic, Persian, Hebrew, etc.)
   static bool _containsRtl(String text) {
@@ -211,7 +216,7 @@ class LayoutExporter {
   }) {
     var y = startY;
     // Ensure minimum top breathing space
-    if (y < 105.0) y = 105.0;
+    if (y < 82.0) y = 82.0;
 
     if (headingTexts.isEmpty) return y;
 
@@ -327,38 +332,38 @@ class LayoutExporter {
     document.pageSettings.margins.all = 0;
 
     // Book layout constants — match reference book typography with safe footer buffer
-    const double leftMargin = 58.0;
-    const double rightMargin = 58.0;
-    const double topMargin = 68.0;
-    const double bottomMargin = 88.0;
-    const double paragraphSpacing = 9.5;
-    // Running header: title at y=30, no line underneath
-    const double headerY = 30.0;
+    const double leftMargin = 62.0;
+    const double rightMargin = 62.0;
+    const double topMargin = 82.0;
+    const double bottomMargin = 78.0;
+    const double paragraphSpacing = 8.5;
+    // Running header: title at y=44, no line underneath
+    const double headerY = 44.0;
     // Bottom rule + page number — dynamically calculated from page size below
-    double footerRuleY = 740.0; // pageHeight(792) - 52 — fallback for standard US Letter
-    double footerNumY = 752.0;  // pageHeight(792) - 40 — fallback
+    double footerRuleY = 740.0;
+    double footerNumY = 752.0;
 
     // Add a temporary page to get page size, then remove it if not needed
     document.pages.add();
     final pageSize = document.pages[0].getClientSize();
     final pageWidth = pageSize.width;
     final pageHeight = pageSize.height;
-    final contentWidth = pageWidth - leftMargin - rightMargin; // 502.0 with 55pt margins
+    final contentWidth = pageWidth - leftMargin - rightMargin;
 
     // Dynamically calculate footer positions based on actual page height
-    footerRuleY = pageHeight - 52.0;
-    footerNumY = pageHeight - 40.0;
+    footerRuleY = pageHeight - 54.0;
+    footerNumY = pageHeight - 42.0;
 
     // Font sizes
-    final bodyFontRegular = PdfTrueTypeFont(arabicFontData, 12);
-    final bodyFontBold = PdfTrueTypeFont(arabicFontData, 12, style: PdfFontStyle.bold);
-    final headingFont = PdfTrueTypeFont(arabicFontData, 16, style: PdfFontStyle.bold);
-    final titleFont = PdfTrueTypeFont(arabicFontData, 20, style: PdfFontStyle.bold);
-    final headerFont = PdfTrueTypeFont(arabicFontData, 9);
-    final footerFont = PdfTrueTypeFont(arabicFontData, 9);
-    final latinBodyFont = PdfTrueTypeFont(loraFontData, 12);
-    final latinBodyBold = PdfTrueTypeFont(loraFontData, 12, style: PdfFontStyle.bold);
-    final latinHeadingFont = PdfTrueTypeFont(loraFontData, 16, style: PdfFontStyle.bold);
+    final bodyFontRegular = PdfTrueTypeFont(arabicFontData, 12.5);
+    final bodyFontBold = PdfTrueTypeFont(arabicFontData, 12.5, style: PdfFontStyle.bold);
+    final headingFont = PdfTrueTypeFont(arabicFontData, 16.5, style: PdfFontStyle.bold);
+    final titleFont = PdfTrueTypeFont(arabicFontData, 20.0, style: PdfFontStyle.bold);
+    final headerFont = PdfTrueTypeFont(arabicFontData, 9.5);
+    final footerFont = PdfTrueTypeFont(arabicFontData, 10.0);
+    final latinBodyFont = PdfTrueTypeFont(loraFontData, 12.5);
+    final latinBodyBold = PdfTrueTypeFont(loraFontData, 12.5, style: PdfFontStyle.bold);
+    final latinHeadingFont = PdfTrueTypeFont(loraFontData, 16.5, style: PdfFontStyle.bold);
 
     // Clean book title for header
     String bookTitle = layout.title;
@@ -422,25 +427,14 @@ class LayoutExporter {
         continue;
       }
 
-      // Start new PDF page for each source page (except first)
-      if (pageIdx > 0) {
-        currentPage = document.pages.add();
-        graphics = currentPage.graphics;
-        yOffset = topMargin;
-      }
-
-      // Detect chapter/title heading in first text block
-      final firstTextBlocks = page.elements.whereType<TextBlock>().toList();
-      final isFirstPage = pageIdx == 0;
-
-      // Collect heading blocks on this source page (filter junk watermarks)
+      // Collect genuine chapter heading blocks on this source page
       final headingBlocks = firstTextBlocks
           .where((b) =>
               _markdownHeaderRegex.hasMatch(b.text.trim()) ||
-              b.fontSize > 14.0 ||
-              (b.text.trim().length < 60 &&
-                  _containsRtl(b.text) &&
-                  !b.text.contains(RegExp(r'\d{2}\.\d{2}\.\d{4}'))))
+              b.label == DocItemLabel.sectionHeader ||
+              b.label == DocItemLabel.title ||
+              _explicitChapterRegex.hasMatch(b.text.trim()) ||
+              b.fontSize >= 17.0)
           .toList();
 
       // Filter out release/junk blocks (ePub metadata, z-library, etc.)
@@ -452,17 +446,12 @@ class LayoutExporter {
       final hasChapterHeading = cleanHeadings.isNotEmpty && !chapterOpeningRendered;
 
       if (hasChapterHeading) {
-        // Peek ahead: if next source page has body text and current page is
-        // not substantially filled, keep drawing on this same PDF page
-        // (don't force a new page just because the source had a separate spine page)
-        final currentFillRatio = (yOffset - topMargin) / (pageHeight - topMargin - bottomMargin);
-        final needsNewPage = currentFillRatio > 0.42 || pageIdx == 0;
-
-        if (needsNewPage) {
+        // Only start a fresh page if we are already partially down the page
+        if (yOffset > topMargin + 60.0) {
           currentPage = document.pages.add();
           graphics = currentPage.graphics;
+          yOffset = topMargin;
         }
-        yOffset = topMargin; // will be bumped by _layoutChapterOpening below
         chapterOpeningRendered = true;
 
         // Layout chapter opening: subtitle/author → main title → accent line
@@ -483,8 +472,11 @@ class LayoutExporter {
         chapterOpeningRendered = false;
       }
 
-      // Merge consecutive text blocks into paragraphs
-      final paraGroups = _mergeParagraphs(page.elements);
+      // Merge consecutive text blocks into paragraphs (filter out headings rendered by _layoutChapterOpening)
+      final elementsToRender = hasChapterHeading
+          ? page.elements.where((e) => !cleanHeadings.contains(e)).toList()
+          : page.elements;
+      final paraGroups = _mergeParagraphs(elementsToRender);
 
       for (final group in paraGroups) {
         final rawText = group.text;
@@ -494,23 +486,23 @@ class LayoutExporter {
         for (final match in _footnoteRegex.allMatches(rawText)) {
           displayText = displayText.replaceRange(match.start, match.end, '');
         }
-        // ZWNJ handling: replace with space, NEVER empty string
         displayText = displayText
             .replaceAll(_markdownBoldRegex, r'$1')
             .replaceAll(_markdownItalicRegex, r'$1')
-            .replaceAll('\u200c', ' ')
             .replaceAll('\r', '')
             .trim();
+
+        // Apply publication-grade Persian typography polish
+        displayText = polishPersianTypography(displayText);
 
         if (displayText.isEmpty || _junkReleaseRegex.hasMatch(displayText)) continue;
 
         // Parse the style key
         final parts = group.key.split('_');
-        final fontSize = double.tryParse(parts[0] ?? '12') ?? 12.0;
+        final fontSize = double.tryParse(parts[0] ?? '12.5') ?? 12.5;
         final isBold = parts.length > 1 && parts[1] == 'true';
         final isHeader = _markdownHeaderRegex.hasMatch(displayText);
-        final isTitleOrHeading = isHeader || fontSize > 14.0;
-        final effectiveSize = isTitleOrHeading ? 16.0 : fontSize;
+        final isTitleOrHeading = isHeader || fontSize > 15.0;
 
         // Choose font based on whether text contains RTL characters and styling
         final useArabic = _containsRtl(displayText);
@@ -522,9 +514,8 @@ class LayoutExporter {
                 ? latinHeadingFont
                 : (isBold ? latinBodyBold : latinBodyFont));
 
-        // Pre-draw page break check: if remaining space is < 32pt, start a new page
-        // This prevents paragraphs from squeezing onto the footer boundary line.
-        if ((pageHeight - bottomMargin) - yOffset < 32.0) {
+        // Pre-draw page break check: if remaining space is < 36pt, start a new page
+        if ((pageHeight - bottomMargin) - yOffset < 36.0) {
           currentPage = document.pages.add();
           graphics = currentPage.graphics;
           yOffset = topMargin;
@@ -542,7 +533,7 @@ class LayoutExporter {
           format: PdfStringFormat(
             alignment: effectiveRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
             textDirection: effectiveRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
-            lineSpacing: 6.5,
+            lineSpacing: 7.0,
             paragraphIndent: 0.0,
             wordWrap: PdfWordWrapType.word,
           ),
@@ -575,12 +566,7 @@ class LayoutExporter {
           graphics = currentPage.graphics;
           yOffset = layoutResult.bounds.bottom + paragraphSpacing;
 
-          // Only start a new page if current page is substantially filled (>42%)
-          // or if the paragraph overflowed past the bottom margin area.
-          // This lets chapter opening pages flow body text onto the same page
-          // instead of forcing an unnecessary blank page.
-          final fillRatio = (yOffset - topMargin) / (pageHeight - topMargin - bottomMargin);
-          if (yOffset > pageHeight - bottomMargin - 40 || fillRatio > 0.92) {
+          if ((pageHeight - bottomMargin) - yOffset < 36.0) {
             currentPage = document.pages.add();
             graphics = currentPage.graphics;
             yOffset = topMargin;

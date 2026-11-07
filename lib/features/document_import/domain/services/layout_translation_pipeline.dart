@@ -47,8 +47,9 @@ class LayoutTranslationPipeline {
             profile: profile,
             provider: provider,
           );
-          if (batchResult.length == textNodes.length) {
-            translatedNodes.addAll(batchResult);
+          final translated = batchResult.translations;
+          if (translated.length == textNodes.length) {
+            translatedNodes.addAll(translated);
           } else {
             translatedNodes.addAll(textNodes);
           }

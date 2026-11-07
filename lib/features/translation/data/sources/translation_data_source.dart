@@ -11,6 +11,114 @@ import '../../../../core/network/response_parser.dart';
 import '../../../../core/debug/debug_log.dart';
 import '../services/glossary_service.dart';
 
+/// Polish Persian typography according to publishing standards:
+/// - Replaces English straight/curly quotes with Persian guillemets «...»
+/// - Converts English question marks (?) to Persian (؟)
+/// - Converts English semicolons (;) to Persian (؛)
+/// - Converts ASCII ellipses (...) to unicode ellipsis (…)
+/// - Converts commas to Persian commas (،) in Persian text contexts
+/// - Inserts zero-width non-joiner (\u200C) for mi/nemi verb prefixes, plural ha,
+///   comparatives (tar/tarin), and past participle verbal suffixes (he + am/i/ast...)
+/// - Cleans improper spacing around Persian punctuation marks
+String polishPersianTypography(String text) {
+  if (text.isEmpty) return text;
+  // If text contains no RTL/Persian characters, return as-is
+  final bool hasPersian = RegExp(
+    r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]',
+  ).hasMatch(text);
+  if (!hasPersian) return text;
+
+  const zwnj = '\u200C';
+  var t = text;
+
+  // 1. Replace quotes with Persian guillemets «...»
+  t = t.replaceAllMapped(
+    RegExp(r'["“]([^"”\r\n]{1,300})["”]'),
+    (m) => '«${m.group(1)}»',
+  );
+
+  // 2. Question mark to Persian
+  t = t.replaceAll('?', '؟');
+
+  // 3. Semicolon to Persian
+  t = t.replaceAll(';', '؛');
+
+  // 4. Ellipsis
+  t = t.replaceAll(RegExp(r'\.{3,}'), '…');
+
+  // 5. Persian commas around Persian letters
+  t = t.replaceAllMapped(
+    RegExp(r'([\u0600-\u06FF])\s*,\s*'),
+    (m) => '${m.group(1)}، ',
+  );
+  t = t.replaceAllMapped(
+    RegExp(r',\s*([\u0600-\u06FF])'),
+    (m) => '، ${m.group(1)}',
+  );
+
+  // 6. Half-spaces (ZWNJ) for verb prefixes: می / نمی
+  t = t.replaceAllMapped(
+    RegExp(r'(^|\s)(می|نمی)\s+([\u0600-\u06FF])'),
+    (m) => '${m.group(1)}${m.group(2)}$zwnj${m.group(3)}',
+  );
+
+  // 7. Half-spaces (ZWNJ) for plural 'ها'
+  t = t.replaceAllMapped(
+    RegExp(r'([\u0600-\u06FF])\s+(ها|های|هایی|هایم|هایت|هایش|هایمان|هایتان|هایشان)(\s|[.,!؟؛«»…\-–]|$)'),
+    (m) => '${m.group(1)}$zwnj${m.group(2)}${m.group(3)}',
+  );
+
+  // 8. Half-spaces (ZWNJ) for comparatives: تر / ترین
+  t = t.replaceAllMapped(
+    RegExp(r'([\u0600-\u06FF])\s+(تر|ترین|تری)(\s|[.,!؟؛«»…\-–]|$)'),
+    (m) => '${m.group(1)}$zwnj${m.group(2)}${m.group(3)}',
+  );
+
+  // 9. Half-spaces (ZWNJ) for past participles ending with 'ه' + auxiliary verbs (ام, ای, است, ایم, اید, اند)
+  t = t.replaceAllMapped(
+    RegExp(r'([\u0600-\u06FF]ه)\s+(ام|ای|است|ایم|اید|اند)(\s|[.,!؟؛«»…\-–]|$)'),
+    (m) => '${m.group(1)}$zwnj${m.group(2)}${m.group(3)}',
+  );
+
+  // 10. Clean improper spacing before/after punctuation
+  t = t.replaceAll(RegExp(r'\s+([،؛.؟!…»])'), r'$1');
+  t = t.replaceAll(RegExp(r'([«])\s+'), r'$1');
+  t = t.replaceAllMapped(
+    RegExp(r'([،؛؟!…»])(?=[\u0600-\u06FF])'),
+    (m) => '${m.group(1)} ',
+  );
+
+  return t.trim();
+}
+
+/// Master literary Persian translation prompt (Jellybean book publishing standard)
+const String kMasterLiteraryPersianPrompt = '''
+شما یک مترجم ارشد، ویراستار ادبی و کتاب‌آرای حرفه‌ای زبان فارسی هستید. وظیفه شما ترجمه کامل، بدون نقص و درخشان متن‌های داستانی، رمان و متون تخصصی به فارسی فصیح، روان، غنی و پیراسته (Publication-Grade Literary Persian) است.
+
+دستورالعمل‌های حیاتی:
+۱. رعایت کامل ساختار و نشانگرهای عددی: نشانگرهای بخش‌بندی مانند <<<0>>>، <<<1>>> یا [SEG_i] باید عینا، به همان ترتیب و بدون هیچ‌گونه حذف، تغییر، جابه‌جایی یا خلاصه‌سازی در خروجی حفظ شوند.
+۲. نثر فارسی معیار و فاخر: از واژگان اصیل و جمله‌بندی طبیعی فارسی استفاده کنید. ترجمه نباید بوی ترجمه بدهد (گرته‌برداری ساختاری، افعال مجهول تصنعی و جملات معکوس انگلیسی اکیداً ممنوع است).
+۳. لحن گفتگوها و اشخاص: لحن دیالوگ‌ها متناسب با کاراکترها و بافت داستان (صمیمانه یا رسمی) باشد و لحن راوی یکدست حفظ شود.
+۴. پاکسازی اضافات انتشار دیجیتال: از ترجمه یا درج واترماک‌های دیجیتال نظیر Titivillus، z-library، ePub r1.0، Calibre، و موارد مشابه خودداری کنید.
+۵. عدم سانسور و عدم تلخیص: متن باید بند به بند و کلمه به کلمه با نهایت وفاداری به محتوا و بار معنایی ترجمه شود بدون کم کردن حتی یک جمله.
+۶. رسم‌الخط و نیم‌فاصله‌ها: استفاده دقیق از نیم‌فاصله (ZWNBSP) در افعال استمراری (می‌/نمی‌)، جمع‌ها (ها)، صفت‌ها (تر/ترین) و پسوندهای فعلی.
+''';
+
+/// Detailed result of a batched translation operation
+class BatchTranslationResult {
+  final List<String> translations;
+  final int aiCount;
+  final int fallbackCount;
+  final String modelUsed;
+
+  const BatchTranslationResult({
+    required this.translations,
+    this.aiCount = 0,
+    this.fallbackCount = 0,
+    this.modelUsed = '',
+  });
+}
+
 abstract class TranslationDataSource {
   Future<String> translateChunk({
     required String text,
@@ -32,7 +140,7 @@ abstract class TranslationDataSource {
     String customPrompt = '',
     CancelToken? cancelToken,
   });
-  Future<List<String>> translateBatch({
+  Future<BatchTranslationResult> translateBatch({
     required List<String> texts,
     required String sourceLanguage,
     required String targetLanguage,
@@ -113,7 +221,8 @@ class TranslationDataSourceImpl implements TranslationDataSource {
 
     // Google Free uses a completely different API
     if (provider.type == ProviderType.googleFree) {
-      return _translateWithGoogleFree(text, sourceLanguage, targetLanguage);
+      final res = await _translateWithGoogleFree(text, sourceLanguage, targetLanguage);
+      return polishPersianTypography(res);
     }
 
     if (provider.selectedModel.isEmpty) {
@@ -343,7 +452,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       }
 
       dlog('DS', 'translateChunk EXIT — success, ${result.length} chars');
-      return result;
+      return polishPersianTypography(result);
     } on DioException catch (e) {
       dlog('DS', '  DioException: ${e.type.name}');
       dlog('DS', '    message: ${e.message}');
@@ -421,7 +530,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
   }
 
   @override
-  Future<List<String>> translateBatch({
+  Future<BatchTranslationResult> translateBatch({
     required List<String> texts,
     required String sourceLanguage,
     required String targetLanguage,
@@ -431,16 +540,24 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     List<GlossaryEntry> glossary = const [],
     CancelToken? cancelToken,
   }) async {
-    if (texts.isEmpty) return [];
+    if (texts.isEmpty) {
+      return const BatchTranslationResult(translations: []);
+    }
 
     // Direct Google Free handling: high-speed concurrent execution
     if (provider.type == ProviderType.googleFree) {
       dlog('DS', 'translateBatch — executing Google Free parallel for ${texts.length} blocks');
-      return translateWithGoogleFreeParallel(
+      final freeResults = await translateWithGoogleFreeParallel(
         texts: texts,
         sourceLanguage: sourceLanguage,
         targetLanguage: targetLanguage,
         concurrency: 8,
+      );
+      return BatchTranslationResult(
+        translations: freeResults.map(polishPersianTypography).toList(),
+        aiCount: 0,
+        fallbackCount: freeResults.length,
+        modelUsed: 'Google Translate (Free)',
       );
     }
 
@@ -449,11 +566,11 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     try {
       final promptBuffer = StringBuffer();
       promptBuffer.writeln(
-        'Translate each numbered segment below into fluent, literary Persian following the system instructions. '
-        'Return ONLY the translated segments with their exact [SEG_i] tags in the same order, without skipping or summarizing any segment:\n',
+        'Translate each numbered segment below into fluent, literary Persian following the system instructions.\n'
+        'Return ONLY the translated segments starting with their exact <<<0>>>, <<<1>>>, ... markers in identical order. Do NOT skip, summarize, or combine any segment:\n',
       );
       for (int i = 0; i < texts.length; i++) {
-        promptBuffer.writeln('[SEG_$i]');
+        promptBuffer.writeln('<<<$i>>>');
         promptBuffer.writeln(texts[i]);
         promptBuffer.writeln();
       }
@@ -478,20 +595,26 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       // Check for whole-batch LLM refusal
       if (_isRefusal(rawOutput)) {
         dlog('DS', 'translateBatch — LLM refusal detected on batch response. Falling back to Google Free.');
-        return translateWithGoogleFreeParallel(
+        final fb = await translateWithGoogleFreeParallel(
           texts: texts,
           sourceLanguage: sourceLanguage,
           targetLanguage: targetLanguage,
           concurrency: 8,
         );
+        return BatchTranslationResult(
+          translations: fb.map(polishPersianTypography).toList(),
+          aiCount: 0,
+          fallbackCount: fb.length,
+          modelUsed: 'Google Translate (Refusal Fallback)',
+        );
       }
 
-      // Parse [SEG_i] tags
-      final segRegex = RegExp(
-        r'\[\s*SEG[_\-\s]*([0-9\u06F0-\u06F9\u0660-\u0669]+)\s*\]',
+      // Tier 1: Parse <<<0>>> and [SEG_0] markers
+      final markerRegex = RegExp(
+        r'(?:<<<|\[\s*SEG[_\-\s]*)\s*([0-9\u06F0-\u06F9\u0660-\u0669]+)\s*(?:>>>|\])',
         caseSensitive: false,
       );
-      final matches = segRegex.allMatches(rawOutput).toList();
+      final matches = markerRegex.allMatches(rawOutput).toList();
       final parsedMap = <int, String>{};
 
       for (int m = 0; m < matches.length; m++) {
@@ -509,9 +632,41 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         }
       }
 
+      // Tier 2: Paragraph / Line count match if Tier 1 found fewer than half the segments
+      if (parsedMap.length < (texts.length / 2).ceil()) {
+        dlog('DS', 'translateBatch — Tier 1 matched ${parsedMap.length}/${texts.length}. Attempting Tier 2 paragraph matching.');
+        final cleanRaw = rawOutput
+            .replaceAll(RegExp(r'^```[a-zA-Z]*\n?'), '')
+            .replaceAll(RegExp(r'\n?```$'), '')
+            .trim();
+        final paras = cleanRaw
+            .split(RegExp(r'\n\s*\n+'))
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList();
+
+        if (paras.length == texts.length) {
+          for (int i = 0; i < texts.length; i++) {
+            parsedMap[i] = paras[i];
+          }
+        } else if (texts.length > 1) {
+          final lines = cleanRaw
+              .split(RegExp(r'\n+'))
+              .map((s) => s.trim())
+              .where((s) => s.isNotEmpty)
+              .toList();
+          if (lines.length == texts.length) {
+            for (int i = 0; i < texts.length; i++) {
+              parsedMap[i] = lines[i];
+            }
+          }
+        }
+      }
+
       // Check each segment and apply per-block fallback if needed
       final results = <String>[];
       final missingIndices = <int>[];
+      int aiSuccessCount = 0;
 
       for (int i = 0; i < texts.length; i++) {
         final original = texts[i];
@@ -526,11 +681,13 @@ class TranslationDataSourceImpl implements TranslationDataSource {
           missingIndices.add(i);
           results.add(''); // Placeholder for fallback
         } else {
-          results.add(candidate);
+          results.add(polishPersianTypography(candidate));
+          aiSuccessCount++;
         }
       }
 
-      // If any segments were missing, refused, or returned unchanged original text:
+      // Tier 3: If any segments were missing, refused, or unchanged:
+      int fallbackCount = 0;
       if (missingIndices.isNotEmpty) {
         dlog(
           'DS',
@@ -538,11 +695,13 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         );
         for (final idx in missingIndices) {
           try {
-            results[idx] = await _translateWithGoogleFree(
+            final fb = await _translateWithGoogleFree(
               texts[idx],
               sourceLanguage,
               targetLanguage,
             );
+            results[idx] = polishPersianTypography(fb);
+            fallbackCount++;
           } catch (e) {
             dlog('DS', 'Fallback translation failed for segment $idx: $e');
             results[idx] = texts[idx];
@@ -550,17 +709,54 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         }
       }
 
-      return results;
+      return BatchTranslationResult(
+        translations: results,
+        aiCount: aiSuccessCount,
+        fallbackCount: fallbackCount,
+        modelUsed: provider.selectedModel.isNotEmpty ? provider.selectedModel : provider.name,
+      );
     } catch (e) {
       dlog(
         'DS',
-        'translateBatch — AI provider failed completely: $e. Falling back to Google Free for entire batch.',
+        'translateBatch — AI provider failed: $e. Checking auto-router retry before fallback.',
       );
-      return translateWithGoogleFreeParallel(
+      // Auto-router retry for OpenRouter if a specific model failed or hit 429
+      if (provider.type == ProviderType.openrouter &&
+          provider.selectedModel != 'openrouter/free' &&
+          !provider.selectedModel.contains('openrouter/free')) {
+        try {
+          dlog('DS', 'translateBatch — Retrying OpenRouter batch with openrouter/free auto-router...');
+          final fallbackProv = provider.copyWith(selectedModel: 'openrouter/free');
+          return await translateBatch(
+            texts: texts,
+            sourceLanguage: sourceLanguage,
+            targetLanguage: targetLanguage,
+            profile: profile,
+            provider: fallbackProv,
+            customPrompt: customPrompt,
+            glossary: glossary,
+            cancelToken: cancelToken,
+          );
+        } catch (retryErr) {
+          dlog('DS', 'translateBatch — openrouter/free retry also failed: $retryErr');
+        }
+      }
+
+      dlog(
+        'DS',
+        'translateBatch — Falling back to Google Free for entire batch.',
+      );
+      final fbList = await translateWithGoogleFreeParallel(
         texts: texts,
         sourceLanguage: sourceLanguage,
         targetLanguage: targetLanguage,
         concurrency: 8,
+      );
+      return BatchTranslationResult(
+        translations: fbList.map(polishPersianTypography).toList(),
+        aiCount: 0,
+        fallbackCount: fbList.length,
+        modelUsed: 'Google Translate (Fallback)',
       );
     }
   }
@@ -1066,26 +1262,36 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     List<GlossaryEntry> glossary = const [],
     String? providerCustomPrompt,
   }) {
-    // Start with base prompt from profile
-    String basePrompt = profile.systemPrompt;
+    final buffer = StringBuffer();
 
-    // Apply custom prompt if provided (always appended / prioritized)
+    // Master Literary Persian instruction for Persian target language
+    if (targetLanguage == 'fa') {
+      buffer.writeln(kMasterLiteraryPersianPrompt);
+      buffer.writeln();
+    } else {
+      buffer.writeln(_antiRefusalSystemPrompt);
+      buffer.writeln();
+    }
+
+    // Apply custom prompt if provided (always prioritized at the very top)
     if (customPrompt.trim().isNotEmpty) {
-      if (profile == TranslationProfile.custom) {
-        basePrompt = customPrompt.trim();
-      } else {
-        basePrompt = '$basePrompt\n\nUser Custom Instructions:\n${customPrompt.trim()}';
-      }
+      buffer.writeln('\n═══════════════════════════════════════════════════════');
+      buffer.writeln('دستورالعمل‌های سفارشی کاربر (اولویت بسیار بالا — الزامی):');
+      buffer.writeln(customPrompt.trim());
+      buffer.writeln('═══════════════════════════════════════════════════════\n');
     }
 
     // Prepend provider-specific custom system prompt if provided
-    if (providerCustomPrompt != null && providerCustomPrompt.isNotEmpty) {
-      basePrompt = '$providerCustomPrompt\n\n$basePrompt';
+    if (providerCustomPrompt != null && providerCustomPrompt.trim().isNotEmpty) {
+      buffer.writeln('\n--- Provider Custom Instructions ---');
+      buffer.writeln(providerCustomPrompt.trim());
+      buffer.writeln('------------------------------------\n');
     }
 
-    // Prepend strict anti-refusal literary translation system instruction
-    final buffer = StringBuffer(_antiRefusalSystemPrompt);
-    buffer.writeln('\n\nCore Instructions: $basePrompt');
+    // Start with base prompt from profile
+    String basePrompt = profile.systemPrompt;
+    buffer.writeln('Profile Mode: ${profile.name}');
+    buffer.writeln('Profile Instructions: $basePrompt');
     buffer.writeln('\n\nTranslate from $sourceLanguage to $targetLanguage.');
     buffer.writeln(
       'ABSOLUTE LANGUAGE GUARD: Translate ALL source languages (English, Spanish, French, German, Italian, etc.) completely into fluent, natural, publication-grade Persian ($targetLanguage). Your ENTIRE output MUST be strictly in Persian. NEVER switch languages mid-document. Do NOT include any English or Spanish text, commentary, or meta-language. The translation must be 100% in the requested target language only.',

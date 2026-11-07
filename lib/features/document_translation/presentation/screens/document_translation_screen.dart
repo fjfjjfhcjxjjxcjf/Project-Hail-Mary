@@ -60,6 +60,9 @@ class _DocumentTranslationScreenState
   bool _translating = false;
   bool _exporting = false;
   int _translationErrors = 0;
+  int _aiTranslatedBlocks = 0;
+  int _fallbackBlocks = 0;
+  String _aiModelUsed = '';
   double _progress = 0;
   String? _statusMessage;
 
@@ -133,6 +136,9 @@ class _DocumentTranslationScreenState
                 _importedFileName = null;
                 _statusMessage = null;
                 _translationErrors = 0;
+                _aiTranslatedBlocks = 0;
+                _fallbackBlocks = 0;
+                _aiModelUsed = '';
               }),
             ),
         ],
@@ -384,6 +390,36 @@ class _DocumentTranslationScreenState
                           color: AppTheme.textSecondary,
                         ),
                       ),
+                      if (_aiTranslatedBlocks > 0 || _fallbackBlocks > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Row(
+                            children: [
+                              Icon(
+                                _fallbackBlocks == 0
+                                    ? Icons.auto_awesome
+                                    : Icons.check_circle_outline,
+                                size: 12,
+                                color: _fallbackBlocks == 0
+                                    ? const Color(0xFF6366F1)
+                                    : AppTheme.accent,
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  '✨ $_aiTranslatedBlocks blocks translated with AI (${_aiModelUsed.isNotEmpty ? _aiModelUsed : "AI"})' +
+                                      (_fallbackBlocks > 0
+                                          ? ' • 🔄 $_fallbackBlocks blocks via high-speed fallback'
+                                          : ''),
+                                  style: AppTheme.captionStyle(
+                                    size: 11,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       if (failedCount > 0)
                         Padding(
                           padding: const EdgeInsets.only(top: 4),
@@ -772,6 +808,9 @@ class _DocumentTranslationScreenState
     }
     _originalLayout = await pipeline.process(_originalLayout!);
     _translationErrors = 0;
+    _aiTranslatedBlocks = 0;
+    _fallbackBlocks = 0;
+    _aiModelUsed = '';
 
     _translating = true;
     _progress = 0;
@@ -798,7 +837,7 @@ class _DocumentTranslationScreenState
         }
 
         if (translatableIndices.isNotEmpty) {
-          // Group consecutive blocks into batches of up to 15 blocks or ~2,800 characters
+          // Group consecutive blocks into batches of up to 10 blocks or ~1,800 characters
           final batches = <List<int>>[];
           var currentBatch = <int>[];
           int currentChars = 0;
@@ -807,7 +846,7 @@ class _DocumentTranslationScreenState
             final block = page.elements[idx] as TextBlock;
             final len = block.text.length;
             if (currentBatch.isNotEmpty &&
-                (currentBatch.length >= 15 || (currentChars + len > 2800))) {
+                (currentBatch.length >= 10 || (currentChars + len > 1800))) {
               batches.add(currentBatch);
               currentBatch = <int>[];
               currentChars = 0;
@@ -831,7 +870,7 @@ class _DocumentTranslationScreenState
             if (mounted) setState(() {});
 
             try {
-              final translatedBatch = await dataSource.translateBatch(
+              final batchRes = await dataSource.translateBatch(
                 texts: batchTexts,
                 sourceLanguage: _sourceLanguage,
                 targetLanguage: _targetLanguage,
@@ -839,13 +878,19 @@ class _DocumentTranslationScreenState
                 provider: provider,
                 customPrompt: effectiveCustomPrompt,
               );
+              final translatedBatch = batchRes.translations;
+              _aiTranslatedBlocks += batchRes.aiCount;
+              _fallbackBlocks += batchRes.fallbackCount;
+              if (batchRes.modelUsed.isNotEmpty) {
+                _aiModelUsed = batchRes.modelUsed;
+              }
 
               for (int k = 0; k < batchIndices.length; k++) {
                 final elemIdx = batchIndices[k];
                 final element = page.elements[elemIdx] as TextBlock;
                 final translatedText = (k < translatedBatch.length &&
                         translatedBatch[k].trim().isNotEmpty)
-                    ? translatedBatch[k]
+                    ? polishPersianTypography(translatedBatch[k])
                     : element.text;
 
                 newElements[elemIdx] = DocumentElement.textBlock(
@@ -867,57 +912,48 @@ class _DocumentTranslationScreenState
                 );
               }
             } catch (batchErr) {
-              // Guaranteed emergency fallback: translate with Google Free per block
-              for (int k = 0; k < batchIndices.length; k++) {
-                final elemIdx = batchIndices[k];
-                final element = page.elements[elemIdx] as TextBlock;
-                String fallbackText = element.text;
-                try {
-                  final fb = await dataSource.translateChunk(
-                    text: element.text,
-                    sourceLanguage: _sourceLanguage,
-                    targetLanguage: _targetLanguage,
-                    profile: _selectedProfile,
-                    provider: AiProvider(
-                      id: 'google-free',
-                      name: 'Google Translate Free',
-                      type: ProviderType.googleFree,
-                      baseUrl: '',
-                      isFreeTier: true,
-                    ),
-                    customPrompt: effectiveCustomPrompt,
-                  );
-                  if (fb.trim().isNotEmpty) {
-                    fallbackText = fb;
-                  } else {
-                    _translationErrors++;
-                  }
-                } catch (_) {
-                  _translationErrors++;
-                }
-
-                newElements[elemIdx] = DocumentElement.textBlock(
-                  text: fallbackText,
-                  orig: element.orig ?? element.text,
-                  x: element.x,
-                  y: element.y,
-                  width: element.width,
-                  height: element.height,
-                  fontSize: element.fontSize,
-                  fontWeight: element.fontWeight,
-                  fontStyle: element.fontStyle,
-                  fontFamily: element.fontFamily,
-                  color: element.color,
-                  language: fallbackText == element.text
-                      ? _sourceLanguage
-                      : _targetLanguage,
-                  label: fallbackText == element.text
-                      ? DocItemLabel.unknown
-                      : element.label,
-                  contentLayer: element.contentLayer,
-                  selfRef: element.selfRef,
-                  readingOrder: element.readingOrder,
+              // Guaranteed emergency fallback: translate with Google Free parallel
+              try {
+                final fallbackList = await dataSource.translateWithGoogleFreeParallel(
+                  texts: batchTexts,
+                  sourceLanguage: _sourceLanguage,
+                  targetLanguage: _targetLanguage,
+                  concurrency: 8,
                 );
+                _fallbackBlocks += fallbackList.length;
+                for (int k = 0; k < batchIndices.length; k++) {
+                  final elemIdx = batchIndices[k];
+                  final element = page.elements[elemIdx] as TextBlock;
+                  final fallbackText = (k < fallbackList.length &&
+                          fallbackList[k].trim().isNotEmpty)
+                      ? polishPersianTypography(fallbackList[k])
+                      : element.text;
+
+                  newElements[elemIdx] = DocumentElement.textBlock(
+                    text: fallbackText,
+                    orig: element.orig ?? element.text,
+                    x: element.x,
+                    y: element.y,
+                    width: element.width,
+                    height: element.height,
+                    fontSize: element.fontSize,
+                    fontWeight: element.fontWeight,
+                    fontStyle: element.fontStyle,
+                    fontFamily: element.fontFamily,
+                    color: element.color,
+                    language: fallbackText == element.text
+                        ? _sourceLanguage
+                        : _targetLanguage,
+                    label: fallbackText == element.text
+                        ? DocItemLabel.unknown
+                        : element.label,
+                    contentLayer: element.contentLayer,
+                    selfRef: element.selfRef,
+                    readingOrder: element.readingOrder,
+                  );
+                }
+              } catch (_) {
+                _translationErrors += batchIndices.length;
               }
             }
           }
