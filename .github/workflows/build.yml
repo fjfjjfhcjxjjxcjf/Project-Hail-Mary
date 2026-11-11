@@ -144,11 +144,13 @@ jobs:
           body: |
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
-            ### Fixes & Enhancements in v1.0.20
-            - **Restored Full EPUB Story Paragraph Extraction:** Reverted accidental chapter suppression; all story pages and leaf paragraph blocks (both `<p>` and leaf `<div>` elements) are fully extracted in reading order.
-            - **Bound Active AI Provider & Model in Document Translation:** Live active engine banner (`موتور فعال: <Provider> (<Model>)`) clearly displayed at top of screen; active providers with configured API keys automatically take precedence; fallback names never contaminate AI model display.
-            - **Calibre & Titivillus Junk Watermark Stripping:** Suppressed digital release metadata (`ePub r1.0`, `Titivillus`, `07.09.2021`, `Digital editor`, `Cover design`, `Traducción de...`) and untranslated Spanish title parentheticals like `(«ال uevoه»)` or `(El huevo)`.
-            - **Persian Typography Polish:** Enhanced publication-grade formatting, non-breaking half-spaces (ZWNJ), and clean dialogue dashes.
+            ### Fixes & Enhancements in v1.0.21
+            - **Natural Persian Dialogue Syntax (Golden Dialogue Rule):** Fixed inverted dialogue attribution syntax; reporting verbs precede quotes (`— پاسخ دادم: «یک تخم کیهانی.»`); added prompt rule & regex post-processor; cleaned awkward literal calques (`با بهت و درماندگی`, `با لکنت گفتی`).
+            - **Strict Monotonic Block Ordering & Smart Batching:** Preserved immutable sequential reading order across layout parsing, pipeline sorting, and batch translation; enlarged batches to 24 blocks (~3,500 chars) with controlled pacing; completely eliminated scrambled sentences.
+            - **Smart Free-Model Rotation Pool:** Prevented OpenRouter HTTP 429 rate limit fallbacks by rotating across top literary free models (`deepseek-chat-v3`, `gemma-3-27b-it`, `qwen-2.5-72b-instruct`, `llama-3.3-70b-instruct`) before ever touching Google Translate.
+            - **Back-Matter Separation & Ornamental Section Divider:** Rendered centered ornamental section divider (`✦   ✦   ✦`) with 24pt vertical breathing space when back-matter starts, and added bold subheading **`درباره نویسنده`** above author biographies.
+            - **Persian Digits in Body Text:** Automatically converted Western digits (`0-9`) in Persian paragraphs to Persian digits (`۰-۹`).
+            - **Illustrated Books & Image Preservation:** Extracted embedded images in EPUB (including relative POSIX paths `../Images/cover.jpg`) and PDF into `ImageBlock`s; exported in proper reading order in PDF with proportional aspect-ratio scaling, horizontal centering, 14pt vertical padding, and page-overflow protection.
             
             ### Files
             - APK: app-release.apk (Android application package)

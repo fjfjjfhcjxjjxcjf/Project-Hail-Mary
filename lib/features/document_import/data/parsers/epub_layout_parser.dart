@@ -12,6 +12,7 @@ import '../../domain/entities/layout_parser.dart';
 /// Sets label, readingOrder per element for Docling-compatible architecture.
 class EpubLayoutParser implements LayoutParser {
   int _readingOrder = 0;
+  double _currentY = 0;
 
   static final _punctuationOnlyRegex = RegExp(r'^[\s\|\-—_«»\.\*#~،؛:!?؟]+$');
 
@@ -154,16 +155,23 @@ class EpubLayoutParser implements LayoutParser {
       }
     }
 
-    // Extract images
+    // Extract images with multi-key indexing (full path, lowercase, basename)
     final imageFiles = <String, Uint8List>{};
     for (final f in archive) {
       if (f.isFile) {
-        final name = f.name.toLowerCase();
-        if (name.endsWith('.png') ||
-            name.endsWith('.jpg') ||
-            name.endsWith('.jpeg') ||
-            name.endsWith('.gif')) {
-          imageFiles[f.name] = Uint8List.fromList(f.content as List<int>);
+        final name = f.name;
+        final lower = name.toLowerCase();
+        if (lower.endsWith('.png') ||
+            lower.endsWith('.jpg') ||
+            lower.endsWith('.jpeg') ||
+            lower.endsWith('.gif') ||
+            lower.endsWith('.webp') ||
+            lower.endsWith('.svg')) {
+          final bytes = Uint8List.fromList(f.content as List<int>);
+          imageFiles[name] = bytes;
+          imageFiles[lower] = bytes;
+          imageFiles[name.split('/').last] = bytes;
+          imageFiles[name.split('/').last.toLowerCase()] = bytes;
         }
       }
     }
@@ -222,7 +230,7 @@ class EpubLayoutParser implements LayoutParser {
     String basePath,
   ) {
     final elements = <DocumentElement>[];
-    double currentY = 0;
+    _currentY = 0.0;
 
     try {
       final doc = XmlDocument.parse(html);
@@ -231,7 +239,6 @@ class EpubLayoutParser implements LayoutParser {
         elements,
         imageFiles,
         basePath,
-        currentY,
       );
     } catch (_) {}
 
@@ -243,7 +250,6 @@ class EpubLayoutParser implements LayoutParser {
     List<DocumentElement> elements,
     Map<String, Uint8List> imageFiles,
     String basePath,
-    double y,
   ) {
     final tagName = element.name.local.toLowerCase();
 
@@ -264,25 +270,32 @@ class EpubLayoutParser implements LayoutParser {
         elements.add(
           DocumentElement.tableBlock(
             rows: rows,
-            y: y,
+            y: _currentY,
             label: DocItemLabel.table,
             selfRef: '#/table${elements.length}',
+            readingOrder: _readingOrder++,
           ),
         );
+        _currentY += 40.0;
       }
       return; // Leaf: don't recurse into table children
     }
 
-    // Images
+    // Images (supports <img> and SVG <image>)
     if (tagName == 'img' || tagName == 'image') {
       final src = element.getAttribute('src') ??
           element.getAttribute('xlink:href') ??
+          element.getAttribute('href') ??
           '';
       if (src.isNotEmpty) {
-        final imagePath = _resolvePath(basePath, src);
-        final imageBytes = imageFiles[imagePath] ??
-            imageFiles[src] ??
-            imageFiles[src.split('/').last];
+        final cleanSrc = Uri.decodeComponent(src.split('#').first);
+        final resolvedPath = _resolvePath(basePath, cleanSrc);
+        final fname = cleanSrc.split('/').last.toLowerCase();
+        final imageBytes = imageFiles[resolvedPath] ??
+            imageFiles[resolvedPath.toLowerCase()] ??
+            imageFiles[cleanSrc] ??
+            imageFiles[cleanSrc.toLowerCase()] ??
+            imageFiles[fname];
         if (imageBytes != null) {
           double imgWidth = 400.0;
           double imgHeight = 300.0;
@@ -314,16 +327,17 @@ class EpubLayoutParser implements LayoutParser {
             DocumentElement.imageBlock(
               imageBytes: imageBytes,
               x: 0,
-              y: y,
+              y: _currentY,
               width: imgWidth,
               height: imgHeight,
-              mimeType: _getMimeType(src.toLowerCase()),
-              altText: 'Image: ${imagePath.split('/').last}',
+              mimeType: _getMimeType(cleanSrc.toLowerCase()),
+              altText: 'Image: ${cleanSrc.split('/').last}',
               label: DocItemLabel.picture,
               selfRef: '#/images/${elements.whereType<ImageBlock>().length}',
               readingOrder: _readingOrder++,
             ),
           );
+          _currentY += imgHeight + 14.0;
         }
       }
       return; // Leaf: don't recurse
@@ -353,7 +367,7 @@ class EpubLayoutParser implements LayoutParser {
             DocumentElement.textBlock(
               text: text,
               x: 0,
-              y: y,
+              y: _currentY,
               width: 400,
               height: isHeading ? 30 : 20,
               fontSize: fontSize,
@@ -363,6 +377,7 @@ class EpubLayoutParser implements LayoutParser {
               readingOrder: _readingOrder++,
             ),
           );
+          _currentY += (isHeading ? 36.0 : 24.0);
         }
       }
       return; // Leaf: do not recurse into inline tags
@@ -389,7 +404,7 @@ class EpubLayoutParser implements LayoutParser {
               DocumentElement.textBlock(
                 text: rawText,
                 x: 0,
-                y: y,
+                y: _currentY,
                 width: 400,
                 height: 20,
                 fontSize: 12.0,
@@ -399,6 +414,7 @@ class EpubLayoutParser implements LayoutParser {
                 readingOrder: _readingOrder++,
               ),
             );
+            _currentY += 24.0;
           }
         }
         return; // Leaf
@@ -422,7 +438,7 @@ class EpubLayoutParser implements LayoutParser {
                 DocumentElement.textBlock(
                   text: rawText,
                   x: 0,
-                  y: y,
+                  y: _currentY,
                   width: 400,
                   height: 20,
                   fontSize: 12.0,
@@ -432,6 +448,7 @@ class EpubLayoutParser implements LayoutParser {
                   readingOrder: _readingOrder++,
                 ),
               );
+              _currentY += 24.0;
             }
           }
           return; // Extracted parent div as unified block; do not recurse into child p to prevent duplicate bio
@@ -440,7 +457,7 @@ class EpubLayoutParser implements LayoutParser {
 
       // Case C: Container div: recurse into children
       for (final child in element.childElements) {
-        _parseElement(child, elements, imageFiles, basePath, y);
+        _parseElement(child, elements, imageFiles, basePath);
       }
       return;
     }
@@ -452,17 +469,28 @@ class EpubLayoutParser implements LayoutParser {
         elements,
         imageFiles,
         basePath,
-        y,
       );
     }
   }
 
   String _resolvePath(String basePath, String relativePath) {
-    if (relativePath.startsWith('/')) return relativePath.substring(1);
+    final cleanRel = Uri.decodeComponent(relativePath.split('#').first);
+    if (cleanRel.startsWith('/')) return cleanRel.substring(1);
     final baseDir = basePath.contains('/')
         ? basePath.substring(0, basePath.lastIndexOf('/'))
         : '';
-    return baseDir.isNotEmpty ? '$baseDir/$relativePath' : relativePath;
+    final full = baseDir.isNotEmpty ? '$baseDir/$cleanRel' : cleanRel;
+    final parts = full.split('/');
+    final resolved = <String>[];
+    for (final p in parts) {
+      if (p == '.' || p.isEmpty) continue;
+      if (p == '..') {
+        if (resolved.isNotEmpty) resolved.removeLast();
+      } else {
+        resolved.add(p);
+      }
+    }
+    return resolved.join('/');
   }
 
   String _extractTitle(String filePath) {

@@ -116,6 +116,36 @@ String polishPersianTypography(String text) {
     '',
   );
 
+  // 15. Natural Persian dialogue attribution normalizer
+  // Transforms inverted dialogue like «یک تخم کیهانی.» پاسخ دادم. «اکنون وقت آن است...»
+  // into: — پاسخ دادم: «یک تخم کیهانی. اکنون وقت آن است...»
+  t = t.replaceAllMapped(
+    RegExp(
+      r'^(—\s*)?«([^»]+)»\s*(گفتم|گفتی|گفت|پرسیدم|پرسیدی|پرسید|پاسخ دادم|پاسخ داد|جواب دادم|جواب داد|اضافه کردم|زمزمه کردم|نالیدم)[\.\،\:]\s*«([^»]+)»',
+    ),
+    (m) => '— ${m.group(3)}: «${m.group(2)} ${m.group(4)}»',
+  );
+
+  // Transforms single trailing dialogue tags: «صبر کن، چه؟» پرسیدی. -> — پرسیدی: «صبر کن، چه؟»
+  t = t.replaceAllMapped(
+    RegExp(
+      r'^(—\s*)?«([^»]+)»\s*(گفتم|گفتی|گفت|پرسیدم|پرسیدی|پرسید|پاسخ دادم|پاسخ داد|جواب دادم|جواب داد|اضافه کردم|زمزمه کردم|نالیدم)[\.\،\:]?\s*$',
+    ),
+    (m) => '— ${m.group(3)}: «${m.group(2)}»',
+  );
+
+  // 16. Fix awkward literal translation calques in dialogues
+  t = t.replaceAll('کتک خوردی', 'با بهت و درماندگی');
+  t = t.replaceAll('تپاندی', 'با لکنت گفتی');
+  t = t.replaceAll('لکنت کردی', 'با لکنت گفتی');
+
+  // 17. Convert Western digits (0-9) to Persian digits (۰-۹) in Persian text
+  const westernDigits = '0123456789';
+  const persianDigits = '۰۱۲۳۴۵۶۷۸۹';
+  for (int i = 0; i < 10; i++) {
+    t = t.replaceAll(westernDigits[i], persianDigits[i]);
+  }
+
   return t.trim();
 }
 
@@ -131,6 +161,8 @@ const String kMasterLiteraryPersianPrompt = '''
 ۵. عدم رها کردن کلمات ترجمه‌نشده خارجی یا عربی نامأنوس: تمام واژگان و اصطلاحات خارجی (نظیر su t، renaissance، reencarnación و ...) باید به معادل‌های دقیق، زیبا و طبیعی فارسی ترجمه شوند و هیچ واژه خارجی یا عربی مهجور در متن رها نشود.
 ۶. عدم سانسور و عدم تلخیص: متن باید بند به بند و کلمه به کلمه با نهایت وفاداری به محتوا و بار معنایی ترجمه شود بدون کم کردن حتی یک جمله.
 ۷. رسم‌الخط و نیم‌فاصله‌ها: استفاده دقیق از نیم‌فاصله (ZWNBSP) در افعال استمراری (می‌/نمی‌)، جمع‌ها (ها)، صفت‌ها (تر/ترین) و پسوندهای فعلی.
+۸. قانون طلایی دیالوگ‌نویسی در داستان فارسی: در زبان انگلیسی و اسپانیایی، فعلِ گوینده (مانند said / asked / گفت / پرسید) معمولاً بعد از گیومه یا وسط دیالوگ می‌آید (مثلاً: «آیا من مردم؟» پرسیدی. یا «بله.» گفتم.). در ترجمه به فارسی، هرگز فعل گفتن را به شکل گرته‌برداری‌شده بعد از دیالوگ نگذارید! همیشه ساختار جمله را به فرم طبیعی و استاندارد داستان‌نویسی فارسی تبدیل کنید (مثلاً: با لکنت پرسیدی: «صبر کن، چی؟ یعنی مرا در زمان به عقب برمی‌گردانی؟» یا پاسخ دادم: «یک تخم کیهانی. و حالا وقت آن رسیده است که...»). افعال عجیب مانند «تپاندی» یا «کتک خوردی» به جای «با بهت و درماندگی پرسیدی / با لکنت گفتی» مطلقاً ممنوع است.
+۹. اسامی خاص و اعداد: اسامی خاص، اماکن و موسسات خارجی (مانند Sandia National Laboratories یا Mountain View) را حتما به خط فارسی بنویسید (مانند: آزمایشگاه ملی ساندیا، ماونتن ویو). اعداد و سال‌ها را به ارقام فارسی بنویسید (مانند ۱۹۷۲، ۲۰۰۹، ۲۰۱۵).
 ''';
 
 /// Detailed result of a batched translation operation
@@ -755,25 +787,34 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         'DS',
         'translateBatch — AI provider failed: $e. Checking auto-router retry before fallback.',
       );
-      // Auto-router retry for OpenRouter with fast non-reasoning model
-      if (provider.type == ProviderType.openrouter &&
-          provider.selectedModel != 'google/gemma-3-27b-it:free' &&
-          provider.selectedModel != 'deepseek/deepseek-chat-v3-0324:free') {
-        try {
-          dlog('DS', 'translateBatch — Retrying OpenRouter batch with fast non-reasoning model...');
-          final fallbackProv = provider.copyWith(selectedModel: 'google/gemma-3-27b-it:free');
-          return await translateBatch(
-            texts: texts,
-            sourceLanguage: sourceLanguage,
-            targetLanguage: targetLanguage,
-            profile: profile,
-            provider: fallbackProv,
-            customPrompt: customPrompt,
-            glossary: glossary,
-            cancelToken: cancelToken,
-          );
-        } catch (retryErr) {
-          dlog('DS', 'translateBatch — fast model retry also failed: $retryErr');
+      // Auto-router retry for OpenRouter with smart free model rotation pool
+      if (provider.type == ProviderType.openrouter) {
+        final pool = [
+          'deepseek/deepseek-chat-v3-0324:free',
+          'google/gemma-3-27b-it:free',
+          'qwen/qwen-2.5-72b-instruct:free',
+          'meta-llama/llama-3.3-70b-instruct:free',
+          'openrouter/free',
+        ];
+        for (final nextModel in pool) {
+          if (nextModel == provider.selectedModel) continue;
+          try {
+            dlog('DS', 'translateBatch — Rotating to free model $nextModel...');
+            await Future.delayed(const Duration(milliseconds: 1500));
+            final fallbackProv = provider.copyWith(selectedModel: nextModel);
+            return await translateBatch(
+              texts: texts,
+              sourceLanguage: sourceLanguage,
+              targetLanguage: targetLanguage,
+              profile: profile,
+              provider: fallbackProv,
+              customPrompt: customPrompt,
+              glossary: glossary,
+              cancelToken: cancelToken,
+            );
+          } catch (rotateErr) {
+            dlog('DS', 'translateBatch — Free model $nextModel failed: $rotateErr');
+          }
         }
       }
 

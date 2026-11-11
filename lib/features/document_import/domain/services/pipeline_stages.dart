@@ -149,8 +149,11 @@ class LayoutPostprocessStage extends PipelineStage {
   Future<PageLayout> process(PageLayout page, PipelineContext context) async {
     final elements = List<DocumentElement>.from(page.elements);
 
-    // Sort by vertical position first, then horizontal (reading order heuristic)
+    // Sort by existing reading order if assigned, then fallback to vertical position
     elements.sort((a, b) {
+      if (a.readingOrder != b.readingOrder) {
+        return a.readingOrder.compareTo(b.readingOrder);
+      }
       final yDiff = a.y - b.y;
       if (yDiff.abs() > 5) return yDiff > 0 ? 1 : -1; // Different lines
       return (a.x - b.x).toInt(); // Same line, sort by x

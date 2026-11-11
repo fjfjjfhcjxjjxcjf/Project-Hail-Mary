@@ -945,7 +945,7 @@ class _DocumentTranslationScreenState
         }
 
         if (translatableIndices.isNotEmpty) {
-          // Group consecutive blocks into batches of up to 14 blocks or ~2,200 characters
+          // Group consecutive blocks into batches of up to 24 blocks or ~3,500 characters
           final batches = <List<int>>[];
           var currentBatch = <int>[];
           int currentChars = 0;
@@ -954,7 +954,7 @@ class _DocumentTranslationScreenState
             final block = page.elements[idx] as TextBlock;
             final len = block.text.length;
             if (currentBatch.isNotEmpty &&
-                (currentBatch.length >= 14 || (currentChars + len > 2200))) {
+                (currentBatch.length >= 24 || (currentChars + len > 3500))) {
               batches.add(currentBatch);
               currentBatch = <int>[];
               currentChars = 0;
@@ -966,55 +966,84 @@ class _DocumentTranslationScreenState
             batches.add(currentBatch);
           }
 
-          // Parallel AI batch execution (concurrency 2 for high throughput & stability)
-          const int batchConcurrency = 2;
-          for (int bi = 0; bi < batches.length; bi += batchConcurrency) {
-            final batchGroup = <int>[];
-            for (int step = 0; step < batchConcurrency && (bi + step) < batches.length; step++) {
-              batchGroup.add(bi + step);
-            }
+          // Controlled sequential batch execution to avoid HTTP 429 rate limits & guarantee block order
+          for (int bi = 0; bi < batches.length; bi++) {
+            final batchIndices = batches[bi];
+            final batchTexts = batchIndices
+                .map((idx) => (page.elements[idx] as TextBlock).text)
+                .toList();
 
             _statusMessage =
                 'Translating page ${pi + 1}/${_originalLayout!.pages.length} (batch ${bi + 1}/${batches.length})...';
             _progress = (pi + (bi / batches.length)) / _originalLayout!.pages.length;
             if (mounted) setState(() {});
 
-            await Future.wait(batchGroup.map((currentBi) async {
-              final batchIndices = batches[currentBi];
-              final batchTexts = batchIndices
-                  .map((idx) => (page.elements[idx] as TextBlock).text)
-                  .toList();
+            try {
+              final batchRes = await dataSource.translateBatch(
+                texts: batchTexts,
+                sourceLanguage: _sourceLanguage,
+                targetLanguage: _targetLanguage,
+                profile: _selectedProfile,
+                provider: provider,
+                customPrompt: effectiveCustomPrompt,
+              );
+              final translatedBatch = batchRes.translations;
+              _aiTranslatedBlocks += batchRes.aiCount;
+              _fallbackBlocks += batchRes.fallbackCount;
+              if (batchRes.aiCount > 0 &&
+                  batchRes.modelUsed.isNotEmpty &&
+                  !batchRes.modelUsed.contains('Fallback') &&
+                  !batchRes.modelUsed.contains('Free')) {
+                _aiModelUsed = batchRes.modelUsed;
+              }
 
+              for (int k = 0; k < batchIndices.length; k++) {
+                final elemIdx = batchIndices[k];
+                final element = page.elements[elemIdx] as TextBlock;
+                final translatedText = (k < translatedBatch.length &&
+                        translatedBatch[k].trim().isNotEmpty)
+                    ? polishPersianTypography(translatedBatch[k])
+                    : element.text;
+
+                newElements[elemIdx] = DocumentElement.textBlock(
+                  text: translatedText,
+                  orig: element.text,
+                  x: element.x,
+                  y: element.y,
+                  width: element.width,
+                  height: element.height,
+                  fontSize: element.fontSize,
+                  fontWeight: element.fontWeight,
+                  fontStyle: element.fontStyle,
+                  fontFamily: element.fontFamily,
+                  color: element.color,
+                  language: _targetLanguage,
+                  contentLayer: element.contentLayer,
+                  selfRef: element.selfRef,
+                  readingOrder: element.readingOrder,
+                );
+              }
+            } catch (batchErr) {
+              // Guaranteed emergency fallback: translate with Google Free parallel
               try {
-                final batchRes = await dataSource.translateBatch(
+                final fallbackList = await dataSource.translateWithGoogleFreeParallel(
                   texts: batchTexts,
                   sourceLanguage: _sourceLanguage,
                   targetLanguage: _targetLanguage,
-                  profile: _selectedProfile,
-                  provider: provider,
-                  customPrompt: effectiveCustomPrompt,
+                  concurrency: 8,
                 );
-                final translatedBatch = batchRes.translations;
-                _aiTranslatedBlocks += batchRes.aiCount;
-                _fallbackBlocks += batchRes.fallbackCount;
-                if (batchRes.aiCount > 0 &&
-                    batchRes.modelUsed.isNotEmpty &&
-                    !batchRes.modelUsed.contains('Fallback') &&
-                    !batchRes.modelUsed.contains('Free')) {
-                  _aiModelUsed = batchRes.modelUsed;
-                }
-
+                _fallbackBlocks += fallbackList.length;
                 for (int k = 0; k < batchIndices.length; k++) {
                   final elemIdx = batchIndices[k];
                   final element = page.elements[elemIdx] as TextBlock;
-                  final translatedText = (k < translatedBatch.length &&
-                          translatedBatch[k].trim().isNotEmpty)
-                      ? polishPersianTypography(translatedBatch[k])
+                  final fallbackText = (k < fallbackList.length &&
+                          fallbackList[k].trim().isNotEmpty)
+                      ? polishPersianTypography(fallbackList[k])
                       : element.text;
 
                   newElements[elemIdx] = DocumentElement.textBlock(
-                    text: translatedText,
-                    orig: element.text,
+                    text: fallbackText,
+                    orig: element.orig ?? element.text,
                     x: element.x,
                     y: element.y,
                     width: element.width,
@@ -1024,58 +1053,26 @@ class _DocumentTranslationScreenState
                     fontStyle: element.fontStyle,
                     fontFamily: element.fontFamily,
                     color: element.color,
-                    language: _targetLanguage,
+                    language: fallbackText == element.text
+                        ? _sourceLanguage
+                        : _targetLanguage,
+                    label: fallbackText == element.text
+                        ? DocItemLabel.unknown
+                        : element.label,
                     contentLayer: element.contentLayer,
                     selfRef: element.selfRef,
                     readingOrder: element.readingOrder,
                   );
                 }
-              } catch (batchErr) {
-                // Guaranteed emergency fallback: translate with Google Free parallel
-                try {
-                  final fallbackList = await dataSource.translateWithGoogleFreeParallel(
-                    texts: batchTexts,
-                    sourceLanguage: _sourceLanguage,
-                    targetLanguage: _targetLanguage,
-                    concurrency: 8,
-                  );
-                  _fallbackBlocks += fallbackList.length;
-                  for (int k = 0; k < batchIndices.length; k++) {
-                    final elemIdx = batchIndices[k];
-                    final element = page.elements[elemIdx] as TextBlock;
-                    final fallbackText = (k < fallbackList.length &&
-                            fallbackList[k].trim().isNotEmpty)
-                        ? polishPersianTypography(fallbackList[k])
-                        : element.text;
-
-                    newElements[elemIdx] = DocumentElement.textBlock(
-                      text: fallbackText,
-                      orig: element.orig ?? element.text,
-                      x: element.x,
-                      y: element.y,
-                      width: element.width,
-                      height: element.height,
-                      fontSize: element.fontSize,
-                      fontWeight: element.fontWeight,
-                      fontStyle: element.fontStyle,
-                      fontFamily: element.fontFamily,
-                      color: element.color,
-                      language: fallbackText == element.text
-                          ? _sourceLanguage
-                          : _targetLanguage,
-                      label: fallbackText == element.text
-                          ? DocItemLabel.unknown
-                          : element.label,
-                      contentLayer: element.contentLayer,
-                      selfRef: element.selfRef,
-                      readingOrder: element.readingOrder,
-                    );
-                  }
-                } catch (_) {
-                  _translationErrors += batchIndices.length;
-                }
+              } catch (_) {
+                _translationErrors += batchIndices.length;
               }
-            }));
+            }
+
+            // Pacing delay between batches to respect free API rate limits
+            if (bi + 1 < batches.length) {
+              await Future.delayed(const Duration(milliseconds: 400));
+            }
           }
         }
 

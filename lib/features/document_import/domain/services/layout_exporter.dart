@@ -3,6 +3,7 @@ import 'dart:developer' as dev;
 import 'dart:io';
 import 'dart:ui';
 import 'dart:typed_data';
+import 'dart:math' as math;
 
 import 'package:archive/archive.dart';
 import 'package:path_provider/path_provider.dart';
@@ -30,6 +31,10 @@ class LayoutExporter {
   };
   static final RegExp _footnoteRegex = RegExp(
     r'\[FOOTNOTE:\s*(.*?)\s*-\s*(.*?)\]',
+  );
+  static final RegExp _authorBioRegex = RegExp(
+    r'(اندی\s*ویر|درباره\s*نویسنده|درباره‌ی\s*نویسنده|About\s*the\s*Author|sobre\s*el\s*autor|\b(19\d\d|۱۹\d\d)\b.*(?:متولد|مهندس|نویسنده|کالیفرنیا))',
+    caseSensitive: false,
   );
   // EPUB release/junk watermarks that should be silently dropped
   static final RegExp _junkReleaseRegex = RegExp(
@@ -484,13 +489,82 @@ class LayoutExporter {
         chapterOpeningRendered = false;
       }
 
-      // Merge consecutive text blocks into paragraphs (filter out headings rendered by _layoutChapterOpening)
+      // Elements to render (filter out headings rendered by _layoutChapterOpening)
       final elementsToRender = hasChapterHeading
           ? page.elements.where((e) => !cleanHeadings.contains(e)).toList()
           : page.elements;
-      final paraGroups = _mergeParagraphs(elementsToRender);
 
-      for (final group in paraGroups) {
+      // Group consecutive text blocks into paragraphs while preserving ImageBlock reading order
+      final itemsToRender = <_PdfContentItem>[];
+      var pendingTextBlocks = <DocumentElement>[];
+
+      void flushPendingText() {
+        if (pendingTextBlocks.isNotEmpty) {
+          final groups = _mergeParagraphs(pendingTextBlocks);
+          for (final g in groups) {
+            itemsToRender.add(_PdfTextItem(g));
+          }
+          pendingTextBlocks = <DocumentElement>[];
+        }
+      }
+
+      for (final el in elementsToRender) {
+        if (el is TextBlock) {
+          pendingTextBlocks.add(el);
+        } else if (el is ImageBlock && el.imageBytes.isNotEmpty) {
+          flushPendingText();
+          itemsToRender.add(_PdfImageItem(el));
+        }
+      }
+      flushPendingText();
+
+      bool authorBioRendered = false;
+
+      for (final item in itemsToRender) {
+        if (item is _PdfImageItem) {
+          try {
+            final img = PdfBitmap(item.block.imageBytes);
+            final naturalW = img.width.toDouble();
+            final naturalH = img.height.toDouble();
+
+            if (naturalW > 0 && naturalH > 0) {
+              final maxWidth = contentWidth;
+              final maxHeight = (pageHeight - topMargin - bottomMargin) * 0.65;
+
+              final maxScale = math.min(maxWidth / naturalW, maxHeight / naturalH);
+              final scale = (naturalW > maxWidth || naturalH > maxHeight)
+                  ? maxScale
+                  : math.min(maxScale, 1.0);
+
+              final drawW = naturalW * scale;
+              final drawH = naturalH * scale;
+
+              const double imgPadding = 14.0;
+
+              // Check if remaining space is sufficient; otherwise advance to new page
+              if ((pageHeight - bottomMargin) - yOffset < drawH + imgPadding * 2) {
+                currentPage = document.pages.add();
+                graphics = currentPage.graphics;
+                yOffset = topMargin;
+              }
+
+              // Horizontally centered between margins
+              final drawX = leftMargin + (contentWidth - drawW) / 2.0;
+
+              yOffset += imgPadding;
+              graphics.drawImage(
+                img,
+                Rect.fromLTWH(drawX, yOffset, drawW, drawH),
+              );
+              yOffset += drawH + imgPadding;
+            }
+          } catch (e) {
+            dev.log('Failed to render ImageBlock in PDF export: $e');
+          }
+          continue;
+        }
+
+        final group = (item as _PdfTextItem).group;
         final rawText = group.text;
 
         // Strip footnote markers from main text
@@ -511,6 +585,51 @@ class LayoutExporter {
             _junkReleaseRegex.hasMatch(displayText) ||
             _punctuationOnlyRegex.hasMatch(displayText)) {
           continue;
+        }
+
+        // Section divider & Author Biography detection
+        final isAuthorBio = !authorBioRendered && _authorBioRegex.hasMatch(displayText);
+        if (isAuthorBio) {
+          authorBioRendered = true;
+
+          // Check if we need breathing room or a new page
+          if (yOffset > topMargin + 20.0) {
+            yOffset += 16.0;
+            if ((pageHeight - bottomMargin) - yOffset < 75.0) {
+              currentPage = document.pages.add();
+              graphics = currentPage.graphics;
+              yOffset = topMargin;
+            } else {
+              // Centered ornamental divider
+              graphics.drawString(
+                '✦   ✦   ✦',
+                bodyFontRegular,
+                brush: PdfBrushes.darkGray,
+                bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, 22),
+                format: PdfStringFormat(alignment: PdfTextAlignment.center),
+              );
+              yOffset += 26.0;
+            }
+          }
+
+          // Render bold subheading: "درباره نویسنده" (if not already the beginning of the text)
+          final hasSubheadInText = displayText.startsWith('درباره نویسنده') ||
+              displayText.startsWith('درباره‌ی نویسنده') ||
+              displayText.toLowerCase().startsWith('about the author');
+          if (!hasSubheadInText) {
+            final bioHeaderFont = effectiveRtl ? headingFont : latinHeadingFont;
+            graphics.drawString(
+              effectiveRtl ? 'درباره نویسنده' : 'About the Author',
+              bioHeaderFont,
+              brush: PdfBrushes.black,
+              bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, 26),
+              format: PdfStringFormat(
+                alignment: effectiveRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
+                textDirection: effectiveRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+              ),
+            );
+            yOffset += 28.0;
+          }
         }
 
         // Parse the style key
@@ -618,32 +737,6 @@ class LayoutExporter {
             format: footnoteFormat,
           );
           yOffset += 18.0;
-        }
-      }
-
-      // Render image blocks
-      for (final element in page.elements) {
-        if (element is ImageBlock && element.imageBytes.isNotEmpty) {
-          final img = PdfBitmap(element.imageBytes);
-          final imgWidth = img.width.toDouble();
-          final imgHeight = img.height.toDouble();
-
-          if (yOffset + imgHeight > pageHeight - bottomMargin) {
-            currentPage = document.pages.add();
-            graphics = currentPage.graphics;
-            yOffset = topMargin;
-          }
-
-          graphics.drawImage(
-            img,
-            Rect.fromLTWH(
-              isRtl ? (pageWidth - rightMargin - imgWidth) : leftMargin,
-              yOffset,
-              imgWidth > contentWidth ? contentWidth : imgWidth,
-              imgHeight,
-            ),
-          );
-          yOffset += imgHeight + 8;
         }
       }
     }
@@ -1074,6 +1167,9 @@ class LayoutExporter {
         }
         lastText = text;
         buffer.writeln('  <p>${_xmlEscape(text)}</p>');
+      } else if (element is ImageBlock && element.imageBytes.isNotEmpty) {
+        final b64 = base64Encode(element.imageBytes);
+        buffer.writeln('  <div style="text-align:center; margin:1em 0;"><img src="data:image/jpeg;base64,$b64" style="max-width:100%; height:auto;" /></div>');
       }
     }
     buffer.writeln('</body>');
@@ -1197,4 +1293,16 @@ class _ParaGroup {
   final String key;
   final String text;
   const _ParaGroup(this.key, this.text);
+}
+
+abstract class _PdfContentItem {}
+
+class _PdfTextItem extends _PdfContentItem {
+  final _ParaGroup group;
+  _PdfTextItem(this.group);
+}
+
+class _PdfImageItem extends _PdfContentItem {
+  final ImageBlock block;
+  _PdfImageItem(this.block);
 }
