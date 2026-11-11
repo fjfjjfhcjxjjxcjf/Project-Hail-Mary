@@ -145,13 +145,13 @@ jobs:
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
             ### Changes
-            - Fixed provider model test mismatch (live UI model passed to testConnection)
-            - Added custom model ID TextField and Base URL to all providers
-            - Added live free models fetcher for OpenRouter
-            - Fixed white-on-white connection test dialog contrast with dark theme
-            - Added IndexedStack navigation and keep-alive to preserve document translation across tabs
-            - Added Custom Prompt support in document translation synced with settings
-            - Clean PDF layout export with margin protection and junk watermark filtering
+            - Save button saves PDF directly to public Android Downloads folder (/storage/emulated/0/Download/) with automatic deduplication & SAF fallback
+            - Fixed EPUB parser duplication: strict reading order via spine, visited file tracking, leaf block extraction (no duplicate container divs/sections), and duplicate translation/story suppression
+            - Fast parallel AI batching (chunks of 12-14 blocks, concurrency 2) with fast non-reasoning fallback and rapid parallel Google Free completion (<35s for books)
+            - Bulletproof [[0]], [[1]] markers, <think> token stripping, and removal of stray marker artifacts
+            - Fixed rogue digit 1 in dialogues by fixing replaceAll regex backreferences to replaceAllMapped
+            - Automatic active AI provider selection in document translation UI with live model chip display
+            - PDF typography polish: neat running headers, punctuation-only line suppression, and watermark cleanup
             
             ### Files
             - APK: app-release.apk (Android application package)

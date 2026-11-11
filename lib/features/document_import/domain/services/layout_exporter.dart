@@ -33,7 +33,7 @@ class LayoutExporter {
   );
   // EPUB release/junk watermarks that should be silently dropped
   static final RegExp _junkReleaseRegex = RegExp(
-    r'(ePub\s*r\d|Titivillus|تیتیویلوس|z-library|1lib\.sk|calibre|ترجمه\s*گابریل\s*گویو|گابریل\s*گویو)',
+    r'(ePub\s*r\d|Titivillus|تیتیویلوس|z-library|1lib\.sk|calibre|ترجمه\s*گابریل\s*گویو|گابریل\s*گویو|Ezequiel\s*Aranda|کیل\s*آراندا|از\s*کیل\s*آراندا)',
     caseSensitive: false,
   );
   // Sentence-ending punctuation (including Arabic/Persian)
@@ -50,6 +50,9 @@ class LayoutExporter {
   static final RegExp _explicitChapterRegex = RegExp(
     r'^(فصل|بخش|قسمت|گفتار|باب|مبحث|دفتر|chapter|part|section|act|book)\b',
     caseSensitive: false,
+  );
+  static final RegExp _punctuationOnlyRegex = RegExp(
+    r'^[\s\|\-—_«»\.\*#~،؛:!?؟]+$',
   );
 
   /// Checks if text contains RTL characters (Arabic, Persian, Hebrew, etc.)
@@ -155,6 +158,7 @@ class LayoutExporter {
 
     for (final element in elements) {
       if (element is! TextBlock || element.text.trim().isEmpty) continue;
+      if (_punctuationOnlyRegex.hasMatch(element.text.trim())) continue;
 
       // Skip near-duplicate consecutive text blocks (e.g. Andy Weir bio extracted twice)
       if (_isNearDuplicate(element.text, lastTextBlockText)) {
@@ -488,15 +492,19 @@ class LayoutExporter {
           displayText = displayText.replaceRange(match.start, match.end, '');
         }
         displayText = displayText
-            .replaceAll(_markdownBoldRegex, r'$1')
-            .replaceAll(_markdownItalicRegex, r'$1')
+            .replaceAllMapped(_markdownBoldRegex, (m) => m[1] ?? '')
+            .replaceAllMapped(_markdownItalicRegex, (m) => m[1] ?? '')
             .replaceAll('\r', '')
             .trim();
 
         // Apply publication-grade Persian typography polish
         displayText = polishPersianTypography(displayText);
 
-        if (displayText.isEmpty || _junkReleaseRegex.hasMatch(displayText)) continue;
+        if (displayText.isEmpty ||
+            _junkReleaseRegex.hasMatch(displayText) ||
+            _punctuationOnlyRegex.hasMatch(displayText)) {
+          continue;
+        }
 
         // Parse the style key
         final parts = group.key.split('_');
@@ -655,19 +663,23 @@ class LayoutExporter {
         }
       }
     }
-    // Build a clean, minimal header — strip year numbers and English duplicates
+    // Build a clean, minimal header
     String headerDisplayText;
+    final cleanTitle = bookTitle.replaceAll(RegExp(r'\b\d{4}\b'), '').trim();
     if (persianChapterTitle != null && isRtl) {
-      // Clean book title: strip year numbers from title too
-      String cleanTitle = bookTitle.replaceAll(RegExp(r'\b\d{4}\b'), '').trim();
-      if (cleanTitle.isNotEmpty) {
-        headerDisplayText = '$persianChapterTitle  |  $cleanTitle';
+      if (cleanTitle.isNotEmpty && cleanTitle.toLowerCase() != persianChapterTitle.toLowerCase()) {
+        headerDisplayText = '$cleanTitle — $persianChapterTitle';
       } else {
         headerDisplayText = persianChapterTitle;
       }
     } else {
-      headerDisplayText = bookTitle;
+      headerDisplayText = cleanTitle.isNotEmpty ? cleanTitle : 'Translation';
     }
+    // Clean up any stray pipes or duplicate dashes in header
+    headerDisplayText = headerDisplayText
+        .replaceAll(RegExp(r'\s*\|\s*'), ' — ')
+        .replaceAll(RegExp(r'—+'), '—')
+        .trim();
 
     for (int i = 0; i < totalPages; i++) {
       final page = document.pages[i];
@@ -939,8 +951,8 @@ class LayoutExporter {
               var text = trimmed;
               final isBold = _markdownBoldRegex.hasMatch(text);
               final isItalic = _markdownItalicRegex.hasMatch(text);
-              text = text.replaceAll(_markdownBoldRegex, r'$1');
-              text = text.replaceAll(_markdownItalicRegex, r'$1');
+              text = text.replaceAllMapped(_markdownBoldRegex, (m) => m[1] ?? '');
+              text = text.replaceAllMapped(_markdownItalicRegex, (m) => m[1] ?? '');
 
               buffer.writeln('    <w:p>');
               buffer.writeln('      <w:r>');

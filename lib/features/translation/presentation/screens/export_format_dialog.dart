@@ -153,6 +153,15 @@ Future<String?> showExportFormatDialog({
       Navigator.pop(context);
     }
 
+    // Try copying to public Download directory if accessible
+    try {
+      final downloadDir = Directory('/storage/emulated/0/Download');
+      if (await downloadDir.exists()) {
+        final publicFile = File('/storage/emulated/0/Download/${baseName}_fa.$ext');
+        await File(filePath).copy(publicFile.path);
+      }
+    } catch (_) {}
+
     // Show success with action buttons
     if (context.mounted) {
       await _showExportSuccess(context, documentName, filePath, ext);

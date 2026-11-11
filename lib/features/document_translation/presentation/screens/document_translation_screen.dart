@@ -513,6 +513,29 @@ class _DocumentTranslationScreenState
     );
   }
 
+  AiProvider _resolveDefaultProvider(List<AiProvider> providers) {
+    if (providers.isEmpty) {
+      return AiProvider(
+        id: 'google-free',
+        name: 'Google Translate Free',
+        type: ProviderType.googleFree,
+        baseUrl: '',
+        isFreeTier: true,
+      );
+    }
+    // Automatically select the configured active AI provider (OpenRouter, Gemini, etc.)
+    final configured = providers
+        .where((p) => p.type != ProviderType.googleFree && p.isActive)
+        .toList();
+    if (configured.isNotEmpty) {
+      return configured.firstWhere(
+        (p) => p.apiKey.isNotEmpty,
+        orElse: () => configured.first,
+      );
+    }
+    return providers.first;
+  }
+
   Widget _buildProviderSelector() {
     final providers = ref.watch(activeProvidersProvider);
     if (providers.isEmpty) {
@@ -534,8 +557,11 @@ class _DocumentTranslationScreenState
     }
 
     final activeProvider = _selectedProviderId != null
-        ? providers.firstWhere((p) => p.id == _selectedProviderId, orElse: () => providers.first)
-        : providers.firstWhere((p) => !p.isFreeTier && p.apiKey.isNotEmpty, orElse: () => providers.first);
+        ? providers.firstWhere(
+            (p) => p.id == _selectedProviderId,
+            orElse: () => _resolveDefaultProvider(providers),
+          )
+        : _resolveDefaultProvider(providers);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -556,7 +582,12 @@ class _DocumentTranslationScreenState
                     size: 14,
                     color: AppTheme.accent,
                   ),
-                  label: Text(p.name, style: const TextStyle(fontSize: 11)),
+                  label: Text(
+                    p.type != ProviderType.googleFree && p.selectedModel.isNotEmpty
+                        ? '${p.name} • ${p.selectedModel}'
+                        : p.name,
+                    style: const TextStyle(fontSize: 11),
+                  ),
                   selected: (p.id == activeProvider.id),
                   onSelected: (_) =>
                       setState(() => _selectedProviderId = p.id),
@@ -761,36 +792,12 @@ class _DocumentTranslationScreenState
     // Get settings for custom prompt and global system prompt
     final settings = ref.read(settingsProvider);
     final providers = ref.read(activeProvidersProvider);
-    AiProvider provider;
-
-    if (_selectedProviderId != null) {
-      provider = providers.firstWhere(
-        (p) => p.id == _selectedProviderId,
-        orElse: () => providers.isNotEmpty
-            ? providers.first
-            : AiProvider(
-                id: 'google-free',
-                name: 'Google Translate Free',
-                type: ProviderType.googleFree,
-                baseUrl: '',
-                isFreeTier: true,
-              ),
-      );
-    } else {
-      // Default to user configured active provider if available
-      provider = providers.firstWhere(
-        (p) => !p.isFreeTier && p.apiKey.isNotEmpty,
-        orElse: () => providers.isNotEmpty
-            ? providers.first
-            : AiProvider(
-                id: 'google-free',
-                name: 'Google Translate Free',
-                type: ProviderType.googleFree,
-                baseUrl: '',
-                isFreeTier: true,
-              ),
-      );
-    }
+    final provider = _selectedProviderId != null
+        ? providers.firstWhere(
+            (p) => p.id == _selectedProviderId,
+            orElse: () => _resolveDefaultProvider(providers),
+          )
+        : _resolveDefaultProvider(providers);
 
     final String textCustom = _customPromptController.text.trim();
     final String globalCustom = settings.globalSystemPrompt.trim();
@@ -837,7 +844,7 @@ class _DocumentTranslationScreenState
         }
 
         if (translatableIndices.isNotEmpty) {
-          // Group consecutive blocks into batches of up to 10 blocks or ~1,800 characters
+          // Group consecutive blocks into batches of up to 14 blocks or ~2,200 characters
           final batches = <List<int>>[];
           var currentBatch = <int>[];
           int currentChars = 0;
@@ -846,7 +853,7 @@ class _DocumentTranslationScreenState
             final block = page.elements[idx] as TextBlock;
             final len = block.text.length;
             if (currentBatch.isNotEmpty &&
-                (currentBatch.length >= 10 || (currentChars + len > 1800))) {
+                (currentBatch.length >= 14 || (currentChars + len > 2200))) {
               batches.add(currentBatch);
               currentBatch = <int>[];
               currentChars = 0;
@@ -858,80 +865,52 @@ class _DocumentTranslationScreenState
             batches.add(currentBatch);
           }
 
-          for (int bi = 0; bi < batches.length; bi++) {
-            final batchIndices = batches[bi];
-            final batchTexts = batchIndices
-                .map((idx) => (page.elements[idx] as TextBlock).text)
-                .toList();
+          // Parallel AI batch execution (concurrency 2 for high throughput & stability)
+          const int batchConcurrency = 2;
+          for (int bi = 0; bi < batches.length; bi += batchConcurrency) {
+            final batchGroup = <int>[];
+            for (int step = 0; step < batchConcurrency && (bi + step) < batches.length; step++) {
+              batchGroup.add(bi + step);
+            }
 
             _statusMessage =
                 'Translating page ${pi + 1}/${_originalLayout!.pages.length} (batch ${bi + 1}/${batches.length})...';
             _progress = (pi + (bi / batches.length)) / _originalLayout!.pages.length;
             if (mounted) setState(() {});
 
-            try {
-              final batchRes = await dataSource.translateBatch(
-                texts: batchTexts,
-                sourceLanguage: _sourceLanguage,
-                targetLanguage: _targetLanguage,
-                profile: _selectedProfile,
-                provider: provider,
-                customPrompt: effectiveCustomPrompt,
-              );
-              final translatedBatch = batchRes.translations;
-              _aiTranslatedBlocks += batchRes.aiCount;
-              _fallbackBlocks += batchRes.fallbackCount;
-              if (batchRes.modelUsed.isNotEmpty) {
-                _aiModelUsed = batchRes.modelUsed;
-              }
+            await Future.wait(batchGroup.map((currentBi) async {
+              final batchIndices = batches[currentBi];
+              final batchTexts = batchIndices
+                  .map((idx) => (page.elements[idx] as TextBlock).text)
+                  .toList();
 
-              for (int k = 0; k < batchIndices.length; k++) {
-                final elemIdx = batchIndices[k];
-                final element = page.elements[elemIdx] as TextBlock;
-                final translatedText = (k < translatedBatch.length &&
-                        translatedBatch[k].trim().isNotEmpty)
-                    ? polishPersianTypography(translatedBatch[k])
-                    : element.text;
-
-                newElements[elemIdx] = DocumentElement.textBlock(
-                  text: translatedText,
-                  orig: element.text,
-                  x: element.x,
-                  y: element.y,
-                  width: element.width,
-                  height: element.height,
-                  fontSize: element.fontSize,
-                  fontWeight: element.fontWeight,
-                  fontStyle: element.fontStyle,
-                  fontFamily: element.fontFamily,
-                  color: element.color,
-                  language: _targetLanguage,
-                  contentLayer: element.contentLayer,
-                  selfRef: element.selfRef,
-                  readingOrder: element.readingOrder,
-                );
-              }
-            } catch (batchErr) {
-              // Guaranteed emergency fallback: translate with Google Free parallel
               try {
-                final fallbackList = await dataSource.translateWithGoogleFreeParallel(
+                final batchRes = await dataSource.translateBatch(
                   texts: batchTexts,
                   sourceLanguage: _sourceLanguage,
                   targetLanguage: _targetLanguage,
-                  concurrency: 8,
+                  profile: _selectedProfile,
+                  provider: provider,
+                  customPrompt: effectiveCustomPrompt,
                 );
-                _fallbackBlocks += fallbackList.length;
+                final translatedBatch = batchRes.translations;
+                _aiTranslatedBlocks += batchRes.aiCount;
+                _fallbackBlocks += batchRes.fallbackCount;
+                if (batchRes.modelUsed.isNotEmpty) {
+                  _aiModelUsed = batchRes.modelUsed;
+                }
+
                 for (int k = 0; k < batchIndices.length; k++) {
                   final elemIdx = batchIndices[k];
                   final element = page.elements[elemIdx] as TextBlock;
-                  final fallbackText = (k < fallbackList.length &&
-                          fallbackList[k].trim().isNotEmpty)
-                      ? polishPersianTypography(fallbackList[k])
+                  final translatedText = (k < translatedBatch.length &&
+                          translatedBatch[k].trim().isNotEmpty)
+                      ? polishPersianTypography(translatedBatch[k])
                       : element.text;
 
                   newElements[elemIdx] = DocumentElement.textBlock(
-                    text: fallbackText,
-                    orig: element.orig ?? element.text,
+                    text: translatedText,
+                    orig: element.text,
                     x: element.x,
                     y: element.y,
                     width: element.width,
@@ -941,21 +920,58 @@ class _DocumentTranslationScreenState
                     fontStyle: element.fontStyle,
                     fontFamily: element.fontFamily,
                     color: element.color,
-                    language: fallbackText == element.text
-                        ? _sourceLanguage
-                        : _targetLanguage,
-                    label: fallbackText == element.text
-                        ? DocItemLabel.unknown
-                        : element.label,
+                    language: _targetLanguage,
                     contentLayer: element.contentLayer,
                     selfRef: element.selfRef,
                     readingOrder: element.readingOrder,
                   );
                 }
-              } catch (_) {
-                _translationErrors += batchIndices.length;
+              } catch (batchErr) {
+                // Guaranteed emergency fallback: translate with Google Free parallel
+                try {
+                  final fallbackList = await dataSource.translateWithGoogleFreeParallel(
+                    texts: batchTexts,
+                    sourceLanguage: _sourceLanguage,
+                    targetLanguage: _targetLanguage,
+                    concurrency: 8,
+                  );
+                  _fallbackBlocks += fallbackList.length;
+                  for (int k = 0; k < batchIndices.length; k++) {
+                    final elemIdx = batchIndices[k];
+                    final element = page.elements[elemIdx] as TextBlock;
+                    final fallbackText = (k < fallbackList.length &&
+                            fallbackList[k].trim().isNotEmpty)
+                        ? polishPersianTypography(fallbackList[k])
+                        : element.text;
+
+                    newElements[elemIdx] = DocumentElement.textBlock(
+                      text: fallbackText,
+                      orig: element.orig ?? element.text,
+                      x: element.x,
+                      y: element.y,
+                      width: element.width,
+                      height: element.height,
+                      fontSize: element.fontSize,
+                      fontWeight: element.fontWeight,
+                      fontStyle: element.fontStyle,
+                      fontFamily: element.fontFamily,
+                      color: element.color,
+                      language: fallbackText == element.text
+                          ? _sourceLanguage
+                          : _targetLanguage,
+                      label: fallbackText == element.text
+                          ? DocItemLabel.unknown
+                          : element.label,
+                      contentLayer: element.contentLayer,
+                      selfRef: element.selfRef,
+                      readingOrder: element.readingOrder,
+                    );
+                  }
+                } catch (_) {
+                  _translationErrors += batchIndices.length;
+                }
               }
-            }
+            }));
           }
         }
 
@@ -1136,45 +1152,46 @@ class _DocumentTranslationScreenState
     );
   }
 
-  /// Exports content to a file in the temporary directory.
-  /// For PDF, uses LayoutExporter.exportToPdf which writes bytes to temp dir.
-  /// For HTML/MD/JSON/TXT, writes the content string directly to a temp file.
-  /// Returns the file path on success.
-  Future<String> _exportFile(String fmt, String dir, String name) async {
-    final fileName = '${name}_translated.${fmt}';
-    final dir_ = await getTemporaryDirectory();
-    final filePath = '${dir_.path}/${fileName}';
-    final file = File(filePath);
+  String _cleanBookName(String name) {
+    var clean = name.replaceAll(RegExp(r'\.(pdf|epub|docx?|txt|cbz|cbr)$', caseSensitive: false), '').trim();
+    clean = clean.replaceAll(RegExp(r'\s*\(.*\)\s*'), ' ').trim();
+    clean = clean.replaceAll(RegExp(r'[^\w\s\u0600-\u06FF\-]'), '_').replaceAll(RegExp(r'\s+'), '_');
+    clean = clean.replaceAll(RegExp(r'(_fa|_translated)+$', caseSensitive: false), '');
+    if (clean.isEmpty) clean = 'document';
+    return clean;
+  }
 
+  /// Exports content to a byte buffer in memory
+  Future<Uint8List> _generateExportBytes(String fmt, String dir) async {
     switch (fmt) {
       case 'pdf':
-        // exportToPdf writes bytes to temp dir and returns file path
-        final path = await LayoutExporter.exportToPdf(
+        return await LayoutExporter.exportPdfBytes(
           layout: _translatedLayout!,
-          fileName: fileName,
           direction: dir,
-          share: false, // We share manually after closing the dialog
         );
-        return path;
+      case 'docx':
+        return await LayoutExporter.exportDocxBytes(
+          layout: _translatedLayout!,
+          direction: dir,
+        );
+      case 'epub':
+        return await LayoutExporter.exportEpubBytes(
+          layout: _translatedLayout!,
+        );
       case 'html':
-        // LayoutExporter.toHtml returns a raw content string, not a file path
         final content = LayoutExporter.toHtml(_translatedLayout!);
-        await file.writeAsString(content, flush: true);
-        return file.path;
+        return Uint8List.fromList(utf8.encode(content));
       case 'md':
-        // LayoutExporter.toMarkdown returns a raw content string, not a file path
         final content = LayoutExporter.toMarkdown(_translatedLayout!);
-        await file.writeAsString(content, flush: true);
-        return file.path;
+        return Uint8List.fromList(utf8.encode(content));
       case 'txt':
         final text = _translatedLayout!.pages
-              .expand((p) => p.elements)
-              .whereType<TextBlock>()
-              .map((e) => e.text)
-              .join('\n\n');
-        final finalText = dir == 'rtl' ? '\u200F${text}' : text;
-        await file.writeAsString(finalText, flush: true);
-        return file.path;
+            .expand((p) => p.elements)
+            .whereType<TextBlock>()
+            .map((e) => e.text)
+            .join('\n\n');
+        final finalText = dir == 'rtl' ? '\u200F$text' : text;
+        return Uint8List.fromList(utf8.encode(finalText));
       case 'json':
         final data = <String, dynamic>{
           'title': _translatedLayout!.title,
@@ -1191,28 +1208,58 @@ class _DocumentTranslationScreenState
               .toList(),
         };
         final content = jsonEncode(data);
-        await file.writeAsString(content, flush: true);
-        return file.path;
-      case 'docx':
-        final docxBytes = await LayoutExporter.exportDocxBytes(
-          layout: _translatedLayout!,
-          direction: dir,
-        );
-        await file.writeAsBytes(docxBytes, flush: true);
-        return file.path;
-      case 'epub':
-        final epubBytes = await LayoutExporter.exportEpubBytes(
-          layout: _translatedLayout!,
-        );
-        await file.writeAsBytes(epubBytes, flush: true);
-        return file.path;
+        return Uint8List.fromList(utf8.encode(content));
       default:
-        throw Exception('Unsupported format: ${fmt}');
+        throw Exception('Unsupported format: $fmt');
     }
   }
 
-  /// Executes the export: sets _exporting, generates the file via _exportFile,
-  /// shares the file after closing the dialog, shows success/error, then resets _exporting.
+  /// Saves bytes directly to the public Android Downloads directory with deduplication,
+  /// or falls back to FilePicker SAF file save dialog.
+  Future<String> _saveToPublicDirectory(Uint8List bytes, String cleanName, String fmt) async {
+    final candidateBase = '${cleanName}_fa';
+    final downloadDir = Directory('/storage/emulated/0/Download');
+
+    // Attempt 1: Direct write to public Downloads directory with auto-deduplication
+    try {
+      if (await downloadDir.exists()) {
+        var targetPath = '/storage/emulated/0/Download/$candidateBase.$fmt';
+        int counter = 1;
+        while (await File(targetPath).exists()) {
+          targetPath = '/storage/emulated/0/Download/${candidateBase}_$counter.$fmt';
+          counter++;
+        }
+        final file = File(targetPath);
+        await file.writeAsBytes(bytes, flush: true);
+        return targetPath;
+      }
+    } catch (_) {
+      // Scoped storage permission restriction — fallback to SAF file picker
+    }
+
+    // Attempt 2: Storage Access Framework file picker dialog
+    try {
+      final pickedPath = await FilePicker.platform.saveFile(
+        dialogTitle: 'Save Translated ${fmt.toUpperCase()}',
+        fileName: '$candidateBase.$fmt',
+        bytes: bytes,
+        type: FileType.custom,
+        allowedExtensions: [fmt],
+      );
+      if (pickedPath != null && pickedPath.isNotEmpty) {
+        return pickedPath;
+      }
+    } catch (_) {}
+
+    // Attempt 3: App documents directory fallback
+    final docsDir = await getApplicationDocumentsDirectory();
+    final fallbackPath = '${docsDir.path}/$candidateBase.$fmt';
+    await File(fallbackPath).writeAsBytes(bytes, flush: true);
+    return fallbackPath;
+  }
+
+  /// Executes the export: sets _exporting, generates bytes,
+  /// saves to public Downloads or opens Share sheet, shows success/error, then resets _exporting.
   Future<void> _doExport(
     String fmt,
     String dir,
@@ -1221,28 +1268,47 @@ class _DocumentTranslationScreenState
   ) async {
     setState(() => _exporting = true);
     try {
-      final filePath = await _exportFile(fmt, dir, name);
+      final bytes = await _generateExportBytes(fmt, dir);
+      final cleanName = _cleanBookName(name);
 
-      // Share opens the sheet exactly once for all formats (after dialog closed)
       if (share) {
-        await Share.shareXFiles([XFile(filePath)]);
-      }
+        final tempDir = await getTemporaryDirectory();
+        final tempFilePath = '${tempDir.path}/${cleanName}_fa.$fmt';
+        await File(tempFilePath).writeAsBytes(bytes, flush: true);
+        await Share.shareXFiles([XFile(tempFilePath)], subject: cleanName);
 
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Exported to: ${filePath}'),
-          action: SnackBarAction(
-            label: 'OK',
-            onPressed: () => {},
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Exported: $tempFilePath'),
+            action: SnackBarAction(label: 'OK', onPressed: () {}),
           ),
-        ),
-      );
+        );
+      } else {
+        final savedPath = await _saveToPublicDirectory(bytes, cleanName, fmt);
+
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '✅ فایل با موفقیت در پوشه Download ذخیره شد:\n$savedPath',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            backgroundColor: const Color(0xFF2E7D32),
+            duration: const Duration(seconds: 6),
+            action: SnackBarAction(
+              label: 'OK',
+              textColor: Colors.white,
+              onPressed: () {},
+            ),
+          ),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Export error: ${e}'),
+          content: Text('Export error: $e'),
           backgroundColor: Colors.red,
         ),
       );

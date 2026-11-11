@@ -159,9 +159,13 @@ class EpubParser extends DocumentParser {
       final pages = <DocumentPage>[];
       final allImages = <DocumentImage>[];
       final allText = StringBuffer();
+      final visitedSpineFiles = <String>{};
 
       for (int i = 0; i < opfData.spineHrefs.length; i++) {
         final href = opfData.spineHrefs[i];
+        final cleanHref = Uri.decodeComponent(href.split('#').first).toLowerCase();
+        if (visitedSpineFiles.contains(cleanHref)) continue;
+        visitedSpineFiles.add(cleanHref);
         final fullPath = opfDir + href;
 
         final contentFile = archive.files
