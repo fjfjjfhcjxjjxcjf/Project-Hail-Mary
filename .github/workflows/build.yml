@@ -132,7 +132,7 @@ jobs:
       - name: Get version from pubspec
         id: version
         run: |
-          VERSION=$(grep '^version: ' pubspec.yaml | head -1 | awk '{print $2}' | tr -d '[:space:]')
+          VERSION=$(grep '^version: ' pubspec.yaml | head -1 | awk '{print $2}' | tr -d '[:space:]' | cut -d'+' -f1)
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           
       - name: Create Release
@@ -144,14 +144,11 @@ jobs:
           body: |
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
-            ### Changes
-            - Save button saves PDF directly to public Android Downloads folder (/storage/emulated/0/Download/) with automatic deduplication & SAF fallback
-            - Fixed EPUB parser duplication: strict reading order via spine, visited file tracking, leaf block extraction (no duplicate container divs/sections), and duplicate translation/story suppression
-            - Fast parallel AI batching (chunks of 12-14 blocks, concurrency 2) with fast non-reasoning fallback and rapid parallel Google Free completion (<35s for books)
-            - Bulletproof [[0]], [[1]] markers, <think> token stripping, and removal of stray marker artifacts
-            - Fixed rogue digit 1 in dialogues by fixing replaceAll regex backreferences to replaceAllMapped
-            - Automatic active AI provider selection in document translation UI with live model chip display
-            - PDF typography polish: neat running headers, punctuation-only line suppression, and watermark cleanup
+            ### Fixes & Enhancements in v1.0.20
+            - **Restored Full EPUB Story Paragraph Extraction:** Reverted accidental chapter suppression; all story pages and leaf paragraph blocks (both `<p>` and leaf `<div>` elements) are fully extracted in reading order.
+            - **Bound Active AI Provider & Model in Document Translation:** Live active engine banner (`موتور فعال: <Provider> (<Model>)`) clearly displayed at top of screen; active providers with configured API keys automatically take precedence; fallback names never contaminate AI model display.
+            - **Calibre & Titivillus Junk Watermark Stripping:** Suppressed digital release metadata (`ePub r1.0`, `Titivillus`, `07.09.2021`, `Digital editor`, `Cover design`, `Traducción de...`) and untranslated Spanish title parentheticals like `(«ال uevoه»)` or `(El huevo)`.
+            - **Persian Typography Polish:** Enhanced publication-grade formatting, non-breaking half-spaces (ZWNJ), and clean dialogue dashes.
             
             ### Files
             - APK: app-release.apk (Android application package)

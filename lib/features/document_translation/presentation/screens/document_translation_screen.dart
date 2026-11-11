@@ -154,11 +154,26 @@ class _DocumentTranslationScreenState
   }
 
   Widget _buildTranslateTab() {
+    final providers = ref.watch(activeProvidersProvider);
+    final activeProvider = _selectedProviderId != null
+        ? providers.firstWhere(
+            (p) => p.id == _selectedProviderId,
+            orElse: () => _resolveDefaultProvider(providers),
+          )
+        : _resolveDefaultProvider(providers);
+
+    if (_selectedProviderId == null && providers.isNotEmpty) {
+      _selectedProviderId = activeProvider.id;
+    }
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Active Engine Chip/Banner
+          _buildActiveEngineBanner(activeProvider),
+
           // Language bar
           _LanguageBar(
             sourceLanguage: _sourceLanguage,
@@ -513,9 +528,90 @@ class _DocumentTranslationScreenState
     );
   }
 
+  Widget _buildActiveEngineBanner(AiProvider activeProvider) {
+    final isAi = activeProvider.type != ProviderType.googleFree;
+    final modelText = activeProvider.selectedModel.isNotEmpty
+        ? ' (${activeProvider.selectedModel})'
+        : '';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: isAi
+            ? AppTheme.accent.withOpacity(0.12)
+            : AppTheme.woodLight.withOpacity(0.6),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: isAi ? AppTheme.accent : AppTheme.woodLight,
+          width: 1.2,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isAi ? Icons.auto_awesome : Icons.translate,
+            color: isAi ? AppTheme.accent : AppTheme.brass,
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      'موتور فعال: ',
+                      style: AppTheme.titleStyle(size: 13, color: AppTheme.brass),
+                    ),
+                    Expanded(
+                      child: Text(
+                        '${activeProvider.name}$modelText',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                if (!isAi) ...[
+                  const SizedBox(height: 2),
+                  const Text(
+                    'موتور هوش مصنوعی تنظیم نشده؛ از ترجمه گوگل استفاده می‌شود.',
+                    style: TextStyle(fontSize: 10, color: Colors.orangeAccent),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (isAi && activeProvider.apiKey.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: Colors.green.withOpacity(0.2),
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: Colors.greenAccent, width: 0.8),
+              ),
+              child: const Text(
+                'API KEY ✅',
+                style: TextStyle(
+                  fontSize: 10,
+                  color: Colors.greenAccent,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   AiProvider _resolveDefaultProvider(List<AiProvider> providers) {
     if (providers.isEmpty) {
-      return AiProvider(
+      return const AiProvider(
         id: 'google-free',
         name: 'Google Translate Free',
         type: ProviderType.googleFree,
@@ -523,15 +619,18 @@ class _DocumentTranslationScreenState
         isFreeTier: true,
       );
     }
-    // Automatically select the configured active AI provider (OpenRouter, Gemini, etc.)
+    // Automatically select the configured active AI provider with non-empty apiKey
+    final configuredWithKey = providers
+        .where((p) => p.type != ProviderType.googleFree && p.isActive && p.apiKey.isNotEmpty)
+        .toList();
+    if (configuredWithKey.isNotEmpty) {
+      return configuredWithKey.first;
+    }
     final configured = providers
         .where((p) => p.type != ProviderType.googleFree && p.isActive)
         .toList();
     if (configured.isNotEmpty) {
-      return configured.firstWhere(
-        (p) => p.apiKey.isNotEmpty,
-        orElse: () => configured.first,
-      );
+      return configured.first;
     }
     return providers.first;
   }
@@ -817,7 +916,9 @@ class _DocumentTranslationScreenState
     _translationErrors = 0;
     _aiTranslatedBlocks = 0;
     _fallbackBlocks = 0;
-    _aiModelUsed = '';
+    _aiModelUsed = provider.selectedModel.isNotEmpty
+        ? provider.selectedModel
+        : provider.name;
 
     _translating = true;
     _progress = 0;
@@ -896,7 +997,10 @@ class _DocumentTranslationScreenState
                 final translatedBatch = batchRes.translations;
                 _aiTranslatedBlocks += batchRes.aiCount;
                 _fallbackBlocks += batchRes.fallbackCount;
-                if (batchRes.modelUsed.isNotEmpty) {
+                if (batchRes.aiCount > 0 &&
+                    batchRes.modelUsed.isNotEmpty &&
+                    !batchRes.modelUsed.contains('Fallback') &&
+                    !batchRes.modelUsed.contains('Free')) {
                   _aiModelUsed = batchRes.modelUsed;
                 }
 

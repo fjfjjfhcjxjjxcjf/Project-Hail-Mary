@@ -33,7 +33,14 @@ class LayoutExporter {
   );
   // EPUB release/junk watermarks that should be silently dropped
   static final RegExp _junkReleaseRegex = RegExp(
-    r'(ePub\s*r\d|Titivillus|تیتیویلوس|z-library|1lib\.sk|calibre|ترجمه\s*گابریل\s*گویو|گابریل\s*گویو|Ezequiel\s*Aranda|کیل\s*آراندا|از\s*کیل\s*آراندا)',
+    r'(ePub\s*(base)?\s*r\d+(\.\d+)?|Titivillus|تیتیویلوس|z-library|1lib\.sk|calibre|'
+    r'Editor\s*digital|Digital\s*editor|ویرایشگر\s*دیجیتال|'
+    r'Diseño\s*de\s*cubierta|Cover\s*design|طراحی\s*جلد|'
+    r'Traducci[oó]n\s*de|ترجمه\s*از\s*کیل\s*آراندا|ترجمه\s*گابریل\s*گویو|گابریل\s*گویو|Ezequiel\s*Aranda|کیل\s*آراندا|از\s*کیل\s*آراندا|'
+    r'^\s*\d{1,2}[\./-]\d{1,2}[\./-]\d{2,4}\s*$|'
+    r'^\s*[\d\./-]+\s*(تیتیویلوس|Titivillus)\s*|'
+    r'(تیتیویلوس|Titivillus)\s*[\d\./-]+|'
+    r'پایه\s*r\d+(\.\d+)?)',
     caseSensitive: false,
   );
   // Sentence-ending punctuation (including Arabic/Persian)
@@ -1133,15 +1140,18 @@ class LayoutExporter {
   /// Extracts text from a DocumentLayout as Markdown.
   static String toMarkdown(DocumentLayout layout) {
     final buffer = StringBuffer();
-    if (layout.title.isNotEmpty) {
+    if (layout.title.isNotEmpty && !_junkReleaseRegex.hasMatch(layout.title)) {
       buffer.writeln('# ${layout.title}');
       buffer.writeln();
     }
     for (final page in layout.pages) {
       for (final element in page.elements) {
         if (element is TextBlock && element.text.isNotEmpty) {
-          buffer.writeln(element.text);
-          buffer.writeln();
+          final t = element.text.trim();
+          if (!_junkReleaseRegex.hasMatch(t) && !_punctuationOnlyRegex.hasMatch(t)) {
+            buffer.writeln(element.text);
+            buffer.writeln();
+          }
         }
       }
     }
@@ -1155,13 +1165,16 @@ class LayoutExporter {
     buffer.writeln(
       '<html><head><meta charset="UTF-8"><title>${layout.title}</title></head><body>',
     );
-    if (layout.title.isNotEmpty) {
+    if (layout.title.isNotEmpty && !_junkReleaseRegex.hasMatch(layout.title)) {
       buffer.writeln('<h1>${layout.title}</h1>');
     }
     for (final page in layout.pages) {
       for (final element in page.elements) {
         if (element is TextBlock && element.text.isNotEmpty) {
-          buffer.writeln('<p>${element.text}</p>');
+          final t = element.text.trim();
+          if (!_junkReleaseRegex.hasMatch(t) && !_punctuationOnlyRegex.hasMatch(t)) {
+            buffer.writeln('<p>${element.text}</p>');
+          }
         }
       }
     }

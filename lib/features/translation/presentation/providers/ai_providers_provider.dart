@@ -400,12 +400,12 @@ final providersProvider =
     });
 
 /// Only providers that have an API key set and are active.
-/// Google Free is ALWAYS included as the built-in default.
+/// Active user-configured AI providers come first, followed by Google Free as the fallback.
 final activeProvidersProvider = Provider<List<AiProvider>>((ref) {
   final registry = ref.watch(providersProvider);
   final userProviders = registry.providers
       .where((p) => p.isActive && p.apiKey.isNotEmpty)
       .toList();
-  // Always include Google Free as the first (default) provider
-  return [kGoogleFreeProvider, ...userProviders];
+  // Configured AI engines take precedence; Google Free is available as fallback
+  return [...userProviders, kGoogleFreeProvider];
 });

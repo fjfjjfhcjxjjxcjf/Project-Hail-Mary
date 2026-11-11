@@ -104,6 +104,18 @@ String polishPersianTypography(String text) {
     (m) => '${m.group(1)}—${m.group(2)}',
   );
 
+  // 13. Strip residual Spanish title parentheticals like («El huevo») or («ال uevoه»)
+  t = t.replaceAll(
+    RegExp(r'\s*\(\s*«?\s*(?:el\s*huevo|ال\s*uevo\s*ه)\s*»?\s*\)', caseSensitive: false),
+    '',
+  );
+
+  // 14. Strip digital junk release remnants (ePub r1.0, Titivillus, etc.)
+  t = t.replaceAll(
+    RegExp(r'\b(ePub\s*(base)?\s*r\d+(\.\d+)?|Titivillus|تیتیویلوس|07\.09\.2021)\b', caseSensitive: false),
+    '',
+  );
+
   return t.trim();
 }
 
@@ -622,7 +634,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
           translations: fb.map(polishPersianTypography).toList(),
           aiCount: 0,
           fallbackCount: fb.length,
-          modelUsed: 'Google Translate (Refusal Fallback)',
+          modelUsed: '',
         );
       }
 
@@ -779,7 +791,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         translations: fbList.map(polishPersianTypography).toList(),
         aiCount: 0,
         fallbackCount: fbList.length,
-        modelUsed: 'Google Translate (Fallback)',
+        modelUsed: '',
       );
     }
   }

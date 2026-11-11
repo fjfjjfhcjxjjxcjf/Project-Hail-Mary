@@ -15,6 +15,19 @@ class EpubLayoutParser implements LayoutParser {
 
   static final _punctuationOnlyRegex = RegExp(r'^[\s\|\-—_«»\.\*#~،؛:!?؟]+$');
 
+  // Digital release / junk watermarks (Titivillus, ePub version, dates, Calibre)
+  static final RegExp _digitalJunkRegex = RegExp(
+    r'(ePub\s*(base)?\s*r\d+(\.\d+)?|Titivillus|تیتیویلوس|z-library|1lib\.sk|calibre|'
+    r'Editor\s*digital|Digital\s*editor|ویرایشگر\s*دیجیتال|'
+    r'Diseño\s*de\s*cubierta|Cover\s*design|طراحی\s*جلد|'
+    r'Traducci[oó]n\s*de|ترجمه\s*از\s*کیل\s*آراندا|ترجمه\s*گابریل\s*گویو|گابریل\s*گویو|Ezequiel\s*Aranda|کیل\s*آراندا|از\s*کیل\s*آراندا|'
+    r'^\s*\d{1,2}[\./-]\d{1,2}[\./-]\d{2,4}\s*$|'
+    r'^\s*[\d\./-]+\s*(تیتیویلوس|Titivillus)\s*$|'
+    r'^\s*(تیتیویلوس|Titivillus)\s*[\d\./-]+\s*$|'
+    r'پایه\s*r\d+(\.\d+)?)',
+    caseSensitive: false,
+  );
+
   static const _blockTags = {
     'p',
     'h1',
@@ -38,74 +51,20 @@ class EpubLayoutParser implements LayoutParser {
     'main',
   };
 
-  static const _containerTags = {
-    'div',
-    'section',
-    'article',
-    'blockquote',
-    'body',
-    'header',
-    'footer',
-    'aside',
-    'main',
-    'ul',
-    'ol',
-  };
-
-  /// Calculates text similarity between two strings using character bigrams (Dice coefficient).
-  /// Returns a value between 0.0 (completely distinct) and 1.0 (identical).
-  static double _textSimilarity(String a, String b) {
-    if (a == b) return 1.0;
-    final na = a
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '')
+  static String _cleanAndDecodeText(String raw) {
+    return raw
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&mdash;', '—')
+        .replaceAll('&ndash;', '–')
+        .replaceAll('&laquo;', '«')
+        .replaceAll('&raquo;', '»')
+        .replaceAll('&ldquo;', '“')
+        .replaceAll('&rdquo;', '”')
+        .replaceAll('&hellip;', '…')
+        .replaceAll('&iexcl;', '¡')
+        .replaceAll('&iquest;', '¿')
+        .replaceAll(RegExp(r'<[^>]+>'), '')
         .trim();
-    final nb = b
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '')
-        .trim();
-    if (na == nb) return 1.0;
-    if (na.isEmpty || nb.isEmpty) return 0.0;
-    final minLen = na.length < nb.length ? na.length : nb.length;
-    final maxLen = na.length > nb.length ? na.length : nb.length;
-    if (maxLen > 0 && (na.contains(nb) || nb.contains(na))) {
-      return minLen / maxLen;
-    }
-
-    final bigramsA = <String, int>{};
-    for (int i = 0; i < na.length - 1; i++) {
-      final bg = na.substring(i, i + 2);
-      bigramsA[bg] = (bigramsA[bg] ?? 0) + 1;
-    }
-    int matches = 0;
-    for (int i = 0; i < nb.length - 1; i++) {
-      final bg = nb.substring(i, i + 2);
-      final count = bigramsA[bg] ?? 0;
-      if (count > 0) {
-        matches++;
-        bigramsA[bg] = count - 1;
-      }
-    }
-    final totalBigrams = (na.length - 1) + (nb.length - 1);
-    if (totalBigrams <= 0) return 0.0;
-    return (2.0 * matches) / totalBigrams;
-  }
-
-  /// Checks if [text] is a near-duplicate of [previous] (>= 90% overlap).
-  static bool _isNearDuplicate(String text, String? previous) {
-    if (previous == null || previous.isEmpty) return false;
-    return _textSimilarity(text, previous) >= 0.90;
-  }
-
-  /// Cleans chapter titles to detect duplicate/alternate translations of the same story.
-  static String _cleanChapterTitle(String title) {
-    return title
-        .replaceAll(RegExp(r'traducci[oó]n\s+de\s+.*', caseSensitive: false), '')
-        .replaceAll(RegExp(r'translation\s+by\s+.*', caseSensitive: false), '')
-        .replaceAll(RegExp(r'[^\w\s\u0600-\u06FF]'), '')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim()
-        .toLowerCase();
   }
 
   @override
@@ -211,8 +170,6 @@ class EpubLayoutParser implements LayoutParser {
 
     final pages = <PageLayout>[];
     int pageNum = 1;
-    final seenChapterTitles = <String>{};
-    final seenSubstantialBlocks = <String>[];
 
     for (final contentFile in spineFiles) {
       try {
@@ -232,29 +189,10 @@ class EpubLayoutParser implements LayoutParser {
 
         final html = utf8.decode(fileEntry.content as List<int>, allowMalformed: true);
 
-        // Pre-check for duplicate chapter title or alternate translation
-        try {
-          final doc = XmlDocument.parse(html);
-          final h1 = doc.findAllElements('h1').firstOrNull?.getAttribute('title') ??
-              doc.findAllElements('h1').firstOrNull?.innerText ??
-              doc.findAllElements('title').firstOrNull?.innerText;
-          if (h1 != null && h1.trim().isNotEmpty) {
-            final cleanTitle = _cleanChapterTitle(h1);
-            if (cleanTitle.isNotEmpty && html.length > 500) {
-              if (seenChapterTitles.contains(cleanTitle)) {
-                // Skip duplicate story / alternate translation chapter
-                continue;
-              }
-              seenChapterTitles.add(cleanTitle);
-            }
-          }
-        } catch (_) {}
-
         final elements = _parseXhtml(
           html,
           imageFiles,
           fullArchivePath,
-          seenSubstantialBlocks,
         );
 
         if (elements.isNotEmpty) {
@@ -282,7 +220,6 @@ class EpubLayoutParser implements LayoutParser {
     String html,
     Map<String, Uint8List> imageFiles,
     String basePath,
-    List<String> seenSubstantialBlocks,
   ) {
     final elements = <DocumentElement>[];
     double currentY = 0;
@@ -295,7 +232,6 @@ class EpubLayoutParser implements LayoutParser {
         imageFiles,
         basePath,
         currentY,
-        seenSubstantialBlocks,
       );
     } catch (_) {}
 
@@ -308,7 +244,6 @@ class EpubLayoutParser implements LayoutParser {
     Map<String, Uint8List> imageFiles,
     String basePath,
     double y,
-    List<String> seenSubstantialBlocks,
   ) {
     final tagName = element.name.local.toLowerCase();
 
@@ -321,7 +256,7 @@ class EpubLayoutParser implements LayoutParser {
           ...tr.findAllElements('td'),
           ...tr.findAllElements('th'),
         ]) {
-          cells.add(td.innerText.trim());
+          cells.add(_cleanAndDecodeText(td.innerText));
         }
         if (cells.isNotEmpty) rows.add(cells);
       }
@@ -394,60 +329,19 @@ class EpubLayoutParser implements LayoutParser {
       return; // Leaf: don't recurse
     }
 
-    // Check if element is a container element that has block children
-    final isContainer = _containerTags.contains(tagName);
-    final hasBlockChildren = element.childElements.any(
-      (c) => _blockTags.contains(c.name.local.toLowerCase()),
-    );
-
-    if (isContainer && hasBlockChildren) {
-      // Container element with child blocks (e.g. <div> with <p> or other <div>s)
-      // DO NOT extract text from this container! Recurse into children only.
-      for (final child in element.childElements) {
-        _parseElement(
-          child,
-          elements,
-          imageFiles,
-          basePath,
-          y,
-          seenSubstantialBlocks,
-        );
-      }
-      return;
-    }
-
-    // Leaf block elements (p, h1-h6, li, or a leaf div with no block children)
     final isHeading = tagName.startsWith('h') && tagName.length == 2;
-    final isLeafBlock = tagName == 'p' ||
-        isHeading ||
-        tagName == 'li' ||
-        tagName == 'blockquote' ||
-        (tagName == 'div' && !hasBlockChildren);
+    final isP = tagName == 'p' || tagName == 'li' || tagName == 'blockquote';
 
-    if (isLeafBlock) {
-      final text = element.innerText.trim();
-      if (text.isNotEmpty && !_punctuationOnlyRegex.hasMatch(text)) {
-        // Deduplicate consecutive text blocks (similarity > 0.90)
+    // Headings and Standard Paragraphs
+    if (isHeading || isP) {
+      final text = _cleanAndDecodeText(element.innerText);
+      if (text.isNotEmpty &&
+          !_punctuationOnlyRegex.hasMatch(text) &&
+          !_digitalJunkRegex.hasMatch(text)) {
+        // Skip only 100% identical consecutive text blocks
         final textElements = elements.whereType<TextBlock>().toList();
-        final lastText = textElements.isNotEmpty ? textElements.last.text : null;
-        final isConsecutiveDup = lastText != null && _isNearDuplicate(text, lastText);
-
-        // Deduplicate substantial repeated blocks across document (similarity > 0.95)
-        bool isRepeatedSubstantial = false;
-        if (!isConsecutiveDup && text.length > 40) {
-          for (final prev in seenSubstantialBlocks) {
-            if (_textSimilarity(text, prev) >= 0.95) {
-              isRepeatedSubstantial = true;
-              break;
-            }
-          }
-        }
-
-        if (!isConsecutiveDup && !isRepeatedSubstantial) {
-          if (text.length > 40) {
-            seenSubstantialBlocks.add(text);
-          }
-
+        final lastText = textElements.isNotEmpty ? textElements.last.text.trim() : null;
+        if (lastText != text) {
           final fontSize = isHeading
               ? (24.0 - (int.tryParse(tagName.substring(1)) ?? 1) * 2)
               : 12.0;
@@ -471,10 +365,87 @@ class EpubLayoutParser implements LayoutParser {
           );
         }
       }
-      return; // Leaf: do not recurse into inline child elements
+      return; // Leaf: do not recurse into inline tags
     }
 
-    // Default: recurse into children for other tags (body, etc.)
+    // Divs: Distinguish containers vs leaf story paragraphs vs mixed containers (Author bio)
+    if (tagName == 'div') {
+      final childTags = element.childElements.map((c) => c.name.local.toLowerCase()).toList();
+      final hasP = childTags.any((ct) => ct == 'p' || ct == 'li' || ct == 'blockquote');
+      final hasDiv = childTags.any((ct) => ct == 'div');
+      final hasH = childTags.any((ct) => ct.startsWith('h') && ct.length == 2);
+
+      final rawText = _cleanAndDecodeText(element.innerText);
+
+      // Case A: Leaf div (e.g. story paragraphs formatted as <div>)
+      if (!hasP && !hasDiv && !hasH) {
+        if (rawText.isNotEmpty &&
+            !_punctuationOnlyRegex.hasMatch(rawText) &&
+            !_digitalJunkRegex.hasMatch(rawText)) {
+          final textElements = elements.whereType<TextBlock>().toList();
+          final lastText = textElements.isNotEmpty ? textElements.last.text.trim() : null;
+          if (lastText != rawText) {
+            elements.add(
+              DocumentElement.textBlock(
+                text: rawText,
+                x: 0,
+                y: y,
+                width: 400,
+                height: 20,
+                fontSize: 12.0,
+                fontWeight: 'normal',
+                label: DocItemLabel.text,
+                selfRef: '#/texts/${elements.length}',
+                readingOrder: _readingOrder++,
+              ),
+            );
+          }
+        }
+        return; // Leaf
+      }
+
+      // Case B: Div with only p children but significant anonymous/unwrapped text (e.g. Author bio)
+      if (hasP && !hasDiv && !hasH) {
+        int childPTextLen = 0;
+        for (final c in element.childElements) {
+          if (c.name.local.toLowerCase() == 'p') {
+            childPTextLen += _cleanAndDecodeText(c.innerText).length;
+          }
+        }
+        if (rawText.length > childPTextLen + 30) {
+          if (!_punctuationOnlyRegex.hasMatch(rawText) &&
+              !_digitalJunkRegex.hasMatch(rawText)) {
+            final textElements = elements.whereType<TextBlock>().toList();
+            final lastText = textElements.isNotEmpty ? textElements.last.text.trim() : null;
+            if (lastText != rawText) {
+              elements.add(
+                DocumentElement.textBlock(
+                  text: rawText,
+                  x: 0,
+                  y: y,
+                  width: 400,
+                  height: 20,
+                  fontSize: 12.0,
+                  fontWeight: 'normal',
+                  label: DocItemLabel.text,
+                  selfRef: '#/texts/${elements.length}',
+                  readingOrder: _readingOrder++,
+                ),
+              );
+            }
+          }
+          return; // Extracted parent div as unified block; do not recurse into child p to prevent duplicate bio
+        }
+      }
+
+      // Case C: Container div: recurse into children
+      for (final child in element.childElements) {
+        _parseElement(child, elements, imageFiles, basePath, y);
+      }
+      return;
+    }
+
+    // Default: recurse into children for other tags (body, section, article, etc.)
     for (final child in element.childElements) {
       _parseElement(
         child,
@@ -482,7 +453,6 @@ class EpubLayoutParser implements LayoutParser {
         imageFiles,
         basePath,
         y,
-        seenSubstantialBlocks,
       );
     }
   }
