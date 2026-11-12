@@ -1027,7 +1027,7 @@ class _DocumentTranslationScreenState
                   );
                 }
               } catch (e) {
-                dlog('DocTranslation', 'Manga Vision OCR error: $e');
+                debugPrint('DocTranslation Manga Vision OCR error: $e');
               }
             }
           }
