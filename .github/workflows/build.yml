@@ -144,13 +144,12 @@ jobs:
           body: |
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
-            ### Fixes & Enhancements in v1.0.21
-            - **Natural Persian Dialogue Syntax (Golden Dialogue Rule):** Fixed inverted dialogue attribution syntax; reporting verbs precede quotes (`— پاسخ دادم: «یک تخم کیهانی.»`); added prompt rule & regex post-processor; cleaned awkward literal calques (`با بهت و درماندگی`, `با لکنت گفتی`).
-            - **Strict Monotonic Block Ordering & Smart Batching:** Preserved immutable sequential reading order across layout parsing, pipeline sorting, and batch translation; enlarged batches to 24 blocks (~3,500 chars) with controlled pacing; completely eliminated scrambled sentences.
-            - **Smart Free-Model Rotation Pool:** Prevented OpenRouter HTTP 429 rate limit fallbacks by rotating across top literary free models (`deepseek-chat-v3`, `gemma-3-27b-it`, `qwen-2.5-72b-instruct`, `llama-3.3-70b-instruct`) before ever touching Google Translate.
-            - **Back-Matter Separation & Ornamental Section Divider:** Rendered centered ornamental section divider (`✦   ✦   ✦`) with 24pt vertical breathing space when back-matter starts, and added bold subheading **`درباره نویسنده`** above author biographies.
-            - **Persian Digits in Body Text:** Automatically converted Western digits (`0-9`) in Persian paragraphs to Persian digits (`۰-۹`).
-            - **Illustrated Books & Image Preservation:** Extracted embedded images in EPUB (including relative POSIX paths `../Images/cover.jpg`) and PDF into `ImageBlock`s; exported in proper reading order in PDF with proportional aspect-ratio scaling, horizontal centering, 14pt vertical padding, and page-overflow protection.
+            ### Fixes & Enhancements in v1.0.22
+            - **Positional Image Extraction & Dedicated Image Page Export:** Full multi-key image resolution in EPUB and PDF with SVG `<image>` support; filtered out publisher watermarks (`fuente.png`, `EPL_logo.png`, `ex_libris.png`); dedicated image pages (Cover, full-page illustrations) are preserved on their own pages with proportional aspect-ratio scaling.
+            - **Manga & Visual Comic Translation Engine:** Added `cbz`, `cbr`, `zip`, and image file support; introduced **"🎌 حالت مانگا و کمیک (Manga / Vision OCR Mode)"** with Vision AI models (`gemma-3-27b-it`, `gemini-2.0-flash`) to extract and translate speech balloons in reading order.
+            - **DOM Paragraph Reading Order Fix:** Extracted elements in single-pass document order, anchoring images and ensuring the story opening paragraph never jumps to the middle of the chapter.
+            - **Duplicate Chapter Spine Filter:** Automatically detected and deduplicated redundant alternate translations (e.g. `1.xhtml` vs `2.xhtml` in EPUB) sharing the same title/chapter metadata, cutting translation time in half and preventing story repetition.
+            - **Section Headers & Spanish Dialogue Dashes Normalizer:** Automatically prepended bold Persian section headers (**`درباره کتاب`**, **`درباره نویسنده`**); converted Spanish mid-sentence interruption dashes into natural Persian literary dialogue (`گفتم: «...»`); cleaned awkward calques (`با لکنت گفتی`, `با بهت و درماندگی`).
             
             ### Files
             - APK: app-release.apk (Android application package)

@@ -459,16 +459,33 @@ class LayoutExporter {
           .where((b) => !_junkReleaseRegex.hasMatch(b.text))
           .toList();
 
+      // Detect dedicated image pages & manga panels
+      final imageBlocks = page.elements
+          .whereType<ImageBlock>()
+          .where((e) => e.imageBytes.isNotEmpty)
+          .toList();
+      final textBlocks = page.elements
+          .whereType<TextBlock>()
+          .where((e) =>
+              e.text.trim().isNotEmpty && !_junkReleaseRegex.hasMatch(e.text))
+          .toList();
+      final isImageOnlyPage = imageBlocks.isNotEmpty && textBlocks.isEmpty;
+      final isMangaPage = layout.sourceFormat == 'cbz' ||
+          layout.sourceFormat == 'image' ||
+          (imageBlocks.isNotEmpty && textBlocks.length <= 4);
+
       // Determine if this page should start a chapter opening
       final hasChapterHeading = cleanHeadings.isNotEmpty && !chapterOpeningRendered;
 
+      // Start fresh page if dedicated image, chapter heading, or far down the page
+      if (pageIdx > 0 &&
+          (isImageOnlyPage || hasChapterHeading || yOffset > topMargin + 60.0)) {
+        currentPage = document.pages.add();
+        graphics = currentPage.graphics;
+        yOffset = topMargin;
+      }
+
       if (hasChapterHeading) {
-        // Only start a fresh page if we are already partially down the page
-        if (yOffset > topMargin + 60.0) {
-          currentPage = document.pages.add();
-          graphics = currentPage.graphics;
-          yOffset = topMargin;
-        }
         chapterOpeningRendered = true;
 
         // Layout chapter opening: subtitle/author → main title → accent line
@@ -529,17 +546,21 @@ class LayoutExporter {
 
             if (naturalW > 0 && naturalH > 0) {
               final maxWidth = contentWidth;
-              final maxHeight = (pageHeight - topMargin - bottomMargin) * 0.65;
+              final maxHeight = isImageOnlyPage
+                  ? (pageHeight - topMargin - bottomMargin) * 0.82
+                  : (isMangaPage
+                      ? (pageHeight - topMargin - bottomMargin) * 0.68
+                      : (pageHeight - topMargin - bottomMargin) * 0.65);
 
               final maxScale = math.min(maxWidth / naturalW, maxHeight / naturalH);
               final scale = (naturalW > maxWidth || naturalH > maxHeight)
                   ? maxScale
-                  : math.min(maxScale, 1.0);
+                  : (isImageOnlyPage ? maxScale : math.min(maxScale, 1.0));
 
               final drawW = naturalW * scale;
               final drawH = naturalH * scale;
 
-              const double imgPadding = 14.0;
+              const double imgPadding = 12.0;
 
               // Check if remaining space is sufficient; otherwise advance to new page
               if ((pageHeight - bottomMargin) - yOffset < drawH + imgPadding * 2) {
@@ -738,6 +759,13 @@ class LayoutExporter {
           );
           yOffset += 18.0;
         }
+      }
+
+      // If this was an image-only page (e.g. Cover), advance to fresh page for text
+      if (isImageOnlyPage && pageIdx + 1 < layout.pages.length) {
+        currentPage = document.pages.add();
+        graphics = currentPage.graphics;
+        yOffset = topMargin;
       }
     }
 

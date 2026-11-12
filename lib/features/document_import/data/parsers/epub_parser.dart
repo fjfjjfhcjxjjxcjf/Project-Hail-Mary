@@ -191,7 +191,7 @@ class EpubParser extends DocumentParser {
         // Extract text and images from XHTML
         final parsed = _parseXhtmlContent(contentBytes, fullPath);
 
-        if (parsed.text.isNotEmpty) {
+        if (parsed.text.isNotEmpty || parsed.images.isNotEmpty) {
           pages.add(
             DocumentPage(
               pageNumber: i + 1,

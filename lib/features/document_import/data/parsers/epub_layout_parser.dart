@@ -8,7 +8,7 @@ import 'package:xml/xml.dart';
 import '../../domain/entities/document_element.dart';
 import '../../domain/entities/layout_parser.dart';
 
-/// EPUB parser that extracts content with tags + images.
+/// EPUB parser that extracts content with tags + images in exact reading order.
 /// Sets label, readingOrder per element for Docling-compatible architecture.
 class EpubLayoutParser implements LayoutParser {
   int _readingOrder = 0;
@@ -28,29 +28,6 @@ class EpubLayoutParser implements LayoutParser {
     r'پایه\s*r\d+(\.\d+)?)',
     caseSensitive: false,
   );
-
-  static const _blockTags = {
-    'p',
-    'h1',
-    'h2',
-    'h3',
-    'h4',
-    'h5',
-    'h6',
-    'div',
-    'section',
-    'blockquote',
-    'li',
-    'table',
-    'tr',
-    'td',
-    'th',
-    'header',
-    'footer',
-    'article',
-    'aside',
-    'main',
-  };
 
   static String _cleanAndDecodeText(String raw) {
     return raw
@@ -167,17 +144,24 @@ class EpubLayoutParser implements LayoutParser {
             lower.endsWith('.gif') ||
             lower.endsWith('.webp') ||
             lower.endsWith('.svg')) {
-          final bytes = Uint8List.fromList(f.content as List<int>);
-          imageFiles[name] = bytes;
-          imageFiles[lower] = bytes;
-          imageFiles[name.split('/').last] = bytes;
-          imageFiles[name.split('/').last.toLowerCase()] = bytes;
+          final imgBytes = Uint8List.fromList(f.content as List<int>);
+          imageFiles[name] = imgBytes;
+          imageFiles[lower] = imgBytes;
+          imageFiles[name.split('/').last] = imgBytes;
+          imageFiles[name.split('/').last.toLowerCase()] = imgBytes;
+          if (name.startsWith(opfDir) && opfDir.isNotEmpty) {
+            final rel = name.substring(opfDir.length);
+            imageFiles[rel] = imgBytes;
+            imageFiles[rel.toLowerCase()] = imgBytes;
+          }
         }
       }
     }
 
     final pages = <PageLayout>[];
     int pageNum = 1;
+    String? prevTitle;
+    int prevBlockCount = 0;
 
     for (final contentFile in spineFiles) {
       try {
@@ -197,6 +181,18 @@ class EpubLayoutParser implements LayoutParser {
 
         final html = utf8.decode(fileEntry.content as List<int>, allowMalformed: true);
 
+        // Deduplicate duplicate alternate versions in spine (e.g. 1.xhtml vs 2.xhtml in The Egg)
+        final titleMatch = RegExp(r'<title>(.*?)</title>', caseSensitive: false).firstMatch(html);
+        final currentTitle = titleMatch?.group(1)?.trim();
+
+        if (prevTitle != null &&
+            currentTitle != null &&
+            prevTitle == currentTitle &&
+            prevBlockCount >= 25) {
+          // Skip redundant duplicate translation version
+          continue;
+        }
+
         final elements = _parseXhtml(
           html,
           imageFiles,
@@ -204,6 +200,57 @@ class EpubLayoutParser implements LayoutParser {
         );
 
         if (elements.isNotEmpty) {
+          // Strict Page/Section Breaks & Prepend bold Persian section headers
+          final lowerPath = contentFile.toLowerCase();
+          final isSynopsis = lowerPath.contains('synopsis');
+          final isAuthor = lowerPath.contains('author');
+
+          if (isSynopsis) {
+            final hasSectionHeader = elements.any((e) =>
+                e is TextBlock && e.text.contains('درباره کتاب'));
+            if (!hasSectionHeader) {
+              elements.insert(
+                0,
+                DocumentElement.textBlock(
+                  text: 'درباره کتاب',
+                  x: 0,
+                  y: 0,
+                  width: 400,
+                  height: 30,
+                  fontSize: 18.0,
+                  fontWeight: 'bold',
+                  label: DocItemLabel.sectionHeader,
+                  selfRef: '#/section/synopsis',
+                  readingOrder: 0,
+                ),
+              );
+            }
+          } else if (isAuthor) {
+            final hasSectionHeader = elements.any((e) =>
+                e is TextBlock &&
+                (e.text.contains('درباره نویسنده') ||
+                    e.text.contains('درباره‌ی نویسنده')));
+            if (!hasSectionHeader) {
+              final imgIdx = elements.indexWhere((e) => e is ImageBlock);
+              final insertIdx = imgIdx >= 0 ? imgIdx + 1 : 0;
+              elements.insert(
+                insertIdx,
+                DocumentElement.textBlock(
+                  text: 'درباره نویسنده',
+                  x: 0,
+                  y: 0,
+                  width: 400,
+                  height: 30,
+                  fontSize: 18.0,
+                  fontWeight: 'bold',
+                  label: DocItemLabel.sectionHeader,
+                  selfRef: '#/section/author',
+                  readingOrder: 0,
+                ),
+              );
+            }
+          }
+
           pages.add(
             PageLayout(
               pageNumber: pageNum++,
@@ -212,6 +259,9 @@ class EpubLayoutParser implements LayoutParser {
               pageHeight: 800,
             ),
           );
+
+          prevTitle = currentTitle;
+          prevBlockCount = elements.length;
         }
       } catch (_) {}
     }
@@ -243,6 +293,96 @@ class EpubLayoutParser implements LayoutParser {
     } catch (_) {}
 
     return elements;
+  }
+
+  String _getAttr(XmlElement el, List<String> names) {
+    for (final name in names) {
+      final direct = el.getAttribute(name);
+      if (direct != null && direct.isNotEmpty) return direct;
+      for (final a in el.attributes) {
+        final local = a.name.local.toLowerCase();
+        final qualified = a.name.qualified.toLowerCase();
+        final target = name.toLowerCase();
+        if (local == target ||
+            qualified == target ||
+            qualified.endsWith(':$target') ||
+            (target == 'xlink:href' && local == 'href')) {
+          if (a.value.isNotEmpty) return a.value;
+        }
+      }
+    }
+    return '';
+  }
+
+  bool _isDecorativeImage(String filename, int byteLength) {
+    if (byteLength < 3500) return true;
+    final lower = filename.toLowerCase();
+    return RegExp(
+      r'(fuente|logo|ex_libris|watermark|bullet|separator|divider|dot|dropcap|icon|sigil)',
+      caseSensitive: false,
+    ).hasMatch(lower);
+  }
+
+  void _extractImage(
+    XmlElement element,
+    List<DocumentElement> elements,
+    Map<String, Uint8List> imageFiles,
+    String basePath,
+  ) {
+    final src = _getAttr(element, ['src', 'href', 'xlink:href']);
+    if (src.isEmpty) return;
+
+    final cleanSrc = Uri.decodeComponent(src.split('#').first);
+    final resolvedPath = _resolvePath(basePath, cleanSrc);
+    final fname = cleanSrc.split('/').last.toLowerCase();
+    final imageBytes = imageFiles[resolvedPath] ??
+        imageFiles[resolvedPath.toLowerCase()] ??
+        imageFiles[cleanSrc] ??
+        imageFiles[cleanSrc.toLowerCase()] ??
+        imageFiles[fname];
+
+    if (imageBytes == null) return;
+    if (_isDecorativeImage(fname, imageBytes.length)) return;
+
+    double imgWidth = 400.0;
+    double imgHeight = 300.0;
+
+    final style = element.getAttribute('style');
+    if (style != null) {
+      final widthMatch = RegExp(r'width:(\d+(\.\d+)?)(px)?').firstMatch(style);
+      final heightMatch = RegExp(r'height:(\d+(\.\d+)?)(px)?').firstMatch(style);
+      if (widthMatch != null) {
+        imgWidth = double.tryParse(widthMatch.group(1)!) ?? imgWidth;
+      }
+      if (heightMatch != null) {
+        imgHeight = double.tryParse(heightMatch.group(1)!) ?? imgHeight;
+      }
+    } else {
+      final widthAttr = _getAttr(element, ['width']);
+      final heightAttr = _getAttr(element, ['height']);
+      if (widthAttr.isNotEmpty) {
+        imgWidth = double.tryParse(widthAttr) ?? imgWidth;
+      }
+      if (heightAttr.isNotEmpty) {
+        imgHeight = double.tryParse(heightAttr) ?? imgHeight;
+      }
+    }
+
+    elements.add(
+      DocumentElement.imageBlock(
+        imageBytes: imageBytes,
+        x: 0,
+        y: _currentY,
+        width: imgWidth,
+        height: imgHeight,
+        mimeType: _getMimeType(cleanSrc.toLowerCase()),
+        altText: 'Image: ${cleanSrc.split('/').last}',
+        label: DocItemLabel.picture,
+        selfRef: '#/images/${elements.whereType<ImageBlock>().length}',
+        readingOrder: _readingOrder++,
+      ),
+    );
+    _currentY += imgHeight + 14.0;
   }
 
   void _parseElement(
@@ -278,84 +418,65 @@ class EpubLayoutParser implements LayoutParser {
         );
         _currentY += 40.0;
       }
-      return; // Leaf: don't recurse into table children
+      return;
     }
 
-    // Images (supports <img> and SVG <image>)
+    // Standalone Images (supports <img> and SVG <image>)
     if (tagName == 'img' || tagName == 'image') {
-      final src = element.getAttribute('src') ??
-          element.getAttribute('xlink:href') ??
-          element.getAttribute('href') ??
-          '';
-      if (src.isNotEmpty) {
-        final cleanSrc = Uri.decodeComponent(src.split('#').first);
-        final resolvedPath = _resolvePath(basePath, cleanSrc);
-        final fname = cleanSrc.split('/').last.toLowerCase();
-        final imageBytes = imageFiles[resolvedPath] ??
-            imageFiles[resolvedPath.toLowerCase()] ??
-            imageFiles[cleanSrc] ??
-            imageFiles[cleanSrc.toLowerCase()] ??
-            imageFiles[fname];
-        if (imageBytes != null) {
-          double imgWidth = 400.0;
-          double imgHeight = 300.0;
-
-          final style = element.getAttribute('style');
-          if (style != null) {
-            final widthMatch = RegExp(r'width:(\d+(\.\d+)?)(px)?')
-                .firstMatch(style);
-            final heightMatch = RegExp(r'height:(\d+(\.\d+)?)(px)?')
-                .firstMatch(style);
-            if (widthMatch != null) {
-              imgWidth = double.tryParse(widthMatch.group(1)!) ?? imgWidth;
-            }
-            if (heightMatch != null) {
-              imgHeight = double.tryParse(heightMatch.group(1)!) ?? imgHeight;
-            }
-          } else {
-            final widthAttr = element.getAttribute('width');
-            final heightAttr = element.getAttribute('height');
-            if (widthAttr != null) {
-              imgWidth = double.tryParse(widthAttr) ?? imgWidth;
-            }
-            if (heightAttr != null) {
-              imgHeight = double.tryParse(heightAttr) ?? imgHeight;
-            }
-          }
-
-          elements.add(
-            DocumentElement.imageBlock(
-              imageBytes: imageBytes,
-              x: 0,
-              y: _currentY,
-              width: imgWidth,
-              height: imgHeight,
-              mimeType: _getMimeType(cleanSrc.toLowerCase()),
-              altText: 'Image: ${cleanSrc.split('/').last}',
-              label: DocItemLabel.picture,
-              selfRef: '#/images/${elements.whereType<ImageBlock>().length}',
-              readingOrder: _readingOrder++,
-            ),
-          );
-          _currentY += imgHeight + 14.0;
-        }
-      }
-      return; // Leaf: don't recurse
+      _extractImage(element, elements, imageFiles, basePath);
+      return;
     }
 
+    // Always recurse into SVG to find <image> elements (e.g. Cover.xhtml)
+    if (tagName == 'svg') {
+      for (final child in element.childElements) {
+        _parseElement(child, elements, imageFiles, basePath);
+      }
+      return;
+    }
+
+    // Headings, Paragraphs, Blockquotes, Divs
     final isHeading = tagName.startsWith('h') && tagName.length == 2;
     final isP = tagName == 'p' || tagName == 'li' || tagName == 'blockquote';
+    final isDiv = tagName == 'div';
 
-    // Headings and Standard Paragraphs
-    if (isHeading || isP) {
-      final text = _cleanAndDecodeText(element.innerText);
-      if (text.isNotEmpty &&
-          !_punctuationOnlyRegex.hasMatch(text) &&
-          !_digitalJunkRegex.hasMatch(text)) {
-        // Skip only 100% identical consecutive text blocks
+    // Check if element contains any block-level child tags
+    final childTags = element.childElements.map((c) => c.name.local.toLowerCase()).toList();
+    final hasChildBlocks = childTags.any((ct) =>
+        ct == 'p' ||
+        ct == 'div' ||
+        ct == 'li' ||
+        ct == 'blockquote' ||
+        ct == 'section' ||
+        ct == 'article' ||
+        (ct.startsWith('h') && ct.length == 2));
+
+    // If it is a container with child blocks, recurse into children in exact document order
+    if (hasChildBlocks) {
+      for (final child in element.childElements) {
+        _parseElement(child, elements, imageFiles, basePath);
+      }
+      return;
+    }
+
+    // If it is a leaf block (or container with only inline content):
+    if (isHeading || isP || isDiv) {
+      // 1. Extract any inline non-decorative images first (e.g. <h1><img ...The-Egg.jpg/></h1> or <p><img ...Author.png/></p>)
+      for (final img in [
+        ...element.findAllElements('img'),
+        ...element.findAllElements('image'),
+      ]) {
+        _extractImage(img, elements, imageFiles, basePath);
+      }
+
+      // 2. Extract clean paragraph text
+      final rawText = _cleanAndDecodeText(element.innerText);
+      if (rawText.isNotEmpty &&
+          !_punctuationOnlyRegex.hasMatch(rawText) &&
+          !_digitalJunkRegex.hasMatch(rawText)) {
         final textElements = elements.whereType<TextBlock>().toList();
         final lastText = textElements.isNotEmpty ? textElements.last.text.trim() : null;
-        if (lastText != text) {
+        if (lastText != rawText) {
           final fontSize = isHeading
               ? (24.0 - (int.tryParse(tagName.substring(1)) ?? 1) * 2)
               : 12.0;
@@ -365,7 +486,7 @@ class EpubLayoutParser implements LayoutParser {
 
           elements.add(
             DocumentElement.textBlock(
-              text: text,
+              text: rawText,
               x: 0,
               y: _currentY,
               width: 400,
@@ -380,96 +501,12 @@ class EpubLayoutParser implements LayoutParser {
           _currentY += (isHeading ? 36.0 : 24.0);
         }
       }
-      return; // Leaf: do not recurse into inline tags
-    }
-
-    // Divs: Distinguish containers vs leaf story paragraphs vs mixed containers (Author bio)
-    if (tagName == 'div') {
-      final childTags = element.childElements.map((c) => c.name.local.toLowerCase()).toList();
-      final hasP = childTags.any((ct) => ct == 'p' || ct == 'li' || ct == 'blockquote');
-      final hasDiv = childTags.any((ct) => ct == 'div');
-      final hasH = childTags.any((ct) => ct.startsWith('h') && ct.length == 2);
-
-      final rawText = _cleanAndDecodeText(element.innerText);
-
-      // Case A: Leaf div (e.g. story paragraphs formatted as <div>)
-      if (!hasP && !hasDiv && !hasH) {
-        if (rawText.isNotEmpty &&
-            !_punctuationOnlyRegex.hasMatch(rawText) &&
-            !_digitalJunkRegex.hasMatch(rawText)) {
-          final textElements = elements.whereType<TextBlock>().toList();
-          final lastText = textElements.isNotEmpty ? textElements.last.text.trim() : null;
-          if (lastText != rawText) {
-            elements.add(
-              DocumentElement.textBlock(
-                text: rawText,
-                x: 0,
-                y: _currentY,
-                width: 400,
-                height: 20,
-                fontSize: 12.0,
-                fontWeight: 'normal',
-                label: DocItemLabel.text,
-                selfRef: '#/texts/${elements.length}',
-                readingOrder: _readingOrder++,
-              ),
-            );
-            _currentY += 24.0;
-          }
-        }
-        return; // Leaf
-      }
-
-      // Case B: Div with only p children but significant anonymous/unwrapped text (e.g. Author bio)
-      if (hasP && !hasDiv && !hasH) {
-        int childPTextLen = 0;
-        for (final c in element.childElements) {
-          if (c.name.local.toLowerCase() == 'p') {
-            childPTextLen += _cleanAndDecodeText(c.innerText).length;
-          }
-        }
-        if (rawText.length > childPTextLen + 30) {
-          if (!_punctuationOnlyRegex.hasMatch(rawText) &&
-              !_digitalJunkRegex.hasMatch(rawText)) {
-            final textElements = elements.whereType<TextBlock>().toList();
-            final lastText = textElements.isNotEmpty ? textElements.last.text.trim() : null;
-            if (lastText != rawText) {
-              elements.add(
-                DocumentElement.textBlock(
-                  text: rawText,
-                  x: 0,
-                  y: _currentY,
-                  width: 400,
-                  height: 20,
-                  fontSize: 12.0,
-                  fontWeight: 'normal',
-                  label: DocItemLabel.text,
-                  selfRef: '#/texts/${elements.length}',
-                  readingOrder: _readingOrder++,
-                ),
-              );
-              _currentY += 24.0;
-            }
-          }
-          return; // Extracted parent div as unified block; do not recurse into child p to prevent duplicate bio
-        }
-      }
-
-      // Case C: Container div: recurse into children
-      for (final child in element.childElements) {
-        _parseElement(child, elements, imageFiles, basePath);
-      }
       return;
     }
 
-    // Default: recurse into children for other tags (body, section, article, etc.)
+    // Default: recurse into children (body, section, article, etc.)
     for (final child in element.childElements) {
-      _parseElement(
-        child,
-        elements,
-        imageFiles,
-        basePath,
-      );
+      _parseElement(child, elements, imageFiles, basePath);
     }
   }
 

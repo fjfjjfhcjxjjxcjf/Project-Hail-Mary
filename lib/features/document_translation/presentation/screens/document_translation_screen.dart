@@ -201,7 +201,9 @@ class _DocumentTranslationScreenState
                 .map(
                   (p) => FilterChip(
                     label: Text(
-                      p.displayName,
+                      p == TranslationProfile.manga
+                          ? '🎌 مانگا و کمیک (Manga / Vision Mode)'
+                          : p.displayName,
                       style: const TextStyle(fontSize: 12),
                     ),
                     selected: p == _selectedProfile,
@@ -781,13 +783,59 @@ class _DocumentTranslationScreenState
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['pdf', 'epub', 'docx', 'cbz', 'cbr', 'zip'],
+        allowedExtensions: [
+          'pdf',
+          'epub',
+          'docx',
+          'cbz',
+          'cbr',
+          'zip',
+          'jpg',
+          'jpeg',
+          'png',
+          'webp',
+        ],
       );
       if (result == null || result.files.isEmpty) return;
       final file = result.files.first;
       if (file.path == null) return;
 
       final ext = file.name.toLowerCase().split('.').last;
+      if (ext == 'jpg' || ext == 'jpeg' || ext == 'png' || ext == 'webp') {
+        final imgBytes = await File(file.path!).readAsBytes();
+        final layout = DocumentLayout(
+          pages: [
+            PageLayout(
+              pageNumber: 1,
+              elements: [
+                DocumentElement.imageBlock(
+                  imageBytes: imgBytes,
+                  x: 0,
+                  y: 0,
+                  width: 612,
+                  height: 800,
+                  label: DocItemLabel.picture,
+                  mimeType: 'image/$ext',
+                  altText: file.name,
+                ),
+              ],
+              pageWidth: 612,
+              pageHeight: 800,
+            ),
+          ],
+          title: file.name.replaceAll(RegExp(r'\.[^.]+$'), ''),
+          sourceFormat: 'image',
+        );
+        setState(() {
+          _originalLayout = layout;
+          _importedFileName = file.name;
+          _importing = false;
+          _statusMessage = 'Loaded image page — ready to translate';
+          _translatedLayout = null;
+        });
+        return;
+      }
+
       if (ext == 'cbz' || ext == 'cbr' || ext == 'zip') {
         // Route archive files directly to CbzImporter — never touch layout parsers
         final cbzParser = CbzImporter();
@@ -941,6 +989,47 @@ class _DocumentTranslationScreenState
           final element = page.elements[ei];
           if (element is TextBlock && element.text.trim().isNotEmpty) {
             translatableIndices.add(ei);
+          }
+        }
+
+        final isMangaMode = _selectedProfile == TranslationProfile.manga;
+        final hasImage = page.elements.any((e) => e is ImageBlock && e.imageBytes.isNotEmpty);
+
+        // Vision AI Manga translation when Manga Mode is active or page has only image
+        if ((isMangaMode || translatableIndices.isEmpty) && hasImage) {
+          _statusMessage =
+              'Analyzing manga panels with Vision AI (Page ${pi + 1}/${_originalLayout!.pages.length})...';
+          if (mounted) setState(() {});
+
+          for (final el in page.elements) {
+            if (el is ImageBlock && el.imageBytes.isNotEmpty) {
+              try {
+                final mangaText = await dataSource.translateMangaVisionPage(
+                  imageBytes: el.imageBytes,
+                  provider: provider,
+                  targetLanguage: _targetLanguage,
+                );
+                if (mangaText.trim().isNotEmpty) {
+                  _aiTranslatedBlocks++;
+                  newElements.add(
+                    DocumentElement.textBlock(
+                      text: mangaText,
+                      orig: 'Manga Page ${pi + 1}',
+                      x: 0,
+                      y: 0,
+                      width: 612,
+                      height: 100,
+                      fontSize: 12.0,
+                      fontWeight: 'normal',
+                      label: DocItemLabel.text,
+                      language: _targetLanguage,
+                    ),
+                  );
+                }
+              } catch (e) {
+                dlog('DocTranslation', 'Manga Vision OCR error: $e');
+              }
+            }
           }
         }
 

@@ -116,9 +116,34 @@ String polishPersianTypography(String text) {
     '',
   );
 
-  // 15. Natural Persian dialogue attribution normalizer
-  // Transforms inverted dialogue like «یک تخم کیهانی.» پاسخ دادم. «اکنون وقت آن است...»
-  // into: — پاسخ دادم: «یک تخم کیهانی. اکنون وقت آن است...»
+  // 15. Spanish mid-sentence dialogue dashes & attribution normalizer
+  // Convert Spanish mid-sentence interruption dashes:
+  // e.g. — نه یکی و نه دیگری - گفتم - تو تناسخ خواهی شد -> — گفتم: «نه یکی و نه دیگری تو تناسخ خواهی شد»
+  t = t.replaceAllMapped(
+    RegExp(
+      r'^[—\-]\s*(.+?)\s*[—\-]\s*(گفتم|گفتی|گفت|پرسیدم|پرسیدی|پرسید|پاسخ دادم|پاسخ داد|جواب دادم|جواب داد|اضافه کردم|لکنت کردی|با لکنت گفتی|با لکنت پرسیدی|تاتار گفتی|تپاندی|اصرار کردی|توضیح دادم)[—\-\s]+(.+)$',
+    ),
+    (m) {
+      var v = m.group(2)!;
+      if (v == 'تاتار گفتی' || v == 'تپاندی' || v == 'لکنت کردی') v = 'با لکنت گفتی';
+      return '— $v: «${m.group(1)} ${m.group(3)}»';
+    },
+  );
+
+  // Trailing dialogue dashes:
+  // e.g. — تو از کجا میآیی؟ — گفتی -> — گفتی: «تو از کجا میآیی؟»
+  t = t.replaceAllMapped(
+    RegExp(
+      r'^[—\-]?\s*«?([^»\n]+?)»?\s*[—\-,،]\s*(گفتم|گفتی|گفت|پرسیدم|پرسیدی|پرسید|پاسخ دادم|پاسخ داد|جواب دادم|جواب داد|اضافه کردم|لکنت کردی|با لکنت گفتی|با لکنت پرسیدی|تاتار گفتی|تپاندی|اصرار کردی)[\.\s]*$',
+    ),
+    (m) {
+      var v = m.group(2)!;
+      if (v == 'تاتار گفتی' || v == 'تپاندی' || v == 'لکنت کردی') v = 'با لکنت گفتی';
+      return '— $v: «${m.group(1)}»';
+    },
+  );
+
+  // Inverted dialogue: «یک تخم کیهانی.» پاسخ دادم. «اکنون وقت آن است...»
   t = t.replaceAllMapped(
     RegExp(
       r'^(—\s*)?«([^»]+)»\s*(گفتم|گفتی|گفت|پرسیدم|پرسیدی|پرسید|پاسخ دادم|پاسخ داد|جواب دادم|جواب داد|اضافه کردم|زمزمه کردم|نالیدم)[\.\،\:]\s*«([^»]+)»',
@@ -126,7 +151,7 @@ String polishPersianTypography(String text) {
     (m) => '— ${m.group(3)}: «${m.group(2)} ${m.group(4)}»',
   );
 
-  // Transforms single trailing dialogue tags: «صبر کن، چه؟» پرسیدی. -> — پرسیدی: «صبر کن، چه؟»
+  // Single trailing quotes: «صبر کن، چه؟» پرسیدی. -> — پرسیدی: «صبر کن، چه؟»
   t = t.replaceAllMapped(
     RegExp(
       r'^(—\s*)?«([^»]+)»\s*(گفتم|گفتی|گفت|پرسیدم|پرسیدی|پرسید|پاسخ دادم|پاسخ داد|جواب دادم|جواب داد|اضافه کردم|زمزمه کردم|نالیدم)[\.\،\:]?\s*$',
@@ -135,9 +160,11 @@ String polishPersianTypography(String text) {
   );
 
   // 16. Fix awkward literal translation calques in dialogues
+  t = t.replaceAll('تاتار گفتی', 'با لکنت گفتی');
   t = t.replaceAll('کتک خوردی', 'با بهت و درماندگی');
   t = t.replaceAll('تپاندی', 'با لکنت گفتی');
   t = t.replaceAll('لکنت کردی', 'با لکنت گفتی');
+  t = t.replaceAll('اصرار برنیک لینکون', 'آبراهام لینکلن');
 
   // 17. Convert Western digits (0-9) to Persian digits (۰-۹) in Persian text
   const westernDigits = '0123456789';
@@ -220,6 +247,12 @@ abstract class TranslationDataSource {
   Future<String> extractTextFromImage({
     required String base64Image,
     required AiProvider provider,
+    CancelToken? cancelToken,
+  });
+  Future<String> translateMangaVisionPage({
+    required Uint8List imageBytes,
+    required AiProvider provider,
+    String targetLanguage = 'fa',
     CancelToken? cancelToken,
   });
 }
@@ -790,8 +823,8 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       // Auto-router retry for OpenRouter with smart free model rotation pool
       if (provider.type == ProviderType.openrouter) {
         final pool = [
-          'deepseek/deepseek-chat-v3-0324:free',
           'google/gemma-3-27b-it:free',
+          'deepseek/deepseek-chat-v3-0324:free',
           'qwen/qwen-2.5-72b-instruct:free',
           'meta-llama/llama-3.3-70b-instruct:free',
           'openrouter/free',
@@ -1141,6 +1174,75 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       rethrow;
     } catch (e) {
       throw AppFailure.translation(message: 'Image text extraction failed: $e');
+    } finally {
+      dio.close();
+    }
+  }
+
+  @override
+  Future<String> translateMangaVisionPage({
+    required Uint8List imageBytes,
+    required AiProvider provider,
+    String targetLanguage = 'fa',
+    CancelToken? cancelToken,
+  }) async {
+    final b64 = base64Encode(imageBytes);
+    final isGoogle = provider.type == ProviderType.gemini ||
+        provider.type == ProviderType.googleAI ||
+        provider.baseUrl.contains('generativelanguage.googleapis.com');
+    final cleanBaseUrl = provider.baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final isGoogleOpenAi = cleanBaseUrl.endsWith('/v1beta/openai') || cleanBaseUrl.endsWith('/openai');
+    final isGoogleNative = isGoogle && !isGoogleOpenAi;
+
+    String visionModel = provider.selectedModel;
+    if (visionModel.isEmpty || (!visionModel.contains('vl') && !visionModel.contains('gemini') && !visionModel.contains('gemma'))) {
+      if (provider.type == ProviderType.openrouter) {
+        visionModel = 'google/gemma-3-27b-it:free';
+      } else if (isGoogle) {
+        visionModel = 'gemini-2.0-flash';
+      }
+    }
+
+    const mangaPrompt = '''You are an expert manga and comic translator.
+Analyze this manga page image and extract and translate ALL speech bubbles, dialogue balloons, captions, and sound effects into natural, expressive Persian (فارسی روان و ادبی).
+Order the translations strictly in reading order (Right-to-Left, Top-to-Bottom).
+Format the output as clean dialogue lines, for example:
+— کاراکتر: «متن دیالوگ به فارسی»
+Do NOT add any English notes, commentary, or markdown formatting.''';
+
+    final dio = _createClient(provider);
+    try {
+      final requestBody = {
+        'model': visionModel,
+        'messages': [
+          {
+            'role': 'user',
+            'content': [
+              {
+                'type': 'text',
+                'text': mangaPrompt,
+              },
+              {
+                'type': 'image_url',
+                'image_url': {'url': 'data:image/jpeg;base64,$b64'},
+              },
+            ],
+          },
+        ],
+      };
+
+      final response = await dio.post<Map<String, dynamic>>(
+        '/chat/completions',
+        data: requestBody,
+        cancelToken: cancelToken,
+      );
+
+      final data = ResponseParser.asMap(response.data);
+      if (data == null) return '';
+      return polishPersianTypography(_parseChatResponse(data, provider));
+    } catch (e) {
+      dlog('DS-Manga', 'Vision manga translation failed: $e');
+      return '';
     } finally {
       dio.close();
     }
