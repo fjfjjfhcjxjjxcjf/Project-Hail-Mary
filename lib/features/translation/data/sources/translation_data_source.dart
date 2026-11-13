@@ -81,6 +81,11 @@ String polishPersianTypography(String text) {
     RegExp(r'([\u0600-\u06FF]ه)\s+(ام|ای|است|ایم|اید|اند)(\s|[.,!؟؛«»…\-–]|$)'),
     (m) => '${m.group(1)}$zwnj${m.group(2)}${m.group(3)}',
   );
+  // Universal attached perfect participle enclitics without space (e.g. کردهام -> کرده‌ام, دیدهایم -> دیده‌ایم)
+  t = t.replaceAllMapped(
+    RegExp(r'([\u0600-\u06FF]ه)(ام|ای|است|ایم|اید|اند)(\s|[.,!؟؛«»…\-–]|$)'),
+    (m) => '${m.group(1)}$zwnj${m.group(2)}${m.group(3)}',
+  );
 
   // 10. Clean improper spacing before/after punctuation
   t = t.replaceAllMapped(RegExp(r'\s+([،؛.؟!…»])'), (m) => m.group(1)!);
@@ -106,15 +111,14 @@ String polishPersianTypography(String text) {
     (m) => '${m.group(1)}—${m.group(2)}',
   );
 
-  // 13. Strip residual Spanish title parentheticals like («El huevo») or («ال uevoه»)
-  t = t.replaceAll(
-    RegExp(r'\s*\(\s*«?\s*(?:el\s*huevo|ال\s*uevo\s*ه)\s*»?\s*\)', caseSensitive: false),
-    '',
-  );
 
-  // 14. Strip digital junk release remnants (ePub r1.0, Titivillus, etc.)
+
+  // 14. Strip digital converter/piracy watermarks universally
   t = t.replaceAll(
-    RegExp(r'\b(ePub\s*(base)?\s*r\d+(\.\d+)?|Titivillus|تیتیویلوس|07\.09\.2021)\b', caseSensitive: false),
+    RegExp(
+      r'\b(ePub\s*(base)?\s*r\d+(\.\d+)?|Titivillus|تیتیویلوس|z-?library|1lib(\.\w+)?|calibre|Editor\s*digital|Digital\s*editor|ویرایشگر\s*دیجیتال|\d{1,2}[\./-]\d{1,2}[\./-]\d{2,4})\b',
+      caseSensitive: false,
+    ),
     '',
   );
 
@@ -186,11 +190,11 @@ const String kMasterLiteraryPersianPrompt = '''
 ۱. رعایت کامل ساختار و نشانگرهای عددی: نشانگرهای بخش‌بندی مانند [[0]]، [[1]]، [[2]] یا [SEG_i] باید عینا، به همان ترتیب و بدون هیچ‌گونه حذف، تغییر، جابه‌جایی یا خلاصه‌سازی در خروجی حفظ شوند.
 ۲. نثر فارسی معیار و فاخر: از واژگان اصیل و جمله‌بندی طبیعی فارسی استفاده کنید. ترجمه نباید بوی ترجمه بدهد (گرته‌برداری ساختاری، افعال مجهول تصنعی و جملات معکوس انگلیسی اکیداً ممنوع است).
 ۳. لحن گفتگوها و اشخاص: لحن دیالوگ‌ها متناسب با کاراکترها و بافت داستان (صمیمانه یا رسمی) باشد و لحن راوی یکدست حفظ شود. دیالوگ‌ها را با خط تیره (—) یا گیومه «...» منظم آرایش دهید.
-۴. پاکسازی اضافات انتشار دیجیتال و اسامی مترجمان غیرفارسی: از ترجمه یا درج واترماک‌های دیجیتال نظیر Titivillus، z-library، ePub r1.0، Calibre و هرگونه نام مترجم واسطه خارجی (مانند Traducción de Ezequiel Aranda یا ترجمه از کیل آراندا) اکیداً خودداری کنید.
+۴. پاکسازی اضافات انتشار دیجیتال و اسامی مترجمان غیرفارسی: از ترجمه یا درج واترماک‌های دیجیتال نظیر Titivillus، z-library، ePub r1.0، Calibre و هرگونه نام مترجم واسطه خارجی (مانند Traducción de... یا Translated by... یا ترجمه واسطه) اکیداً خودداری کنید.
 ۵. عدم رها کردن کلمات ترجمه‌نشده خارجی یا عربی نامأنوس: تمام واژگان و اصطلاحات خارجی (نظیر su t، renaissance، reencarnación و ...) باید به معادل‌های دقیق، زیبا و طبیعی فارسی ترجمه شوند و هیچ واژه خارجی یا عربی مهجور در متن رها نشود.
 ۶. عدم سانسور و عدم تلخیص: متن باید بند به بند و کلمه به کلمه با نهایت وفاداری به محتوا و بار معنایی ترجمه شود بدون کم کردن حتی یک جمله.
 ۷. رسم‌الخط و نیم‌فاصله‌ها: استفاده دقیق از نیم‌فاصله (ZWNBSP) در افعال استمراری (می‌/نمی‌)، جمع‌ها (ها)، صفت‌ها (تر/ترین) و پسوندهای فعلی.
-۸. قانون طلایی دیالوگ‌نویسی در داستان فارسی: در زبان انگلیسی و اسپانیایی، فعلِ گوینده (مانند said / asked / گفت / پرسید) معمولاً بعد از گیومه یا وسط دیالوگ می‌آید (مثلاً: «آیا من مردم؟» پرسیدی. یا «بله.» گفتم.). در ترجمه به فارسی، هرگز فعل گفتن را به شکل گرته‌برداری‌شده بعد از دیالوگ نگذارید! همیشه ساختار جمله را به فرم طبیعی و استاندارد داستان‌نویسی فارسی تبدیل کنید (مثلاً: با لکنت پرسیدی: «صبر کن، چی؟ یعنی مرا در زمان به عقب برمی‌گردانی؟» یا پاسخ دادم: «یک تخم کیهانی. و حالا وقت آن رسیده است که...»). افعال عجیب مانند «تپاندی» یا «کتک خوردی» به جای «با بهت و درماندگی پرسیدی / با لکنت گفتی» مطلقاً ممنوع است.
+۸. قانون بازآرایی ساختار دیالوگ‌ها (Universal Dialogue Syntax): در تمام زبان‌های مبدأ (انگلیسی، فرانسوی، اسپانیایی، آلمانی، روسی، ژاپنی و غیره)، ساختارهای نقلی را به فرم طبیعی داستان‌نویسی فارسی تبدیل کنید؛ گوینده و قید حالت را در ابتدای جمله قرار دهید (مانند: با تعجب پرسید: «...» یا به آرامی گفتم: «...») و از رها کردن خط تیره‌های معلق درون دیالوگ یا آوردن افعال بعد از نقل قول خودداری کنید.
 ۹. اسامی خاص و اعداد: اسامی خاص، اماکن و موسسات خارجی (مانند Sandia National Laboratories یا Mountain View) را حتما به خط فارسی بنویسید (مانند: آزمایشگاه ملی ساندیا، ماونتن ویو). اعداد و سال‌ها را به ارقام فارسی بنویسید (مانند ۱۹۷۲، ۲۰۰۹، ۲۰۱۵).
 ''';
 
@@ -238,6 +242,8 @@ abstract class TranslationDataSource {
     required AiProvider provider,
     String customPrompt = '',
     List<GlossaryEntry> glossary = const [],
+    String previousContext = '',
+    void Function(int batchIndex, String translated)? onBlockProgress,
     CancelToken? cancelToken,
   });
   Future<List<String>> translateWithGoogleFreeParallel({
@@ -267,34 +273,55 @@ class TranslationDataSourceImpl implements TranslationDataSource {
   }
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
 
-  /// Create a clean Dio instance with auth baked into BaseOptions.
-  /// No interceptors, no retry, no interference — just headers in BaseOptions.
-  Dio _createClient(AiProvider provider) {
+  // Persistent connection cache for persistent HTTP/2 connection pooling
+  static final Map<String, Dio> _clientCache = {};
+
+  static Dio getOrCreateClient(AiProvider provider) {
+    final cleanBase = provider.baseUrl.trim().isNotEmpty
+        ? provider.baseUrl.trim()
+        : _resolveDefaultBaseUrl(provider.type);
     final apiKey = provider.apiKey.trim();
+    final cacheKey = '${provider.type.name}_${cleanBase}_$apiKey';
+
+    if (_clientCache.containsKey(cacheKey)) {
+      return _clientCache[cacheKey]!;
+    }
+
     final headers = <String, String>{
       'Content-Type': 'application/json',
       if (apiKey.isNotEmpty) 'Authorization': 'Bearer $apiKey',
     };
-    dlog('DS', '  _createClient: baseUrl=${provider.baseUrl}');
-    dlog(
-      'DS',
-      '  _createClient: apiKey ${apiKey.isEmpty ? "EMPTY" : "set (${apiKey.length} chars)"}',
-    );
-    dlog('DS', '  _createClient: headers=$headers');
 
-    // Resolve base URL — fall back to default if empty
-    final resolvedBaseUrl = provider.baseUrl.isNotEmpty
-        ? provider.baseUrl
-        : _resolveDefaultBaseUrl(provider.type);
-
-    return Dio(
+    final dio = Dio(
       BaseOptions(
-        baseUrl: resolvedBaseUrl,
+        baseUrl: cleanBase,
         connectTimeout: const Duration(seconds: 30),
         receiveTimeout: const Duration(minutes: 5),
+        persistentConnection: true,
         headers: headers,
       ),
     );
+    _clientCache[cacheKey] = dio;
+    return dio;
+  }
+
+  static Future<void> prewarm(AiProvider provider) async {
+    try {
+      final dio = getOrCreateClient(provider);
+      await dio.request(
+        '',
+        options: Options(
+          method: 'HEAD',
+          validateStatus: (_) => true,
+          sendTimeout: const Duration(seconds: 2),
+          receiveTimeout: const Duration(seconds: 2),
+        ),
+      );
+    } catch (_) {}
+  }
+
+  Dio _createClient(AiProvider provider) {
+    return getOrCreateClient(provider);
   }
 
   @override
@@ -634,6 +661,8 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     required AiProvider provider,
     String customPrompt = '',
     List<GlossaryEntry> glossary = const [],
+    String previousContext = '',
+    void Function(int batchIndex, String translated)? onBlockProgress,
     CancelToken? cancelToken,
   }) async {
     if (texts.isEmpty) {
@@ -649,8 +678,12 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         targetLanguage: targetLanguage,
         concurrency: 8,
       );
+      final polishedList = freeResults.map(polishPersianTypography).toList();
+      for (int i = 0; i < polishedList.length; i++) {
+        onBlockProgress?.call(i, polishedList[i]);
+      }
       return BatchTranslationResult(
-        translations: freeResults.map(polishPersianTypography).toList(),
+        translations: polishedList,
         aiCount: 0,
         fallbackCount: freeResults.length,
         modelUsed: 'Google Translate (Free)',
@@ -661,6 +694,14 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     dlog('DS', 'translateBatch — executing AI batch for ${texts.length} blocks via ${provider.name} (${provider.selectedModel})');
     try {
       final promptBuffer = StringBuffer();
+      if (previousContext.trim().isNotEmpty) {
+        promptBuffer.writeln(
+          '[PREVIOUS_CONTEXT]\n'
+          '(Context from previous scene to maintain pronoun register, character names, and literary tone. Do NOT translate or repeat this):\n'
+          '${previousContext.trim()}\n'
+          '[/PREVIOUS_CONTEXT]\n',
+        );
+      }
       promptBuffer.writeln(
         'Translate each numbered segment below into fluent, literary Persian following the system instructions.\n'
         'Return ONLY the translated segments starting with their exact [[0]], [[1]], ... markers in identical order. Do NOT skip, summarize, or combine any segment:\n',
@@ -731,7 +772,9 @@ class TranslationDataSourceImpl implements TranslationDataSource {
               .replaceAll(RegExp(r'\n?```$'), '')
               .replaceAll(RegExp(r'<{2,}\d*>{0,}|>{2,}|\[\[\d+\]\]|\[SEG[_\-\s]*\d+\]'), '')
               .trim();
-          parsedMap[idx] = segText;
+          final polished = polishPersianTypography(segText);
+          parsedMap[idx] = polished;
+          onBlockProgress?.call(idx, polished);
         }
       }
 
@@ -750,7 +793,9 @@ class TranslationDataSourceImpl implements TranslationDataSource {
 
         if (paras.length == texts.length) {
           for (int i = 0; i < texts.length; i++) {
-            parsedMap[i] = paras[i];
+            final polished = polishPersianTypography(paras[i]);
+            parsedMap[i] = polished;
+            onBlockProgress?.call(i, polished);
           }
         } else if (texts.length > 1) {
           final lines = cleanRaw
@@ -760,7 +805,9 @@ class TranslationDataSourceImpl implements TranslationDataSource {
               .toList();
           if (lines.length == texts.length) {
             for (int i = 0; i < texts.length; i++) {
-              parsedMap[i] = lines[i];
+              final polished = polishPersianTypography(lines[i]);
+              parsedMap[i] = polished;
+              onBlockProgress?.call(i, polished);
             }
           }
         }
@@ -806,7 +853,9 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         for (int k = 0; k < missingIndices.length; k++) {
           final idx = missingIndices[k];
           final fb = k < fbResults.length ? fbResults[k] : texts[idx];
-          results[idx] = polishPersianTypography(fb);
+          final polished = polishPersianTypography(fb);
+          results[idx] = polished;
+          onBlockProgress?.call(idx, polished);
           fallbackCount++;
         }
       }
@@ -845,6 +894,8 @@ class TranslationDataSourceImpl implements TranslationDataSource {
               provider: fallbackProv,
               customPrompt: customPrompt,
               glossary: glossary,
+              previousContext: previousContext,
+              onBlockProgress: onBlockProgress,
               cancelToken: cancelToken,
             );
           } catch (rotateErr) {
@@ -863,8 +914,12 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         targetLanguage: targetLanguage,
         concurrency: 8,
       );
+      final polishedFb = fbList.map(polishPersianTypography).toList();
+      for (int i = 0; i < polishedFb.length; i++) {
+        onBlockProgress?.call(i, polishedFb[i]);
+      }
       return BatchTranslationResult(
-        translations: fbList.map(polishPersianTypography).toList(),
+        translations: polishedFb,
         aiCount: 0,
         fallbackCount: fbList.length,
         modelUsed: '',
@@ -975,7 +1030,8 @@ class TranslationDataSourceImpl implements TranslationDataSource {
             }
           ],
           'generationConfig': {
-            'temperature': 0.3,
+            'temperature': 0.25,
+            'thinkingConfig': {'thinkingBudget': 0},
           }
         };
       } else if (isGoogle && isGoogleOpenAi) {
@@ -1311,8 +1367,12 @@ Do NOT add any English notes, commentary, or markdown formatting.''';
             {'role': 'system', 'content': systemPrompt},
             {'role': 'user', 'content': userContent},
           ],
-          'temperature': 0.3,
+          'temperature': 0.25,
         };
+        if (provider.type == ProviderType.openrouter ||
+            provider.baseUrl.contains('openrouter.ai')) {
+          body['provider'] = {'sort': 'throughput'};
+        }
         if (stream) {
           body['stream'] = true;
         }
@@ -1484,7 +1544,7 @@ Do NOT add any English notes, commentary, or markdown formatting.''';
     );
 
     buffer.writeln(
-      '\nCRITICAL — WATERMARK & DIGITAL RELEASE JUNK STRIPPING: Do NOT output any digital release junk, metadata, distributor tags, or translator credits inside the body of your translation. This includes but is not limited to: "ePub r1.0", "Titivillus", "z-library", "1lib.sk", "ترجمه گابریل گویو", "Traducción de Ezequiel Aranda", "کیل آراندا", "Traducción de...", "Translated by...", "Version" numbers, "ISBN" tags, or editorial publisher metadata. Strip ALL such text completely — never render it in the target language, simply omit it entirely from your output. Do NOT leave untranslated foreign words (such as "su t", "renaissance", etc.) — everything must be pure, natural, literary Persian. Your output must contain ONLY the translated literary text.',
+      '\nCRITICAL — WATERMARK & DIGITAL RELEASE JUNK STRIPPING: Do NOT output any digital release junk, metadata, distributor tags, or translator credits inside the body of your translation. This includes but is not limited to: "ePub r1.0", "Titivillus", "z-library", "1lib.sk", "Traducción de...", "Translated by...", "Traducción de...", "Translated by...", "Version" numbers, "ISBN" tags, or editorial publisher metadata. Strip ALL such text completely — never render it in the target language, simply omit it entirely from your output. Do NOT leave untranslated foreign words (such as "su t", "renaissance", etc.) — everything must be pure, natural, literary Persian. Your output must contain ONLY the translated literary text.',
     );
 
     if (glossary.isNotEmpty) {

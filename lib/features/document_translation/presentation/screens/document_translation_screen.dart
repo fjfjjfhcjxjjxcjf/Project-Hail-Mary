@@ -384,6 +384,38 @@ class _DocumentTranslationScreenState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_translating)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: ParchmentCard(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _statusMessage ?? 'Translating in real time...',
+                            style: AppTheme.bodyStyle(size: 13, color: AppTheme.accent),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    LinearProgressIndicator(value: _progress > 0 ? _progress : null),
+                  ],
+                ),
+              ),
+            ),
           // Result info card
           ParchmentCard(
             padding: const EdgeInsets.all(14),
@@ -936,7 +968,7 @@ class _DocumentTranslationScreenState
   Future<void> _startTranslation() async {
     if (_originalLayout == null) return;
 
-    // Get settings for custom prompt and global system prompt
+    // 1. Resolve Provider and Pre-Compile System Prompt
     final settings = ref.read(settingsProvider);
     final providers = ref.read(activeProvidersProvider);
     final provider = _selectedProviderId != null
@@ -946,6 +978,9 @@ class _DocumentTranslationScreenState
           )
         : _resolveDefaultProvider(providers);
 
+    // Persistent pre-warmed connection trigger
+    TranslationDataSourceImpl.prewarm(provider);
+
     final String textCustom = _customPromptController.text.trim();
     final String globalCustom = settings.globalSystemPrompt.trim();
     final String effectiveCustomPrompt = textCustom.isNotEmpty
@@ -954,13 +989,12 @@ class _DocumentTranslationScreenState
             : textCustom)
         : globalCustom;
 
-    // Run pipeline: preprocess + classify + order
+    // Run layout pipeline
     final pipeline = createDefaultPipeline();
     _statusMessage = 'Running layout pipeline...';
-    if (mounted) {
-      setState(() {});
-    }
+    if (mounted) setState(() {});
     _originalLayout = await pipeline.process(_originalLayout!);
+
     _translationErrors = 0;
     _aiTranslatedBlocks = 0;
     _fallbackBlocks = 0;
@@ -968,40 +1002,311 @@ class _DocumentTranslationScreenState
         ? provider.selectedModel
         : provider.name;
 
+    final isRtl = ['ar', 'fa', 'he', 'ur'].contains(_targetLanguage);
+
+    // 2. Instant Zero-Latency Startup: Pre-create mutable translated pages immediately
+    final translatedPages = <PageLayout>[];
+    for (final page in _originalLayout!.pages) {
+      translatedPages.add(
+        PageLayout(
+          pageNumber: page.pageNumber,
+          elements: List<DocumentElement>.from(page.elements),
+          pageWidth: page.pageWidth,
+          pageHeight: page.pageHeight,
+        ),
+      );
+    }
+
+    _translatedLayout = DocumentLayout(
+      pages: translatedPages,
+      defaultDirection: isRtl ? 'rtl' : 'ltr',
+      title: _originalLayout!.title,
+    );
+
     _translating = true;
-    _progress = 0;
-    _statusMessage = 'Translating ${_originalLayout!.pages.length} pages...';
+    _progress = 0.05;
+    _statusMessage = 'Starting high-speed progressive translation...';
     if (mounted) {
-      setState(() {});
+      setState(() {
+        _tabController.animateTo(1); // Switch to Translated tab immediately
+      });
     }
 
     final dataSource = TranslationDataSourceImpl();
-    final translatedPages = <PageLayout>[];
+
+    // 3. Flatten translatable blocks with immutable sequential globalIndex
+    final allBlocks = <_DocBlockRef>[];
+    int currentGlobalIndex = 0;
+
+    for (int pi = 0; pi < _originalLayout!.pages.length; pi++) {
+      final page = _originalLayout!.pages[pi];
+      for (int ei = 0; ei < page.elements.length; ei++) {
+        final element = page.elements[ei];
+        if (element is TextBlock && element.text.trim().isNotEmpty) {
+          allBlocks.add(
+            _DocBlockRef(
+              globalIndex: currentGlobalIndex++,
+              pageIndex: pi,
+              elementIndex: ei,
+              block: element,
+            ),
+          );
+        }
+      }
+    }
+
+    // Live UI throttling helper (at most once every 200ms)
+    DateTime lastUiUpdateTime = DateTime.now();
+    void notifyLiveBlock(int globalIdx, String translatedText) {
+      if (globalIdx < 0 || globalIdx >= allBlocks.length) return;
+      final ref = allBlocks[globalIdx];
+      final el = ref.block;
+      final polished = polishPersianTypography(translatedText);
+
+      translatedPages[ref.pageIndex].elements[ref.elementIndex] =
+          DocumentElement.textBlock(
+        text: polished,
+        orig: el.orig ?? el.text,
+        x: el.x,
+        y: el.y,
+        width: el.width,
+        height: el.height,
+        fontSize: el.fontSize,
+        fontWeight: el.fontWeight,
+        fontStyle: el.fontStyle,
+        fontFamily: el.fontFamily,
+        color: el.color,
+        language: _targetLanguage,
+        label: el.label,
+        contentLayer: el.contentLayer,
+        selfRef: el.selfRef,
+        readingOrder: el.readingOrder,
+      );
+
+      final now = DateTime.now();
+      if (now.difference(lastUiUpdateTime).inMilliseconds >= 200) {
+        lastUiUpdateTime = now;
+        if (mounted) setState(() {});
+      }
+    }
+
+    // 4. Dynamic Adaptive Batching
+    // Batch 0: Opening priority fast-start batch (~1,500-2,000 chars or max 8 blocks)
+    // Subsequent Batches: Packed up to 4,500-5,500 chars (max 35 blocks) respecting chapter boundaries
+    final batches = <List<_DocBlockRef>>[];
+    if (allBlocks.isNotEmpty) {
+      var curBatch = <_DocBlockRef>[];
+      int curChars = 0;
+      bool isFirstBatch = true;
+
+      for (int i = 0; i < allBlocks.length; i++) {
+        final item = allBlocks[i];
+        final textLen = item.block.text.length;
+        final isChapterHeading = item.block.label == DocItemLabel.sectionHeader ||
+            item.block.label == DocItemLabel.title ||
+            item.block.fontSize >= 17.0;
+
+        final maxChars = isFirstBatch ? 1800 : 4800;
+        final maxBlocks = isFirstBatch ? 8 : 32;
+
+        if (curBatch.isNotEmpty &&
+            (curBatch.length >= maxBlocks ||
+                (curChars + textLen > maxChars) ||
+                (isChapterHeading && !isFirstBatch))) {
+          batches.add(curBatch);
+          curBatch = <_DocBlockRef>[];
+          curChars = 0;
+          isFirstBatch = false;
+        }
+        curBatch.add(item);
+        curChars += textLen;
+      }
+      if (curBatch.isNotEmpty) {
+        batches.add(curBatch);
+      }
+    }
+
+    // Helper to extract last 2 sentences for cross-batch context continuity
+    String extractLastSentences(List<String> texts) {
+      if (texts.isEmpty) return '';
+      final combined = texts.take(texts.length).join(' ');
+      final sentences = combined
+          .split(RegExp(r'[.!?؟؛
+]+'))
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
+      if (sentences.isEmpty) return '';
+      final count = sentences.length >= 2 ? 2 : 1;
+      return sentences.sublist(sentences.length - count).join('. ') + '.';
+    }
+
+    final completedBatchContext = <int, String>{};
 
     try {
-      for (int pi = 0; pi < _originalLayout!.pages.length; pi++) {
-        final page = _originalLayout!.pages[pi];
-        final newElements = List<DocumentElement>.from(page.elements);
+      // 5. Priority-First Progressive Execution: Dispatch Batch 0 immediately!
+      if (batches.isNotEmpty) {
+        final b0 = batches[0];
+        final b0Texts = b0.map((b) => b.block.text).toList();
+        _statusMessage = 'Translating Page 1 (Priority fast-start)...';
+        if (mounted) setState(() {});
 
-        // Find all translatable TextBlock indices
-        final translatableIndices = <int>[];
-        for (int ei = 0; ei < page.elements.length; ei++) {
-          final element = page.elements[ei];
-          if (element is TextBlock && element.text.trim().isNotEmpty) {
-            translatableIndices.add(ei);
+        try {
+          final b0Res = await dataSource.translateBatch(
+            texts: b0Texts,
+            sourceLanguage: _sourceLanguage,
+            targetLanguage: _targetLanguage,
+            profile: _selectedProfile,
+            provider: provider,
+            customPrompt: effectiveCustomPrompt,
+            onBlockProgress: (localIdx, trans) {
+              final gIdx = b0[localIdx].globalIndex;
+              notifyLiveBlock(gIdx, trans);
+            },
+          );
+
+          _aiTranslatedBlocks += b0Res.aiCount;
+          _fallbackBlocks += b0Res.fallbackCount;
+          if (b0Res.aiCount > 0 &&
+              b0Res.modelUsed.isNotEmpty &&
+              !b0Res.modelUsed.contains('Fallback') &&
+              !b0Res.modelUsed.contains('Free')) {
+            _aiModelUsed = b0Res.modelUsed;
+          }
+
+          // Ensure all blocks in Batch 0 are written
+          for (int k = 0; k < b0.length; k++) {
+            final trans = k < b0Res.translations.length
+                ? b0Res.translations[k]
+                : b0[k].block.text;
+            notifyLiveBlock(b0[k].globalIndex, trans);
+          }
+
+          completedBatchContext[0] = extractLastSentences(b0Res.translations);
+        } catch (e) {
+          // Fast fallback for Batch 0
+          final fbList = await dataSource.translateWithGoogleFreeParallel(
+            texts: b0Texts,
+            sourceLanguage: _sourceLanguage,
+            targetLanguage: _targetLanguage,
+            concurrency: 8,
+          );
+          _fallbackBlocks += fbList.length;
+          for (int k = 0; k < b0.length; k++) {
+            final trans = k < fbList.length ? fbList[k] : b0[k].block.text;
+            notifyLiveBlock(b0[k].globalIndex, trans);
+          }
+          completedBatchContext[0] = extractLastSentences(fbList);
+        }
+
+        // Page 1 is finished! Trigger instant UI update
+        _progress = 1.0 / batches.length;
+        _statusMessage = 'Page 1 ready! Translating remaining book in background...';
+        if (mounted) setState(() {});
+      }
+
+      // 6. Adaptive Concurrent Worker Pool for Remaining Batches (Batches 1 .. M)
+      if (batches.length > 1) {
+        int nextBatchIdx = 1;
+        final totalBatches = batches.length;
+        int completedBatches = 1;
+
+        Future<void> worker() async {
+          while (true) {
+            final bi = nextBatchIdx++;
+            if (bi >= totalBatches) break;
+
+            final batch = batches[bi];
+            final batchTexts = batch.map((b) => b.block.text).toList();
+
+            // Sliding context memory from preceding batch if ready
+            String prevContext = '';
+            if (completedBatchContext.containsKey(bi - 1)) {
+              prevContext = completedBatchContext[bi - 1]!;
+            } else if (completedBatchContext.isNotEmpty) {
+              final lastAvailable = completedBatchContext.keys.reduce((a, b) => a > b ? a : b);
+              prevContext = completedBatchContext[lastAvailable] ?? '';
+            }
+
+            try {
+              final batchRes = await dataSource.translateBatch(
+                texts: batchTexts,
+                sourceLanguage: _sourceLanguage,
+                targetLanguage: _targetLanguage,
+                profile: _selectedProfile,
+                provider: provider,
+                customPrompt: effectiveCustomPrompt,
+                previousContext: prevContext,
+                onBlockProgress: (localIdx, trans) {
+                  final gIdx = batch[localIdx].globalIndex;
+                  notifyLiveBlock(gIdx, trans);
+                },
+              );
+
+              _aiTranslatedBlocks += batchRes.aiCount;
+              _fallbackBlocks += batchRes.fallbackCount;
+              if (batchRes.aiCount > 0 &&
+                  batchRes.modelUsed.isNotEmpty &&
+                  !batchRes.modelUsed.contains('Fallback') &&
+                  !batchRes.modelUsed.contains('Free')) {
+                _aiModelUsed = batchRes.modelUsed;
+              }
+
+              for (int k = 0; k < batch.length; k++) {
+                final trans = k < batchRes.translations.length
+                    ? batchRes.translations[k]
+                    : batch[k].block.text;
+                notifyLiveBlock(batch[k].globalIndex, trans);
+              }
+
+              completedBatchContext[bi] = extractLastSentences(batchRes.translations);
+            } catch (err) {
+              // Guaranteed emergency fallback
+              try {
+                final fbList = await dataSource.translateWithGoogleFreeParallel(
+                  texts: batchTexts,
+                  sourceLanguage: _sourceLanguage,
+                  targetLanguage: _targetLanguage,
+                  concurrency: 8,
+                );
+                _fallbackBlocks += fbList.length;
+                for (int k = 0; k < batch.length; k++) {
+                  final trans = k < fbList.length ? fbList[k] : batch[k].block.text;
+                  notifyLiveBlock(batch[k].globalIndex, trans);
+                }
+                completedBatchContext[bi] = extractLastSentences(fbList);
+              } catch (_) {
+                _translationErrors += batch.length;
+              }
+            }
+
+            completedBatches++;
+            _progress = completedBatches / totalBatches;
+            _statusMessage = 'Translated batch $completedBatches/$totalBatches (${(_progress * 100).toInt()}%)...';
+            final now = DateTime.now();
+            if (now.difference(lastUiUpdateTime).inMilliseconds >= 200) {
+              lastUiUpdateTime = now;
+              if (mounted) setState(() {});
+            }
           }
         }
 
-        final isMangaMode = _selectedProfile == TranslationProfile.manga;
-        final hasImage = page.elements.any((e) => e is ImageBlock && e.imageBytes.isNotEmpty);
+        final workerCount = (totalBatches - 1).clamp(1, 3);
+        await Future.wait(List.generate(workerCount, (_) => worker()));
+      }
 
-        // Vision AI Manga translation when Manga Mode is active or page has only image
-        if ((isMangaMode || translatableIndices.isEmpty) && hasImage) {
-          _statusMessage =
-              'Analyzing manga panels with Vision AI (Page ${pi + 1}/${_originalLayout!.pages.length})...';
+      // 7. Manga / Vision OCR Mode for image-only or manga panel pages
+      final isMangaMode = _selectedProfile == TranslationProfile.manga;
+      for (int pi = 0; pi < _originalLayout!.pages.length; pi++) {
+        final origPage = _originalLayout!.pages[pi];
+        final hasImage = origPage.elements.any((e) => e is ImageBlock && e.imageBytes.isNotEmpty);
+        final hasNoText = !origPage.elements.any((e) => e is TextBlock && e.text.trim().isNotEmpty);
+
+        if ((isMangaMode || hasNoText) && hasImage) {
+          _statusMessage = 'Analyzing manga panels with Vision AI (Page ${pi + 1})...';
           if (mounted) setState(() {});
 
-          for (final el in page.elements) {
+          for (final el in origPage.elements) {
             if (el is ImageBlock && el.imageBytes.isNotEmpty) {
               try {
                 final mangaText = await dataSource.translateMangaVisionPage(
@@ -1011,9 +1316,9 @@ class _DocumentTranslationScreenState
                 );
                 if (mangaText.trim().isNotEmpty) {
                   _aiTranslatedBlocks++;
-                  newElements.add(
+                  translatedPages[pi].elements.add(
                     DocumentElement.textBlock(
-                      text: mangaText,
+                      text: polishPersianTypography(mangaText),
                       orig: 'Manga Page ${pi + 1}',
                       x: 0,
                       y: 0,
@@ -1032,157 +1337,9 @@ class _DocumentTranslationScreenState
             }
           }
         }
-
-        if (translatableIndices.isNotEmpty) {
-          // Group consecutive blocks into batches of up to 24 blocks or ~3,500 characters
-          final batches = <List<int>>[];
-          var currentBatch = <int>[];
-          int currentChars = 0;
-
-          for (final idx in translatableIndices) {
-            final block = page.elements[idx] as TextBlock;
-            final len = block.text.length;
-            if (currentBatch.isNotEmpty &&
-                (currentBatch.length >= 24 || (currentChars + len > 3500))) {
-              batches.add(currentBatch);
-              currentBatch = <int>[];
-              currentChars = 0;
-            }
-            currentBatch.add(idx);
-            currentChars += len;
-          }
-          if (currentBatch.isNotEmpty) {
-            batches.add(currentBatch);
-          }
-
-          // Controlled sequential batch execution to avoid HTTP 429 rate limits & guarantee block order
-          for (int bi = 0; bi < batches.length; bi++) {
-            final batchIndices = batches[bi];
-            final batchTexts = batchIndices
-                .map((idx) => (page.elements[idx] as TextBlock).text)
-                .toList();
-
-            _statusMessage =
-                'Translating page ${pi + 1}/${_originalLayout!.pages.length} (batch ${bi + 1}/${batches.length})...';
-            _progress = (pi + (bi / batches.length)) / _originalLayout!.pages.length;
-            if (mounted) setState(() {});
-
-            try {
-              final batchRes = await dataSource.translateBatch(
-                texts: batchTexts,
-                sourceLanguage: _sourceLanguage,
-                targetLanguage: _targetLanguage,
-                profile: _selectedProfile,
-                provider: provider,
-                customPrompt: effectiveCustomPrompt,
-              );
-              final translatedBatch = batchRes.translations;
-              _aiTranslatedBlocks += batchRes.aiCount;
-              _fallbackBlocks += batchRes.fallbackCount;
-              if (batchRes.aiCount > 0 &&
-                  batchRes.modelUsed.isNotEmpty &&
-                  !batchRes.modelUsed.contains('Fallback') &&
-                  !batchRes.modelUsed.contains('Free')) {
-                _aiModelUsed = batchRes.modelUsed;
-              }
-
-              for (int k = 0; k < batchIndices.length; k++) {
-                final elemIdx = batchIndices[k];
-                final element = page.elements[elemIdx] as TextBlock;
-                final translatedText = (k < translatedBatch.length &&
-                        translatedBatch[k].trim().isNotEmpty)
-                    ? polishPersianTypography(translatedBatch[k])
-                    : element.text;
-
-                newElements[elemIdx] = DocumentElement.textBlock(
-                  text: translatedText,
-                  orig: element.text,
-                  x: element.x,
-                  y: element.y,
-                  width: element.width,
-                  height: element.height,
-                  fontSize: element.fontSize,
-                  fontWeight: element.fontWeight,
-                  fontStyle: element.fontStyle,
-                  fontFamily: element.fontFamily,
-                  color: element.color,
-                  language: _targetLanguage,
-                  contentLayer: element.contentLayer,
-                  selfRef: element.selfRef,
-                  readingOrder: element.readingOrder,
-                );
-              }
-            } catch (batchErr) {
-              // Guaranteed emergency fallback: translate with Google Free parallel
-              try {
-                final fallbackList = await dataSource.translateWithGoogleFreeParallel(
-                  texts: batchTexts,
-                  sourceLanguage: _sourceLanguage,
-                  targetLanguage: _targetLanguage,
-                  concurrency: 8,
-                );
-                _fallbackBlocks += fallbackList.length;
-                for (int k = 0; k < batchIndices.length; k++) {
-                  final elemIdx = batchIndices[k];
-                  final element = page.elements[elemIdx] as TextBlock;
-                  final fallbackText = (k < fallbackList.length &&
-                          fallbackList[k].trim().isNotEmpty)
-                      ? polishPersianTypography(fallbackList[k])
-                      : element.text;
-
-                  newElements[elemIdx] = DocumentElement.textBlock(
-                    text: fallbackText,
-                    orig: element.orig ?? element.text,
-                    x: element.x,
-                    y: element.y,
-                    width: element.width,
-                    height: element.height,
-                    fontSize: element.fontSize,
-                    fontWeight: element.fontWeight,
-                    fontStyle: element.fontStyle,
-                    fontFamily: element.fontFamily,
-                    color: element.color,
-                    language: fallbackText == element.text
-                        ? _sourceLanguage
-                        : _targetLanguage,
-                    label: fallbackText == element.text
-                        ? DocItemLabel.unknown
-                        : element.label,
-                    contentLayer: element.contentLayer,
-                    selfRef: element.selfRef,
-                    readingOrder: element.readingOrder,
-                  );
-                }
-              } catch (_) {
-                _translationErrors += batchIndices.length;
-              }
-            }
-
-            // Pacing delay between batches to respect free API rate limits
-            if (bi + 1 < batches.length) {
-              await Future.delayed(const Duration(milliseconds: 400));
-            }
-          }
-        }
-
-        translatedPages.add(
-          PageLayout(
-            pageNumber: page.pageNumber,
-            elements: newElements,
-            pageWidth: page.pageWidth,
-            pageHeight: page.pageHeight,
-          ),
-        );
-
-        _progress = (pi + 1) / _originalLayout!.pages.length;
-        _statusMessage =
-            'Translated page ${pi + 1}/${_originalLayout!.pages.length}';
-        if (mounted) {
-          setState(() {});
-        }
       }
 
-      final isRtl = ['ar', 'fa', 'he', 'ur'].contains(_targetLanguage);
+      // 8. Translation Complete!
       _translatedLayout = DocumentLayout(
         pages: translatedPages,
         defaultDirection: isRtl ? 'rtl' : 'ltr',
@@ -1191,26 +1348,11 @@ class _DocumentTranslationScreenState
       _translating = false;
       _progress = 1.0;
       _statusMessage = 'Translation complete!';
-      if (mounted) {
-        setState(() {
-          _tabController.animateTo(1);
-        });
-      }
+      if (mounted) setState(() {});
     } catch (e) {
       _translating = false;
-      if (mounted) {
-        setState(() {});
-        // Do NOT silently fall back to Google Translate. Show the provider error.
-        final providerName = provider.name;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('$providerName error: $e'),
-            backgroundColor: Colors.red,
-            duration: const Duration(seconds: 5),
-            action: SnackBarAction(label: 'Dismiss', onPressed: () {}),
-          ),
-        );
-      }
+      _statusMessage = 'Translation interrupted: $e';
+      if (mounted) setState(() {});
     }
   }
 
@@ -1753,4 +1895,18 @@ class _ImportedFileDisplay extends StatelessWidget {
       ),
     );
   }
+}
+
+class _DocBlockRef {
+  final int globalIndex;
+  final int pageIndex;
+  final int elementIndex;
+  final TextBlock block;
+
+  const _DocBlockRef({
+    required this.globalIndex,
+    required this.pageIndex,
+    required this.elementIndex,
+    required this.block,
+  });
 }

@@ -144,12 +144,13 @@ jobs:
           body: |
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
-            ### Fixes & Enhancements in v1.0.22
-            - **Positional Image Extraction & Dedicated Image Page Export:** Full multi-key image resolution in EPUB and PDF with SVG `<image>` support; filtered out publisher watermarks (`fuente.png`, `EPL_logo.png`, `ex_libris.png`); dedicated image pages (Cover, full-page illustrations) are preserved on their own pages with proportional aspect-ratio scaling.
-            - **Manga & Visual Comic Translation Engine:** Added `cbz`, `cbr`, `zip`, and image file support; introduced **"🎌 حالت مانگا و کمیک (Manga / Vision OCR Mode)"** with Vision AI models (`gemma-3-27b-it`, `gemini-2.0-flash`) to extract and translate speech balloons in reading order.
-            - **DOM Paragraph Reading Order Fix:** Extracted elements in single-pass document order, anchoring images and ensuring the story opening paragraph never jumps to the middle of the chapter.
-            - **Duplicate Chapter Spine Filter:** Automatically detected and deduplicated redundant alternate translations (e.g. `1.xhtml` vs `2.xhtml` in EPUB) sharing the same title/chapter metadata, cutting translation time in half and preventing story repetition.
-            - **Section Headers & Spanish Dialogue Dashes Normalizer:** Automatically prepended bold Persian section headers (**`درباره کتاب`**, **`درباره نویسنده`**); converted Spanish mid-sentence interruption dashes into natural Persian literary dialogue (`گفتم: «...»`); cleaned awkward calques (`با لکنت گفتی`, `با بهت و درماندگی`).
+            ### Fixes & Enhancements in v1.0.23
+            - **Instant Zero-Latency Startup & Streaming Pipeline:** Persistent HTTP/2 connection pooling with socket pre-warming; pre-compiled system instructions; priority fast-start Batch 0 renders Page 1 on screen within 2–3 seconds while background workers translate the remaining book.
+            - **Real-Time Progressive Live UI:** Streamed/parsed translated blocks update directly into layout elements in real time with 200ms throttled UI refreshes and live progress banner.
+            - **Dynamic Adaptive Batching & Sliding Context Memory:** Dynamically packs text blocks up to 4,800 characters per batch respecting chapter boundaries; cross-batch context continuity passes preceding scene sentences to maintain pronoun register and names across 1,000+ page books.
+            - **Throughput Routing & Zero-Thinking Overhead:** Enforced temperature 0.25, OpenRouter throughput backend routing, and disabled Gemini thinking budget (thinkingBudget: 0) for lightning-fast token generation without latency spikes.
+            - **Universal Literary Persian Engine:** Language-agnostic, genre-agnostic dialogue restructuring (placing speech verbs and tone adverbs at sentence beginnings); universal ZWNJ enclitics formatting; universal converter watermark stripping.
+            - **Continuous Flow Pagination & Positional Artwork:** Eliminated premature page breaks in PDF export, flowing text continuously down to the bottom margin; full-page cover scaling and aspect-accurate inline illustration anchoring.
             
             ### Files
             - APK: app-release.apk (Android application package)

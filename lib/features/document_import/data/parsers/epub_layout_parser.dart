@@ -21,7 +21,7 @@ class EpubLayoutParser implements LayoutParser {
     r'(ePub\s*(base)?\s*r\d+(\.\d+)?|Titivillus|تیتیویلوس|z-library|1lib\.sk|calibre|'
     r'Editor\s*digital|Digital\s*editor|ویرایشگر\s*دیجیتال|'
     r'Diseño\s*de\s*cubierta|Cover\s*design|طراحی\s*جلد|'
-    r'Traducci[oó]n\s*de|ترجمه\s*از\s*کیل\s*آراندا|ترجمه\s*گابریل\s*گویو|گابریل\s*گویو|Ezequiel\s*Aranda|کیل\s*آراندا|از\s*کیل\s*آراندا|'
+    r'Traducci[oó]n\s*de(\s+\w+){1,4}|ترجمه\s*از(\s+[\u0600-\u06FF]+){1,4}|Translated\s*by(\s+\w+){1,4}|'
     r'^\s*\d{1,2}[\./-]\d{1,2}[\./-]\d{2,4}\s*$|'
     r'^\s*[\d\./-]+\s*(تیتیویلوس|Titivillus)\s*$|'
     r'^\s*(تیتیویلوس|Titivillus)\s*[\d\./-]+\s*$|'
@@ -202,8 +202,8 @@ class EpubLayoutParser implements LayoutParser {
         if (elements.isNotEmpty) {
           // Strict Page/Section Breaks & Prepend bold Persian section headers
           final lowerPath = contentFile.toLowerCase();
-          final isSynopsis = lowerPath.contains('synopsis');
-          final isAuthor = lowerPath.contains('author');
+          final isSynopsis = RegExp(r'(synopsis|summary|resumen|sommaire|خلاصه)', caseSensitive: false).hasMatch(lowerPath);
+          final isAuthor = RegExp(r'(author|autor|auteur|نویسنده|biography|biografia)', caseSensitive: false).hasMatch(lowerPath);
 
           if (isSynopsis) {
             final hasSectionHeader = elements.any((e) =>
