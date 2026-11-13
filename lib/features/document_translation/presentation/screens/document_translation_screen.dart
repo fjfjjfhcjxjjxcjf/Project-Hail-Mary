@@ -1131,8 +1131,7 @@ class _DocumentTranslationScreenState
       if (texts.isEmpty) return '';
       final combined = texts.take(texts.length).join(' ');
       final sentences = combined
-          .split(RegExp(r'[.!?؟؛
-]+'))
+          .split(RegExp(r'[.!?؟؛\n]+'))
           .map((s) => s.trim())
           .where((s) => s.isNotEmpty)
           .toList();
