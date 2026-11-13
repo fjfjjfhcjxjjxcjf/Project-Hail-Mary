@@ -1568,7 +1568,7 @@ Do NOT add any English notes, commentary, or markdown formatting.''';
 
   /// Returns the default base URL for a provider type.
   /// Used as a fallback when a provider's baseUrl is empty.
-  String _resolveDefaultBaseUrl(ProviderType type) {
+  static String _resolveDefaultBaseUrl(ProviderType type) {
     switch (type) {
       case ProviderType.openai:
         return 'https://api.openai.com/v1';
