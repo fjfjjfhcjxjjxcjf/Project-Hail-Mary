@@ -115,13 +115,12 @@ List<AiProvider> get _defaultProviders => [
     type: ProviderType.openrouter,
     baseUrl: 'https://openrouter.ai/api/v1',
     models: [
-      // Free models first
-      'openrouter/free',
-      'deepseek/deepseek-chat-v3-0324:free',
-      'deepseek/deepseek-r1:free',
+      // Free models first (fast instruct models)
+      'google/gemma-3-27b-it:free',
       'meta-llama/llama-3.3-70b-instruct:free',
       'qwen/qwen-2.5-72b-instruct:free',
-      'google/gemma-3-27b-it:free',
+      'deepseek/deepseek-chat-v3-0324:free',
+      'openrouter/free',
       'mistralai/mistral-small-3.1-24b-instruct:free',
       // Paid models
       'openai/gpt-4o-mini',
@@ -130,7 +129,7 @@ List<AiProvider> get _defaultProviders => [
       'google/gemini-2.0-flash-001',
       'deepseek/deepseek-chat',
     ],
-    selectedModel: 'openrouter/free',
+    selectedModel: 'google/gemma-3-27b-it:free',
     supportsStreaming: true,
     supportsVision: true,
     maxContextLength: 128000,
@@ -270,15 +269,14 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
           }
         }
 
-        // For OpenRouter, ensure working free models are present in the list
+        // For OpenRouter, ensure working fast instruct free models are present in the list
         if (p.type == ProviderType.openrouter) {
           const freshFreeModels = [
-            'openrouter/free',
-            'deepseek/deepseek-chat-v3-0324:free',
-            'deepseek/deepseek-r1:free',
+            'google/gemma-3-27b-it:free',
             'meta-llama/llama-3.3-70b-instruct:free',
             'qwen/qwen-2.5-72b-instruct:free',
-            'google/gemma-3-27b-it:free',
+            'deepseek/deepseek-chat-v3-0324:free',
+            'openrouter/free',
             'mistralai/mistral-small-3.1-24b-instruct:free',
           ];
           for (final fm in freshFreeModels.reversed) {

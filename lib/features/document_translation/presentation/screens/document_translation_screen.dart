@@ -1055,7 +1055,7 @@ class _DocumentTranslationScreenState
       }
     }
 
-    // Live UI throttling helper (at most once every 200ms)
+    // Live UI throttling helper (at most once every 150ms during active streaming)
     DateTime lastUiUpdateTime = DateTime.now();
     void notifyLiveBlock(int globalIdx, String translatedText) {
       if (globalIdx < 0 || globalIdx >= allBlocks.length) return;
@@ -1084,20 +1084,17 @@ class _DocumentTranslationScreenState
       );
 
       final now = DateTime.now();
-      if (now.difference(lastUiUpdateTime).inMilliseconds >= 200) {
+      if (now.difference(lastUiUpdateTime).inMilliseconds >= 150) {
         lastUiUpdateTime = now;
         if (mounted) setState(() {});
       }
     }
 
-    // 4. Dynamic Adaptive Batching
-    // Batch 0: Opening priority fast-start batch (~1,500-2,000 chars or max 8 blocks)
-    // Subsequent Batches: Packed up to 4,500-5,500 chars (max 35 blocks) respecting chapter boundaries
+    // 4. Sweet-spot Parallel Micro-Batching (8-12 blocks / max ~1,200 chars per batch)
     final batches = <List<_DocBlockRef>>[];
     if (allBlocks.isNotEmpty) {
       var curBatch = <_DocBlockRef>[];
       int curChars = 0;
-      bool isFirstBatch = true;
 
       for (int i = 0; i < allBlocks.length; i++) {
         final item = allBlocks[i];
@@ -1106,17 +1103,16 @@ class _DocumentTranslationScreenState
             item.block.label == DocItemLabel.title ||
             item.block.fontSize >= 17.0;
 
-        final maxChars = isFirstBatch ? 1800 : 4800;
-        final maxBlocks = isFirstBatch ? 8 : 32;
+        const maxChars = 1200;
+        const maxBlocks = 10;
 
         if (curBatch.isNotEmpty &&
             (curBatch.length >= maxBlocks ||
                 (curChars + textLen > maxChars) ||
-                (isChapterHeading && !isFirstBatch))) {
+                isChapterHeading)) {
           batches.add(curBatch);
           curBatch = <_DocBlockRef>[];
           curChars = 0;
-          isFirstBatch = false;
         }
         curBatch.add(item);
         curChars += textLen;
@@ -1126,10 +1122,10 @@ class _DocumentTranslationScreenState
       }
     }
 
-    // Helper to extract last 2 sentences for cross-batch context continuity
+    // Helper to extract last 1-2 sentences of preceding SOURCE text for context continuity at 0ms
     String extractLastSentences(List<String> texts) {
       if (texts.isEmpty) return '';
-      final combined = texts.take(texts.length).join(' ');
+      final combined = texts.join(' ');
       final sentences = combined
           .split(RegExp(r'[.!?؟؛\n]+'))
           .map((s) => s.trim())
@@ -1140,75 +1136,26 @@ class _DocumentTranslationScreenState
       return sentences.sublist(sentences.length - count).join('. ') + '.';
     }
 
-    final completedBatchContext = <int, String>{};
+    // Pre-extract SOURCE context for each batch at 0ms (no waiting for previous batch translations!)
+    final batchSourceContext = List<String>.generate(batches.length, (bi) {
+      if (bi == 0) return '';
+      final prevBatch = batches[bi - 1];
+      return extractLastSentences(prevBatch.map((b) => b.block.text).toList());
+    });
 
     try {
-      // 5. Priority-First Progressive Execution: Dispatch Batch 0 immediately!
+      // 5. Zero-Wait True Parallel Worker Pool (100% Parallel at T=0ms)
       if (batches.isNotEmpty) {
-        final b0 = batches[0];
-        final b0Texts = b0.map((b) => b.block.text).toList();
-        _statusMessage = 'Translating Page 1 (Priority fast-start)...';
-        if (mounted) setState(() {});
-
-        try {
-          final b0Res = await dataSource.translateBatch(
-            texts: b0Texts,
-            sourceLanguage: _sourceLanguage,
-            targetLanguage: _targetLanguage,
-            profile: _selectedProfile,
-            provider: provider,
-            customPrompt: effectiveCustomPrompt,
-            onBlockProgress: (localIdx, trans) {
-              final gIdx = b0[localIdx].globalIndex;
-              notifyLiveBlock(gIdx, trans);
-            },
-          );
-
-          _aiTranslatedBlocks += b0Res.aiCount;
-          _fallbackBlocks += b0Res.fallbackCount;
-          if (b0Res.aiCount > 0 &&
-              b0Res.modelUsed.isNotEmpty &&
-              !b0Res.modelUsed.contains('Fallback') &&
-              !b0Res.modelUsed.contains('Free')) {
-            _aiModelUsed = b0Res.modelUsed;
-          }
-
-          // Ensure all blocks in Batch 0 are written
-          for (int k = 0; k < b0.length; k++) {
-            final trans = k < b0Res.translations.length
-                ? b0Res.translations[k]
-                : b0[k].block.text;
-            notifyLiveBlock(b0[k].globalIndex, trans);
-          }
-
-          completedBatchContext[0] = extractLastSentences(b0Res.translations);
-        } catch (e) {
-          // Fast fallback for Batch 0
-          final fbList = await dataSource.translateWithGoogleFreeParallel(
-            texts: b0Texts,
-            sourceLanguage: _sourceLanguage,
-            targetLanguage: _targetLanguage,
-            concurrency: 8,
-          );
-          _fallbackBlocks += fbList.length;
-          for (int k = 0; k < b0.length; k++) {
-            final trans = k < fbList.length ? fbList[k] : b0[k].block.text;
-            notifyLiveBlock(b0[k].globalIndex, trans);
-          }
-          completedBatchContext[0] = extractLastSentences(fbList);
-        }
-
-        // Page 1 is finished! Trigger instant UI update
-        _progress = 1.0 / batches.length;
-        _statusMessage = 'Page 1 ready! Translating remaining book in background...';
-        if (mounted) setState(() {});
-      }
-
-      // 6. Adaptive Concurrent Worker Pool for Remaining Batches (Batches 1 .. M)
-      if (batches.length > 1) {
-        int nextBatchIdx = 1;
+        final int targetConcurrency = provider.type == ProviderType.googleFree ? 10 : 6;
+        final workerCount = targetConcurrency.clamp(1, batches.length);
+        int nextBatchIdx = 0;
+        int completedBatches = 0;
+        int completedBlocks = 0;
         final totalBatches = batches.length;
-        int completedBatches = 1;
+        final totalBlocks = allBlocks.length;
+
+        _statusMessage = 'Translating $totalBlocks blocks in $totalBatches micro-batches ($workerCount workers in parallel)...';
+        if (mounted) setState(() {});
 
         Future<void> worker() async {
           while (true) {
@@ -1217,15 +1164,7 @@ class _DocumentTranslationScreenState
 
             final batch = batches[bi];
             final batchTexts = batch.map((b) => b.block.text).toList();
-
-            // Sliding context memory from preceding batch if ready
-            String prevContext = '';
-            if (completedBatchContext.containsKey(bi - 1)) {
-              prevContext = completedBatchContext[bi - 1]!;
-            } else if (completedBatchContext.isNotEmpty) {
-              final lastAvailable = completedBatchContext.keys.reduce((a, b) => a > b ? a : b);
-              prevContext = completedBatchContext[lastAvailable] ?? '';
-            }
+            final prevContext = batchSourceContext[bi];
 
             try {
               final batchRes = await dataSource.translateBatch(
@@ -1237,8 +1176,9 @@ class _DocumentTranslationScreenState
                 customPrompt: effectiveCustomPrompt,
                 previousContext: prevContext,
                 onBlockProgress: (localIdx, trans) {
-                  final gIdx = batch[localIdx].globalIndex;
-                  notifyLiveBlock(gIdx, trans);
+                  if (localIdx >= 0 && localIdx < batch.length) {
+                    notifyLiveBlock(batch[localIdx].globalIndex, trans);
+                  }
                 },
               );
 
@@ -1257,40 +1197,38 @@ class _DocumentTranslationScreenState
                     : batch[k].block.text;
                 notifyLiveBlock(batch[k].globalIndex, trans);
               }
-
-              completedBatchContext[bi] = extractLastSentences(batchRes.translations);
             } catch (err) {
-              // Guaranteed emergency fallback
+              // Guaranteed emergency fallback with concurrency 10
               try {
                 final fbList = await dataSource.translateWithGoogleFreeParallel(
                   texts: batchTexts,
                   sourceLanguage: _sourceLanguage,
                   targetLanguage: _targetLanguage,
-                  concurrency: 8,
+                  concurrency: 10,
                 );
                 _fallbackBlocks += fbList.length;
                 for (int k = 0; k < batch.length; k++) {
                   final trans = k < fbList.length ? fbList[k] : batch[k].block.text;
                   notifyLiveBlock(batch[k].globalIndex, trans);
                 }
-                completedBatchContext[bi] = extractLastSentences(fbList);
               } catch (_) {
                 _translationErrors += batch.length;
               }
             }
 
+            // Instant progressive UI update on batch completion
             completedBatches++;
-            _progress = completedBatches / totalBatches;
-            _statusMessage = 'Translated batch $completedBatches/$totalBatches (${(_progress * 100).toInt()}%)...';
-            final now = DateTime.now();
-            if (now.difference(lastUiUpdateTime).inMilliseconds >= 200) {
-              lastUiUpdateTime = now;
-              if (mounted) setState(() {});
+            completedBlocks += batch.length;
+            _progress = totalBlocks > 0
+                ? (completedBlocks / totalBlocks).clamp(0.0, 1.0)
+                : (completedBatches / totalBatches).clamp(0.0, 1.0);
+            _statusMessage = 'Translated $completedBlocks / $totalBlocks blocks (${(_progress * 100).toInt()}%)...';
+            if (mounted) {
+              setState(() {});
             }
           }
         }
 
-        final workerCount = (totalBatches - 1).clamp(1, 3);
         await Future.wait(List.generate(workerCount, (_) => worker()));
       }
 

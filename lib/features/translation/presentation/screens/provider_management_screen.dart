@@ -134,14 +134,13 @@ Future<List<LiveModelItem>> _fetchOpenRouterFreeModelItems({String? apiKey}) asy
         }
       }
 
-      // Rank top literary/multilingual free models first
+      // Rank top literary/multilingual fast instruct free models first
       const preferredOrder = [
-        'openrouter/free',
         'google/gemma-3-27b-it:free',
-        'deepseek/deepseek-chat-v3-0324:free',
-        'deepseek/deepseek-r1:free',
         'meta-llama/llama-3.3-70b-instruct:free',
         'qwen/qwen-2.5-72b-instruct:free',
+        'deepseek/deepseek-chat-v3-0324:free',
+        'openrouter/free',
         'mistralai/mistral-small-3.1-24b-instruct:free',
       ];
 
@@ -175,12 +174,11 @@ Future<List<LiveModelItem>> _fetchOpenRouterFreeModelItems({String? apiKey}) asy
   }
 
   return const [
-    LiveModelItem(id: 'openrouter/free', name: 'OpenRouter Free Auto-Router', isFree: true, contextLength: 131072, formattedContext: '128K'),
     LiveModelItem(id: 'google/gemma-3-27b-it:free', name: 'Google Gemma 3 27B IT', isFree: true, contextLength: 131072, formattedContext: '128K'),
-    LiveModelItem(id: 'deepseek/deepseek-chat-v3-0324:free', name: 'DeepSeek Chat V3', isFree: true, contextLength: 65536, formattedContext: '64K'),
-    LiveModelItem(id: 'deepseek/deepseek-r1:free', name: 'DeepSeek R1', isFree: true, contextLength: 65536, formattedContext: '64K'),
     LiveModelItem(id: 'meta-llama/llama-3.3-70b-instruct:free', name: 'Meta Llama 3.3 70B Instruct', isFree: true, contextLength: 131072, formattedContext: '128K'),
     LiveModelItem(id: 'qwen/qwen-2.5-72b-instruct:free', name: 'Qwen 2.5 72B Instruct', isFree: true, contextLength: 131072, formattedContext: '128K'),
+    LiveModelItem(id: 'deepseek/deepseek-chat-v3-0324:free', name: 'DeepSeek Chat V3', isFree: true, contextLength: 65536, formattedContext: '64K'),
+    LiveModelItem(id: 'openrouter/free', name: 'OpenRouter Free Auto-Router', isFree: true, contextLength: 131072, formattedContext: '128K'),
     LiveModelItem(id: 'mistralai/mistral-small-3.1-24b-instruct:free', name: 'Mistral Small 3.1 24B Instruct', isFree: true, contextLength: 32768, formattedContext: '32K'),
   ];
 }
@@ -1159,12 +1157,11 @@ class _RegistryTab extends ConsumerWidget {
     currentModels.removeWhere((m) => m == 'google/gemini-2.0-flash-exp:free');
     if (provider.type == ProviderType.openrouter) {
       const defaultFree = [
-        'openrouter/free',
-        'deepseek/deepseek-chat-v3-0324:free',
-        'deepseek/deepseek-r1:free',
+        'google/gemma-3-27b-it:free',
         'meta-llama/llama-3.3-70b-instruct:free',
         'qwen/qwen-2.5-72b-instruct:free',
-        'google/gemma-3-27b-it:free',
+        'deepseek/deepseek-chat-v3-0324:free',
+        'openrouter/free',
         'mistralai/mistral-small-3.1-24b-instruct:free',
       ];
       for (final m in defaultFree.reversed) {
