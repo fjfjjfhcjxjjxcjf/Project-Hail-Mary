@@ -295,7 +295,7 @@ class _DocumentTranslationScreenState
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: AppTheme.woodDark,
+                color: AppTheme.surfaceElevated,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: AppTheme.accent.withOpacity(0.4),

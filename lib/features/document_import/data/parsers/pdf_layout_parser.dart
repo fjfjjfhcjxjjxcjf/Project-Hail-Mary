@@ -93,11 +93,12 @@ class PdfLayoutParser implements LayoutParser {
           final bounds = line.bounds;
 
           DocItemLabel label = DocItemLabel.text;
+          final styleStr = line.fontStyle.toString();
           if (line.fontSize > 22) {
             label = DocItemLabel.title;
           } else if (line.fontSize > 17) {
             label = DocItemLabel.sectionHeader;
-          } else if (line.fontSize > 13 && line.fontStyle.contains('italic')) {
+          } else if (line.fontSize > 13 && styleStr.contains('italic')) {
             label = DocItemLabel.subtitle;
           } else if (rawLineText.startsWith(RegExp(r'^\d+[\.\)]\s')) ||
               rawLineText.startsWith(RegExp(r'^[-•]\s'))) {
@@ -143,7 +144,7 @@ class PdfLayoutParser implements LayoutParser {
               width: bounds.width,
               height: bounds.height,
               fontSize: line.fontSize,
-              fontStyle: line.fontStyle,
+              fontStyle: styleStr,
               fontName: line.fontName,
               label: label,
             ),
