@@ -157,6 +157,7 @@ Future<String?> showExportFormatDialog({
     try {
       final downloadDir = Directory('/storage/emulated/0/Download');
       if (await downloadDir.exists()) {
+        final baseName = documentName.replaceAll(RegExp(r'\.[^.]+$'), '');
         final publicFile = File('/storage/emulated/0/Download/${baseName}_fa.$ext');
         await File(filePath).copy(publicFile.path);
       }
