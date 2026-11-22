@@ -181,7 +181,8 @@ class PdfParser extends DocumentParser {
 
   /// Filters out URLs, standalone page numbers, and typical headers/footers
   String _filterNonTranslatableContent(String rawText) {
-    final lines = rawText.split('\n');
+    final kerningCleaned = cleanPdfKerning(rawText);
+    final lines = kerningCleaned.split('\n');
     final filteredLines = <String>[];
 
     final urlRegex = RegExp(r'https?://\S+|www\.\S+');
@@ -200,6 +201,44 @@ class PdfParser extends DocumentParser {
       filteredLines.add(line);
     }
 
-    return filteredLines.join('\n');
+    return _mergeWrappedLines(filteredLines);
+  }
+
+  /// Cleans common PDF kerning artifacts (e.g. "Y ou" -> "You", "EMT s" -> "EMTs")
+  static String cleanPdfKerning(String text) {
+    if (text.isEmpty) return text;
+    var cleaned = text.replaceAllMapped(
+      RegExp(r'\b([B-HJ-XZ])\s+([a-z]{2,})\b'),
+      (m) => '${m[1]}${m[2]}',
+    );
+    cleaned = cleaned.replaceAllMapped(
+      RegExp(r'\b([A-Z]{2,})\s+s\b'),
+      (m) => '${m[1]}s',
+    );
+    return cleaned;
+  }
+
+  String _mergeWrappedLines(List<String> lines) {
+    if (lines.isEmpty) return '';
+    final merged = <String>[];
+    final terminalPunct = RegExp(r'[.?!’”"»؛؟:][\s]*$');
+
+    for (final line in lines) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty) {
+        merged.add('');
+        continue;
+      }
+      if (merged.isNotEmpty &&
+          merged.last.isNotEmpty &&
+          !terminalPunct.hasMatch(merged.last) &&
+          !trimmed.startsWith(RegExp(r'^\d+[\.\)]\s')) &&
+          !trimmed.startsWith(RegExp(r'^[-•]\s'))) {
+        merged[merged.length - 1] = '${merged.last} $trimmed';
+      } else {
+        merged.add(trimmed);
+      }
+    }
+    return merged.join('\n');
   }
 }

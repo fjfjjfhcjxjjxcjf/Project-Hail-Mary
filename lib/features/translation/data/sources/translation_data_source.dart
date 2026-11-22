@@ -291,8 +291,9 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     final dio = Dio(
       BaseOptions(
         baseUrl: cleanBase,
-        connectTimeout: const Duration(seconds: 12),
-        receiveTimeout: const Duration(seconds: 45),
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 40),
+        sendTimeout: const Duration(seconds: 15),
         persistentConnection: true,
         headers: headers,
       ),
@@ -605,9 +606,6 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       dlog('DS', '  UNEXPECTED ERROR: $e');
       dlog('DS', '  stackTrace: $st');
       throw AppFailure.translation(message: e.toString());
-    } finally {
-      dlog('DS', '  disposing dio');
-      dio.close();
     }
   }
 
@@ -616,7 +614,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     required List<String> texts,
     required String sourceLanguage,
     required String targetLanguage,
-    int concurrency = 10,
+    int concurrency = 6,
   }) async {
     if (texts.isEmpty) return [];
     final results = List<String>.filled(texts.length, '');
@@ -626,6 +624,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       while (true) {
         final i = nextIndex++;
         if (i >= texts.length) break;
+        await Future<void>.delayed(Duration.zero);
         final raw = texts[i];
         if (raw.trim().isEmpty) {
           results[i] = raw;
@@ -674,7 +673,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         texts: texts,
         sourceLanguage: sourceLanguage,
         targetLanguage: targetLanguage,
-        concurrency: 10,
+        concurrency: 6,
       );
       final polishedList = freeResults.map(polishPersianTypography).toList();
       for (int i = 0; i < polishedList.length; i++) {
@@ -734,7 +733,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
           texts: texts,
           sourceLanguage: sourceLanguage,
           targetLanguage: targetLanguage,
-          concurrency: 10,
+          concurrency: 6,
         );
         return BatchTranslationResult(
           translations: fb.map(polishPersianTypography).toList(),
@@ -846,7 +845,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
           texts: missingTexts,
           sourceLanguage: sourceLanguage,
           targetLanguage: targetLanguage,
-          concurrency: 10,
+          concurrency: 6,
         );
         for (int k = 0; k < missingIndices.length; k++) {
           final idx = missingIndices[k];
@@ -1065,11 +1064,12 @@ class TranslationDataSourceImpl implements TranslationDataSource {
             cancelToken: cancelToken,
             options: Options(
               headers: customHeaders,
-              receiveTimeout: const Duration(seconds: 45),
-              sendTimeout: const Duration(seconds: 12),
+              responseType: ResponseType.json,
+              receiveTimeout: const Duration(seconds: 40),
+              sendTimeout: const Duration(seconds: 15),
             ),
           )
-          .timeout(const Duration(seconds: 45));
+          .timeout(const Duration(seconds: 40));
 
       final data = ResponseParser.asMap(response.data);
       if (data == null) {
@@ -1082,8 +1082,6 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         throw const AppFailure.translation(message: 'Translation cancelled');
       }
       throw mapDioException(e);
-    } finally {
-      dio.close();
     }
   }
 
@@ -1171,8 +1169,6 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         throw const AppFailure.translation(message: 'Translation cancelled');
       }
       throw mapDioException(e);
-    } finally {
-      dio.close();
     }
   }
 
@@ -1222,8 +1218,6 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       rethrow;
     } catch (e) {
       throw AppFailure.translation(message: 'Image text extraction failed: $e');
-    } finally {
-      dio.close();
     }
   }
 
@@ -1291,8 +1285,6 @@ Do NOT add any English notes, commentary, or markdown formatting.''';
     } catch (e) {
       dlog('DS-Manga', 'Vision manga translation failed: $e');
       return '';
-    } finally {
-      dio.close();
     }
   }
 

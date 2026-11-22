@@ -58,6 +58,7 @@ class _DocumentTranslationScreenState
   DocumentLayout? _translatedLayout;
   bool _importing = false;
   bool _translating = false;
+  bool _isCancelled = false;
   bool _exporting = false;
   int _translationErrors = 0;
   int _aiTranslatedBlocks = 0;
@@ -65,6 +66,10 @@ class _DocumentTranslationScreenState
   String _aiModelUsed = '';
   double _progress = 0;
   String? _statusMessage;
+  int _completedBatches = 0;
+  int _totalBatches = 0;
+  int _completedBlocks = 0;
+  int _totalBlocks = 0;
 
   void _initFromSettings() {
     if (_initializedFromSettings) return;
@@ -139,6 +144,12 @@ class _DocumentTranslationScreenState
                 _aiTranslatedBlocks = 0;
                 _fallbackBlocks = 0;
                 _aiModelUsed = '';
+                _isCancelled = false;
+                _completedBatches = 0;
+                _totalBatches = 0;
+                _completedBlocks = 0;
+                _totalBlocks = 0;
+                _progress = 0;
               }),
             ),
         ],
@@ -278,27 +289,131 @@ class _DocumentTranslationScreenState
               onImport: _importDocument,
             ),
 
-          // Export PDF FAB — prominent action when translation is ready
+          // Action Area: Dark Progress Card during translation, or Export/Start Translation
           const SizedBox(height: 24),
-          if (_translatedLayout != null)
-            OutlinedButton.icon(
-              onPressed: _exporting ? null : () => _showExportDialog(),
-              icon: _exporting
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.picture_as_pdf),
-              label: _exporting
-                  ? const Text('Exporting...')
-                  : const Text('Export & Save PDF'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppTheme.textPrimary,
-                side: const BorderSide(color: AppTheme.accent, width: 1.5),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          if (_translating)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppTheme.woodDark,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppTheme.accent.withOpacity(0.4),
+                  width: 1.5,
+                ),
               ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          valueColor: AlwaysStoppedAnimation<Color>(AppTheme.accent),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'در حال ترجمه با ${_aiModelUsed.isNotEmpty ? _aiModelUsed : "AI"}...',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text(
+                        '${(_progress * 100).toInt()}%',
+                        style: const TextStyle(
+                          color: AppTheme.accent,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: LinearProgressIndicator(
+                      value: _progress.clamp(0.0, 1.0),
+                      minHeight: 8,
+                      backgroundColor: Colors.white12,
+                      valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.accent),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'بسته $_completedBatches از $_totalBatches تکمیل شد • $_completedBlocks از $_totalBlocks بلوک ترجمه شده',
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 12,
+                      height: 1.4,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 14),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      setState(() {
+                        _isCancelled = true;
+                        _translating = false;
+                        _statusMessage = 'ترجمه متوقف شد (Cancelled)';
+                      });
+                    },
+                    icon: const Icon(Icons.cancel_outlined, color: Colors.redAccent, size: 18),
+                    label: const Text(
+                      'توقف / لغو (Cancel)',
+                      style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w600),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Colors.redAccent, width: 1.2),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else if (_translatedLayout != null)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _exporting ? null : () => _showExportDialog(),
+                  icon: _exporting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.picture_as_pdf),
+                  label: _exporting
+                      ? const Text('Exporting...')
+                      : const Text('Export & Save PDF'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.textPrimary,
+                    side: const BorderSide(color: AppTheme.accent, width: 1.5),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextButton.icon(
+                  onPressed: _startTranslation,
+                  icon: const Icon(Icons.replay, size: 16, color: AppTheme.brass),
+                  label: const Text(
+                    'Re-translate (ترجمه مجدد)',
+                    style: TextStyle(color: AppTheme.brass, fontSize: 13),
+                  ),
+                ),
+              ],
             )
           else if (_originalLayout != null && !_importing)
             Padding(
@@ -316,17 +431,7 @@ class _DocumentTranslationScreenState
               ),
             ),
 
-          // Progress indicator during translation
-          if (_translating && _translatedLayout == null)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: LinearProgressIndicator(
-                value: _progress,
-                minHeight: 4,
-              ),
-            ),
-
-          if (_statusMessage != null && !_importing)
+          if (!_translating && _statusMessage != null && !_importing)
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Text(
@@ -345,24 +450,44 @@ class _DocumentTranslationScreenState
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.description_outlined,
-              size: 64,
-              color: AppTheme.leatherLight.withOpacity(0.5),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'No translation yet',
-              style: AppTheme.titleStyle(
-                size: 16,
-                color: AppTheme.textSecondary,
+            if (_translating) ...[
+              const CircularProgressIndicator(
+                strokeWidth: 3,
+                valueColor: AlwaysStoppedAnimation<Color>(AppTheme.accent),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Import a document and tap Translate to get started',
-              style: AppTheme.captionStyle(color: AppTheme.textSecondary),
-            ),
+              const SizedBox(height: 16),
+              Text(
+                'در حال ترجمه سند...',
+                style: AppTheme.titleStyle(
+                  size: 16,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'بسته $_completedBatches از $_totalBatches تکمیل شد • $_completedBlocks از $_totalBlocks بلوک ترجمه شده',
+                style: AppTheme.captionStyle(color: AppTheme.textSecondary),
+              ),
+            ] else ...[
+              Icon(
+                Icons.description_outlined,
+                size: 64,
+                color: AppTheme.leatherLight.withOpacity(0.5),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'No translation yet',
+                style: AppTheme.titleStyle(
+                  size: 16,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Import a document and tap Translate to get started',
+                style: AppTheme.captionStyle(color: AppTheme.textSecondary),
+              ),
+            ],
           ],
         ),
       );
@@ -1004,7 +1129,7 @@ class _DocumentTranslationScreenState
 
     final isRtl = ['ar', 'fa', 'he', 'ur'].contains(_targetLanguage);
 
-    // 2. Instant Zero-Latency Startup: Pre-create mutable translated pages immediately
+    // 2. Pre-create mutable translated pages (stay on Translate tab with Dark Progress Card)
     final translatedPages = <PageLayout>[];
     for (final page in _originalLayout!.pages) {
       translatedPages.add(
@@ -1017,24 +1142,16 @@ class _DocumentTranslationScreenState
       );
     }
 
-    _translatedLayout = DocumentLayout(
-      pages: translatedPages,
-      defaultDirection: isRtl ? 'rtl' : 'ltr',
-      title: _originalLayout!.title,
-    );
-
+    _translatedLayout = null;
+    _isCancelled = false;
     _translating = true;
-    _progress = 0.05;
-    _statusMessage = 'Starting high-speed progressive translation...';
-    if (mounted) {
-      setState(() {
-        _tabController.animateTo(1); // Switch to Translated tab immediately
-      });
-    }
+    _progress = 0.0;
+    _statusMessage = 'در حال آماده‌سازی و ساخت بسته‌های ترجمه...';
+    if (mounted) setState(() {});
 
     final dataSource = TranslationDataSourceImpl();
 
-    // 3. Flatten translatable blocks with immutable sequential globalIndex
+    // 3. Flatten translatable blocks with immutable sequential globalIndex & clean kerning
     final allBlocks = <_DocBlockRef>[];
     int currentGlobalIndex = 0;
 
@@ -1043,20 +1160,22 @@ class _DocumentTranslationScreenState
       for (int ei = 0; ei < page.elements.length; ei++) {
         final element = page.elements[ei];
         if (element is TextBlock && element.text.trim().isNotEmpty) {
+          final cleaned = cleanPdfKerning(element.text.trim());
+          final block = element.text != cleaned
+              ? element.copyWith(text: cleaned, orig: element.orig ?? cleaned)
+              : element;
           allBlocks.add(
             _DocBlockRef(
               globalIndex: currentGlobalIndex++,
               pageIndex: pi,
               elementIndex: ei,
-              block: element,
+              block: block,
             ),
           );
         }
       }
     }
 
-    // Live UI throttling helper (at most once every 150ms during active streaming)
-    DateTime lastUiUpdateTime = DateTime.now();
     void notifyLiveBlock(int globalIdx, String translatedText) {
       if (globalIdx < 0 || globalIdx >= allBlocks.length) return;
       final ref = allBlocks[globalIdx];
@@ -1082,15 +1201,9 @@ class _DocumentTranslationScreenState
         selfRef: el.selfRef,
         readingOrder: el.readingOrder,
       );
-
-      final now = DateTime.now();
-      if (now.difference(lastUiUpdateTime).inMilliseconds >= 150) {
-        lastUiUpdateTime = now;
-        if (mounted) setState(() {});
-      }
     }
 
-    // 4. Sweet-spot Parallel Micro-Batching (8-12 blocks / max ~1,200 chars per batch)
+    // 4. Sweet-spot Parallel Micro-Batching (max 12 blocks / max 1,400 chars per batch)
     final batches = <List<_DocBlockRef>>[];
     if (allBlocks.isNotEmpty) {
       var curBatch = <_DocBlockRef>[];
@@ -1099,17 +1212,10 @@ class _DocumentTranslationScreenState
       for (int i = 0; i < allBlocks.length; i++) {
         final item = allBlocks[i];
         final textLen = item.block.text.length;
-        final isChapterHeading = item.block.label == DocItemLabel.sectionHeader ||
-            item.block.label == DocItemLabel.title ||
-            item.block.fontSize >= 17.0;
+        final wouldExceedCount = curBatch.length >= 12;
+        final wouldExceedChars = curBatch.isNotEmpty && (curChars + textLen > 1400);
 
-        const maxChars = 1200;
-        const maxBlocks = 10;
-
-        if (curBatch.isNotEmpty &&
-            (curBatch.length >= maxBlocks ||
-                (curChars + textLen > maxChars) ||
-                isChapterHeading)) {
+        if (wouldExceedCount || wouldExceedChars) {
           batches.add(curBatch);
           curBatch = <_DocBlockRef>[];
           curChars = 0;
@@ -1121,6 +1227,13 @@ class _DocumentTranslationScreenState
         batches.add(curBatch);
       }
     }
+
+    _totalBatches = batches.length;
+    _totalBlocks = allBlocks.length;
+    _completedBatches = 0;
+    _completedBlocks = 0;
+    _statusMessage = 'بسته ۰ از $_totalBatches تکمیل شد • ۰ از $_totalBlocks بلوک ترجمه شده';
+    if (mounted) setState(() {});
 
     // Helper to extract last 1-2 sentences of preceding SOURCE text for context continuity at 0ms
     String extractLastSentences(List<String> texts) {
@@ -1143,98 +1256,126 @@ class _DocumentTranslationScreenState
       return extractLastSentences(prevBatch.map((b) => b.block.text).toList());
     });
 
+    int completedBatches = 0;
+    int completedBlocks = 0;
+
+    Future<void> translateSingleBatch(
+      List<_DocBlockRef> batch,
+      int batchIdx,
+      int totalBatchCount,
+    ) async {
+      if (_isCancelled || !mounted) return;
+
+      final batchTexts = batch.map((b) => b.block.text).toList();
+      final prevContext = batchSourceContext[batchIdx];
+
+      try {
+        final batchRes = await dataSource.translateBatch(
+          texts: batchTexts,
+          sourceLanguage: _sourceLanguage,
+          targetLanguage: _targetLanguage,
+          profile: _selectedProfile,
+          provider: provider,
+          customPrompt: effectiveCustomPrompt,
+          previousContext: prevContext,
+          onBlockProgress: (localIdx, trans) {
+            if (_isCancelled || !mounted) return;
+            if (localIdx >= 0 && localIdx < batch.length) {
+              notifyLiveBlock(batch[localIdx].globalIndex, trans);
+            }
+          },
+        );
+
+        if (_isCancelled || !mounted) return;
+
+        _aiTranslatedBlocks += batchRes.aiCount;
+        _fallbackBlocks += batchRes.fallbackCount;
+        if (batchRes.aiCount > 0 &&
+            batchRes.modelUsed.isNotEmpty &&
+            !batchRes.modelUsed.contains('Fallback') &&
+            !batchRes.modelUsed.contains('Free')) {
+          _aiModelUsed = batchRes.modelUsed;
+        }
+
+        for (int k = 0; k < batch.length; k++) {
+          final trans = k < batchRes.translations.length
+              ? batchRes.translations[k]
+              : batch[k].block.text;
+          notifyLiveBlock(batch[k].globalIndex, trans);
+        }
+      } catch (err) {
+        if (_isCancelled || !mounted) return;
+        // Guaranteed emergency fallback with concurrency 6
+        try {
+          final fbList = await dataSource.translateWithGoogleFreeParallel(
+            texts: batchTexts,
+            sourceLanguage: _sourceLanguage,
+            targetLanguage: _targetLanguage,
+            concurrency: 6,
+          );
+          if (_isCancelled || !mounted) return;
+          _fallbackBlocks += fbList.length;
+          for (int k = 0; k < batch.length; k++) {
+            final trans = k < fbList.length ? fbList[k] : batch[k].block.text;
+            notifyLiveBlock(batch[k].globalIndex, trans);
+          }
+        } catch (_) {
+          _translationErrors += batch.length;
+        }
+      }
+
+      if (_isCancelled || !mounted) return;
+
+      completedBatches++;
+      completedBlocks += batch.length;
+      _completedBatches = completedBatches;
+      _completedBlocks = completedBlocks;
+      _progress = _totalBlocks > 0
+          ? (completedBlocks / _totalBlocks).clamp(0.0, 1.0)
+          : (completedBatches / totalBatchCount).clamp(0.0, 1.0);
+      _statusMessage =
+          'بسته $_completedBatches از $_totalBatches تکمیل شد • $_completedBlocks از $_totalBlocks بلوک ترجمه شده';
+      if (mounted) {
+        setState(() {});
+      }
+    }
+
     try {
-      // 5. Zero-Wait True Parallel Worker Pool (100% Parallel at T=0ms)
+      // 5. Safe, Deadlock-Free Dart Async Worker Pool
       if (batches.isNotEmpty) {
-        final int targetConcurrency = provider.type == ProviderType.googleFree ? 10 : 6;
-        final workerCount = targetConcurrency.clamp(1, batches.length);
+        final int maxConcurrency = provider.type == ProviderType.googleFree ? 6 : 4;
+        final int workerCount = batches.length < maxConcurrency ? batches.length : maxConcurrency;
         int nextBatchIdx = 0;
-        int completedBatches = 0;
-        int completedBlocks = 0;
-        final totalBatches = batches.length;
-        final totalBlocks = allBlocks.length;
 
-        _statusMessage = 'Translating $totalBlocks blocks in $totalBatches micro-batches ($workerCount workers in parallel)...';
-        if (mounted) setState(() {});
-
-        Future<void> worker() async {
+        Future<void> runWorker() async {
           while (true) {
-            final bi = nextBatchIdx++;
-            if (bi >= totalBatches) break;
+            if (_isCancelled || !mounted) return;
+            final int currentIdx = nextBatchIdx;
+            if (currentIdx >= batches.length) return;
+            nextBatchIdx++;
 
-            final batch = batches[bi];
-            final batchTexts = batch.map((b) => b.block.text).toList();
-            final prevContext = batchSourceContext[bi];
+            // Always yield to the event loop before firing the next request
+            await Future<void>.delayed(Duration.zero);
 
-            try {
-              final batchRes = await dataSource.translateBatch(
-                texts: batchTexts,
-                sourceLanguage: _sourceLanguage,
-                targetLanguage: _targetLanguage,
-                profile: _selectedProfile,
-                provider: provider,
-                customPrompt: effectiveCustomPrompt,
-                previousContext: prevContext,
-                onBlockProgress: (localIdx, trans) {
-                  if (localIdx >= 0 && localIdx < batch.length) {
-                    notifyLiveBlock(batch[localIdx].globalIndex, trans);
-                  }
-                },
-              );
-
-              _aiTranslatedBlocks += batchRes.aiCount;
-              _fallbackBlocks += batchRes.fallbackCount;
-              if (batchRes.aiCount > 0 &&
-                  batchRes.modelUsed.isNotEmpty &&
-                  !batchRes.modelUsed.contains('Fallback') &&
-                  !batchRes.modelUsed.contains('Free')) {
-                _aiModelUsed = batchRes.modelUsed;
-              }
-
-              for (int k = 0; k < batch.length; k++) {
-                final trans = k < batchRes.translations.length
-                    ? batchRes.translations[k]
-                    : batch[k].block.text;
-                notifyLiveBlock(batch[k].globalIndex, trans);
-              }
-            } catch (err) {
-              // Guaranteed emergency fallback with concurrency 10
-              try {
-                final fbList = await dataSource.translateWithGoogleFreeParallel(
-                  texts: batchTexts,
-                  sourceLanguage: _sourceLanguage,
-                  targetLanguage: _targetLanguage,
-                  concurrency: 10,
-                );
-                _fallbackBlocks += fbList.length;
-                for (int k = 0; k < batch.length; k++) {
-                  final trans = k < fbList.length ? fbList[k] : batch[k].block.text;
-                  notifyLiveBlock(batch[k].globalIndex, trans);
-                }
-              } catch (_) {
-                _translationErrors += batch.length;
-              }
-            }
-
-            // Instant progressive UI update on batch completion
-            completedBatches++;
-            completedBlocks += batch.length;
-            _progress = totalBlocks > 0
-                ? (completedBlocks / totalBlocks).clamp(0.0, 1.0)
-                : (completedBatches / totalBatches).clamp(0.0, 1.0);
-            _statusMessage = 'Translated $completedBlocks / $totalBlocks blocks (${(_progress * 100).toInt()}%)...';
-            if (mounted) {
-              setState(() {});
-            }
+            final batch = batches[currentIdx];
+            await translateSingleBatch(batch, currentIdx, batches.length);
           }
         }
 
-        await Future.wait(List.generate(workerCount, (_) => worker()));
+        await Future.wait(List.generate(workerCount, (_) => runWorker()));
       }
 
-      // 7. Manga / Vision OCR Mode for image-only or manga panel pages
+      if (_isCancelled || !mounted) {
+        _translating = false;
+        _statusMessage = 'ترجمه متوقف شد (Cancelled)';
+        if (mounted) setState(() {});
+        return;
+      }
+
+      // 6. Manga / Vision OCR Mode for image-only or manga panel pages
       final isMangaMode = _selectedProfile == TranslationProfile.manga;
       for (int pi = 0; pi < _originalLayout!.pages.length; pi++) {
+        if (_isCancelled || !mounted) break;
         final origPage = _originalLayout!.pages[pi];
         final hasImage = origPage.elements.any((e) => e is ImageBlock && e.imageBytes.isNotEmpty);
         final hasNoText = !origPage.elements.any((e) => e is TextBlock && e.text.trim().isNotEmpty);
@@ -1244,6 +1385,7 @@ class _DocumentTranslationScreenState
           if (mounted) setState(() {});
 
           for (final el in origPage.elements) {
+            if (_isCancelled || !mounted) break;
             if (el is ImageBlock && el.imageBytes.isNotEmpty) {
               try {
                 final mangaText = await dataSource.translateMangaVisionPage(
@@ -1276,7 +1418,14 @@ class _DocumentTranslationScreenState
         }
       }
 
-      // 8. Translation Complete!
+      if (_isCancelled || !mounted) {
+        _translating = false;
+        _statusMessage = 'ترجمه متوقف شد (Cancelled)';
+        if (mounted) setState(() {});
+        return;
+      }
+
+      // 7. Translation Complete! Populate _translatedLayout and animate smoothly to Result tab
       _translatedLayout = DocumentLayout(
         pages: translatedPages,
         defaultDirection: isRtl ? 'rtl' : 'ltr',
@@ -1284,8 +1433,12 @@ class _DocumentTranslationScreenState
       );
       _translating = false;
       _progress = 1.0;
-      _statusMessage = 'Translation complete!';
-      if (mounted) setState(() {});
+      _statusMessage = 'ترجمه با موفقیت تکمیل شد!';
+      if (mounted) {
+        setState(() {
+          _tabController.animateTo(1); // Switch to Result tab only now!
+        });
+      }
     } catch (e) {
       _translating = false;
       _statusMessage = 'Translation interrupted: $e';

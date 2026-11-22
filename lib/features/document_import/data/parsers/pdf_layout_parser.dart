@@ -5,6 +5,44 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../../domain/entities/document_element.dart';
 import '../../domain/entities/layout_parser.dart';
 
+/// Cleans common PDF kerning artifacts (e.g. Syncfusion capital-letter splitting like "Y ou" -> "You")
+String cleanPdfKerning(String text) {
+  if (text.isEmpty) return text;
+  var cleaned = text.replaceAllMapped(
+    RegExp(r'\b([B-HJ-XZ])\s+([a-z]{2,})\b'),
+    (m) => '${m[1]}${m[2]}',
+  );
+  cleaned = cleaned.replaceAllMapped(
+    RegExp(r'\b([A-Z]{2,})\s+s\b'),
+    (m) => '${m[1]}s',
+  );
+  return cleaned;
+}
+
+class _ExtractedPdfLine {
+  String text;
+  double left;
+  double top;
+  double width;
+  double height;
+  double fontSize;
+  String fontStyle;
+  String fontName;
+  DocItemLabel label;
+
+  _ExtractedPdfLine({
+    required this.text,
+    required this.left,
+    required this.top,
+    required this.width,
+    required this.height,
+    required this.fontSize,
+    required this.fontStyle,
+    required this.fontName,
+    required this.label,
+  });
+}
+
 /// PDF parser: extracts text with formatting + detects tables.
 /// Runs on a compute isolate to prevent UI freezing.
 class PdfLayoutParser implements LayoutParser {
@@ -30,6 +68,7 @@ class PdfLayoutParser implements LayoutParser {
       final pages = <PageLayout>[];
       int globalReadingOrder = 0;
       final textExtractor = PdfTextExtractor(document);
+      final terminalPunct = RegExp(r'[.?!’”"»؛؟:][\s]*$');
 
       for (int i = 0; i < document.pages.count; i++) {
         final page = document.pages[i];
@@ -45,37 +84,86 @@ class PdfLayoutParser implements LayoutParser {
           endPageIndex: i,
         );
 
+        final extractedLines = <_ExtractedPdfLine>[];
+
         for (final line in textLines) {
-          final lineText = line.text.trim();
-          if (lineText.isEmpty) continue;
+          final rawLineText = cleanPdfKerning(line.text.trim());
+          if (rawLineText.isEmpty) continue;
 
           final bounds = line.bounds;
 
           DocItemLabel label = DocItemLabel.text;
-          if (line.fontSize > 18) {
+          if (line.fontSize > 22) {
             label = DocItemLabel.title;
-          } else if (line.fontSize > 14) {
+          } else if (line.fontSize > 17) {
             label = DocItemLabel.sectionHeader;
-          } else if (line.fontSize > 12 && line.fontStyle.contains('italic')) {
+          } else if (line.fontSize > 13 && line.fontStyle.contains('italic')) {
             label = DocItemLabel.subtitle;
-          } else if (lineText.startsWith(RegExp(r'^\d+[\.\)]\s')) ||
-              lineText.startsWith(RegExp(r'^[-•]\s'))) {
+          } else if (rawLineText.startsWith(RegExp(r'^\d+[\.\)]\s')) ||
+              rawLineText.startsWith(RegExp(r'^[-•]\s'))) {
             label = DocItemLabel.listItem;
           }
 
-          pageElements.add(
-            DocumentElement.textBlock(
-              text: lineText,
-              orig: lineText,
-              x: bounds.left,
-              y: bounds.top,
+          // Merge visually wrapped PDF lines that belong to the same sentence/paragraph
+          if (extractedLines.isNotEmpty) {
+            final prev = extractedLines.last;
+            final isPrevHeader = prev.label == DocItemLabel.title || prev.label == DocItemLabel.sectionHeader;
+            final isCurHeader = label == DocItemLabel.title || label == DocItemLabel.sectionHeader;
+            final isCurListItem = label == DocItemLabel.listItem;
+            final lineGap = bounds.top - (prev.top + prev.height);
+            final sameColumn = (bounds.left - prev.left).abs() < 50;
+
+            final canMerge = !isPrevHeader &&
+                !isCurHeader &&
+                !isCurListItem &&
+                !terminalPunct.hasMatch(prev.text) &&
+                sameColumn &&
+                lineGap >= -prev.height * 0.5 &&
+                lineGap <= prev.height * 2.5 &&
+                (line.fontSize - prev.fontSize).abs() < 2.5;
+
+            if (canMerge) {
+              prev.text = '${prev.text} $rawLineText';
+              final right = (bounds.left + bounds.width) > (prev.left + prev.width)
+                  ? (bounds.left + bounds.width)
+                  : (prev.left + prev.width);
+              final bottom = bounds.top + bounds.height;
+              prev.left = bounds.left < prev.left ? bounds.left : prev.left;
+              prev.width = right - prev.left;
+              prev.height = bottom - prev.top;
+              continue;
+            }
+          }
+
+          extractedLines.add(
+            _ExtractedPdfLine(
+              text: rawLineText,
+              left: bounds.left,
+              top: bounds.top,
               width: bounds.width,
               height: bounds.height,
               fontSize: line.fontSize,
-              fontWeight: line.fontStyle.contains('bold') ? 'bold' : 'normal',
-              fontStyle: line.fontStyle.contains('italic') ? 'italic' : 'normal',
-              fontFamily: line.fontName,
+              fontStyle: line.fontStyle,
+              fontName: line.fontName,
               label: label,
+            ),
+          );
+        }
+
+        for (final el in extractedLines) {
+          pageElements.add(
+            DocumentElement.textBlock(
+              text: el.text,
+              orig: el.text,
+              x: el.left,
+              y: el.top,
+              width: el.width,
+              height: el.height,
+              fontSize: el.fontSize,
+              fontWeight: el.fontStyle.contains('bold') ? 'bold' : 'normal',
+              fontStyle: el.fontStyle.contains('italic') ? 'italic' : 'normal',
+              fontFamily: el.fontName,
+              label: el.label,
               contentLayer: ContentLayer.body,
               selfRef: '#/p$pageNumber/t${pageElements.length}',
               readingOrder: globalReadingOrder++,
