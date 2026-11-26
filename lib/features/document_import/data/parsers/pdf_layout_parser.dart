@@ -5,11 +5,11 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../../domain/entities/document_element.dart';
 import '../../domain/entities/layout_parser.dart';
 
-/// Cleans common PDF kerning artifacts (e.g. Syncfusion capital-letter splitting like "Y ou" -> "You")
+/// Cleans common PDF kerning artifacts (e.g. "Y ou" -> "You", "T o" -> "To")
 String cleanPdfKerning(String text) {
   if (text.isEmpty) return text;
   var cleaned = text.replaceAllMapped(
-    RegExp(r'\b([B-HJ-XZ])\s+([a-z]{2,})\b'),
+    RegExp(r'\b([B-HJ-Z])\s+([a-z]{1,})\b'),
     (m) => '${m[1]}${m[2]}',
   );
   cleaned = cleaned.replaceAllMapped(
@@ -94,11 +94,12 @@ class PdfLayoutParser implements LayoutParser {
 
           DocItemLabel label = DocItemLabel.text;
           final styleStr = line.fontStyle.toString();
-          if (line.fontSize > 22) {
+          final looksLikeSentence = rawLineText.length > 100 || terminalPunct.hasMatch(rawLineText);
+          if (line.fontSize > 22 && !looksLikeSentence) {
             label = DocItemLabel.title;
-          } else if (line.fontSize > 17) {
+          } else if (line.fontSize > 17 && !looksLikeSentence) {
             label = DocItemLabel.sectionHeader;
-          } else if (line.fontSize > 13 && styleStr.contains('italic')) {
+          } else if (line.fontSize > 13 && styleStr.contains('italic') && !looksLikeSentence) {
             label = DocItemLabel.subtitle;
           } else if (rawLineText.startsWith(RegExp(r'^\d+[\.\)]\s')) ||
               rawLineText.startsWith(RegExp(r'^[-•]\s'))) {

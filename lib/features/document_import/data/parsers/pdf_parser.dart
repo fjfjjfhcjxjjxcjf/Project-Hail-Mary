@@ -204,11 +204,11 @@ class PdfParser extends DocumentParser {
     return _mergeWrappedLines(filteredLines);
   }
 
-  /// Cleans common PDF kerning artifacts (e.g. "Y ou" -> "You", "EMT s" -> "EMTs")
+  /// Cleans common PDF kerning artifacts (e.g. "Y ou" -> "You", "T o" -> "To", "EMT s" -> "EMTs")
   static String cleanPdfKerning(String text) {
     if (text.isEmpty) return text;
     var cleaned = text.replaceAllMapped(
-      RegExp(r'\b([B-HJ-XZ])\s+([a-z]{2,})\b'),
+      RegExp(r'\b([B-HJ-Z])\s+([a-z]{1,})\b'),
       (m) => '${m[1]}${m[2]}',
     );
     cleaned = cleaned.replaceAllMapped(

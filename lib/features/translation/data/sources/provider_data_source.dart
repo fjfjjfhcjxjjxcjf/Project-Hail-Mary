@@ -216,9 +216,9 @@ class ProviderDataSourceImpl
       if (provider.type == ProviderType.openrouter) {
         const preferredFree = [
           'google/gemma-3-27b-it:free',
+          'deepseek/deepseek-chat-v3-0324:free',
           'meta-llama/llama-3.3-70b-instruct:free',
           'qwen/qwen-2.5-72b-instruct:free',
-          'deepseek/deepseek-chat-v3-0324:free',
           'openrouter/free',
           'mistralai/mistral-small-3.1-24b-instruct:free',
         ];
@@ -228,8 +228,16 @@ class ProviderDataSourceImpl
             top.add(p);
           }
         }
-        models.sort();
-        return [...top, ...models];
+        bool isTinyOrEmbedId(String id) {
+          final l = id.toLowerCase();
+          return l.contains('embed') ||
+              RegExp(r'(?:^|[^0-9])(0\.5b|0\.6b|1b|1\.2b|1\.5b|1\.7b|2b|3b|4b)(?:[^a-z0-9]|$)').hasMatch(l) ||
+              l.contains('nano') ||
+              l.contains('micro');
+        }
+        final capable = models.where((m) => !isTinyOrEmbedId(m)).toList()..sort();
+        final tiny = models.where(isTinyOrEmbedId).toList()..sort();
+        return [...top, ...capable, ...tiny];
       }
 
       models.sort();

@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -71,6 +73,24 @@ class _DocumentTranslationScreenState
   int _completedBlocks = 0;
   int _totalBlocks = 0;
 
+  // Live diagnostics & elapsed timer (Fix 3)
+  Timer? _elapsedTimer;
+  int _elapsedSeconds = 0;
+  String _diagnosticBanner = '';
+  bool _diagnosticIsError = false;
+
+  // Page range selector for large documents (Fix 4)
+  final _startPageController = TextEditingController(text: '1');
+  final _endPageController = TextEditingController(text: '1');
+  int _rangeStartPage = 1;
+  int _rangeEndPage = 1;
+
+  String _formatElapsed(int totalSeconds) {
+    final mins = (totalSeconds ~/ 60).toString().padLeft(2, '0');
+    final secs = (totalSeconds % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
+  }
+
   void _initFromSettings() {
     if (_initializedFromSettings) return;
     _initializedFromSettings = true;
@@ -90,8 +110,11 @@ class _DocumentTranslationScreenState
 
   @override
   void dispose() {
+    _elapsedTimer?.cancel();
     _tabController.dispose();
     _customPromptController.dispose();
+    _startPageController.dispose();
+    _endPageController.dispose();
     super.dispose();
   }
 
@@ -135,22 +158,32 @@ class _DocumentTranslationScreenState
             IconButton(
               icon: Icon(Icons.refresh, color: AppTheme.brass),
               tooltip: 'Start Over',
-              onPressed: () => setState(() {
-                _originalLayout = null;
-                _translatedLayout = null;
-                _importedFileName = null;
-                _statusMessage = null;
-                _translationErrors = 0;
-                _aiTranslatedBlocks = 0;
-                _fallbackBlocks = 0;
-                _aiModelUsed = '';
-                _isCancelled = false;
-                _completedBatches = 0;
-                _totalBatches = 0;
-                _completedBlocks = 0;
-                _totalBlocks = 0;
-                _progress = 0;
-              }),
+              onPressed: () {
+                _elapsedTimer?.cancel();
+                setState(() {
+                  _originalLayout = null;
+                  _translatedLayout = null;
+                  _importedFileName = null;
+                  _statusMessage = null;
+                  _translationErrors = 0;
+                  _aiTranslatedBlocks = 0;
+                  _fallbackBlocks = 0;
+                  _aiModelUsed = '';
+                  _isCancelled = false;
+                  _completedBatches = 0;
+                  _totalBatches = 0;
+                  _completedBlocks = 0;
+                  _totalBlocks = 0;
+                  _progress = 0;
+                  _elapsedSeconds = 0;
+                  _diagnosticBanner = '';
+                  _diagnosticIsError = false;
+                  _rangeStartPage = 1;
+                  _rangeEndPage = 1;
+                  _startPageController.text = '1';
+                  _endPageController.text = '1';
+                });
+              },
             ),
         ],
       ),
@@ -275,13 +308,15 @@ class _DocumentTranslationScreenState
           _buildProviderSelector(),
           const SizedBox(height: 24),
 
-          // Import area — shows file info if imported
-          if (_originalLayout != null && !_importing)
+          // Import area — shows file info + page range selector if imported
+          if (_originalLayout != null && !_importing) ...[
             _ImportedFileDisplay(
               fileName: _importedFileName ?? '',
               pageCount: _originalLayout!.pages.length,
-            )
-          else if (!_importing)
+            ),
+            const SizedBox(height: 12),
+            _buildPageRangeSelector(_originalLayout!.pages.length),
+          ] else if (!_importing)
             _ImportZone(onImport: _importDocument)
           else
             _ImportZone(
@@ -349,18 +384,56 @@ class _DocumentTranslationScreenState
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Text(
-                    'بسته $_completedBatches از $_totalBatches تکمیل شد • $_completedBlocks از $_totalBlocks بلوک ترجمه شده',
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 12,
-                      height: 1.4,
-                    ),
-                    textAlign: TextAlign.center,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'بسته $_completedBatches از $_totalBatches • $_completedBlocks از $_totalBlocks بلوک',
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text(
+                        '⏱ زمان سپری‌شده: ${_formatElapsed(_elapsedSeconds)}',
+                        style: const TextStyle(
+                          color: AppTheme.brass,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ),
+                  if (_diagnosticBanner.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: (_diagnosticIsError ? Colors.orangeAccent : AppTheme.accent).withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: (_diagnosticIsError ? Colors.orangeAccent : AppTheme.accent).withOpacity(0.35),
+                        ),
+                      ),
+                      child: Text(
+                        _diagnosticBanner,
+                        style: TextStyle(
+                          color: _diagnosticIsError ? Colors.orangeAccent : Colors.white70,
+                          fontSize: 11,
+                          height: 1.35,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   OutlinedButton.icon(
                     onPressed: () {
+                      _elapsedTimer?.cancel();
                       setState(() {
                         _isCancelled = true;
                         _translating = false;
@@ -581,10 +654,12 @@ class _DocumentTranslationScreenState
                               const SizedBox(width: 4),
                               Expanded(
                                 child: Text(
-                                  '✨ $_aiTranslatedBlocks blocks translated with AI (${_aiModelUsed.isNotEmpty ? _aiModelUsed : "AI"})' +
-                                      (_fallbackBlocks > 0
-                                          ? ' • 🔄 $_fallbackBlocks blocks via high-speed fallback'
-                                          : ''),
+                                  _aiModelUsed == 'Google Translate (Free)'
+                                      ? '🌐 $_fallbackBlocks blocks translated via Google Translate (Free)'
+                                      : '✨ $_aiTranslatedBlocks blocks translated with AI (${_aiModelUsed.isNotEmpty ? _aiModelUsed : "AI"})' +
+                                          (_fallbackBlocks > 0
+                                              ? ' • 🔄 $_fallbackBlocks blocks via high-speed fallback'
+                                              : ''),
                                   style: AppTheme.captionStyle(
                                     size: 11,
                                     color: AppTheme.textSecondary,
@@ -936,6 +1011,135 @@ class _DocumentTranslationScreenState
     return DocumentLayout(pages: pages, sourceFormat: 'cbz');
   }
 
+  void _applyPageRange(int start, int end, int totalPages) {
+    final safeStart = start.clamp(1, totalPages);
+    final safeEnd = end.clamp(safeStart, totalPages);
+    setState(() {
+      _rangeStartPage = safeStart;
+      _rangeEndPage = safeEnd;
+      _startPageController.text = '$safeStart';
+      _endPageController.text = '$safeEnd';
+    });
+  }
+
+  Widget _buildPageRangeSelector(int totalPages) {
+    if (totalPages <= 1) return const SizedBox.shrink();
+    final enabled = !_translating;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppTheme.surface.withOpacity(0.85),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.accent.withOpacity(0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.menu_book_outlined, size: 16, color: AppTheme.brass),
+              const SizedBox(width: 6),
+              Text(
+                'محدوده صفحات ترجمه (Page Range • از $_rangeStartPage تا $_rangeEndPage از $totalPages)',
+                style: AppTheme.titleStyle(size: 12, color: AppTheme.brass),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _startPageController,
+                  enabled: enabled,
+                  keyboardType: TextInputType.number,
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  decoration: InputDecoration(
+                    labelText: 'از صفحه',
+                    labelStyle: const TextStyle(color: Colors.white70, fontSize: 11),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    filled: true,
+                    fillColor: AppTheme.woodLight.withOpacity(0.45),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  onChanged: (v) {
+                    final parsed = int.tryParse(v.trim());
+                    if (parsed != null) {
+                      setState(() {
+                        _rangeStartPage = parsed.clamp(1, totalPages);
+                        if (_rangeEndPage < _rangeStartPage) {
+                          _rangeEndPage = _rangeStartPage;
+                          _endPageController.text = '$_rangeEndPage';
+                        }
+                      });
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _endPageController,
+                  enabled: enabled,
+                  keyboardType: TextInputType.number,
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  decoration: InputDecoration(
+                    labelText: 'تا صفحه (کل: $totalPages)',
+                    labelStyle: const TextStyle(color: Colors.white70, fontSize: 11),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    filled: true,
+                    fillColor: AppTheme.woodLight.withOpacity(0.45),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  onChanged: (v) {
+                    final parsed = int.tryParse(v.trim());
+                    if (parsed != null) {
+                      setState(() {
+                        _rangeEndPage = parsed.clamp(_rangeStartPage, totalPages);
+                      });
+                    }
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              ChoiceChip(
+                label: const Text('همه صفحات', style: TextStyle(fontSize: 11)),
+                selected: _rangeStartPage == 1 && _rangeEndPage == totalPages,
+                onSelected: enabled ? (_) => _applyPageRange(1, totalPages, totalPages) : null,
+                selectedColor: AppTheme.accent,
+                backgroundColor: AppTheme.woodLight,
+              ),
+              if (totalPages >= 5)
+                ChoiceChip(
+                  label: const Text('۵ صفحه اول', style: TextStyle(fontSize: 11)),
+                  selected: _rangeStartPage == 1 && _rangeEndPage == 5,
+                  onSelected: enabled ? (_) => _applyPageRange(1, math.min(5, totalPages), totalPages) : null,
+                  selectedColor: AppTheme.accent,
+                  backgroundColor: AppTheme.woodLight,
+                ),
+              if (totalPages >= 10)
+                ChoiceChip(
+                  label: const Text('۱۰ صفحه اول', style: TextStyle(fontSize: 11)),
+                  selected: _rangeStartPage == 1 && _rangeEndPage == 10,
+                  onSelected: enabled ? (_) => _applyPageRange(1, math.min(10, totalPages), totalPages) : null,
+                  selectedColor: AppTheme.accent,
+                  backgroundColor: AppTheme.woodLight,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _importDocument() async {
     try {
       final result = await FilePicker.platform.pickFiles(
@@ -987,6 +1191,10 @@ class _DocumentTranslationScreenState
           _originalLayout = layout;
           _importedFileName = file.name;
           _importing = false;
+          _rangeStartPage = 1;
+          _rangeEndPage = 1;
+          _startPageController.text = '1';
+          _endPageController.text = '1';
           _statusMessage = 'Loaded image page — ready to translate';
           _translatedLayout = null;
         });
@@ -994,7 +1202,6 @@ class _DocumentTranslationScreenState
       }
 
       if (ext == 'cbz' || ext == 'cbr' || ext == 'zip') {
-        // Route archive files directly to CbzImporter — never touch layout parsers
         final cbzParser = CbzImporter();
         setState(() {
           _importing = true;
@@ -1019,6 +1226,11 @@ class _DocumentTranslationScreenState
             return;
           }
           _originalLayout = _cbzContentToLayout(result.content!);
+          final pCount = _originalLayout!.pages.length;
+          _rangeStartPage = 1;
+          _rangeEndPage = pCount;
+          _startPageController.text = '1';
+          _endPageController.text = '$pCount';
           _importing = false;
           _statusMessage =
               'Loaded ${result.content!.pages.length} comic pages — ready to translate';
@@ -1067,6 +1279,11 @@ class _DocumentTranslationScreenState
 
       final layout = await parser.parseLayout(file.path!);
       _originalLayout = layout;
+      final pCount = layout.pages.length;
+      _rangeStartPage = 1;
+      _rangeEndPage = pCount;
+      _startPageController.text = '1';
+      _endPageController.text = '$pCount';
       _importing = false;
       _statusMessage =
           'Loaded ${layout.pages.length} pages — ready to translate';
@@ -1103,9 +1320,6 @@ class _DocumentTranslationScreenState
           )
         : _resolveDefaultProvider(providers);
 
-    // Persistent pre-warmed connection trigger
-    TranslationDataSourceImpl.prewarm(provider);
-
     final String textCustom = _customPromptController.text.trim();
     final String globalCustom = settings.globalSystemPrompt.trim();
     final String effectiveCustomPrompt = textCustom.isNotEmpty
@@ -1114,11 +1328,24 @@ class _DocumentTranslationScreenState
             : textCustom)
         : globalCustom;
 
-    // Run layout pipeline
+    // Run layout pipeline once cleanly
     final pipeline = createDefaultPipeline();
     _statusMessage = 'Running layout pipeline...';
     if (mounted) setState(() {});
     _originalLayout = await pipeline.process(_originalLayout!);
+
+    // Apply optional Page Range Selection (Fix 4)
+    final int totalDocPages = _originalLayout!.pages.length;
+    final int parsedStart = int.tryParse(_startPageController.text.trim()) ?? _rangeStartPage;
+    final int parsedEnd = int.tryParse(_endPageController.text.trim()) ?? _rangeEndPage;
+    final int startPageNum = parsedStart.clamp(1, totalDocPages);
+    final int endPageNum = parsedEnd.clamp(startPageNum, totalDocPages);
+    _rangeStartPage = startPageNum;
+    _rangeEndPage = endPageNum;
+    final List<PageLayout> targetSourcePages = _originalLayout!.pages.sublist(
+      startPageNum - 1,
+      endPageNum,
+    );
 
     _translationErrors = 0;
     _aiTranslatedBlocks = 0;
@@ -1129,9 +1356,9 @@ class _DocumentTranslationScreenState
 
     final isRtl = ['ar', 'fa', 'he', 'ur'].contains(_targetLanguage);
 
-    // 2. Pre-create mutable translated pages (stay on Translate tab with Dark Progress Card)
+    // 2. Pre-create mutable translated pages for selected range
     final translatedPages = <PageLayout>[];
-    for (final page in _originalLayout!.pages) {
+    for (final page in targetSourcePages) {
       translatedPages.add(
         PageLayout(
           pageNumber: page.pageNumber,
@@ -1142,12 +1369,26 @@ class _DocumentTranslationScreenState
       );
     }
 
+    _elapsedTimer?.cancel();
+    _elapsedSeconds = 0;
     _translatedLayout = null;
     _isCancelled = false;
     _translating = true;
     _progress = 0.0;
+    _diagnosticIsError = false;
+    _diagnosticBanner = '⏳ آماده‌سازی و ساخت بسته‌های ترجمه (صفحه $startPageNum تا $endPageNum)...';
     _statusMessage = 'در حال آماده‌سازی و ساخت بسته‌های ترجمه...';
     if (mounted) setState(() {});
+
+    _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted || !_translating || _isCancelled) {
+        timer.cancel();
+        return;
+      }
+      setState(() {
+        _elapsedSeconds++;
+      });
+    });
 
     final dataSource = TranslationDataSourceImpl();
 
@@ -1155,8 +1396,8 @@ class _DocumentTranslationScreenState
     final allBlocks = <_DocBlockRef>[];
     int currentGlobalIndex = 0;
 
-    for (int pi = 0; pi < _originalLayout!.pages.length; pi++) {
-      final page = _originalLayout!.pages[pi];
+    for (int pi = 0; pi < targetSourcePages.length; pi++) {
+      final page = targetSourcePages[pi];
       for (int ei = 0; ei < page.elements.length; ei++) {
         final element = page.elements[ei];
         if (element is TextBlock && element.text.trim().isNotEmpty) {
@@ -1203,7 +1444,9 @@ class _DocumentTranslationScreenState
       );
     }
 
-    // 4. Sweet-spot Parallel Micro-Batching (max 12 blocks / max 1,400 chars per batch)
+    // 4. Parallel Micro-Batching (max 12 blocks / max 1,400 chars per AI batch; 8 blocks / 800 chars for Google Free)
+    final int batchMaxCount = provider.type == ProviderType.googleFree ? 8 : 12;
+    final int batchMaxChars = provider.type == ProviderType.googleFree ? 800 : 1400;
     final batches = <List<_DocBlockRef>>[];
     if (allBlocks.isNotEmpty) {
       var curBatch = <_DocBlockRef>[];
@@ -1212,8 +1455,8 @@ class _DocumentTranslationScreenState
       for (int i = 0; i < allBlocks.length; i++) {
         final item = allBlocks[i];
         final textLen = item.block.text.length;
-        final wouldExceedCount = curBatch.length >= 12;
-        final wouldExceedChars = curBatch.isNotEmpty && (curChars + textLen > 1400);
+        final wouldExceedCount = curBatch.length >= batchMaxCount;
+        final wouldExceedChars = curBatch.isNotEmpty && (curChars + textLen > batchMaxChars);
 
         if (wouldExceedCount || wouldExceedChars) {
           batches.add(curBatch);
@@ -1235,7 +1478,6 @@ class _DocumentTranslationScreenState
     _statusMessage = 'بسته ۰ از $_totalBatches تکمیل شد • ۰ از $_totalBlocks بلوک ترجمه شده';
     if (mounted) setState(() {});
 
-    // Helper to extract last 1-2 sentences of preceding SOURCE text for context continuity at 0ms
     String extractLastSentences(List<String> texts) {
       if (texts.isEmpty) return '';
       final combined = texts.join(' ');
@@ -1246,10 +1488,9 @@ class _DocumentTranslationScreenState
           .toList();
       if (sentences.isEmpty) return '';
       final count = sentences.length >= 2 ? 2 : 1;
-      return sentences.sublist(sentences.length - count).join('. ') + '.';
+      return '${sentences.sublist(sentences.length - count).join('. ')}.';
     }
 
-    // Pre-extract SOURCE context for each batch at 0ms (no waiting for previous batch translations!)
     final batchSourceContext = List<String>.generate(batches.length, (bi) {
       if (bi == 0) return '';
       final prevBatch = batches[bi - 1];
@@ -1258,6 +1499,15 @@ class _DocumentTranslationScreenState
 
     int completedBatches = 0;
     int completedBlocks = 0;
+
+    bool isUnchangedTranslation(String src, String out) {
+      if (_targetLanguage == 'en') return false;
+      final cleanSrc = src.trim();
+      final cleanOut = out.trim();
+      if (cleanOut.isEmpty) return true;
+      return RegExp(r'[a-zA-Z]{4,}').hasMatch(cleanSrc) &&
+          cleanOut.toLowerCase() == cleanSrc.toLowerCase();
+    }
 
     Future<void> translateSingleBatch(
       List<_DocBlockRef> batch,
@@ -1268,26 +1518,49 @@ class _DocumentTranslationScreenState
 
       final batchTexts = batch.map((b) => b.block.text).toList();
       final prevContext = batchSourceContext[batchIdx];
+      final sw = Stopwatch()..start();
+
+      if (mounted) {
+        setState(() {
+          _diagnosticIsError = false;
+          _diagnosticBanner =
+              '⏳ ارسال بسته ${batchIdx + 1} از $totalBatchCount به ${provider.name}...';
+        });
+      }
 
       try {
-        final batchRes = await dataSource.translateBatch(
-          texts: batchTexts,
-          sourceLanguage: _sourceLanguage,
-          targetLanguage: _targetLanguage,
-          profile: _selectedProfile,
-          provider: provider,
-          customPrompt: effectiveCustomPrompt,
-          previousContext: prevContext,
-          onBlockProgress: (localIdx, trans) {
-            if (_isCancelled || !mounted) return;
-            if (localIdx >= 0 && localIdx < batch.length) {
-              notifyLiveBlock(batch[localIdx].globalIndex, trans);
-            }
-          },
-        );
+        final batchTimeout = provider.type == ProviderType.googleFree
+            ? const Duration(seconds: 60)
+            : const Duration(seconds: 48);
+
+        final batchRes = await dataSource
+            .translateBatch(
+              texts: batchTexts,
+              sourceLanguage: _sourceLanguage,
+              targetLanguage: _targetLanguage,
+              profile: _selectedProfile,
+              provider: provider,
+              customPrompt: effectiveCustomPrompt,
+              previousContext: prevContext,
+              onBlockProgress: (localIdx, trans) {
+                if (_isCancelled || !mounted) return;
+                if (localIdx >= 0 && localIdx < batch.length) {
+                  notifyLiveBlock(batch[localIdx].globalIndex, trans);
+                }
+              },
+              onDiagnostic: (msg) {
+                if (_isCancelled || !mounted) return;
+                setState(() {
+                  _diagnosticIsError = msg.contains('⚠️') || msg.contains('خطا');
+                  _diagnosticBanner = msg;
+                });
+              },
+            )
+            .timeout(batchTimeout);
 
         if (_isCancelled || !mounted) return;
 
+        sw.stop();
         _aiTranslatedBlocks += batchRes.aiCount;
         _fallbackBlocks += batchRes.fallbackCount;
         if (batchRes.aiCount > 0 &&
@@ -1297,64 +1570,97 @@ class _DocumentTranslationScreenState
           _aiModelUsed = batchRes.modelUsed;
         }
 
+        int batchUntranslated = 0;
         for (int k = 0; k < batch.length; k++) {
+          final origText = batch[k].block.text;
           final trans = k < batchRes.translations.length
               ? batchRes.translations[k]
-              : batch[k].block.text;
+              : origText;
+          if (isUnchangedTranslation(origText, trans)) {
+            batchUntranslated++;
+          }
           notifyLiveBlock(batch[k].globalIndex, trans);
         }
+        _translationErrors += batchUntranslated;
+
+        final secs = (sw.elapsedMilliseconds / 1000).toStringAsFixed(1);
+        _diagnosticIsError = batchUntranslated > 0;
+        _diagnosticBanner = batchUntranslated > 0
+            ? '⚠️ بسته ${batchIdx + 1} در $secs ثانیه ($batchUntranslated بلوک ترجمه نشد)'
+            : '✅ بسته ${batchIdx + 1} در $secs ثانیه ترجمه شد';
       } catch (err) {
+        sw.stop();
         if (_isCancelled || !mounted) return;
-        // Guaranteed emergency fallback with concurrency 6
+        final shortErr = err.toString().length > 85
+            ? '${err.toString().substring(0, 85)}...'
+            : err.toString();
+        if (mounted) {
+          setState(() {
+            _diagnosticIsError = true;
+            _diagnosticBanner = '⚠️ خطای بسته ${batchIdx + 1}: $shortErr — در حال تلاش جایگزین با گوگل...';
+          });
+        }
         try {
-          final fbList = await dataSource.translateWithGoogleFreeParallel(
-            texts: batchTexts,
-            sourceLanguage: _sourceLanguage,
-            targetLanguage: _targetLanguage,
-            concurrency: 6,
-          );
+          final fbList = await dataSource
+              .translateWithGoogleFreeParallel(
+                texts: batchTexts,
+                sourceLanguage: _sourceLanguage,
+                targetLanguage: _targetLanguage,
+                concurrency: 4,
+              )
+              .timeout(const Duration(seconds: 45));
           if (_isCancelled || !mounted) return;
           _fallbackBlocks += fbList.length;
+          int fbUntranslated = 0;
           for (int k = 0; k < batch.length; k++) {
-            final trans = k < fbList.length ? fbList[k] : batch[k].block.text;
+            final origText = batch[k].block.text;
+            final trans = k < fbList.length ? fbList[k] : origText;
+            if (isUnchangedTranslation(origText, trans)) {
+              fbUntranslated++;
+            }
             notifyLiveBlock(batch[k].globalIndex, trans);
           }
+          _translationErrors += fbUntranslated;
         } catch (_) {
           _translationErrors += batch.length;
         }
-      }
-
-      if (_isCancelled || !mounted) return;
-
-      completedBatches++;
-      completedBlocks += batch.length;
-      _completedBatches = completedBatches;
-      _completedBlocks = completedBlocks;
-      _progress = _totalBlocks > 0
-          ? (completedBlocks / _totalBlocks).clamp(0.0, 1.0)
-          : (completedBatches / totalBatchCount).clamp(0.0, 1.0);
-      _statusMessage =
-          'بسته $_completedBatches از $_totalBatches تکمیل شد • $_completedBlocks از $_totalBlocks بلوک ترجمه شده';
-      if (mounted) {
-        setState(() {});
+      } finally {
+        completedBatches++;
+        completedBlocks += batch.length;
+        _completedBatches = completedBatches;
+        _completedBlocks = completedBlocks;
+        _progress = _totalBlocks > 0
+            ? (completedBlocks / _totalBlocks).clamp(0.0, 1.0)
+            : (completedBatches / totalBatchCount).clamp(0.0, 1.0);
+        _statusMessage =
+            'بسته $_completedBatches از $_totalBatches تکمیل شد • $_completedBlocks از $_totalBlocks بلوک ترجمه شده';
+        if (mounted && !_isCancelled) {
+          setState(() {});
+        }
       }
     }
 
     try {
-      // 5. Safe, Deadlock-Free Dart Async Worker Pool
+      // 5. Safe Concurrency Pool: OpenRouter staggered 2x workers; Google Free 1 batch worker (inner 3x); others 3x
       if (batches.isNotEmpty) {
-        final int maxConcurrency = provider.type == ProviderType.googleFree ? 6 : 4;
+        final isOpenRouter = provider.type == ProviderType.openrouter ||
+            provider.baseUrl.contains('openrouter.ai');
+        final int maxConcurrency = provider.type == ProviderType.googleFree
+            ? 1
+            : (isOpenRouter ? 2 : 3);
         final int workerCount = batches.length < maxConcurrency ? batches.length : maxConcurrency;
         int nextBatchIdx = 0;
 
-        Future<void> runWorker() async {
+        Future<void> runWorker(int workerIdx) async {
+          if (isOpenRouter && workerIdx > 0) {
+            await Future<void>.delayed(Duration(milliseconds: workerIdx * 300));
+          }
           while (true) {
             if (_isCancelled || !mounted) return;
             final int currentIdx = nextBatchIdx;
             if (currentIdx >= batches.length) return;
             nextBatchIdx++;
 
-            // Always yield to the event loop before firing the next request
             await Future<void>.delayed(Duration.zero);
 
             final batch = batches[currentIdx];
@@ -1362,7 +1668,7 @@ class _DocumentTranslationScreenState
           }
         }
 
-        await Future.wait(List.generate(workerCount, (_) => runWorker()));
+        await Future.wait(List.generate(workerCount, (wIdx) => runWorker(wIdx)));
       }
 
       if (_isCancelled || !mounted) {
@@ -1372,16 +1678,18 @@ class _DocumentTranslationScreenState
         return;
       }
 
-      // 6. Manga / Vision OCR Mode for image-only or manga panel pages
+      // 6. Manga / Vision OCR Mode for selected page range
       final isMangaMode = _selectedProfile == TranslationProfile.manga;
-      for (int pi = 0; pi < _originalLayout!.pages.length; pi++) {
+      for (int pi = 0; pi < targetSourcePages.length; pi++) {
         if (_isCancelled || !mounted) break;
-        final origPage = _originalLayout!.pages[pi];
+        final origPage = targetSourcePages[pi];
         final hasImage = origPage.elements.any((e) => e is ImageBlock && e.imageBytes.isNotEmpty);
         final hasNoText = !origPage.elements.any((e) => e is TextBlock && e.text.trim().isNotEmpty);
 
         if ((isMangaMode || hasNoText) && hasImage) {
-          _statusMessage = 'Analyzing manga panels with Vision AI (Page ${pi + 1})...';
+          _statusMessage = 'Analyzing manga panels with Vision AI (Page ${origPage.pageNumber})...';
+          _diagnosticIsError = false;
+          _diagnosticBanner = '🖼️ در حال تحلیل تصویر صفحه ${origPage.pageNumber}...';
           if (mounted) setState(() {});
 
           for (final el in origPage.elements) {
@@ -1398,7 +1706,7 @@ class _DocumentTranslationScreenState
                   translatedPages[pi].elements.add(
                     DocumentElement.textBlock(
                       text: polishPersianTypography(mangaText),
-                      orig: 'Manga Page ${pi + 1}',
+                      orig: 'Manga Page ${origPage.pageNumber}',
                       x: 0,
                       y: 0,
                       width: 612,
@@ -1430,19 +1738,22 @@ class _DocumentTranslationScreenState
         pages: translatedPages,
         defaultDirection: isRtl ? 'rtl' : 'ltr',
         title: _originalLayout!.title,
+        author: _originalLayout!.author,
       );
       _translating = false;
       _progress = 1.0;
       _statusMessage = 'ترجمه با موفقیت تکمیل شد!';
       if (mounted) {
         setState(() {
-          _tabController.animateTo(1); // Switch to Result tab only now!
+          _tabController.animateTo(1);
         });
       }
     } catch (e) {
       _translating = false;
       _statusMessage = 'Translation interrupted: $e';
       if (mounted) setState(() {});
+    } finally {
+      _elapsedTimer?.cancel();
     }
   }
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
@@ -107,16 +108,14 @@ String polishPersianTypography(String text) {
     (m) => '${m.group(1)} — ',
   );
   t = t.replaceAllMapped(
-    RegExp(r'(\s+)1(\s+)(?=[گفت|پرسید|پاسخ|جواب|افزود])'),
+    RegExp(r'(\s+)1(\s+)(?=(?:گفت|پرسید|پاسخ|جواب|افزود))'),
     (m) => '${m.group(1)}—${m.group(2)}',
   );
 
-
-
-  // 14. Strip digital converter/piracy watermarks universally
+  // 14. Strip digital converter/piracy watermarks (never strip real story dates)
   t = t.replaceAll(
     RegExp(
-      r'\b(ePub\s*(base)?\s*r\d+(\.\d+)?|Titivillus|تیتیویلوس|z-?library|1lib(\.\w+)?|calibre|Editor\s*digital|Digital\s*editor|ویرایشگر\s*دیجیتال|\d{1,2}[\./-]\d{1,2}[\./-]\d{2,4})\b',
+      r'\b(ePub\s*(base)?\s*r\d+(\.\d+)?|Titivillus|تیتیویلوس|z-?library|1lib(\.\w+)?|calibre|Editor\s*digital|Digital\s*editor|ویرایشگر\s*دیجیتال)\b',
       caseSensitive: false,
     ),
     '',
@@ -240,13 +239,14 @@ abstract class TranslationDataSource {
     List<GlossaryEntry> glossary = const [],
     String previousContext = '',
     void Function(int batchIndex, String translated)? onBlockProgress,
+    void Function(String diagnostic)? onDiagnostic,
     CancelToken? cancelToken,
   });
   Future<List<String>> translateWithGoogleFreeParallel({
     required List<String> texts,
     required String sourceLanguage,
     required String targetLanguage,
-    int concurrency = 10,
+    int concurrency = 4,
   });
   Future<String> extractTextFromImage({
     required String base64Image,
@@ -269,7 +269,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
   }
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
 
-  // Persistent connection cache for persistent HTTP/2 connection pooling
+  // Client cache without persistent HTTP/2 pooling that stalls on Android VPNs
   static final Map<String, Dio> _clientCache = {};
 
   static Dio getOrCreateClient(AiProvider provider) {
@@ -291,10 +291,10 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     final dio = Dio(
       BaseOptions(
         baseUrl: cleanBase,
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 40),
-        sendTimeout: const Duration(seconds: 15),
-        persistentConnection: true,
+        connectTimeout: const Duration(seconds: 12),
+        receiveTimeout: const Duration(seconds: 30),
+        sendTimeout: const Duration(seconds: 12),
+        persistentConnection: false,
         headers: headers,
       ),
     );
@@ -302,20 +302,8 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     return dio;
   }
 
-  static Future<void> prewarm(AiProvider provider) async {
-    try {
-      final dio = getOrCreateClient(provider);
-      await dio.request(
-        '',
-        options: Options(
-          method: 'HEAD',
-          validateStatus: (_) => true,
-          sendTimeout: const Duration(seconds: 2),
-          receiveTimeout: const Duration(seconds: 2),
-        ),
-      );
-    } catch (_) {}
-  }
+  /// No-op: removed background HEAD prewarm that could stall behind Android VPNs.
+  static Future<void> prewarm(AiProvider provider) async {}
 
   Dio _createClient(AiProvider provider) {
     return getOrCreateClient(provider);
@@ -609,43 +597,142 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     }
   }
 
+  static const int _kGoogleMaxChars = 560;
+
   @override
   Future<List<String>> translateWithGoogleFreeParallel({
     required List<String> texts,
     required String sourceLanguage,
     required String targetLanguage,
-    int concurrency = 6,
+    int concurrency = 4,
   }) async {
     if (texts.isEmpty) return [];
-    final results = List<String>.filled(texts.length, '');
-    int nextIndex = 0;
+    final results = List<String>.from(texts);
+    final sourceCode = sourceLanguage.toLowerCase() == 'auto' || sourceLanguage.isEmpty
+        ? 'auto'
+        : _mapLanguageToGoogleCode(sourceLanguage);
+    final targetCode = _mapLanguageToGoogleCode(targetLanguage);
+
+    // Pack small sub-groups strictly under 560 characters using \n\n (no fragile [[0]] markers).
+    // Any block containing \n\n or > 500 chars goes into its own single-block request.
+    final groups = <List<int>>[];
+    var currentGroup = <int>[];
+    int currentChars = 0;
+
+    for (int i = 0; i < texts.length; i++) {
+      final t = texts[i].trim();
+      if (t.isEmpty) continue;
+      if (t.contains('\n\n') || t.length > 500) {
+        if (currentGroup.isNotEmpty) {
+          groups.add(currentGroup);
+          currentGroup = <int>[];
+          currentChars = 0;
+        }
+        groups.add([i]);
+        continue;
+      }
+      final addLen = currentGroup.isEmpty ? t.length : t.length + 2;
+      if (currentGroup.length >= 4 || (currentGroup.isNotEmpty && currentChars + addLen > _kGoogleMaxChars)) {
+        groups.add(currentGroup);
+        currentGroup = <int>[i];
+        currentChars = t.length;
+      } else {
+        currentGroup.add(i);
+        currentChars += addLen;
+      }
+    }
+    if (currentGroup.isNotEmpty) {
+      groups.add(currentGroup);
+    }
+
+    int nextGroup = 0;
+    final workerCount = concurrency.clamp(1, 4).clamp(1, groups.isEmpty ? 1 : groups.length);
+
+    Future<String> translateOneWithFallback(String rawText) async {
+      final t = rawText.trim();
+      if (t.isEmpty) return rawText;
+      final out = await _translateWithGoogleFree(t, sourceLanguage, targetLanguage);
+      return out;
+    }
 
     Future<void> worker() async {
       while (true) {
-        final i = nextIndex++;
-        if (i >= texts.length) break;
+        final gIdx = nextGroup++;
+        if (gIdx >= groups.length) break;
+        final group = groups[gIdx];
         await Future<void>.delayed(Duration.zero);
-        final raw = texts[i];
-        if (raw.trim().isEmpty) {
-          results[i] = raw;
+
+        if (group.length == 1) {
+          final idx = group.first;
+          try {
+            results[idx] = await translateOneWithFallback(texts[idx]);
+          } catch (e) {
+            dlog('DS', 'Google Free block $idx error: $e');
+            results[idx] = texts[idx];
+          }
           continue;
         }
+
+        // Small packed chunk <= 560 chars separated cleanly by \n\n
+        final joined = group.map((idx) => texts[idx].trim()).join('\n\n');
+        bool chunkMatched = false;
         try {
-          results[i] = await _translateWithGoogleFree(
-            raw,
-            sourceLanguage,
-            targetLanguage,
+          final joinedOut = await _googleTranslateSingleWithRetry(
+            joined,
+            sourceCode,
+            targetCode,
           );
+          final parts = joinedOut
+              .split(RegExp(r'\n\s*\n'))
+              .map((s) => s.trim())
+              .where((s) => s.isNotEmpty)
+              .toList();
+
+          if (parts.length == group.length) {
+            bool allTranslated = true;
+            for (int k = 0; k < group.length; k++) {
+              final src = texts[group[k]].trim();
+              final cand = parts[k];
+              if (cand.isEmpty ||
+                  (targetCode != 'en' &&
+                      RegExp(r'[a-zA-Z]{4,}').hasMatch(src) &&
+                      cand.toLowerCase() == src.toLowerCase())) {
+                allTranslated = false;
+                break;
+              }
+            }
+            if (allTranslated) {
+              for (int k = 0; k < group.length; k++) {
+                results[group[k]] = parts[k];
+              }
+              chunkMatched = true;
+            }
+          }
         } catch (e) {
-          dlog('DS', 'Google Free parallel block $i error: $e');
-          results[i] = raw;
+          dlog('DS', 'Google Free small-group $gIdx failed ($e); switching to individual blocks');
+        }
+
+        // If split count did not match exact input block count, immediately translate each individually in parallel
+        if (!chunkMatched) {
+          final individualOuts = await Future.wait(
+            group.take(4).map((idx) async {
+              try {
+                return await translateOneWithFallback(texts[idx]);
+              } catch (_) {
+                return texts[idx];
+              }
+            }),
+          );
+          for (int k = 0; k < group.length && k < individualOuts.length; k++) {
+            results[group[k]] = individualOuts[k];
+          }
         }
       }
     }
 
-    final workerCount = concurrency.clamp(1, texts.length);
-    final futures = List.generate(workerCount, (_) => worker());
-    await Future.wait(futures);
+    if (groups.isNotEmpty) {
+      await Future.wait(List.generate(workerCount, (_) => worker()));
+    }
     return results;
   }
 
@@ -660,20 +747,52 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     List<GlossaryEntry> glossary = const [],
     String previousContext = '',
     void Function(int batchIndex, String translated)? onBlockProgress,
+    void Function(String diagnostic)? onDiagnostic,
     CancelToken? cancelToken,
+  }) async {
+    return _translateBatchInternal(
+      texts: texts,
+      sourceLanguage: sourceLanguage,
+      targetLanguage: targetLanguage,
+      profile: profile,
+      provider: provider,
+      customPrompt: customPrompt,
+      glossary: glossary,
+      previousContext: previousContext,
+      onBlockProgress: onBlockProgress,
+      onDiagnostic: onDiagnostic,
+      cancelToken: cancelToken,
+      isBackupRetry: false,
+    );
+  }
+
+  Future<BatchTranslationResult> _translateBatchInternal({
+    required List<String> texts,
+    required String sourceLanguage,
+    required String targetLanguage,
+    required TranslationProfile profile,
+    required AiProvider provider,
+    String customPrompt = '',
+    List<GlossaryEntry> glossary = const [],
+    String previousContext = '',
+    void Function(int batchIndex, String translated)? onBlockProgress,
+    void Function(String diagnostic)? onDiagnostic,
+    CancelToken? cancelToken,
+    bool isBackupRetry = false,
   }) async {
     if (texts.isEmpty) {
       return const BatchTranslationResult(translations: []);
     }
 
-    // Direct Google Free handling: high-speed concurrent execution
+    // Direct Google Free handling: <=600-char chunking with per-block fallback guarantee
     if (provider.type == ProviderType.googleFree) {
       dlog('DS', 'translateBatch — executing Google Free parallel for ${texts.length} blocks');
+      onDiagnostic?.call('⏳ در حال ترجمه ${texts.length} بلوک با Google Translate (Free)...');
       final freeResults = await translateWithGoogleFreeParallel(
         texts: texts,
         sourceLanguage: sourceLanguage,
         targetLanguage: targetLanguage,
-        concurrency: 6,
+        concurrency: 3,
       );
       final polishedList = freeResults.map(polishPersianTypography).toList();
       for (int i = 0; i < polishedList.length; i++) {
@@ -687,8 +806,10 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       );
     }
 
-    // AI Provider multi-block batching
-    dlog('DS', 'translateBatch — executing AI batch for ${texts.length} blocks via ${provider.name} (${provider.selectedModel})');
+    final modelLabel = provider.selectedModel.isNotEmpty ? provider.selectedModel : provider.name;
+    dlog('DS', 'translateBatch — executing AI batch for ${texts.length} blocks via ${provider.name} ($modelLabel)');
+    onDiagnostic?.call('⏳ ارسال ${texts.length} بلوک به ${provider.name} ($modelLabel)...');
+
     try {
       final promptBuffer = StringBuffer();
       if (previousContext.trim().isNotEmpty) {
@@ -729,11 +850,12 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       // Check for whole-batch LLM refusal
       if (_isRefusal(rawOutput)) {
         dlog('DS', 'translateBatch — LLM refusal detected on batch response. Falling back to Google Free.');
+        onDiagnostic?.call('⚠️ مدل از ترجمه امتناع کرد — در حال استفاده از Google Translate...');
         final fb = await translateWithGoogleFreeParallel(
           texts: texts,
           sourceLanguage: sourceLanguage,
           targetLanguage: targetLanguage,
-          concurrency: 6,
+          concurrency: 4,
         );
         return BatchTranslationResult(
           translations: fb.map(polishPersianTypography).toList(),
@@ -763,7 +885,6 @@ class TranslationDataSourceImpl implements TranslationDataSource {
           final start = matches[m].end;
           final end = m + 1 < matches.length ? matches[m + 1].start : cleanOutput.length;
           var segText = cleanOutput.substring(start, end).trim();
-          // Clean code fences and rogue marker artifacts if present
           segText = segText
               .replaceAll(RegExp(r'^```[a-zA-Z]*\n?'), '')
               .replaceAll(RegExp(r'\n?```$'), '')
@@ -826,14 +947,14 @@ class TranslationDataSourceImpl implements TranslationDataSource {
 
         if (isInvalid) {
           missingIndices.add(i);
-          results.add(''); // Placeholder for fallback
+          results.add('');
         } else {
           results.add(polishPersianTypography(candidate));
           aiSuccessCount++;
         }
       }
 
-      // Tier 3: If any segments were missing, refused, or unchanged — parallel fallback!
+      // Tier 3: Missing segments fallback via Google Free parallel
       int fallbackCount = 0;
       if (missingIndices.isNotEmpty) {
         dlog(
@@ -845,7 +966,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
           texts: missingTexts,
           sourceLanguage: sourceLanguage,
           targetLanguage: targetLanguage,
-          concurrency: 6,
+          concurrency: 4,
         );
         for (int k = 0; k < missingIndices.length; k++) {
           final idx = missingIndices[k];
@@ -861,23 +982,28 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         translations: results,
         aiCount: aiSuccessCount,
         fallbackCount: fallbackCount,
-        modelUsed: provider.selectedModel.isNotEmpty ? provider.selectedModel : provider.name,
+        modelUsed: modelLabel,
       );
     } catch (e) {
-      dlog('DS', 'translateBatch — AI provider failed: $e.');
+      final errStr = e.toString();
+      if (cancelToken?.isCancelled == true || errStr.contains('cancelled')) {
+        rethrow;
+      }
+      final shortErr = errStr.length > 90 ? '${errStr.substring(0, 90)}...' : errStr;
+      dlog('DS', 'translateBatch — AI provider failed: $e');
 
-      // Fail-Fast Single Retry Policy: at most 1 immediate retry with fast non-reasoning backup model
-      if (provider.type == ProviderType.openrouter) {
-        // Fast non-reasoning instruct backup model (NEVER deepseek-r1 or qwq)
+      // Single fast backup retry for OpenRouter (no recursive loops)
+      if (!isBackupRetry && provider.type == ProviderType.openrouter) {
         final backupModel = provider.selectedModel == 'google/gemma-3-27b-it:free'
             ? 'meta-llama/llama-3.3-70b-instruct:free'
             : 'google/gemma-3-27b-it:free';
 
         if (provider.selectedModel != backupModel) {
           try {
-            dlog('DS', 'translateBatch — 1 immediate retry with fast backup model: $backupModel (0ms delay)');
+            dlog('DS', 'translateBatch — 1 backup retry with $backupModel');
+            onDiagnostic?.call('⚠️ خطای سرور ($shortErr) — تلاش با مدل پشتیبان $backupModel...');
             final fallbackProv = provider.copyWith(selectedModel: backupModel);
-            return await translateBatch(
+            return await _translateBatchInternal(
               texts: texts,
               sourceLanguage: sourceLanguage,
               targetLanguage: targetLanguage,
@@ -887,23 +1013,23 @@ class TranslationDataSourceImpl implements TranslationDataSource {
               glossary: glossary,
               previousContext: previousContext,
               onBlockProgress: onBlockProgress,
+              onDiagnostic: onDiagnostic,
               cancelToken: cancelToken,
+              isBackupRetry: true,
             );
           } catch (backupErr) {
-            dlog('DS', 'translateBatch — Fast backup model failed: $backupErr. Falling back to Google Free parallel.');
+            dlog('DS', 'translateBatch — Backup model failed: $backupErr');
           }
         }
       }
 
-      dlog(
-        'DS',
-        'translateBatch — Falling back to Google Free parallel (concurrency 10).',
-      );
+      onDiagnostic?.call('⚠️ خطای AI ($shortErr) — استفاده از Google Translate جایگزین...');
+      dlog('DS', 'translateBatch — Falling back to Google Free parallel (concurrency 4).');
       final fbList = await translateWithGoogleFreeParallel(
         texts: texts,
         sourceLanguage: sourceLanguage,
         targetLanguage: targetLanguage,
-        concurrency: 10,
+        concurrency: 4,
       );
       final polishedFb = fbList.map(polishPersianTypography).toList();
       for (int i = 0; i < polishedFb.length; i++) {
@@ -954,7 +1080,8 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       );
     } on DioException catch (e) {
       if (e.response?.statusCode == 429) {
-        dlog('DS', 'HTTP 429 Rate Limit encountered. Performing 1 immediate retry (0ms delay)...');
+        dlog('DS', 'HTTP 429 Rate Limit encountered. Performing 1 retry after 300ms...');
+        await Future<void>.delayed(const Duration(milliseconds: 300));
         return await _sendAiRequest(
           provider: provider,
           systemPrompt: systemPrompt,
@@ -1065,11 +1192,11 @@ class TranslationDataSourceImpl implements TranslationDataSource {
             options: Options(
               headers: customHeaders,
               responseType: ResponseType.json,
-              receiveTimeout: const Duration(seconds: 40),
-              sendTimeout: const Duration(seconds: 15),
+              receiveTimeout: const Duration(seconds: 30),
+              sendTimeout: const Duration(seconds: 12),
             ),
           )
-          .timeout(const Duration(seconds: 40));
+          .timeout(const Duration(seconds: 35));
 
       final data = ResponseParser.asMap(response.data);
       if (data == null) {
@@ -1077,11 +1204,20 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       }
 
       return _parseChatResponse(data, provider);
+    } on TimeoutException catch (e) {
+      dlog('DS', '  Request hard timeout (35s): $e');
+      throw const AppFailure.translation(message: 'Timeout after 35s (VPN/Server stall)');
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) {
         throw const AppFailure.translation(message: 'Translation cancelled');
       }
       throw mapDioException(e);
+    } on AppFailure {
+      rethrow;
+    } catch (e) {
+      throw AppFailure.translation(message: e.toString());
+    } finally {
+      dlog('DS', '_sendAiRequest completed/cleaned up');
     }
   }
 
@@ -1343,22 +1479,16 @@ Do NOT add any English notes, commentary, or markdown formatting.''';
           'stream': stream,
         };
       default:
-        final body = {
+        // Clean standard OpenAI-compatible payload (no experimental provider.sort or thinkingConfig)
+        return {
           'model': provider.selectedModel,
           'messages': [
             {'role': 'system', 'content': systemPrompt},
             {'role': 'user', 'content': userContent},
           ],
           'temperature': 0.25,
+          'stream': stream,
         };
-        if (provider.type == ProviderType.openrouter ||
-            provider.baseUrl.contains('openrouter.ai')) {
-          body['provider'] = {'sort': 'throughput'};
-        }
-        if (stream) {
-          body['stream'] = true;
-        }
-        return body;
     }
   }
 
@@ -1542,103 +1672,154 @@ Do NOT add any English notes, commentary, or markdown formatting.''';
     }
   }
 
-  /// Translate using Google Free API (no API key required)
+  static final Dio _googleFreeDio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 15),
+      sendTimeout: const Duration(seconds: 10),
+      persistentConnection: false,
+      headers: const {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      },
+    ),
+  );
+
+  /// Translate using Google Free API (no API key required) keeping every request < 600 chars
   Future<String> _translateWithGoogleFree(
     String text,
     String sourceLang,
     String targetLang,
   ) async {
-    const int maxRetries = 3;
-    const int maxChunkSize = 4500;
+    const int maxChunkSize = 550;
 
     final sourceCode = sourceLang.toLowerCase() == 'auto' || sourceLang.isEmpty
         ? 'auto'
         : _mapLanguageToGoogleCode(sourceLang);
     final targetCode = _mapLanguageToGoogleCode(targetLang);
 
-    // Split text into chunks if too long
+    // Split text into chunks strictly <= 550 chars so GET URL never hits length limits
     final chunks = _splitTextForGoogle(text, maxChunkSize);
     final translatedChunks = <String>[];
 
     for (int i = 0; i < chunks.length; i++) {
       String translated = chunks[i];
-
-      for (int attempt = 1; attempt <= maxRetries; attempt++) {
-        try {
-          translated = await _googleTranslateSingle(
-            chunks[i],
-            sourceCode,
-            targetCode,
-          );
-          break;
-        } catch (e) {
-          dlog('DS', 'Google Free chunk $i attempt $attempt failed: $e');
-          if (attempt < maxRetries) {
-            await Future.delayed(Duration(milliseconds: attempt * 300));
-          } else {
-            translated = chunks[i];
-          }
-        }
+      try {
+        translated = await _googleTranslateSingleWithRetry(
+          chunks[i],
+          sourceCode,
+          targetCode,
+        );
+      } catch (e) {
+        dlog('DS', 'Google Free chunk $i exhausted retries: $e');
+        translated = chunks[i];
       }
       translatedChunks.add(translated);
     }
 
-    return translatedChunks.join();
+    return translatedChunks.join(' ');
   }
 
-  /// Single Google Translate request
+  Future<String> _googleTranslateSingleWithRetry(
+    String text,
+    String sourceCode,
+    String targetCode,
+  ) async {
+    const int maxRetries = 3;
+    Object? lastError;
+    for (int attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        return await _googleTranslateSingle(text, sourceCode, targetCode);
+      } catch (e) {
+        lastError = e;
+        dlog('DS', 'Google Free attempt $attempt/$maxRetries failed: $e');
+        if (attempt < maxRetries) {
+          await Future<void>.delayed(Duration(milliseconds: attempt * 350));
+        }
+      }
+    }
+    throw Exception('Google Translate failed after $maxRetries attempts: $lastError');
+  }
+
+  /// Single Google Translate request via Uri.https with 15s hard timeout & full segment parsing
   Future<String> _googleTranslateSingle(
     String text,
     String sourceCode,
     String targetCode,
   ) async {
-    final client = Dio(
-      BaseOptions(
-        connectTimeout: const Duration(seconds: 12),
-        receiveTimeout: const Duration(seconds: 45),
-      ),
+    final cleanText = text.trim();
+    if (cleanText.isEmpty) return text;
+
+    final uri = Uri.https(
+      'translate.googleapis.com',
+      '/translate_a/single',
+      {
+        'client': 'gtx',
+        'sl': sourceCode,
+        'tl': targetCode,
+        'dt': 't',
+        'q': cleanText,
+      },
     );
 
-    try {
-      final response = await client.get(
-        'https://translate.googleapis.com/translate_a/single',
-        queryParameters: {
-          'client': 'gtx',
-          'sl': sourceCode,
-          'tl': targetCode,
-          'dt': 't',
-          'q': text,
-        },
-        options: Options(
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          },
-        ),
-      );
+    final response = await _googleFreeDio
+        .getUri(uri)
+        .timeout(const Duration(seconds: 15));
 
-      if (response.data is List) {
-        final List<dynamic> data = response.data;
-        if (data.isNotEmpty && data[0] is List) {
-          final translations = data[0] as List;
-          return translations
-              .where((item) => item != null && item[0] != null)
-              .map((item) => item[0].toString())
-              .join();
+    dynamic payload = response.data;
+    if (payload is String) {
+      payload = jsonDecode(payload);
+    }
+
+    if (payload is List && payload.isNotEmpty && payload[0] is List) {
+      final segments = payload[0] as List;
+      final buffer = StringBuffer();
+      for (final seg in segments) {
+        if (seg is List && seg.isNotEmpty && seg[0] != null) {
+          buffer.write(seg[0].toString());
         }
       }
-      throw Exception('Invalid response format from Google Translate');
-    } finally {
-      client.close();
+      final result = buffer.toString();
+      if (result.trim().isNotEmpty) {
+        return result;
+      }
     }
+    throw Exception('Invalid response format from Google Translate');
   }
 
-  /// Split text into chunks respecting paragraph boundaries
+  /// Split text into chunks strictly <= maxChunkSize respecting paragraph, sentence, and word boundaries
   List<String> _splitTextForGoogle(String text, int maxChunkSize) {
     if (text.length <= maxChunkSize) return [text];
 
     final chunks = <String>[];
     final paragraphs = text.split('\n\n');
     String currentChunk = '';
+
+    void emitOversizedSentence(String sentence) {
+      final words = sentence.split(RegExp(r'\s+'));
+      String line = '';
+      for (final w in words) {
+        if (w.isEmpty) continue;
+        if (w.length > maxChunkSize) {
+          if (line.isNotEmpty) {
+            chunks.add(line.trim());
+            line = '';
+          }
+          for (int k = 0; k < w.length; k += maxChunkSize) {
+            chunks.add(w.substring(k, (k + maxChunkSize).clamp(0, w.length)));
+          }
+          continue;
+        }
+        if (line.isEmpty) {
+          line = w;
+        } else if (line.length + w.length + 1 > maxChunkSize) {
+          chunks.add(line.trim());
+          line = w;
+        } else {
+          line = '$line $w';
+        }
+      }
+      if (line.isNotEmpty) chunks.add(line.trim());
+    }
 
     for (final paragraph in paragraphs) {
       if (paragraph.length > maxChunkSize) {
@@ -1649,7 +1830,13 @@ Do NOT add any English notes, commentary, or markdown formatting.''';
         final sentences = paragraph.split(RegExp(r'(?<=[.!?。！？])\s+'));
         String currentSentence = '';
         for (final sentence in sentences) {
-          if (currentSentence.length + sentence.length + 1 > maxChunkSize) {
+          if (sentence.length > maxChunkSize) {
+            if (currentSentence.isNotEmpty) {
+              chunks.add(currentSentence.trim());
+              currentSentence = '';
+            }
+            emitOversizedSentence(sentence);
+          } else if (currentSentence.length + sentence.length + 1 > maxChunkSize) {
             if (currentSentence.isNotEmpty) chunks.add(currentSentence.trim());
             currentSentence = sentence;
           } else {

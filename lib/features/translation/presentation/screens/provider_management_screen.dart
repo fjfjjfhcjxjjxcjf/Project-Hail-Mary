@@ -134,12 +134,12 @@ Future<List<LiveModelItem>> _fetchOpenRouterFreeModelItems({String? apiKey}) asy
         }
       }
 
-      // Rank top literary/multilingual fast instruct free models first
+      // Rank strong Persian-capable free models first
       const preferredOrder = [
         'google/gemma-3-27b-it:free',
+        'deepseek/deepseek-chat-v3-0324:free',
         'meta-llama/llama-3.3-70b-instruct:free',
         'qwen/qwen-2.5-72b-instruct:free',
-        'deepseek/deepseek-chat-v3-0324:free',
         'openrouter/free',
         'mistralai/mistral-small-3.1-24b-instruct:free',
       ];
@@ -162,10 +162,29 @@ Future<List<LiveModelItem>> _fetchOpenRouterFreeModelItems({String? apiKey}) asy
         }
       }
 
-      // Sort the remaining free models by context length descending
-      freeItems.sort((a, b) => b.contextLength.compareTo(a.contextLength));
+      // Push tiny/broken/embedding models (1b, 1.7b, 3b, embed, etc.) to the bottom
+      bool isTinyOrEmbed(LiveModelItem item) {
+        final s = '${item.id.toLowerCase()} ${item.name.toLowerCase()}';
+        return s.contains('embed') ||
+            RegExp(r'(?:^|[^0-9])(0\.5b|0\.6b|1b|1\.2b|1\.5b|1\.7b|2b|3b|4b)(?:[^a-z0-9]|$)').hasMatch(s) ||
+            s.contains('nano') ||
+            s.contains('micro');
+      }
 
-      return [...topRanked, ...freeItems];
+      final capableRemaining = <LiveModelItem>[];
+      final tinyOrEmbedRemaining = <LiveModelItem>[];
+      for (final item in freeItems) {
+        if (isTinyOrEmbed(item)) {
+          tinyOrEmbedRemaining.add(item);
+        } else {
+          capableRemaining.add(item);
+        }
+      }
+
+      capableRemaining.sort((a, b) => b.contextLength.compareTo(a.contextLength));
+      tinyOrEmbedRemaining.sort((a, b) => b.contextLength.compareTo(a.contextLength));
+
+      return [...topRanked, ...capableRemaining, ...tinyOrEmbedRemaining];
     }
   } catch (e) {
     debugPrint('[OpenRouter] Error fetching live models: $e');
