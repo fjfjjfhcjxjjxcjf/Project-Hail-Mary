@@ -576,7 +576,8 @@ class TranslationDataSourceImpl implements TranslationDataSource {
             results[idx] = await translateOneWithFallback(texts[idx]);
           } catch (e) {
             if (cancelToken?.isCancelled == true ||
-                (e is AppFailure && e.message.contains('cancelled'))) {
+                (e is TranslationFailure &&
+                    e.message.toLowerCase().contains('cancelled'))) {
               rethrow;
             }
             onDiagnostic?.call('Google Free block ${idx + 1} err -> $e');
@@ -938,7 +939,8 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       } catch (e) {
         sw.stop();
         if (cancelToken?.isCancelled == true ||
-            (e is AppFailure && e.message.toLowerCase().contains('cancelled'))) {
+            (e is TranslationFailure &&
+                e.message.toLowerCase().contains('cancelled'))) {
           rethrow;
         }
         lastAiError = e;
