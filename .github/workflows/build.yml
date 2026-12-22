@@ -144,13 +144,10 @@ jobs:
           body: |
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
-            ### Fixes & Enhancements in v1.0.23
-            - **Instant Zero-Latency Startup & Streaming Pipeline:** Persistent HTTP/2 connection pooling with socket pre-warming; pre-compiled system instructions; priority fast-start Batch 0 renders Page 1 on screen within 2–3 seconds while background workers translate the remaining book.
-            - **Real-Time Progressive Live UI:** Streamed/parsed translated blocks update directly into layout elements in real time with 200ms throttled UI refreshes and live progress banner.
-            - **Dynamic Adaptive Batching & Sliding Context Memory:** Dynamically packs text blocks up to 4,800 characters per batch respecting chapter boundaries; cross-batch context continuity passes preceding scene sentences to maintain pronoun register and names across 1,000+ page books.
-            - **Throughput Routing & Zero-Thinking Overhead:** Enforced temperature 0.25, OpenRouter throughput backend routing, and disabled Gemini thinking budget (thinkingBudget: 0) for lightning-fast token generation without latency spikes.
-            - **Universal Literary Persian Engine:** Language-agnostic, genre-agnostic dialogue restructuring (placing speech verbs and tone adverbs at sentence beginnings); universal ZWNJ enclitics formatting; universal converter watermark stripping.
-            - **Continuous Flow Pagination & Positional Artwork:** Eliminated premature page breaks in PDF export, flowing text continuously down to the bottom margin; full-page cover scaling and aspect-accurate inline illustration anchoring.
+            ### Fixes & Enhancements in v${{ steps.version.outputs.version }}
+            - **Unified AI HTTP Pipeline & 0% Hang Fix:** Aligned `TranslationDataSource` HTTP client, endpoint URL normalization, headers, and connection behavior with `Test Key`; enforced strict `10s/10s/20s` + `22s` timeouts, CancelToken abort support, real-time debug log console in the progress card, and automatic OpenRouter free-model fallback (`google/gemma-3-27b-it:free` -> `meta-llama/llama-3.3-70b-instruct:free` -> `deepseek/deepseek-chat-v3-0324:free`).
+            - **Audited PDF & All-Format Pipeline:** Zero block loss or clipping in Persian RTL PDF export with live page-by-page progress & event-loop yields; audited EPUB3, DOCX, HTML, TXT/Markdown, and CBZ parsers & exporters; sliced page range before heavy pipeline processing to lower RAM usage on large books.
+            - **Android Scoped Storage & Clean Filenames:** Sanitizes exported filenames (`(z-library...)`, `1lib.sk`, illegal chars, `_fa`), saves reliably via Custom Folder -> `Download/HailMary_Translations/` -> Android SAF picker fallback, and adds FileProvider + Settings export folder picker with Open/Share post-export actions.
             
             ### Files
             - APK: app-release.apk (Android application package)

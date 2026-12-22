@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart';
 import 'package:xml/xml.dart';
 
 import '../../domain/entities/document_element.dart';
@@ -52,114 +53,130 @@ class DocxLayoutParser implements LayoutParser {
         final target = rel.getAttribute('Target') ?? '';
         if (target.startsWith('media/')) {
           relsMap[id] = 'word/$target';
+        } else if (target.startsWith('/word/media/')) {
+          relsMap[id] = target.substring(1);
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[DocxLayoutParser] Optional rels lookup skipped: $e');
+    }
 
     final pages = <PageLayout>[];
-    final elements = <DocumentElement>[];
+    var elements = <DocumentElement>[];
     double currentY = 0;
 
-    // Parse body
+    // Parse body in exact child element order (never duplicate table cells as body paragraphs!)
     final body = document.findAllElements('w:body').firstOrNull;
     if (body == null) {
       return DocumentLayout(pages: [PageLayout(pageNumber: 1, elements: [])]);
     }
 
-    // Extract tables (cell-by-cell)
-    for (final table in body.findAllElements('w:tbl')) {
-      final rows = <List<String>>[];
-      int rowIdx = 0;
-      for (final tr in table.findAllElements('w:tr')) {
-        final cells = <String>[];
-        for (final tc in tr.findAllElements('w:tc')) {
-          final cellText = StringBuffer();
-          for (final p in tc.findAllElements('w:p')) {
-            for (final t in p.findAllElements('w:t')) {
-              cellText.write(t.innerText);
-            }
-          }
-          cells.add(cellText.toString().trim());
-        }
-        if (cells.isNotEmpty) rows.add(cells);
-        rowIdx++;
-      }
-      if (rows.isNotEmpty) {
-        elements.add(
-          DocumentElement.tableBlock(
-            rows: rows,
-            y: currentY,
-            label: DocItemLabel.table,
-          ),
-        );
-        currentY += rows.length * 24.0;
-      }
-    }
-
-    // Parse paragraphs
-    for (final paragraph in body.findAllElements('w:p')) {
+    void emitParagraph(XmlElement paragraph) {
       final runs = <_TextRun>[];
-      String? imageRelId;
-      XmlElement? drawingElement; // Save the run for DrawingML extraction
+      final paragraphImages = <({String rId, XmlElement run})>[];
 
       for (final run in paragraph.findAllElements('w:r')) {
-        // Check for image
-        final drawing = run.findAllElements('a:blip').firstOrNull;
-        if (drawing != null) {
-          imageRelId = drawing.getAttribute('r:embed');
-          drawingElement = run; // Save reference to the run element
-          continue;
+        for (final drawing in run.findAllElements('a:blip')) {
+          final embed = drawing.getAttribute('r:embed');
+          if (embed != null && embed.isNotEmpty) {
+            paragraphImages.add((rId: embed, run: run));
+          }
         }
 
-        // Text run
-        final textEl = run.findAllElements('w:t').firstOrNull;
-        if (textEl != null) {
-          final text = textEl.innerText;
-          if (text.isEmpty) continue;
+        final runBuf = StringBuffer();
+        for (final child in run.childElements) {
+          final local = child.name.local;
+          if (local == 't') {
+            runBuf.write(child.innerText);
+          } else if (local == 'tab') {
+            runBuf.write('\t');
+          } else if (local == 'br' || local == 'cr') {
+            final brType = child.getAttribute('w:type');
+            if (brType != 'page') runBuf.write('\n');
+          }
+        }
+        final text = runBuf.toString();
+        if (text.isEmpty) continue;
 
-          // Get formatting
-          final rPr = run.findAllElements('w:rPr').firstOrNull;
-          final bold = rPr?.findAllElements('w:b').firstOrNull != null;
-          final italic = rPr?.findAllElements('w:i').firstOrNull != null;
-          final fontSize = _parseFontSize(rPr);
-          final fontFamily = _parseFontFamily(rPr);
+        final rPr = run.findAllElements('w:rPr').firstOrNull;
+        final bold = rPr?.findAllElements('w:b').firstOrNull != null;
+        final italic = rPr?.findAllElements('w:i').firstOrNull != null;
+        final fontSize = _parseFontSize(rPr);
+        final fontFamily = _parseFontFamily(rPr);
 
-          runs.add(
-            _TextRun(
+        runs.add(
+          _TextRun(
+            text: text,
+            bold: bold,
+            italic: italic,
+            fontSize: fontSize,
+            fontFamily: fontFamily,
+          ),
+        );
+      }
+
+      if (runs.isNotEmpty) {
+        final text = runs.map((r) => r.text).join().trim();
+        if (text.isNotEmpty) {
+          final isBold = runs.any((r) => r.bold);
+          final isItalic = runs.any((r) => r.italic);
+          final fontSize = runs.first.fontSize;
+          final fontFamily = runs.first.fontFamily;
+          final pPr = paragraph.findAllElements('w:pPr').firstOrNull;
+          final jc =
+              pPr?.findAllElements('w:jc').firstOrNull?.getAttribute('w:val') ??
+              'left';
+          final pStyle = pPr
+                  ?.findAllElements('w:pStyle')
+                  .firstOrNull
+                  ?.getAttribute('w:val')
+                  ?.toLowerCase() ??
+              '';
+          final label = (fontSize >= 16 || pStyle.contains('heading') || pStyle.contains('title'))
+              ? DocItemLabel.sectionHeader
+              : DocItemLabel.text;
+
+          elements.add(
+            DocumentElement.textBlock(
               text: text,
-              bold: bold,
-              italic: italic,
+              x: jc == 'center' ? 100 : 0,
+              y: currentY,
+              width: 480,
+              height: 22,
               fontSize: fontSize,
+              fontWeight: isBold ? 'bold' : 'normal',
+              fontStyle: isItalic ? 'italic' : 'normal',
               fontFamily: fontFamily,
+              label: label,
+              selfRef: '#/texts/${elements.length}',
+              readingOrder: _readingOrder++,
             ),
           );
+          currentY += 24;
         }
       }
 
-      if (imageRelId != null) {
-        // Image paragraph - extract dimensions from DrawingML
-        final mediaPath = relsMap[imageRelId];
+      for (final imgRef in paragraphImages) {
+        final mediaPath = relsMap[imgRef.rId];
         if (mediaPath != null && mediaFiles.containsKey(mediaPath)) {
           double imgWidth = 400;
           double imgHeight = 300;
-
-          // Try to extract cx/cy from wp:extent in DrawingML
           try {
-            final extent = drawingElement
-                ?.findAllElements('wp:extent')
-                .firstOrNull;
+            final extent = imgRef.run.findAllElements('wp:extent').firstOrNull;
             if (extent != null) {
-              // EMU (English Metric Units) to points: 1 pt = 12700 EMU
               final cx = int.tryParse(extent.getAttribute('cx') ?? '') ?? 0;
               final cy = int.tryParse(extent.getAttribute('cy') ?? '') ?? 0;
               if (cx > 0) imgWidth = cx / 12700.0;
               if (cy > 0) imgHeight = cy / 12700.0;
             }
-          } catch (_) {}
+          } catch (e) {
+            debugPrint('[DocxLayoutParser] Extent parse warning: $e');
+          }
 
-          final mimeType = mediaPath.toLowerCase().endsWith('.png')
+          final lowerMedia = mediaPath.toLowerCase();
+          final mimeType = lowerMedia.endsWith('.png')
               ? 'image/png'
-              : 'image/jpeg';
+              : (lowerMedia.endsWith('.gif') ? 'image/gif' : 'image/jpeg');
 
           elements.add(
             DocumentElement.imageBlock(
@@ -177,57 +194,89 @@ class DocxLayoutParser implements LayoutParser {
           );
           currentY += imgHeight + 10;
         }
-      } else if (runs.isNotEmpty) {
-        // Text paragraph
-        final text = runs.map((r) => r.text).join();
-        final isBold = runs.any((r) => r.bold);
-        final isItalic = runs.any((r) => r.italic);
-        final fontSize = runs.first.fontSize;
-        final fontFamily = runs.first.fontFamily;
-
-        // Check paragraph alignment
-        final pPr = paragraph.findAllElements('w:pPr').firstOrNull;
-        final jc =
-            pPr?.findAllElements('w:jc').firstOrNull?.getAttribute('w:val') ??
-            'left';
-
-        final label = fontSize >= 16
-            ? DocItemLabel.sectionHeader
-            : DocItemLabel.text;
-
-        elements.add(
-          DocumentElement.textBlock(
-            text: text,
-            x: jc == 'center' ? 100 : 0,
-            y: currentY,
-            width: 400,
-            height: 20,
-            fontSize: fontSize,
-            fontWeight: isBold ? 'bold' : 'normal',
-            fontStyle: isItalic ? 'italic' : 'normal',
-            fontFamily: fontFamily,
-            label: label,
-            selfRef: '#/texts/${elements.length}',
-            readingOrder: _readingOrder++,
-          ),
-        );
-        currentY += 24;
       }
     }
 
-    pages.add(
-      PageLayout(
-        pageNumber: 1,
-        elements: elements,
-        pageWidth: 612,
-        pageHeight: currentY + 100,
-      ),
-    );
+    for (final child in body.childElements) {
+      final tag = child.name.local;
+      if (tag == 'p') {
+        emitParagraph(child);
+        final hasPageBreak = child
+            .findAllElements('w:br')
+            .any((br) => br.getAttribute('w:type') == 'page');
+        if (hasPageBreak && elements.isNotEmpty) {
+          pages.add(
+            PageLayout(
+              pageNumber: pages.length + 1,
+              elements: elements,
+              pageWidth: 612,
+              pageHeight: currentY + 100,
+            ),
+          );
+          elements = <DocumentElement>[];
+          currentY = 0;
+        }
+      } else if (tag == 'tbl') {
+        final rows = <List<String>>[];
+        for (final tr in child.findAllElements('w:tr')) {
+          final cells = <String>[];
+          for (final tc in tr.findAllElements('w:tc')) {
+            final cellBuf = StringBuffer();
+            for (final p in tc.findAllElements('w:p')) {
+              final pBuf = StringBuffer();
+              for (final t in p.findAllElements('w:t')) {
+                pBuf.write(t.innerText);
+              }
+              if (pBuf.isNotEmpty) {
+                if (cellBuf.isNotEmpty) cellBuf.write(' ');
+                cellBuf.write(pBuf.toString());
+              }
+            }
+            cells.add(cellBuf.toString().trim());
+          }
+          if (cells.isNotEmpty) rows.add(cells);
+        }
+        if (rows.isNotEmpty) {
+          elements.add(
+            DocumentElement.tableBlock(
+              rows: rows,
+              y: currentY,
+              label: DocItemLabel.table,
+              readingOrder: _readingOrder++,
+            ),
+          );
+          currentY += rows.length * 24.0;
+        }
+      } else if (tag == 'sectPr' && elements.isNotEmpty) {
+        pages.add(
+          PageLayout(
+            pageNumber: pages.length + 1,
+            elements: elements,
+            pageWidth: 612,
+            pageHeight: currentY + 100,
+          ),
+        );
+        elements = <DocumentElement>[];
+        currentY = 0;
+      }
+    }
+
+    if (elements.isNotEmpty || pages.isEmpty) {
+      pages.add(
+        PageLayout(
+          pageNumber: pages.length + 1,
+          elements: elements,
+          pageWidth: 612,
+          pageHeight: currentY + 100,
+        ),
+      );
+    }
 
     return DocumentLayout(
       pages: pages,
       title: _extractTitle(filePath),
       sourceFormat: 'docx',
+      totalPages: pages.length,
     );
   }
 

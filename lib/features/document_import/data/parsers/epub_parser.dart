@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart';
 import 'package:xml/xml.dart';
 
 import '../../domain/entities/document_content.dart';
@@ -155,6 +157,27 @@ class EpubParser extends DocumentParser {
         }
       }
 
+      // Pre-index all non-decorative images in EPUB archive
+      final imageFiles = <String, Uint8List>{};
+      for (final f in archive.files) {
+        if (!f.isFile) continue;
+        final lower = f.name.toLowerCase();
+        if (lower.endsWith('.png') ||
+            lower.endsWith('.jpg') ||
+            lower.endsWith('.jpeg') ||
+            lower.endsWith('.gif') ||
+            lower.endsWith('.webp')) {
+          final imgBytes = Uint8List.fromList(f.content as List<int>);
+          if (imgBytes.length >= 3500 &&
+              !RegExp(r'(fuente|logo|ex_libris|watermark|bullet|divider|dropcap|sigil)', caseSensitive: false)
+                  .hasMatch(lower)) {
+            imageFiles[f.name] = imgBytes;
+            imageFiles[lower] = imgBytes;
+            imageFiles[lower.split('/').last] = imgBytes;
+          }
+        }
+      }
+
       // Extract content in spine order
       final pages = <DocumentPage>[];
       final allImages = <DocumentImage>[];
@@ -189,7 +212,7 @@ class EpubParser extends DocumentParser {
         }
 
         // Extract text and images from XHTML
-        final parsed = _parseXhtmlContent(contentBytes, fullPath);
+        final parsed = _parseXhtmlContent(contentBytes, fullPath, imageFiles);
 
         if (parsed.text.isNotEmpty || parsed.images.isNotEmpty) {
           pages.add(
@@ -276,7 +299,8 @@ class EpubParser extends DocumentParser {
         return utf8.decode(content, allowMalformed: true);
       }
       return content?.toString();
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[EpubParser] Failed decoding ${file.name}: $e');
       return null;
     }
   }
@@ -287,7 +311,8 @@ class EpubParser extends DocumentParser {
       final content = file.content;
       if (content is List<int>) return content;
       return null;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[EpubParser] Failed reading bytes from ${file.name}: $e');
       return null;
     }
   }
@@ -305,7 +330,8 @@ class EpubParser extends DocumentParser {
         }
       }
       return null;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[EpubParser] Invalid container.xml: $e');
       return null;
     }
   }
@@ -386,8 +412,8 @@ class EpubParser extends DocumentParser {
           }
         }
       }
-    } catch (_) {
-      // Return what we have
+    } catch (e) {
+      debugPrint('[EpubParser] OPF parse warning: $e');
     }
     return data;
   }
@@ -397,7 +423,8 @@ class EpubParser extends DocumentParser {
     try {
       final elements = parent.findAllElements(tagName);
       return elements.firstOrNull?.innerText.trim();
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[EpubParser] Failed reading $tagName: $e');
       return null;
     }
   }
@@ -424,14 +451,18 @@ class EpubParser extends DocumentParser {
           items.add(_TocItem(label: label, src: src));
         }
       }
-    } catch (_) {
-      // TOC is optional
+    } catch (e) {
+      debugPrint('[EpubParser] Optional TOC parse warning: $e');
     }
     return items;
   }
 
   /// Parse XHTML content, extracting text and images.
-  _ParsedContent _parseXhtmlContent(List<int> bytes, String filePath) {
+  _ParsedContent _parseXhtmlContent(
+    List<int> bytes,
+    String filePath,
+    Map<String, Uint8List> imageFiles,
+  ) {
     final text = StringBuffer();
     final images = <DocumentImage>[];
     DocumentReadingDirection? direction;
@@ -450,16 +481,16 @@ class EpubParser extends DocumentParser {
       // Extract body content
       final body = doc.findAllElements('body').firstOrNull;
       if (body != null) {
-        _extractTextFromElement(body, text, images, filePath);
+        _extractTextFromElement(body, text, images, filePath, imageFiles);
       } else {
         // No body tag, try parsing from root
-        _extractTextFromElement(doc.rootElement, text, images, filePath);
+        _extractTextFromElement(doc.rootElement, text, images, filePath, imageFiles);
       }
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[EpubParser] XML parse fallback for $filePath: $e');
       // Fallback: extract any visible text
       try {
         final html = utf8.decode(bytes, allowMalformed: true);
-        // Simple regex-based extraction as fallback
         final cleaned = html
             .replaceAll(RegExp(r'<script[^>]*>.*?</script>', dotAll: true), '')
             .replaceAll(RegExp(r'<style[^>]*>.*?</style>', dotAll: true), '')
@@ -467,7 +498,9 @@ class EpubParser extends DocumentParser {
             .replaceAll(RegExp(r'\s+'), ' ')
             .trim();
         text.write(cleaned);
-      } catch (_) {}
+      } catch (fallbackErr) {
+        debugPrint('[EpubParser] Text fallback failed for $filePath: $fallbackErr');
+      }
     }
 
     return _ParsedContent(
@@ -483,6 +516,7 @@ class EpubParser extends DocumentParser {
     StringBuffer text,
     List<DocumentImage> images,
     String basePath,
+    Map<String, Uint8List> imageFiles,
   ) {
     for (final child in element.childElements) {
       final tag = child.name.local.toLowerCase();
@@ -496,14 +530,21 @@ class EpubParser extends DocumentParser {
         final src =
             child.getAttribute('src') ?? child.getAttribute('xlink:href');
         if (src != null) {
-          final imgPath = _resolveRelativePath(basePath, src);
-          images.add(
-            DocumentImage(
-              label: child.getAttribute('alt') ?? 'Image',
-              bytes: [], // Bytes loaded later in pipeline
-              pageNumber: null,
-            ),
-          );
+          final cleanSrc = Uri.decodeComponent(src.split('#').first);
+          final imgPath = _resolveRelativePath(basePath, cleanSrc);
+          final imgBytes = imageFiles[imgPath] ??
+              imageFiles[imgPath.toLowerCase()] ??
+              imageFiles[cleanSrc.split('/').last.toLowerCase()] ??
+              const <int>[];
+          if (imgBytes.isNotEmpty) {
+            images.add(
+              DocumentImage(
+                label: child.getAttribute('alt') ?? cleanSrc.split('/').last,
+                bytes: imgBytes,
+                pageNumber: null,
+              ),
+            );
+          }
         }
         continue;
       }
@@ -535,7 +576,7 @@ class EpubParser extends DocumentParser {
       }
 
       if (child.childElements.isNotEmpty) {
-        _extractTextFromElement(child, text, images, basePath);
+        _extractTextFromElement(child, text, images, basePath, imageFiles);
       } else {
         final leafText = child.innerText.replaceAll(RegExp(r'\s+'), ' ').trim();
         if (leafText.isNotEmpty) {

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/services/export_storage_helper.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/library_widgets.dart';
 import '../../../translation/presentation/providers/ai_providers_provider.dart';
@@ -18,6 +20,10 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
+    final customExportDir = ref.watch(exportDirectoryProvider);
+    final displayExportDir = (customExportDir != null && customExportDir.isNotEmpty)
+        ? ExportStorageHelper.formatDisplayPath(customExportDir)
+        : ExportStorageHelper.formatDisplayPath(ExportStorageHelper.defaultPublicDirPath);
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -49,7 +55,14 @@ class SettingsScreen extends ConsumerWidget {
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   leading: Icon(Icons.edit_note, color: AppTheme.accent, size: 22),
                   title: Text('Global System Prompt', style: AppTheme.bodyStyle(size: 14, color: AppTheme.textPrimary)),
-                  subtitle: Text(settings.globalSystemPrompt.isNotEmpty ? settings.globalSystemPrompt.substring(0, 30) + '...' : 'Not set — click to configure', style: AppTheme.captionStyle(size: 11, color: AppTheme.textSecondary)),
+                  subtitle: Text(
+                    settings.globalSystemPrompt.isNotEmpty
+                        ? (settings.globalSystemPrompt.length > 30
+                            ? '${settings.globalSystemPrompt.substring(0, 30)}...'
+                            : settings.globalSystemPrompt)
+                        : 'Not set — click to configure',
+                    style: AppTheme.captionStyle(size: 11, color: AppTheme.textSecondary),
+                  ),
                   onTap: () => _showGlobalSystemPromptEditor(context, ref),
                   trailing: const Icon(Icons.chevron_right, color: AppTheme.textMuted),
                 ),
@@ -95,6 +108,43 @@ class SettingsScreen extends ConsumerWidget {
                   onChanged: (v) => ref.read(settingsProvider.notifier).toggleAutoOcr(v),
                   activeColor: AppTheme.accent,
                 ),
+                const Divider(color: AppTheme.borderSubtle),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  leading: Icon(Icons.folder_outlined, color: AppTheme.accent, size: 22),
+                  title: Text(
+                    'مسیر ذخیره فایل‌های خروجی (Export Directory)',
+                    style: AppTheme.bodyStyle(size: 14, color: AppTheme.textPrimary),
+                  ),
+                  subtitle: Text(
+                    displayExportDir,
+                    style: AppTheme.captionStyle(size: 11, color: AppTheme.textSecondary),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (customExportDir != null && customExportDir.isNotEmpty)
+                        IconButton(
+                          icon: const Icon(Icons.restore, color: AppTheme.textMuted, size: 18),
+                          tooltip: 'بازگشت به مسیر پیش‌فرض',
+                          onPressed: () async {
+                            await ref.read(exportDirectoryProvider.notifier).setDirectory(null);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('مسیر ذخیره به Download/HailMary_Translations بازگردانده شد'),
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                      const Icon(Icons.chevron_right, color: AppTheme.textMuted, size: 20),
+                    ],
+                  ),
+                  onTap: () => _pickExportDirectory(context, ref),
+                ),
               ],
             ),
           ),
@@ -127,7 +177,7 @@ class SettingsScreen extends ConsumerWidget {
                 Icon(Icons.auto_stories, size: 32, color: AppTheme.accent.withOpacity(0.6)),
                 const SizedBox(height: 8),
                 Text('Holkimanyus', style: AppTheme.headingStyle(size: 18, color: AppTheme.accent)),
-                Text('v6.13.0', style: AppTheme.captionStyle(size: 12, color: AppTheme.textSecondary)),
+                Text('v1.0.27', style: AppTheme.captionStyle(size: 12, color: AppTheme.textSecondary)),
                 const SizedBox(height: 4),
                 Text('Your Private Library', style: AppTheme.captionStyle(size: 11, color: AppTheme.textSecondary)),
               ],
@@ -137,6 +187,36 @@ class SettingsScreen extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _pickExportDirectory(BuildContext context, WidgetRef ref) async {
+    try {
+      final selected = await FilePicker.platform.getDirectoryPath(
+        dialogTitle: 'انتخاب پوشه ذخیره فایل‌های خروجی',
+      );
+      if (selected != null && selected.trim().isNotEmpty) {
+        await ref.read(exportDirectoryProvider.notifier).setDirectory(selected.trim());
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'مسیر ذخیره به‌روزرسانی شد: ${ExportStorageHelper.formatDisplayPath(selected.trim())}',
+              ),
+              backgroundColor: const Color(0xFF2E7D32),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('خطا در انتخاب پوشه: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   void _showGlobalSystemPromptEditor(BuildContext context, WidgetRef ref) {

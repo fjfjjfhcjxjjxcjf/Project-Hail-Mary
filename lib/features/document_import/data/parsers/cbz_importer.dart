@@ -231,6 +231,14 @@ class CbzImporter extends DocumentParser {
 
   bool _isImageFile(String name) {
     final lower = name.toLowerCase();
+    // Skip macOS resource fork / metadata junk entries in ZIP/CBZ archives
+    if (lower.startsWith('__macosx/') || lower.contains('/__macosx/')) {
+      return false;
+    }
+    final baseName = lower.split('/').last;
+    if (baseName.startsWith('._') || baseName == '.ds_store') {
+      return false;
+    }
     return lower.endsWith('.jpg') ||
         lower.endsWith('.jpeg') ||
         lower.endsWith('.png') ||

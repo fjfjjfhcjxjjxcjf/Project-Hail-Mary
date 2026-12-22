@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:convert';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart';
 import 'package:xml/xml.dart';
 
 import '../../domain/entities/document_content.dart';
@@ -170,7 +171,8 @@ class DocxParser extends DocumentParser {
         return utf8.decode(content, allowMalformed: true);
       }
       return content?.toString();
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[DocxParser] Failed decoding ${file.name}: $e');
       return null;
     }
   }
@@ -199,7 +201,9 @@ class DocxParser extends DocumentParser {
           subject = _getDcElement(doc, 'dc:subject');
           created = _parseDate(_getDcElement(doc, 'dcterms:created'));
           modified = _parseDate(_getDcElement(doc, 'dcterms:modified'));
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('[DocxParser] core.xml parse skipped: $e');
+        }
       }
     }
 
@@ -217,7 +221,9 @@ class DocxParser extends DocumentParser {
           if (langs.isNotEmpty) {
             language = langs.first.innerText.trim();
           }
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('[DocxParser] app.xml parse skipped: $e');
+        }
       }
     }
 
@@ -234,7 +240,9 @@ class DocxParser extends DocumentParser {
             final body = doc.findAllElements('w:body').firstOrNull;
             final langEl = body?.findAllElements('w:lang').firstOrNull;
             language = langEl?.getAttribute('w:val');
-          } catch (_) {}
+          } catch (e) {
+            debugPrint('[DocxParser] document.xml lang detection skipped: $e');
+          }
         }
       }
     }
@@ -252,14 +260,14 @@ class DocxParser extends DocumentParser {
   /// Get text content of a dc: element.
   String? _getDcElement(XmlDocument doc, String tagName) {
     try {
-      // Handle both namespaced and non-namespaced
       final elements = doc.findAllElements(tagName);
       if (elements.isNotEmpty) return elements.first.innerText.trim();
-      // Try without namespace prefix
       final localName = tagName.split(':').last;
       final allElements = doc.findAllElements(localName);
       if (allElements.isNotEmpty) return allElements.first.innerText.trim();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[DocxParser] Failed reading $tagName: $e');
+    }
     return null;
   }
 
@@ -268,7 +276,8 @@ class DocxParser extends DocumentParser {
     if (dateStr == null || dateStr.isEmpty) return null;
     try {
       return DateTime.parse(dateStr);
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[DocxParser] Invalid date string "$dateStr": $e');
       return null;
     }
   }
@@ -295,7 +304,9 @@ class DocxParser extends DocumentParser {
             final contentType = def.getAttribute('ContentType') ?? '';
             types[ext] = contentType;
           }
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('[DocxParser] Content_Types parse skipped: $e');
+        }
       }
     }
     return types;
@@ -313,7 +324,9 @@ class DocxParser extends DocumentParser {
               DocumentImage(label: file.name.split('/').last, bytes: content),
             );
           }
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('[DocxParser] Skipping media entry ${file.name}: $e');
+        }
       }
     }
     return images;

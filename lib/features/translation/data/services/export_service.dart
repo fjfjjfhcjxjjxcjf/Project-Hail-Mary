@@ -91,7 +91,9 @@ class ExportService {
       if (fontData != null) {
         customFont = PdfTrueTypeFont(fontData, 12);
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[ExportService] Failed to load system Arabic font: $e');
+    }
 
     final document = PdfDocument();
     document.pageSettings.margins.all = 72;
@@ -144,7 +146,9 @@ class ExportService {
     if (job.originalFilePath != null) {
       try {
         await _embedPdfImages(document, job.originalFilePath!);
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[ExportService] Failed embedding PDF images: $e');
+      }
     }
 
     final bytes = document.saveSync();
@@ -156,12 +160,13 @@ class ExportService {
   /// Try to load a Unicode font (Noto Sans Arabic)
   static Future<Uint8List?> _loadFont() async {
     try {
-      // Try from app bundle
       final fontFile = File('/system/fonts/NotoSansArabic-Regular.ttf');
       if (await fontFile.exists()) {
         return await fontFile.readAsBytes();
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[ExportService] System font read failed: $e');
+    }
     return null;
   }
 
@@ -204,7 +209,9 @@ class ExportService {
     if (job.originalFilePath != null) {
       try {
         images = await _extractDocxImages(job.originalFilePath!);
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[ExportService] Failed extracting DOCX images: $e');
+      }
     }
 
     final bytes = _createDocxZip(text, job.documentName, direction, images);
@@ -414,7 +421,9 @@ class ExportService {
     if (job.originalFilePath != null) {
       try {
         images = await _extractEpubImages(job.originalFilePath!);
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[ExportService] Failed extracting EPUB images: $e');
+      }
     }
 
     final bytes = _createEpubZip(text, job.documentName, direction, images);
@@ -431,7 +440,7 @@ class ExportService {
     final archive = Archive();
 
     // mimetype (must be first, uncompressed)
-    archive.add(ArchiveFile('mimetype', 20, 'application/epub+zip'.codeUnits));
+    archive.add(ArchiveFile.noCompress('mimetype', 20, 'application/epub+zip'.codeUnits));
 
     // META-INF/container.xml - UTF-8
     final containerBytes = utf8.encode(_containerXml());
@@ -492,7 +501,7 @@ class ExportService {
     buffer.writeln('  <dc:title>${_xmlEscape(title)} - Translation</dc:title>');
     buffer.writeln('  <dc:language>en</dc:language>');
     buffer.writeln(
-      '  <dc:identifier id="id">holkimanyus-\${DateTime.now().millisecondsSinceEpoch}</dc:identifier>',
+      '  <dc:identifier id="id">holkimanyus-${DateTime.now().millisecondsSinceEpoch}</dc:identifier>',
     );
     buffer.writeln('</metadata>');
     buffer.writeln('<manifest>');
@@ -608,7 +617,9 @@ class ExportService {
           }
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[ExportService] _extractDocxImages failed: $e');
+    }
     return images;
   }
 
@@ -635,7 +646,9 @@ class ExportService {
           }
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[ExportService] _extractEpubImages failed: $e');
+    }
     return images;
   }
 

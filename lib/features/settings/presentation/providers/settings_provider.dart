@@ -108,3 +108,33 @@ final settingsProvider = StateNotifierProvider<SettingsNotifier, AppSettings>((
   final storage = ref.watch(localStorageServiceProvider);
   return SettingsNotifier(storage);
 });
+
+/// Persisted custom directory for exported translations (optional override).
+class ExportDirectoryNotifier extends StateNotifier<String?> {
+  static const String _storageKey = 'custom_export_dir';
+  final LocalStorageService _storage;
+
+  ExportDirectoryNotifier(this._storage) : super(_loadInitial(_storage));
+
+  static String? _loadInitial(LocalStorageService storage) {
+    final val = storage.getString(_storageKey)?.trim();
+    return (val == null || val.isEmpty) ? null : val;
+  }
+
+  Future<void> setDirectory(String? path) async {
+    final cleaned = path?.trim();
+    if (cleaned == null || cleaned.isEmpty) {
+      state = null;
+      await _storage.setString(_storageKey, '');
+    } else {
+      state = cleaned;
+      await _storage.setString(_storageKey, cleaned);
+    }
+  }
+}
+
+final exportDirectoryProvider =
+    StateNotifierProvider<ExportDirectoryNotifier, String?>((ref) {
+  final storage = ref.watch(localStorageServiceProvider);
+  return ExportDirectoryNotifier(storage);
+});

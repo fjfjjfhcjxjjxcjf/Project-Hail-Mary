@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:archive/archive.dart';
+import '../../../../core/services/export_storage_helper.dart';
 
 /// Format options for document export
 enum ExportFormat { pdf, epub, txt }
@@ -140,12 +141,18 @@ Future<String?> showExportFormatDialog({
       );
     }
 
-    // Export the file using the actual implementation
-    final filePath = await _exportDocument(
+    // Export the file bytes / temp file, then save via 3-step public storage helper
+    final tempFilePath = await _exportDocument(
       documentName: documentName,
       format: format,
       text: text,
       direction: direction,
+    );
+    final exportBytes = await File(tempFilePath).readAsBytes();
+    final saveRes = await ExportStorageHelper.saveExportedBytes(
+      bytes: exportBytes,
+      rawName: documentName,
+      ext: ext,
     );
 
     // Dismiss loading
@@ -153,30 +160,32 @@ Future<String?> showExportFormatDialog({
       Navigator.pop(context);
     }
 
-    // Try copying to public Download directory if accessible
-    try {
-      final downloadDir = Directory('/storage/emulated/0/Download');
-      if (await downloadDir.exists()) {
-        final baseName = documentName.replaceAll(RegExp(r'\.[^.]+$'), '');
-        final publicFile = File('/storage/emulated/0/Download/${baseName}_fa.$ext');
-        await File(filePath).copy(publicFile.path);
-      }
-    } catch (_) {}
-
-    // Show success with action buttons
+    // Show success with Open / Share action buttons
     if (context.mounted) {
-      await _showExportSuccess(context, documentName, filePath, ext);
-      // Always share after successful export
-      await Share.shareXFiles([XFile(filePath)], text: 'Translated: $documentName');
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Exported to: $filePath')),
-        );
-      }
+      await _showExportSuccess(
+        context,
+        saveRes.fileName,
+        saveRes.savedPath,
+        saveRes.displayPath,
+        ext,
+        saveRes.sizeBytes,
+        exportBytes,
+      );
     }
 
     onClose();
-    return filePath;
+    return saveRes.savedPath;
+  } on ExportCancelledException catch (e) {
+    if (context.mounted && Navigator.canPop(context)) {
+      Navigator.pop(context);
+    }
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    }
+    onClose();
+    return null;
   } catch (e) {
     // Dismiss loading on error
     if (context.mounted && Navigator.canPop(context)) {
@@ -197,34 +206,39 @@ Future<String?> showExportFormatDialog({
 /// Shows success dialog after export
 Future<void> _showExportSuccess(
   BuildContext context,
-  String documentName,
+  String fileName,
   String filePath,
+  String displayPath,
   String ext,
+  int sizeBytes,
+  Uint8List bytes,
 ) async {
   await showDialog(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('Export Complete'),
-      content: Text('File exported to:\n$filePath'),
+      title: const Text('فایل با موفقیت ذخیره شد ✅'),
+      content: Text(
+        'مسیر: $displayPath\nحجم: ${ExportStorageHelper.formatFileSize(sizeBytes)}',
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('Close'),
+          child: const Text('بستن'),
         ),
         FilledButton.icon(
-          icon: const Icon(Icons.open_in_browser),
-          label: const Text('Open'),
+          icon: const Icon(Icons.folder_open),
+          label: const Text('📂 باز کردن فایل (Open)'),
           onPressed: () async {
             Navigator.pop(ctx);
-            await _openFile(filePath);
+            await _openFile(context, filePath, ext);
           },
         ),
         OutlinedButton.icon(
           icon: const Icon(Icons.share),
-          label: const Text('Share'),
+          label: const Text('📤 اشتراک‌گذاری (Share)'),
           onPressed: () async {
             Navigator.pop(ctx);
-            await _shareFile(filePath, documentName, ext);
+            await _shareFile(filePath, fileName, ext, bytes);
           },
         ),
       ],
@@ -262,7 +276,7 @@ Future<String> _exportToPdf(
   String text,
   String direction,
 ) async {
-  final filePath = '\${dir.path}/\${baseName}_translated.pdf';
+  final filePath = '${dir.path}/${baseName}_translated.pdf';
 
   // Load fonts for syncfusion with proper RTL shaping support
   final arabicFontData = (await rootBundle.load('assets/fonts/NotoSansArabic-Regular.ttf')).buffer.asUint8List();
@@ -303,7 +317,7 @@ Future<String> _exportToPdf(
   // Draw title
   final titleFont = isRtl ? arabicTitleFont : latinTitleFont;
   graphics.drawString(
-    _applyDirection(baseName, direction),
+    _applyDirection(baseName, direction, isPdf: true),
     titleFont,
     brush: PdfBrushes.black,
     bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, 40),
@@ -334,7 +348,7 @@ Future<String> _exportToPdf(
     }
 
     final element = PdfTextElement(
-      text: _applyDirection(trimmed, direction),
+      text: _applyDirection(trimmed, direction, isPdf: true),
       font: bodyFont,
       brush: PdfBrushes.black,
       format: PdfStringFormat(
@@ -462,12 +476,12 @@ Future<String> _exportToTxt(
   return filePath;
 }
 
-/// Applies RTL/LTR directional marks
-String _applyDirection(String text, String direction) {
-  // ZWNJ (\u200c) is critical for Persian compound words (نیمفاصله).
-  // NEVER strip to empty string — that glues words together (e.g. تخم مرغ → تخمرغ).
-  // Replace with a normal space so Syncfusion's font shaper handles it gracefully.
-  text = text.replaceAll('\u200c', ' ');
+/// Applies RTL/LTR directional marks (preserves Persian ZWNJ in TXT/EPUB).
+String _applyDirection(String text, String direction, {bool isPdf = false}) {
+  if (isPdf) {
+    // Syncfusion's Arabic shaper may split or drop ZWNJ glyphs in some fonts; space prevents glued words.
+    text = text.replaceAll('\u200c', ' ');
+  }
   if (direction == 'rtl') return '\u200F$text';
   if (direction == 'ltr') return '\u200E$text';
   return text;
@@ -485,7 +499,7 @@ Uint8List _createEpubZip(String text, String title, String direction) {
   final archive = Archive();
 
   // mimetype (must be first, uncompressed)
-  archive.add(ArchiveFile('mimetype', 20, 'application/epub+zip'.codeUnits));
+  archive.add(ArchiveFile.noCompress('mimetype', 20, 'application/epub+zip'.codeUnits));
 
   // META-INF/container.xml
   final containerBytes = utf8.encode('''<?xml version="1.0" encoding="UTF-8"?>
@@ -496,19 +510,20 @@ Uint8List _createEpubZip(String text, String title, String direction) {
 </container>''');
   archive.add(ArchiveFile('META-INF/container.xml', containerBytes.length, containerBytes));
 
+  final isRtl = direction == 'rtl' || _containsRtl(text);
   // content.opf
   final opfBytes = utf8.encode('''<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" unique-identifier="id" version="2.0">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:title>${_xmlEscape(title)} - Translation</dc:title>
-    <dc:language>en</dc:language>
+    <dc:language>${isRtl ? 'fa' : 'en'}</dc:language>
     <dc:identifier id="id">holkimanyus-${DateTime.now().millisecondsSinceEpoch}</dc:identifier>
   </metadata>
   <manifest>
     <item id="content" href="content.xhtml" media-type="application/xhtml+xml"/>
     <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
   </manifest>
-  <spine toc="ncx">
+  <spine toc="ncx"${isRtl ? ' page-progression-direction="rtl"' : ''}>
     <itemref idref="content"/>
   </spine>
 </package>''');
@@ -534,15 +549,15 @@ Uint8List _createEpubZip(String text, String title, String direction) {
     return '<p>${_xmlEscape(line)}</p>';
   }).join('\n      ');
 
-  final dir = direction == 'rtl' ? 'dir="rtl"' : '';
+  final dir = isRtl ? 'dir="rtl" lang="fa"' : 'dir="ltr" lang="en"';
   final contentXhtmlBytes = utf8.encode('''<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" $dir>
 <head>
   <title>${_xmlEscape(title)}</title>
   <style>
-    body { font-family: serif; margin: 2em; line-height: 1.6; }
-    h1 { text-align: center; margin-bottom: 2em; }
+    body { font-family: "Vazirmatn", "Noto Sans Arabic", Tahoma, serif; margin: 1.5em; line-height: 1.85; ${isRtl ? 'text-align: right;' : ''} }
+    h1 { text-align: center; margin-bottom: 1.5em; }
   </style>
 </head>
 <body>
@@ -565,15 +580,40 @@ String _xmlEscape(String text) {
       .replaceAll("'", '&apos;');
 }
 
-/// Opens a file using system default app
-Future<void> _openFile(String filePath) async {
-  debugPrint('File saved to: $filePath');
+/// Opens a file using system default app via Android FileProvider
+Future<void> _openFile(BuildContext context, String filePath, String ext) async {
+  try {
+    final opened = await ExportStorageHelper.openFileWithSystem(filePath, ext);
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('برنامه‌ای برای باز کردن فایل $ext یافت نشد. مسیر: $filePath')),
+      );
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('خطا در باز کردن فایل: $e'), backgroundColor: Colors.red),
+      );
+    }
+  }
 }
 
 /// Shares a file
-Future<void> _shareFile(String filePath, String documentName, String ext) async {
-  final xFile = XFile(filePath);
-  await Share.shareXFiles([xFile], text: 'Translated: $documentName');
+Future<void> _shareFile(String filePath, String documentName, String ext, Uint8List bytes) async {
+  if (!filePath.startsWith('content://') && await File(filePath).exists()) {
+    await Share.shareXFiles([XFile(filePath)], text: 'Translated: $documentName');
+  } else {
+    await Share.shareXFiles(
+      [
+        XFile.fromData(
+          bytes,
+          name: documentName,
+          mimeType: ExportStorageHelper.mimeTypeForExtension(ext),
+        ),
+      ],
+      text: 'Translated: $documentName',
+    );
+  }
 }
 
 /// Determines text direction based on language code

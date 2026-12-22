@@ -36,12 +36,12 @@ class LayoutExporter {
     r'(درباره\s*نویسنده|درباره‌ی\s*نویسنده|About\s*the\s*Author|About\s*Author|sobre\s*el\s*autor|a\s*propos\s*de\s*l.auteur|biography|author\s*bio)\b',
     caseSensitive: false,
   );
-  // EPUB release/junk watermarks that should be silently dropped
+  // EPUB release/junk watermarks that should be silently dropped (never strip genuine story dates)
   static final RegExp _junkReleaseRegex = RegExp(
-    r'(ePub\s*(base)?\s*r\d+(\.\d+)?|Titivillus|تیتیویلوس|z-?library|1lib(\.\w+)?|calibre|'
+    r'(ePub\s*(base)?\s*r\d+(\.\d+)?|Titivillus|تیتیویلوس|z-?library|1lib(\.\w+)?|'
+    r'(?:generated\s+by\s+|created\s+with\s+)?\bcalibre\s+\d+(?:\.\d+)*|'
     r'Editor\s*digital|Digital\s*editor|ویرایشگر\s*دیجیتال|'
     r'Diseño\s*de\s*cubierta|Cover\s*design|طراحی\s*جلد|'
-    r'^\s*\d{1,2}[\./-]\d{1,2}[\./-]\d{2,4}\s*$|'
     r'^\s*[\d\./-]+\s*(تیتیویلوس|Titivillus)\s*|'
     r'(تیتیویلوس|Titivillus)\s*[\d\./-]+|'
     r'پایه\s*r\d+(\.\d+)?)',
@@ -313,11 +313,13 @@ class LayoutExporter {
     String direction = 'ltr',
     String? aiForeword,
     bool share = true,
+    void Function(int currentPage, int totalPages)? onProgress,
   }) async {
     final bytes = await exportPdfBytes(
       layout: layout,
       direction: direction,
       aiForeword: aiForeword,
+      onProgress: onProgress,
     );
 
     // Write to temporary directory for reliable sharing on Android
@@ -342,6 +344,7 @@ class LayoutExporter {
     required DocumentLayout layout,
     String direction = 'ltr',
     String? aiForeword,
+    void Function(int currentPage, int totalPages)? onProgress,
   }) async {
     final effectiveDirection =
         (layout.defaultDirection == 'rtl' ||
@@ -447,6 +450,10 @@ class LayoutExporter {
 
     // Process each source page separately, preserving original page layout
     for (int pageIdx = 0; pageIdx < layout.pages.length; pageIdx++) {
+      onProgress?.call(pageIdx + 1, layout.pages.length);
+      if (pageIdx > 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
       final page = layout.pages[pageIdx];
 
       // Skip empty pages
@@ -486,7 +493,9 @@ class LayoutExporter {
       final textBlocks = page.elements
           .whereType<TextBlock>()
           .where((e) =>
-              e.text.trim().isNotEmpty && !_junkReleaseRegex.hasMatch(e.text))
+              e.text.trim().isNotEmpty &&
+              !_junkReleaseRegex.hasMatch(e.text) &&
+              !_punctuationOnlyRegex.hasMatch(e.text.trim()))
           .toList();
       totalInputBlocks += textBlocks.length;
       final isImageOnlyPage = imageBlocks.isNotEmpty && textBlocks.isEmpty;
@@ -611,8 +620,10 @@ class LayoutExporter {
         final rawText = group.text;
 
         // Safe footnote marker stripping (no mutating indices)
+        final bool isHeader = _markdownHeaderRegex.hasMatch(rawText.trim());
         String displayText = rawText
             .replaceAll(_footnoteRegex, '')
+            .replaceAllMapped(_markdownHeaderRegex, (m) => m[1] ?? '')
             .replaceAllMapped(_markdownBoldRegex, (m) => m[1] ?? '')
             .replaceAllMapped(_markdownItalicRegex, (m) => m[1] ?? '')
             .replaceAll('\r', '')
@@ -622,6 +633,10 @@ class LayoutExporter {
         displayText = displayText.replaceAllMapped(
           RegExp(r'\b([B-HJ-Z])\s+([a-z]{1,})\b'),
           (m) => '${m[1]}${m[2]}',
+        );
+        displayText = displayText.replaceAllMapped(
+          RegExp(r'\b([A-Z]{2,})\s+s\b'),
+          (m) => '${m[1]}s',
         );
         displayText = polishPersianTypography(displayText);
 
@@ -680,7 +695,6 @@ class LayoutExporter {
         final parts = group.key.split('_');
         final fontSize = double.tryParse(parts[0]) ?? 12.5;
         final isBold = parts.length > 1 && parts[1] == 'true';
-        final isHeader = _markdownHeaderRegex.hasMatch(displayText);
         final isTitleOrHeading = isHeader || fontSize > 15.0;
 
         // Choose font based on whether text contains RTL characters and styling
@@ -703,19 +717,6 @@ class LayoutExporter {
         final cleanText = displayText.replaceAll(RegExp(r'\s*\n\s*'), ' ').trim();
         if (cleanText.isEmpty) continue;
 
-        final element = PdfTextElement(
-          text: cleanText,
-          font: blockFont,
-          brush: PdfBrushes.black,
-          format: PdfStringFormat(
-            alignment: blockIsRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
-            textDirection: blockIsRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
-            lineSpacing: 7.0,
-            paragraphIndent: 0.0,
-            wordWrap: PdfWordWrapType.word,
-          ),
-        );
-
         final Rect pageContentBounds = Rect.fromLTWH(
           leftMargin,
           topMargin,
@@ -723,33 +724,28 @@ class LayoutExporter {
           pageHeight - topMargin - bottomMargin,
         );
 
-        var layoutResult = element.draw(
-          page: currentPage,
-          bounds: Rect.fromLTWH(
-            leftMargin,
-            yOffset,
-            contentWidth,
-            pageHeight - bottomMargin - yOffset,
-          ),
-          format: PdfLayoutFormat(
-            layoutType: PdfLayoutType.paginate,
-            breakType: PdfLayoutBreakType.fitPage,
-            paginateBounds: pageContentBounds,
-          ),
+        final textFormat = PdfStringFormat(
+          alignment: blockIsRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
+          textDirection: blockIsRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+          lineSpacing: 7.0,
+          paragraphIndent: 0.0,
+          wordWrap: PdfWordWrapType.word,
         );
 
-        // Retry on fresh page if current page remaining height was too tight to lay out first line
-        if (layoutResult == null) {
-          currentPage = document.pages.add();
-          graphics = currentPage.graphics;
-          yOffset = topMargin;
-          layoutResult = element.draw(
+        PdfLayoutResult? drawChunk(String chunkText) {
+          final el = PdfTextElement(
+            text: chunkText,
+            font: blockFont,
+            brush: PdfBrushes.black,
+            format: textFormat,
+          );
+          var res = el.draw(
             page: currentPage,
             bounds: Rect.fromLTWH(
               leftMargin,
               yOffset,
               contentWidth,
-              pageHeight - bottomMargin - yOffset,
+              math.max(20.0, pageHeight - bottomMargin - yOffset),
             ),
             format: PdfLayoutFormat(
               layoutType: PdfLayoutType.paginate,
@@ -757,18 +753,47 @@ class LayoutExporter {
               paginateBounds: pageContentBounds,
             ),
           );
-        }
-
-        if (layoutResult != null) {
-          currentPage = layoutResult.page;
-          graphics = currentPage.graphics;
-          yOffset = layoutResult.bounds.bottom + paragraphSpacing;
-          totalRenderedBlocks += group.sourceBlockCount;
-
-          if ((pageHeight - bottomMargin) - yOffset < 36.0) {
+          if (res == null) {
             currentPage = document.pages.add();
             graphics = currentPage.graphics;
             yOffset = topMargin;
+            res = el.draw(
+              page: currentPage,
+              bounds: Rect.fromLTWH(
+                leftMargin,
+                yOffset,
+                contentWidth,
+                pageHeight - bottomMargin - yOffset,
+              ),
+              format: PdfLayoutFormat(
+                layoutType: PdfLayoutType.paginate,
+                breakType: PdfLayoutBreakType.fitPage,
+                paginateBounds: pageContentBounds,
+              ),
+            );
+          }
+          if (res != null) {
+            currentPage = res.page;
+            graphics = currentPage.graphics;
+            yOffset = res.bounds.bottom + paragraphSpacing;
+          }
+          return res;
+        }
+
+        final primaryResult = drawChunk(cleanText);
+        if (primaryResult != null) {
+          totalRenderedBlocks += group.sourceBlockCount;
+        } else {
+          // Safeguard: split oversized single paragraph into bounded sub-chunks so zero text is lost
+          final safeChunks = _splitLongParagraphForPdf(cleanText, 900);
+          bool drewAny = false;
+          for (final subChunk in safeChunks) {
+            if (drawChunk(subChunk) != null) {
+              drewAny = true;
+            }
+          }
+          if (drewAny) {
+            totalRenderedBlocks += group.sourceBlockCount;
           }
         }
 
@@ -847,6 +872,9 @@ class LayoutExporter {
     final bool headerIsRtl = _containsRtl(headerDisplayText);
 
     for (int i = 0; i < totalPages; i++) {
+      if (i > 0 && i % 10 == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
       final page = document.pages[i];
       final pg = page.graphics;
 
@@ -878,7 +906,7 @@ class LayoutExporter {
       // Page number: Persian digits for RTL, plain for LTR — centered below rule
       final int pageNumber = i + 1;
       String pageNumText;
-      if (isRtl) {
+      if (effectiveRtl) {
         final persianDigits = '۰۱۲۳۴۵۶۷۸۹';
         var numStr = pageNumber.toString();
         String result = '';
@@ -980,15 +1008,15 @@ class LayoutExporter {
   }) async {
     final archive = Archive();
 
-    // [Content_Types].xml — must be first entry, stored uncompressed
+    // [Content_Types].xml — must be first entry, stored uncompressed, valid OOXML <Types> tag
     const contentTypes = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
   <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
   <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
   <Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-package.extended-properties+xml"/>
-</types>''';
+</Types>''';
     archive.add(ArchiveFile.noCompress(
       '[Content_Types].xml',
       utf8.encode(contentTypes).length,
@@ -1103,7 +1131,7 @@ class LayoutExporter {
 
             final headerMatch = _markdownHeaderRegex.firstMatch(trimmed);
             if (headerMatch != null) {
-              final level = headerMatch.group(0)!.indexOf('#') + 1;
+              final level = (RegExp(r'^#+').firstMatch(trimmed)?.group(0)?.length ?? 1).clamp(1, 6);
               final heading = trimmed.replaceAll(RegExp(r'^#{1,6}\s*'), '');
               buffer.writeln('    <w:p>');
               buffer.writeln('      <w:pPr><w:pStyle w:val="Heading$level"/></w:pPr>');
@@ -1119,10 +1147,18 @@ class LayoutExporter {
               text = text.replaceAllMapped(_markdownItalicRegex, (m) => m[1] ?? '');
 
               buffer.writeln('    <w:p>');
+              if (isRtl || _containsRtl(text)) {
+                buffer.writeln('      <w:pPr><w:bidi/></w:pPr>');
+              }
               buffer.writeln('      <w:r>');
-              if (isBold) buffer.writeln('        <w:rPr><w:b/></w:rPr>');
-              if (isItalic) buffer.writeln('        <w:rPr><w:i/></w:rPr>');
-              buffer.writeln('        <w:t>${_xmlEscape(text)}</w:t>');
+              if (isBold && isItalic) {
+                buffer.writeln('        <w:rPr><w:b/><w:i/></w:rPr>');
+              } else if (isBold) {
+                buffer.writeln('        <w:rPr><w:b/></w:rPr>');
+              } else if (isItalic) {
+                buffer.writeln('        <w:rPr><w:i/></w:rPr>');
+              }
+              buffer.writeln('        <w:t xml:space="preserve">${_xmlEscape(text)}</w:t>');
               buffer.writeln('      </w:r>');
               buffer.writeln('    </w:p>');
             }
@@ -1149,7 +1185,7 @@ class LayoutExporter {
   }
 
   /// Generates EPUB 3 bytes only — does NOT write to disk.
-  /// Callers can save the returned bytes via FilePicker.platform.saveFile.
+  /// Callers can save the returned bytes via public Downloads or SAF FilePicker.
   static Future<Uint8List> exportEpubBytes({
     required DocumentLayout layout,
   }) async {
@@ -1171,35 +1207,119 @@ class LayoutExporter {
       utf8.encode(containerXml),
     ));
 
-    // Collect text blocks page by page as XHTML files
+    final allText = layout.allTextBlocks.map((b) => b.text).join(' ');
+    final bool isRtlBook = layout.defaultDirection == 'rtl' || _containsRtl(allText);
+
+    // Build non-empty chapter XHTML files with 1-based numbering and CSS
     final chapters = <String>[];
     for (int pi = 0; pi < layout.pages.length; pi++) {
       final page = layout.pages[pi];
-      final pageHtml = _buildPageXhtml(layout.title, page, pi);
+      final hasContent = page.elements.any(
+        (e) =>
+            (e is TextBlock && e.text.trim().isNotEmpty) ||
+            (e is ImageBlock && e.imageBytes.isNotEmpty),
+      );
+      if (!hasContent && layout.pages.length > 1) continue;
+      final pageNum = chapters.length + 1;
+      final pageHtml = _buildPageXhtml(layout.title, page, pageNum);
       final pageBytes = utf8.encode(pageHtml);
-      final pageNum = pi + 1;
-      archive.add(ArchiveFile('OEBPS/chapter_$pageNum.xhtml', pageBytes.length, pageBytes));
-      chapters.add('chapter_$pageNum.xhtml');
+      final fileName = 'chapter_$pageNum.xhtml';
+      archive.add(ArchiveFile('OEBPS/$fileName', pageBytes.length, pageBytes));
+      chapters.add(fileName);
     }
 
-    // content.opf
-    final opfContent = _buildOpf(layout.title, layout.author, chapters);
+    // Ensure at least one chapter exists
+    if (chapters.isEmpty) {
+      final fallbackHtml = _buildPageXhtml(
+        layout.title,
+        PageLayout(pageNumber: 1, elements: []),
+        1,
+      );
+      final bytes = utf8.encode(fallbackHtml);
+      archive.add(ArchiveFile('OEBPS/chapter_1.xhtml', bytes.length, bytes));
+      chapters.add('chapter_1.xhtml');
+    }
+
+    // OEBPS/nav.xhtml (required for valid EPUB 3 navigation document)
+    final navContent = _buildNavXhtml(layout.title, chapters, isRtlBook);
+    final navBytes = utf8.encode(navContent);
+    archive.add(ArchiveFile('OEBPS/nav.xhtml', navBytes.length, navBytes));
+
+    // OEBPS/content.opf
+    final opfContent = _buildOpf(layout.title, layout.author, chapters, isRtlBook);
     archive.add(ArchiveFile('OEBPS/content.opf', utf8.encode(opfContent).length, utf8.encode(opfContent)));
 
-    // toc.ncx
-    const ncxContent = '''<?xml version="1.0" encoding="UTF-8"?>
-<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
-  <head><meta name="dtb:uid" content="holkimanyus"/></head>
-  <docTitle><text>Translation</text></docTitle>
-  <navMap></navMap>
-</ncx>''';
-    archive.add(ArchiveFile('OEBPS/toc.ncx', utf8.encode(ncxContent).length, utf8.encode(ncxContent)));
+    // OEBPS/toc.ncx (backward compatibility for EPUB 2 readers)
+    final ncxBuffer = StringBuffer();
+    ncxBuffer.writeln('<?xml version="1.0" encoding="UTF-8"?>');
+    ncxBuffer.writeln('<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">');
+    ncxBuffer.writeln('  <head><meta name="dtb:uid" content="holkimanyus"/></head>');
+    ncxBuffer.writeln('  <docTitle><text>${_xmlEscape(layout.title.isNotEmpty ? layout.title : "Translation")}</text></docTitle>');
+    ncxBuffer.writeln('  <navMap>');
+    for (int i = 0; i < chapters.length; i++) {
+      final num = i + 1;
+      ncxBuffer.writeln('    <navPoint id="navPoint-$num" playOrder="$num">');
+      ncxBuffer.writeln('      <navLabel><text>Page $num</text></navLabel>');
+      ncxBuffer.writeln('      <content src="${chapters[i]}"/>');
+      ncxBuffer.writeln('    </navPoint>');
+    }
+    ncxBuffer.writeln('  </navMap>');
+    ncxBuffer.writeln('</ncx>');
+    final ncxBytes = utf8.encode(ncxBuffer.toString());
+    archive.add(ArchiveFile('OEBPS/toc.ncx', ncxBytes.length, ncxBytes));
 
     return Uint8List.fromList(ZipEncoder().encode(archive)!);
   }
 
+  static String _detectImageMimeType(Uint8List bytes) {
+    if (bytes.length >= 4 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47) {
+      return 'image/png';
+    }
+    if (bytes.length >= 3 && bytes[0] == 0x47 && bytes[1] == 0x49 && bytes[2] == 0x46) {
+      return 'image/gif';
+    }
+    if (bytes.length >= 12 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50) {
+      return 'image/webp';
+    }
+    return 'image/jpeg';
+  }
+
+  static String _buildNavXhtml(String title, List<String> chapters, bool isRtl) {
+    final dirAttr = isRtl ? ' dir="rtl" lang="fa"' : ' lang="en"';
+    final displayTitle = title.isNotEmpty ? title : 'Translation';
+    final buffer = StringBuffer();
+    buffer.writeln('<?xml version="1.0" encoding="UTF-8"?>');
+    buffer.writeln('<!DOCTYPE html>');
+    buffer.writeln('<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"$dirAttr>');
+    buffer.writeln('<head><title>${_xmlEscape(displayTitle)}</title></head>');
+    buffer.writeln('<body>');
+    buffer.writeln('  <nav epub:type="toc" id="toc">');
+    buffer.writeln('    <h1>${_xmlEscape(displayTitle)}</h1>');
+    buffer.writeln('    <ol>');
+    for (int i = 0; i < chapters.length; i++) {
+      buffer.writeln('      <li><a href="${chapters[i]}">Page ${i + 1}</a></li>');
+    }
+    buffer.writeln('    </ol>');
+    buffer.writeln('  </nav>');
+    buffer.writeln('</body>');
+    buffer.writeln('</html>');
+    return buffer.toString();
+  }
+
   static String _buildPageXhtml(String title, PageLayout page, int pageNum) {
-    final hasRtl = _containsRtl(page.elements.expand((e) => e is TextBlock ? [e.text] : []).join(''));
+    final hasRtl = _containsRtl(page.elements.expand((e) => e is TextBlock ? [e.text] : []).join(' '));
     final dirAttr = hasRtl ? ' dir="rtl"' : '';
     final langAttr = hasRtl ? ' lang="fa"' : '';
 
@@ -1210,10 +1330,10 @@ class LayoutExporter {
     buffer.writeln('<head>');
     buffer.writeln('  <title>Page $pageNum</title>');
     buffer.writeln('  <style>');
-    buffer.writeln('    body { font-family: serif; margin: 1em; line-height: 1.6; }');
-    buffer.writeln('    h1 { text-align: center; margin-bottom: 1em; }');
+    buffer.writeln('    body { font-family: "Vazirmatn", "Noto Sans Arabic", Tahoma, serif; margin: 1.2em; line-height: 1.85; }');
+    buffer.writeln('    h1 { text-align: center; margin-bottom: 1.2em; }');
     if (hasRtl) {
-      buffer.writeln('    p { direction: rtl; text-align: right; }');
+      buffer.writeln('    p { direction: rtl; text-align: right; margin: 0.7em 0; }');
     }
     buffer.writeln('  </style>');
     buffer.writeln('</head>');
@@ -1224,16 +1344,22 @@ class LayoutExporter {
     String? lastText;
     for (final element in page.elements) {
       if (element is TextBlock && element.text.trim().isNotEmpty) {
-        final text = element.text;
+        final text = element.text.trim();
+        if (_junkReleaseRegex.hasMatch(text) || _punctuationOnlyRegex.hasMatch(text)) {
+          continue;
+        }
         // Skip near-duplicate consecutive text blocks
         if (_isNearDuplicate(text, lastText)) {
           continue;
         }
         lastText = text;
-        buffer.writeln('  <p>${_xmlEscape(text)}</p>');
+        final paraRtl = _containsRtl(text);
+        final paraDir = paraRtl ? ' dir="rtl"' : ' dir="ltr"';
+        buffer.writeln('  <p$paraDir>${_xmlEscape(text)}</p>');
       } else if (element is ImageBlock && element.imageBytes.isNotEmpty) {
+        final mime = _detectImageMimeType(element.imageBytes);
         final b64 = base64Encode(element.imageBytes);
-        buffer.writeln('  <div style="text-align:center; margin:1em 0;"><img src="data:image/jpeg;base64,$b64" style="max-width:100%; height:auto;" /></div>');
+        buffer.writeln('  <div style="text-align:center; margin:1em 0;"><img src="data:$mime;base64,$b64" alt="${_xmlEscape(element.altText.isNotEmpty ? element.altText : "Image")}" style="max-width:100%; height:auto;" /></div>');
       }
     }
     buffer.writeln('</body>');
@@ -1241,25 +1367,26 @@ class LayoutExporter {
     return buffer.toString();
   }
 
-  static String _buildOpf(String title, String author, List<String> chapters) {
+  static String _buildOpf(String title, String author, List<String> chapters, [bool isRtl = false]) {
     final buffer = StringBuffer();
     buffer.writeln('<?xml version="1.0" encoding="UTF-8"?>');
     buffer.writeln('<package xmlns="http://www.idpf.org/2007/opf" unique-identifier="id" version="3.0">');
     buffer.writeln('  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">');
-    buffer.writeln('    <dc:title>${_xmlEscape(title)} - Translation</dc:title>');
+    buffer.writeln('    <dc:title>${_xmlEscape(title.isNotEmpty ? title : "Translation")}</dc:title>');
     if (author.isNotEmpty) {
       buffer.writeln('    <dc:creator>${_xmlEscape(author)}</dc:creator>');
     }
-    buffer.writeln('    <dc:language>en</dc:language>');
+    buffer.writeln('    <dc:language>${isRtl ? "fa" : "en"}</dc:language>');
     buffer.writeln('    <dc:identifier id="id">holkimanyus-${DateTime.now().millisecondsSinceEpoch}</dc:identifier>');
     buffer.writeln('  </metadata>');
     buffer.writeln('  <manifest>');
-    buffer.writeln('    <item id="content" href="content.opf" media-type="application/oebps-package+xml" properties="nav"/>');
+    buffer.writeln('    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>');
+    buffer.writeln('    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>');
     for (int i = 0; i < chapters.length; i++) {
       buffer.writeln('    <item id="chap$i" href="${chapters[i]}" media-type="application/xhtml+xml"/>');
     }
     buffer.writeln('  </manifest>');
-    buffer.writeln('  <spine>');
+    buffer.writeln('  <spine toc="ncx"${isRtl ? ' page-progression-direction="rtl"' : ''}>');
     for (int i = 0; i < chapters.length; i++) {
       buffer.writeln('    <itemref idref="chap$i"/>');
     }
@@ -1318,28 +1445,82 @@ class LayoutExporter {
     return buffer.toString();
   }
 
-  /// Extracts text from a DocumentLayout as HTML.
+  /// Extracts text and images from a DocumentLayout as a standalone printable RTL/LTR HTML web book.
   static String toHtml(DocumentLayout layout) {
+    final allText = layout.allTextBlocks.map((b) => b.text).join(' ');
+    final bool isRtlBook = layout.defaultDirection == 'rtl' || _containsRtl(allText);
+    final rawTitle = layout.title.isNotEmpty && !_junkReleaseRegex.hasMatch(layout.title)
+        ? layout.title
+        : 'Translated Book';
+    final dirAttr = isRtlBook ? ' dir="rtl" lang="fa"' : ' dir="ltr" lang="en"';
+
     final buffer = StringBuffer();
     buffer.writeln('<!DOCTYPE html>');
-    buffer.writeln(
-      '<html><head><meta charset="UTF-8"><title>${layout.title}</title></head><body>',
-    );
-    if (layout.title.isNotEmpty && !_junkReleaseRegex.hasMatch(layout.title)) {
-      buffer.writeln('<h1>${layout.title}</h1>');
+    buffer.writeln('<html$dirAttr>');
+    buffer.writeln('<head>');
+    buffer.writeln('  <meta charset="UTF-8">');
+    buffer.writeln('  <meta name="viewport" content="width=device-width, initial-scale=1.0">');
+    buffer.writeln('  <title>${_xmlEscape(rawTitle)}</title>');
+    buffer.writeln('  <style>');
+    buffer.writeln('    :root { color-scheme: light; }');
+    buffer.writeln('    body { max-width: 740px; margin: 2rem auto; padding: 0 1.25rem; font-family: "Vazirmatn", "Noto Naskh Arabic", "Noto Sans Arabic", Tahoma, Georgia, serif; font-size: 1.08rem; line-height: 1.95; color: #1b1b1b; background: #fbfaf7; }');
+    buffer.writeln('    header { text-align: center; border-bottom: 1px solid #d8d2c7; padding-bottom: 1.2rem; margin-bottom: 2rem; }');
+    buffer.writeln('    h1 { margin: 0 0 0.4rem; font-size: 1.75rem; color: #111; }');
+    buffer.writeln('    .author { color: #666; font-size: 0.95rem; margin: 0; }');
+    buffer.writeln('    p { margin: 0 0 0.95rem; text-align: ${isRtlBook ? 'right' : 'left'}; }');
+    buffer.writeln('    .img-wrap { text-align: center; margin: 1.5rem 0; }');
+    buffer.writeln('    .img-wrap img { max-width: 100%; height: auto; border-radius: 6px; }');
+    buffer.writeln('    .page-sep { border: 0; border-top: 1px dashed #e2ddd3; margin: 1.5rem 0; }');
+    buffer.writeln('    @media print { body { background: #fff; margin: 0.5in auto; max-width: none; } .page-sep { border: none; margin: 0.8rem 0; } }');
+    buffer.writeln('  </style>');
+    buffer.writeln('</head>');
+    buffer.writeln('<body>');
+    buffer.writeln('  <header>');
+    buffer.writeln('    <h1>${_xmlEscape(rawTitle)}</h1>');
+    if (layout.author.trim().isNotEmpty && !_junkReleaseRegex.hasMatch(layout.author)) {
+      buffer.writeln('    <p class="author">${_xmlEscape(layout.author.trim())}</p>');
     }
-    for (final page in layout.pages) {
+    buffer.writeln('  </header>');
+    for (int pi = 0; pi < layout.pages.length; pi++) {
+      final page = layout.pages[pi];
+      if (pi > 0) {
+        buffer.writeln('  <hr class="page-sep" />');
+      }
       for (final element in page.elements) {
-        if (element is TextBlock && element.text.isNotEmpty) {
+        if (element is TextBlock && element.text.trim().isNotEmpty) {
           final t = element.text.trim();
           if (!_junkReleaseRegex.hasMatch(t) && !_punctuationOnlyRegex.hasMatch(t)) {
-            buffer.writeln('<p>${element.text}</p>');
+            final blockRtl = _containsRtl(t);
+            buffer.writeln('  <p dir="${blockRtl ? 'rtl' : 'ltr'}" style="text-align:${blockRtl ? 'right' : 'left'}">${_xmlEscape(t)}</p>');
           }
+        } else if (element is ImageBlock && element.imageBytes.isNotEmpty) {
+          final mime = _detectImageMimeType(element.imageBytes);
+          final b64 = base64Encode(element.imageBytes);
+          buffer.writeln('  <div class="img-wrap"><img src="data:$mime;base64,$b64" alt="${_xmlEscape(element.altText)}" /></div>');
         }
       }
     }
-    buffer.writeln('</body></html>');
+    buffer.writeln('</body>');
+    buffer.writeln('</html>');
     return buffer.toString();
+  }
+
+  static List<String> _splitLongParagraphForPdf(String text, int maxChars) {
+    if (text.length <= maxChars) return [text];
+    final result = <String>[];
+    final sentences = text.split(RegExp(r'(?<=[.!?؟؛])\s+'));
+    var buf = StringBuffer();
+    for (final s in sentences) {
+      if (buf.length + s.length + 1 > maxChars && buf.isNotEmpty) {
+        result.add(buf.toString().trim());
+        buf = StringBuffer(s);
+      } else {
+        if (buf.isNotEmpty) buf.write(' ');
+        buf.write(s);
+      }
+    }
+    if (buf.isNotEmpty) result.add(buf.toString().trim());
+    return result.isEmpty ? [text] : result;
   }
 
   static String _xmlEscape(String text) {

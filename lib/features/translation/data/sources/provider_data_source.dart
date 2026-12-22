@@ -6,6 +6,7 @@ import 'package:logger/logger.dart';
 import '../../domain/entities/ai_provider.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/errors/error_handler.dart';
+import '../../../../core/network/ai_http_helper.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/response_parser.dart';
 import '../../../../core/debug/debug_log.dart';
@@ -15,19 +16,7 @@ import '../../domain/services/prompt_template_engine.dart';
 
 /// Default base URLs for each built-in provider type.
 /// Used as a fallback when a provider has no baseUrl set.
-final Map<ProviderType, String> kDefaultBaseUrls = {
-  ProviderType.openai: 'https://api.openai.com/v1',
-  ProviderType.gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
-  ProviderType.openrouter: 'https://openrouter.ai/api/v1',
-  ProviderType.deepseek: 'https://api.deepseek.com/v1',
-  ProviderType.claude: 'https://api.anthropic.com/v1',
-  ProviderType.ollama: 'http://localhost:11434/v1',
-  ProviderType.lmStudio: 'http://localhost:1234/v1',
-  ProviderType.googleAI: 'https://generativelanguage.googleapis.com/v1beta/openai',
-  ProviderType.googleFree: 'https://translate.googleapis.com',
-  ProviderType.libreTranslate: 'https://libretranslate.com',
-  ProviderType.custom: 'https://openrouter.ai/api/v1',
-};
+final Map<ProviderType, String> kDefaultBaseUrls = Map.unmodifiable(kSharedProviderBaseUrls);
 
 /// The test prompt + system message sent during real connection testing.
 const _kTestSystemPrompt =
@@ -255,25 +244,15 @@ class ProviderDataSourceImpl
     try {
       await fetchModels(provider);
       return true;
-    } catch (_) {
+    } catch (e) {
+      _logger.w('validateApiKey failed for ${provider.name}: $e');
       return false;
     }
   }
 
   /// Resolves the effective base URL for a provider.
   /// Falls back to the default endpoint if baseUrl is empty or missing.
-  String _resolveBaseUrl(AiProvider provider) {
-    if (provider.type == ProviderType.custom) {
-      if (provider.baseUrl.isNotEmpty) return provider.baseUrl;
-      // Custom provider with no URL — use a safe default so it doesn't crash
-      return 'https://openrouter.ai/api/v1';
-    }
-    // For built-in types, use the default endpoint (or override if set)
-    final resolved = provider.baseUrl.isNotEmpty
-        ? provider.baseUrl
-        : kDefaultBaseUrls[provider.type] ?? '';
-    return resolved;
-  }
+  String _resolveBaseUrl(AiProvider provider) => AiHttpHelper.normalizeBaseUrl(provider);
 
   @override
   Future<TestConnectionResult> testConnection(AiProvider provider) async {
@@ -317,148 +296,45 @@ class ProviderDataSourceImpl
         }
       }
 
-      // Google Gemini & Google AI Studio direct API handling
-      if (_isGoogleProvider(provider)) {
-        var model = provider.selectedModel.trim().isNotEmpty
-            ? provider.selectedModel.trim()
-            : 'gemini-2.5-flash';
-        if (model.contains('gemini-3.8')) {
-          model = 'gemini-2.5-flash';
-        }
-        final cleanModel = model.startsWith('models/')
-            ? model.substring('models/'.length)
-            : model;
-        final apiKey = provider.apiKey.trim();
-        final isOpenAi = _isGoogleOpenAiCompat(provider);
-
-        final String postUrl;
-        final Map<String, dynamic> requestHeaders;
-        final dynamic requestBody;
-
-        if (isOpenAi) {
-          // OpenAI-compatible endpoint: "$baseUrl/chat/completions" (cleanly joined without double slashes)
-          final rawBase = provider.baseUrl.trim().isNotEmpty
-              ? provider.baseUrl.trim()
-              : (kDefaultBaseUrls[provider.type] ?? 'https://generativelanguage.googleapis.com/v1beta/openai');
-          final cleanBase = rawBase.replaceAll(RegExp(r'/+$'), '');
-          postUrl = '$cleanBase/chat/completions';
-          requestHeaders = {
-            'Authorization': 'Bearer $apiKey',
-            'Content-Type': 'application/json',
-          };
-          requestBody = {
-            'model': cleanModel,
-            'messages': [
-              {'role': 'system', 'content': _kTestSystemPrompt},
-              {'role': 'user', 'content': _kTestUserPrompt},
-            ],
-            'temperature': 0.3,
-          };
-        } else {
-          // Native endpoint: https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey
-          postUrl =
-              'https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent?key=$apiKey';
-          requestHeaders = {
-            'Content-Type': 'application/json',
-          };
-          requestBody = {
-            'contents': [
-              {
-                'parts': [
-                  {'text': 'Hello, friend.'}
-                ]
-              }
-            ]
-          };
-        }
-
-        dlog('TEST', 'POST $postUrl');
-        dlog('TEST', '  model: $cleanModel (isNative: ${!isOpenAi})');
-
-        final dio = Dio(
-          BaseOptions(
-            connectTimeout: const Duration(seconds: 15),
-            receiveTimeout: const Duration(seconds: 20),
-            sendTimeout: const Duration(seconds: 15),
-            headers: requestHeaders,
-          ),
-        );
-
-        try {
-          final response = await dio.post(
-            postUrl,
-            data: requestBody,
-          );
-
-          stopwatch.stop();
-
-          final statusCode = response.statusCode ?? 0;
-          final success = statusCode >= 200 && statusCode < 300;
-
-          String sampleText = '';
-          String? serverMessage;
-
-          final map = ResponseParser.asMap(response.data);
-          if (map != null) {
-            try {
-              sampleText = ResponseParser.extractContent(map);
-            } catch (e) {
-              serverMessage = ResponseParser.extractErrorMessage(response.data) ?? e.toString();
-            }
-          }
-
-          if (success) {
-            return TestConnectionResult(
-              success: true,
-              statusCode: statusCode,
-              errorMessage: '',
-              responseTime: stopwatch.elapsedMilliseconds,
-              providerType: provider.type.name,
-              sampleText: sampleText,
-              modelUsed: cleanModel,
-            );
-          } else {
-            final errMsg = serverMessage ??
-                ResponseParser.extractErrorMessage(response.data) ??
-                'HTTP $statusCode';
-            return TestConnectionResult(
-              success: false,
-              statusCode: statusCode,
-              errorMessage: errMsg,
-              responseTime: stopwatch.elapsedMilliseconds,
-              providerType: provider.type.name,
-              sampleText: '',
-              modelUsed: cleanModel,
-            );
-          }
-        } finally {
-          dio.close();
-        }
-      }
-
-      // For all other providers, do a REAL end-to-end chat completion test
-      final client = _buildClient(provider);
-      final endpoint = _chatEndpoint(provider);
-
-      // Build a real chat request: translate "Hello, friend." into Persian
-      final requestBody = _buildChatRequest(
+      // All non-GoogleFree providers share the EXACT same HTTP helper, URL normalization,
+      // headers, Dio config, and payload builder as Document/Batch Translation.
+      final postUrl = AiHttpHelper.resolvePostUrl(provider);
+      final headers = AiHttpHelper.buildHeaders(provider);
+      final requestBody = AiHttpHelper.buildChatPayload(
         provider: provider,
         systemPrompt: _kTestSystemPrompt,
         userContent: _kTestUserPrompt,
         stream: false,
+        temperature: 0.25,
+      );
+      final cleanBase = AiHttpHelper.normalizeBaseUrl(provider);
+      final isNativeGoogle = AiHttpHelper.isGoogleNative(provider, cleanBase);
+      final modelUsed = provider.selectedModel.trim().isNotEmpty
+          ? provider.selectedModel.trim()
+          : (isNativeGoogle ? 'gemini-2.5-flash' : '');
+
+      dlog('TEST', 'POST ${AiHttpHelper.describePostTarget(postUrl)}');
+      dlog('TEST', '  model: $modelUsed (isNativeGoogle: $isNativeGoogle)');
+
+      final dio = AiHttpHelper.createDio(
+        provider,
+        connectTimeout: const Duration(seconds: 10),
+        sendTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 20),
       );
 
-      dlog('TEST', 'POST ${provider.baseUrl ?? kDefaultBaseUrls[provider.type] ?? ''}$endpoint');
-      dlog('TEST', '  model: ${provider.selectedModel}');
-
-      final response = await client.post<Map<String, dynamic>>(
-        endpoint,
-        data: requestBody,
-        options: Options(
-          receiveTimeout: const Duration(seconds: 15),
-          sendTimeout: const Duration(seconds: 15),
-        ),
-      ).timeout(const Duration(seconds: 20));
+      final Response<dynamic> response;
+      try {
+        response = await dio
+            .post<dynamic>(
+              postUrl,
+              data: requestBody,
+              options: Options(headers: headers),
+            )
+            .timeout(const Duration(seconds: 22));
+      } finally {
+        dio.close();
+      }
 
       stopwatch.stop();
 
@@ -474,7 +350,6 @@ class ProviderDataSourceImpl
         try {
           sampleText = ResponseParser.extractContent(map);
         } catch (e) {
-          // Could be an error response or empty choices
           serverMessage = ResponseParser.extractErrorMessage(response.data);
           if (serverMessage == null) {
             final err = map['error'];
@@ -497,7 +372,7 @@ class ProviderDataSourceImpl
           responseTime: stopwatch.elapsedMilliseconds,
           providerType: provider.type.name,
           sampleText: sampleText,
-          modelUsed: provider.selectedModel,
+          modelUsed: modelUsed,
         );
       } else {
         final errMsg = serverMessage ??
@@ -510,7 +385,7 @@ class ProviderDataSourceImpl
           responseTime: stopwatch.elapsedMilliseconds,
           providerType: provider.type.name,
           sampleText: '',
-          modelUsed: provider.selectedModel,
+          modelUsed: modelUsed,
         );
       }
     } on DioException catch (e) {
@@ -969,26 +844,15 @@ class ProviderDataSourceImpl
   }
 
   ApiClient _buildClient(AiProvider provider) {
-    final baseUrl = _resolveBaseUrl(provider);
-    // Normalize baseUrl: remove trailing slashes
-    final normalizedBaseUrl = baseUrl.replaceAll(RegExp(r'/+$'), '');
+    final normalizedBaseUrl = _resolveBaseUrl(provider);
     _logger.d('Resolved Base URL: $normalizedBaseUrl');
 
     final client = ApiClient(baseUrl: normalizedBaseUrl);
-    if (provider.apiKey.isNotEmpty) {
-      client.setAuthToken(provider.apiKey);
+    final headers = AiHttpHelper.buildHeaders(provider);
+    if (provider.apiKey.trim().isNotEmpty) {
+      client.setAuthToken(provider.apiKey.trim());
     }
-
-    // Add OpenRouter-specific headers
-    if (provider.type == ProviderType.openrouter ||
-        (provider.type == ProviderType.custom &&
-            normalizedBaseUrl.contains('openrouter.ai'))) {
-      client.setHeaders({
-        'HTTP-Referer': 'https://holkimanyus.app',
-        'X-Title': 'Holkimanyus',
-      });
-      _logger.d('Added OpenRouter headers');
-    }
+    client.setHeaders(headers);
 
     _logger.d('Final Base URL: ${client.dio.options.baseUrl}');
     _logger.d('Headers: ${client.dio.options.headers}');

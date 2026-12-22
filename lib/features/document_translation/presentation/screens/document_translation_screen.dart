@@ -4,12 +4,14 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../../../core/services/export_storage_helper.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/data/languages.dart';
 import '../../../../core/widgets/language_picker.dart';
@@ -26,6 +28,7 @@ import '../../../document_import/data/parsers/pdf_layout_parser.dart';
 import '../../../document_import/data/parsers/docx_layout_parser.dart';
 import '../../../document_import/data/parsers/epub_layout_parser.dart';
 import '../../../document_import/data/parsers/cbz_importer.dart';
+import '../../../document_import/data/parsers/txt_parser.dart';
 import '../../../document_import/domain/services/layout_exporter.dart';
 import '../../../document_import/domain/services/pipeline_stages.dart';
 
@@ -73,11 +76,54 @@ class _DocumentTranslationScreenState
   int _completedBlocks = 0;
   int _totalBlocks = 0;
 
-  // Live diagnostics & elapsed timer (Fix 3)
+  // Live diagnostics, scrollable debug console, CancelToken registry & elapsed timer
   Timer? _elapsedTimer;
   int _elapsedSeconds = 0;
   String _diagnosticBanner = '';
   bool _diagnosticIsError = false;
+  final List<String> _debugLogs = [];
+  final ScrollController _debugScrollController = ScrollController();
+  final Set<CancelToken> _activeCancelTokens = {};
+
+  void _cancelAllRequests([String reason = 'Cancelled by user']) {
+    for (final token in List<CancelToken>.from(_activeCancelTokens)) {
+      if (!token.isCancelled) {
+        token.cancel(reason);
+      }
+    }
+    _activeCancelTokens.clear();
+  }
+
+  void _appendDebugLog(String message, {bool? isError}) {
+    final stamp = '[${_formatElapsed(_elapsedSeconds)}]';
+    final cleanMsg = message.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (cleanMsg.isEmpty) return;
+    final line = '$stamp $cleanMsg';
+    final inferredError = isError ??
+        (cleanMsg.contains('HTTP 4') ||
+            cleanMsg.contains('HTTP 5') ||
+            cleanMsg.contains('Timeout') ||
+            cleanMsg.contains('Error') ||
+            cleanMsg.contains('failed') ||
+            cleanMsg.contains('خطا') ||
+            cleanMsg.contains('⚠️'));
+    _debugLogs.add(line);
+    if (_debugLogs.length > 80) {
+      _debugLogs.removeRange(0, _debugLogs.length - 80);
+    }
+    _diagnosticBanner = cleanMsg;
+    _diagnosticIsError = inferredError;
+    if (mounted) {
+      setState(() {});
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_debugScrollController.hasClients) {
+          _debugScrollController.jumpTo(
+            _debugScrollController.position.maxScrollExtent,
+          );
+        }
+      });
+    }
+  }
 
   // Page range selector for large documents (Fix 4)
   final _startPageController = TextEditingController(text: '1');
@@ -110,7 +156,9 @@ class _DocumentTranslationScreenState
 
   @override
   void dispose() {
+    _cancelAllRequests('Screen disposed');
     _elapsedTimer?.cancel();
+    _debugScrollController.dispose();
     _tabController.dispose();
     _customPromptController.dispose();
     _startPageController.dispose();
@@ -159,6 +207,7 @@ class _DocumentTranslationScreenState
               icon: Icon(Icons.refresh, color: AppTheme.brass),
               tooltip: 'Start Over',
               onPressed: () {
+                _cancelAllRequests('User started over');
                 _elapsedTimer?.cancel();
                 setState(() {
                   _originalLayout = null;
@@ -178,6 +227,7 @@ class _DocumentTranslationScreenState
                   _elapsedSeconds = 0;
                   _diagnosticBanner = '';
                   _diagnosticIsError = false;
+                  _debugLogs.clear();
                   _rangeStartPage = 1;
                   _rangeEndPage = 1;
                   _startPageController.text = '1';
@@ -206,7 +256,9 @@ class _DocumentTranslationScreenState
           )
         : _resolveDefaultProvider(providers);
 
-    if (_selectedProviderId == null && providers.isNotEmpty) {
+    if (providers.isNotEmpty &&
+        (_selectedProviderId == null ||
+            !providers.any((p) => p.id == _selectedProviderId))) {
       _selectedProviderId = activeProvider.id;
     }
 
@@ -407,35 +459,75 @@ class _DocumentTranslationScreenState
                       ),
                     ],
                   ),
-                  if (_diagnosticBanner.isNotEmpty) ...[
+                  if (_debugLogs.isNotEmpty || _diagnosticBanner.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      constraints: const BoxConstraints(minHeight: 54, maxHeight: 82),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
-                        color: (_diagnosticIsError ? Colors.orangeAccent : AppTheme.accent).withOpacity(0.12),
+                        color: const Color(0xFF0E1018),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: (_diagnosticIsError ? Colors.orangeAccent : AppTheme.accent).withOpacity(0.35),
+                          color: (_diagnosticIsError ? Colors.orangeAccent : AppTheme.accent)
+                              .withOpacity(0.4),
                         ),
                       ),
-                      child: Text(
-                        _diagnosticBanner,
-                        style: TextStyle(
-                          color: _diagnosticIsError ? Colors.orangeAccent : Colors.white70,
-                          fontSize: 11,
-                          height: 1.35,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      child: _debugLogs.isNotEmpty
+                          ? Scrollbar(
+                              controller: _debugScrollController,
+                              thumbVisibility: true,
+                              child: ListView.builder(
+                                controller: _debugScrollController,
+                                shrinkWrap: true,
+                                padding: EdgeInsets.zero,
+                                itemCount: _debugLogs.length,
+                                itemBuilder: (_, idx) {
+                                  final line = _debugLogs[idx];
+                                  final isErrLine = line.contains('HTTP 4') ||
+                                      line.contains('HTTP 5') ||
+                                      line.contains('Timeout') ||
+                                      line.contains('Error') ||
+                                      line.contains('failed') ||
+                                      line.contains('خطا') ||
+                                      line.contains('⚠️');
+                                  return Text(
+                                    line,
+                                    textDirection: TextDirection.ltr,
+                                    style: TextStyle(
+                                      fontFamily: 'monospace',
+                                      fontSize: 10,
+                                      height: 1.35,
+                                      color: isErrLine
+                                          ? Colors.orangeAccent
+                                          : (line.contains('HTTP 200') || line.contains('✅')
+                                              ? const Color(0xFF69F0AE)
+                                              : Colors.white70),
+                                    ),
+                                  );
+                                },
+                              ),
+                            )
+                          : Text(
+                              _diagnosticBanner,
+                              style: TextStyle(
+                                fontFamily: 'monospace',
+                                color: _diagnosticIsError ? Colors.orangeAccent : Colors.white70,
+                                fontSize: 10,
+                                height: 1.35,
+                              ),
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                     ),
                   ],
                   const SizedBox(height: 14),
                   OutlinedButton.icon(
                     onPressed: () {
+                      _isCancelled = true;
+                      _cancelAllRequests('Cancelled by user');
                       _elapsedTimer?.cancel();
+                      _appendDebugLog('Request cancelled by user — all in-flight HTTP aborted', isError: true);
                       setState(() {
-                        _isCancelled = true;
                         _translating = false;
                         _statusMessage = 'ترجمه متوقف شد (Cancelled)';
                       });
@@ -964,6 +1056,11 @@ class _DocumentTranslationScreenState
         return DocxLayoutParser();
       case 'epub':
         return EpubLayoutParser();
+      case 'txt':
+      case 'md':
+      case 'markdown':
+      case 'text':
+        return TxtLayoutParser();
       default:
         return null;
     }
@@ -1148,6 +1245,9 @@ class _DocumentTranslationScreenState
           'pdf',
           'epub',
           'docx',
+          'txt',
+          'md',
+          'markdown',
           'cbz',
           'cbr',
           'zip',
@@ -1257,12 +1357,12 @@ class _DocumentTranslationScreenState
       final parser = _getParser(file.path!);
       if (parser == null) {
         _importing = false;
-        _statusMessage = 'Unsupported format. Use PDF, DOCX, EPUB, CBZ, or CBR.';
+        _statusMessage = 'Unsupported format. Use PDF, EPUB, DOCX, TXT, MD, CBZ, ZIP, or Images.';
         if (mounted) {
           setState(() {});
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Unsupported format. Use PDF, DOCX, EPUB, CBZ, or CBR.'),
+              content: Text('Unsupported format. Use PDF, EPUB, DOCX, TXT, MD, CBZ, ZIP, or Images.'),
               duration: Duration(seconds: 3),
             ),
           );
@@ -1328,13 +1428,17 @@ class _DocumentTranslationScreenState
             : textCustom)
         : globalCustom;
 
-    // Run layout pipeline once cleanly
-    final pipeline = createDefaultPipeline();
-    _statusMessage = 'Running layout pipeline...';
-    if (mounted) setState(() {});
-    _originalLayout = await pipeline.process(_originalLayout!);
+    if (provider.type != ProviderType.googleFree && provider.apiKey.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('کلید API برای ${provider.name} تنظیم نشده است. لطفاً از تب Providers کلید را وارد کنید.'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
 
-    // Apply optional Page Range Selection (Fix 4)
+    // Apply Page Range Selection FIRST so large 400+ page books only process selected pages in RAM
     final int totalDocPages = _originalLayout!.pages.length;
     final int parsedStart = int.tryParse(_startPageController.text.trim()) ?? _rangeStartPage;
     final int parsedEnd = int.tryParse(_endPageController.text.trim()) ?? _rangeEndPage;
@@ -1342,10 +1446,25 @@ class _DocumentTranslationScreenState
     final int endPageNum = parsedEnd.clamp(startPageNum, totalDocPages);
     _rangeStartPage = startPageNum;
     _rangeEndPage = endPageNum;
-    final List<PageLayout> targetSourcePages = _originalLayout!.pages.sublist(
+
+    final rawRangePages = _originalLayout!.pages.sublist(
       startPageNum - 1,
       endPageNum,
     );
+    final pipeline = createDefaultPipeline();
+    _statusMessage = 'Running layout pipeline (pages $startPageNum-$endPageNum)...';
+    if (mounted) setState(() {});
+    final processedRangeLayout = await pipeline.process(
+      DocumentLayout(
+        pages: rawRangePages,
+        title: _originalLayout!.title,
+        author: _originalLayout!.author,
+        sourceFormat: _originalLayout!.sourceFormat,
+        defaultDirection: _originalLayout!.defaultDirection,
+        totalPages: rawRangePages.length,
+      ),
+    );
+    final List<PageLayout> targetSourcePages = processedRangeLayout.pages;
 
     _translationErrors = 0;
     _aiTranslatedBlocks = 0;
@@ -1369,14 +1488,18 @@ class _DocumentTranslationScreenState
       );
     }
 
+    _cancelAllRequests('Starting new translation');
     _elapsedTimer?.cancel();
     _elapsedSeconds = 0;
+    _debugLogs.clear();
     _translatedLayout = null;
     _isCancelled = false;
     _translating = true;
     _progress = 0.0;
-    _diagnosticIsError = false;
-    _diagnosticBanner = '⏳ آماده‌سازی و ساخت بسته‌های ترجمه (صفحه $startPageNum تا $endPageNum)...';
+    _appendDebugLog(
+      'Starting: ${provider.name} (model=${_aiModelUsed}, pages $startPageNum-$endPageNum)',
+      isError: false,
+    );
     _statusMessage = 'در حال آماده‌سازی و ساخت بسته‌های ترجمه...';
     if (mounted) setState(() {});
 
@@ -1520,18 +1643,22 @@ class _DocumentTranslationScreenState
       final prevContext = batchSourceContext[batchIdx];
       final sw = Stopwatch()..start();
 
-      if (mounted) {
-        setState(() {
-          _diagnosticIsError = false;
-          _diagnosticBanner =
-              '⏳ ارسال بسته ${batchIdx + 1} از $totalBatchCount به ${provider.name}...';
-        });
-      }
+      final batchCancelToken = CancelToken();
+      _activeCancelTokens.add(batchCancelToken);
+
+      _appendDebugLog(
+        'Batch ${batchIdx + 1}/$totalBatchCount -> ${provider.name} (${batchTexts.length} blocks)',
+        isError: false,
+      );
 
       try {
+        final isOpenRouterProv = provider.type == ProviderType.openrouter ||
+            provider.baseUrl.contains('openrouter.ai');
         final batchTimeout = provider.type == ProviderType.googleFree
             ? const Duration(seconds: 60)
-            : const Duration(seconds: 48);
+            : (isOpenRouterProv
+                ? const Duration(seconds: 105)
+                : const Duration(seconds: 65));
 
         final batchRes = await dataSource
             .translateBatch(
@@ -1542,6 +1669,7 @@ class _DocumentTranslationScreenState
               provider: provider,
               customPrompt: effectiveCustomPrompt,
               previousContext: prevContext,
+              cancelToken: batchCancelToken,
               onBlockProgress: (localIdx, trans) {
                 if (_isCancelled || !mounted) return;
                 if (localIdx >= 0 && localIdx < batch.length) {
@@ -1550,13 +1678,18 @@ class _DocumentTranslationScreenState
               },
               onDiagnostic: (msg) {
                 if (_isCancelled || !mounted) return;
-                setState(() {
-                  _diagnosticIsError = msg.contains('⚠️') || msg.contains('خطا');
-                  _diagnosticBanner = msg;
-                });
+                _appendDebugLog(msg);
               },
             )
-            .timeout(batchTimeout);
+            .timeout(
+              batchTimeout,
+              onTimeout: () {
+                if (!batchCancelToken.isCancelled) {
+                  batchCancelToken.cancel('Batch timeout');
+                }
+                throw TimeoutException('Batch ${batchIdx + 1} timed out after ${batchTimeout.inSeconds}s');
+              },
+            );
 
         if (_isCancelled || !mounted) return;
 
@@ -1584,22 +1717,22 @@ class _DocumentTranslationScreenState
         _translationErrors += batchUntranslated;
 
         final secs = (sw.elapsedMilliseconds / 1000).toStringAsFixed(1);
-        _diagnosticIsError = batchUntranslated > 0;
-        _diagnosticBanner = batchUntranslated > 0
-            ? '⚠️ بسته ${batchIdx + 1} در $secs ثانیه ($batchUntranslated بلوک ترجمه نشد)'
-            : '✅ بسته ${batchIdx + 1} در $secs ثانیه ترجمه شد';
+        _appendDebugLog(
+          batchUntranslated > 0
+              ? '⚠️ Batch ${batchIdx + 1} done in ${secs}s ($batchUntranslated untranslated)'
+              : '✅ Batch ${batchIdx + 1} done in ${secs}s (${batch.length}/${batch.length} blocks)',
+          isError: batchUntranslated > 0,
+        );
       } catch (err) {
         sw.stop();
-        if (_isCancelled || !mounted) return;
-        final shortErr = err.toString().length > 85
-            ? '${err.toString().substring(0, 85)}...'
+        if (_isCancelled || !mounted || batchCancelToken.isCancelled && _isCancelled) return;
+        final shortErr = err.toString().length > 90
+            ? '${err.toString().substring(0, 90)}...'
             : err.toString();
-        if (mounted) {
-          setState(() {
-            _diagnosticIsError = true;
-            _diagnosticBanner = '⚠️ خطای بسته ${batchIdx + 1}: $shortErr — در حال تلاش جایگزین با گوگل...';
-          });
-        }
+        _appendDebugLog('⚠️ Batch ${batchIdx + 1} error: $shortErr -> Google Free fallback', isError: true);
+
+        final fbCancelToken = CancelToken();
+        _activeCancelTokens.add(fbCancelToken);
         try {
           final fbList = await dataSource
               .translateWithGoogleFreeParallel(
@@ -1607,8 +1740,21 @@ class _DocumentTranslationScreenState
                 sourceLanguage: _sourceLanguage,
                 targetLanguage: _targetLanguage,
                 concurrency: 4,
+                cancelToken: fbCancelToken,
+                onDiagnostic: (msg) {
+                  if (_isCancelled || !mounted) return;
+                  _appendDebugLog(msg);
+                },
               )
-              .timeout(const Duration(seconds: 45));
+              .timeout(
+                const Duration(seconds: 45),
+                onTimeout: () {
+                  if (!fbCancelToken.isCancelled) {
+                    fbCancelToken.cancel('Google Free fallback timeout');
+                  }
+                  throw TimeoutException('Google Free fallback timed out after 45s');
+                },
+              );
           if (_isCancelled || !mounted) return;
           _fallbackBlocks += fbList.length;
           int fbUntranslated = 0;
@@ -1621,10 +1767,14 @@ class _DocumentTranslationScreenState
             notifyLiveBlock(batch[k].globalIndex, trans);
           }
           _translationErrors += fbUntranslated;
-        } catch (_) {
+        } catch (fbErr) {
+          _appendDebugLog('Google Free fallback failed: $fbErr', isError: true);
           _translationErrors += batch.length;
+        } finally {
+          _activeCancelTokens.remove(fbCancelToken);
         }
       } finally {
+        _activeCancelTokens.remove(batchCancelToken);
         completedBatches++;
         completedBlocks += batch.length;
         _completedBatches = completedBatches;
@@ -1695,11 +1845,14 @@ class _DocumentTranslationScreenState
           for (final el in origPage.elements) {
             if (_isCancelled || !mounted) break;
             if (el is ImageBlock && el.imageBytes.isNotEmpty) {
+              final mangaCancelToken = CancelToken();
+              _activeCancelTokens.add(mangaCancelToken);
               try {
                 final mangaText = await dataSource.translateMangaVisionPage(
                   imageBytes: el.imageBytes,
                   provider: provider,
                   targetLanguage: _targetLanguage,
+                  cancelToken: mangaCancelToken,
                 );
                 if (mangaText.trim().isNotEmpty) {
                   _aiTranslatedBlocks++;
@@ -1719,7 +1872,10 @@ class _DocumentTranslationScreenState
                   );
                 }
               } catch (e) {
+                _appendDebugLog('Manga Vision OCR p${origPage.pageNumber} error: $e', isError: true);
                 debugPrint('DocTranslation Manga Vision OCR error: $e');
+              } finally {
+                _activeCancelTokens.remove(mangaCancelToken);
               }
             }
           }
@@ -1885,22 +2041,18 @@ class _DocumentTranslationScreenState
     );
   }
 
-  String _cleanBookName(String name) {
-    var clean = name.replaceAll(RegExp(r'\.(pdf|epub|docx?|txt|cbz|cbr)$', caseSensitive: false), '').trim();
-    clean = clean.replaceAll(RegExp(r'\s*\(.*\)\s*'), ' ').trim();
-    clean = clean.replaceAll(RegExp(r'[^\w\s\u0600-\u06FF\-]'), '_').replaceAll(RegExp(r'\s+'), '_');
-    clean = clean.replaceAll(RegExp(r'(_fa|_translated)+$', caseSensitive: false), '');
-    if (clean.isEmpty) clean = 'document';
-    return clean;
-  }
-
-  /// Exports content to a byte buffer in memory
-  Future<Uint8List> _generateExportBytes(String fmt, String dir) async {
+  /// Exports content to a byte buffer in memory with optional page-by-page progress
+  Future<Uint8List> _generateExportBytes(
+    String fmt,
+    String dir, {
+    void Function(int currentPage, int totalPages)? onProgress,
+  }) async {
     switch (fmt) {
       case 'pdf':
         return await LayoutExporter.exportPdfBytes(
           layout: _translatedLayout!,
           direction: dir,
+          onProgress: onProgress,
         );
       case 'docx':
         return await LayoutExporter.exportDocxBytes(
@@ -1947,105 +2099,234 @@ class _DocumentTranslationScreenState
     }
   }
 
-  /// Saves bytes directly to the public Android Downloads directory with deduplication,
-  /// or falls back to FilePicker SAF file save dialog.
-  Future<String> _saveToPublicDirectory(Uint8List bytes, String cleanName, String fmt) async {
-    final candidateBase = '${cleanName}_fa';
-    final downloadDir = Directory('/storage/emulated/0/Download');
-
-    // Attempt 1: Direct write to public Downloads directory with auto-deduplication
-    try {
-      if (await downloadDir.exists()) {
-        var targetPath = '/storage/emulated/0/Download/$candidateBase.$fmt';
-        int counter = 1;
-        while (await File(targetPath).exists()) {
-          targetPath = '/storage/emulated/0/Download/${candidateBase}_$counter.$fmt';
-          counter++;
-        }
-        final file = File(targetPath);
-        await file.writeAsBytes(bytes, flush: true);
-        return targetPath;
-      }
-    } catch (_) {
-      // Scoped storage permission restriction — fallback to SAF file picker
-    }
-
-    // Attempt 2: Storage Access Framework file picker dialog
-    try {
-      final pickedPath = await FilePicker.platform.saveFile(
-        dialogTitle: 'Save Translated ${fmt.toUpperCase()}',
-        fileName: '$candidateBase.$fmt',
-        bytes: bytes,
-        type: FileType.custom,
-        allowedExtensions: [fmt],
-      );
-      if (pickedPath != null && pickedPath.isNotEmpty) {
-        return pickedPath;
-      }
-    } catch (_) {}
-
-    // Attempt 3: App documents directory fallback
-    final docsDir = await getApplicationDocumentsDirectory();
-    final fallbackPath = '${docsDir.path}/$candidateBase.$fmt';
-    await File(fallbackPath).writeAsBytes(bytes, flush: true);
-    return fallbackPath;
+  Future<void> _showPostExportDialog(
+    ExportSaveResult saveRes,
+    String fmt,
+    Uint8List bytes,
+  ) async {
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.parchment,
+        title: Row(
+          children: [
+            const Icon(Icons.check_circle, color: Color(0xFF2E7D32)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'فایل با موفقیت ذخیره شد',
+                style: AppTheme.titleStyle(size: 16, color: AppTheme.textDark),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              saveRes.fileName,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 13,
+                color: Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'مسیر: ${saveRes.displayPath}',
+              style: const TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'حجم: ${ExportStorageHelper.formatFileSize(saveRes.sizeBytes)}',
+              style: const TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('بستن'),
+          ),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.share),
+            label: const Text('📤 اشتراک‌گذاری (Share)'),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              try {
+                if (!saveRes.savedPath.startsWith('content://') &&
+                    await File(saveRes.savedPath).exists()) {
+                  await Share.shareXFiles(
+                    [XFile(saveRes.savedPath)],
+                    subject: saveRes.fileName,
+                  );
+                } else {
+                  await Share.shareXFiles(
+                    [
+                      XFile.fromData(
+                        bytes,
+                        name: saveRes.fileName,
+                        mimeType: ExportStorageHelper.mimeTypeForExtension(fmt),
+                      ),
+                    ],
+                    subject: saveRes.fileName,
+                  );
+                }
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('خطا در اشتراک‌گذاری: $e'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
+              }
+            },
+          ),
+          FilledButton.icon(
+            icon: const Icon(Icons.folder_open),
+            label: const Text('📂 باز کردن فایل (Open)'),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              try {
+                final opened = await ExportStorageHelper.openFileWithSystem(
+                  saveRes.savedPath,
+                  fmt,
+                );
+                if (!opened && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('برنامه‌ای برای باز کردن فایل $fmt یافت نشد. مسیر: ${saveRes.displayPath}'),
+                    ),
+                  );
+                }
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('خطا در باز کردن فایل: $e'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
+              }
+            },
+          ),
+        ],
+      ),
+    );
   }
 
-  /// Executes the export: sets _exporting, generates bytes,
-  /// saves to public Downloads or opens Share sheet, shows success/error, then resets _exporting.
+  /// Executes the export with live progress dialog, sanitized filenames,
+  /// 3-step Android public save pipeline, and post-export Open/Share dialog.
   Future<void> _doExport(
     String fmt,
     String dir,
     String name,
     bool share,
   ) async {
+    final progressNotifier = ValueNotifier<String>(
+      fmt == 'pdf'
+          ? 'در حال ساخت فایل PDF...'
+          : 'در حال آماده‌سازی فایل ${fmt.toUpperCase()}...',
+    );
+    bool dialogOpen = false;
     setState(() => _exporting = true);
+    if (mounted) {
+      dialogOpen = true;
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppTheme.parchment,
+          content: ValueListenableBuilder<String>(
+            valueListenable: progressNotifier,
+            builder: (_, msg, __) => Row(
+              children: [
+                const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    msg,
+                    style: const TextStyle(color: Colors.black87, fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     try {
-      final bytes = await _generateExportBytes(fmt, dir);
-      final cleanName = _cleanBookName(name);
+      final bytes = await _generateExportBytes(
+        fmt,
+        dir,
+        onProgress: (cur, total) {
+          progressNotifier.value = 'در حال ساخت فایل PDF... صفحه $cur از $total';
+        },
+      );
+      final cleanFileName = ExportStorageHelper.sanitizeExportFilename(name, fmt);
+
+      if (dialogOpen && mounted && Navigator.canPop(context)) {
+        Navigator.pop(context);
+        dialogOpen = false;
+      }
 
       if (share) {
         final tempDir = await getTemporaryDirectory();
-        final tempFilePath = '${tempDir.path}/${cleanName}_fa.$fmt';
+        final tempFilePath = '${tempDir.path}/$cleanFileName';
         await File(tempFilePath).writeAsBytes(bytes, flush: true);
-        await Share.shareXFiles([XFile(tempFilePath)], subject: cleanName);
+        await Share.shareXFiles([XFile(tempFilePath)], subject: cleanFileName);
 
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Exported: $tempFilePath'),
+            content: Text('آماده اشتراک‌گذاری: $cleanFileName'),
             action: SnackBarAction(label: 'OK', onPressed: () {}),
           ),
         );
       } else {
-        final savedPath = await _saveToPublicDirectory(bytes, cleanName, fmt);
+        final customDir = ref.read(exportDirectoryProvider);
+        final saveRes = await ExportStorageHelper.saveExportedBytes(
+          bytes: bytes,
+          rawName: name,
+          ext: fmt,
+          customDirectory: customDir,
+        );
 
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '✅ فایل با موفقیت در پوشه Download ذخیره شد:\n$savedPath',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            backgroundColor: const Color(0xFF2E7D32),
-            duration: const Duration(seconds: 6),
-            action: SnackBarAction(
-              label: 'OK',
-              textColor: Colors.white,
-              onPressed: () {},
-            ),
-          ),
-        );
+        await _showPostExportDialog(saveRes, fmt, bytes);
       }
+    } on ExportCancelledException catch (e) {
+      if (dialogOpen && mounted && Navigator.canPop(context)) {
+        Navigator.pop(context);
+        dialogOpen = false;
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
     } catch (e) {
+      if (dialogOpen && mounted && Navigator.canPop(context)) {
+        Navigator.pop(context);
+        dialogOpen = false;
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Export error: $e'),
+          content: Text('خطا در ذخیره فایل: $e'),
           backgroundColor: Colors.red,
         ),
       );
     } finally {
+      progressNotifier.dispose();
       if (mounted) setState(() => _exporting = false);
     }
   }
@@ -2233,7 +2514,7 @@ class _ImportZone extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'PDF, DOCX, or EPUB — layout preserved during translation',
+                  'PDF, EPUB, DOCX, TXT, MD, CBZ, ZIP, or Images',
                   style: AppTheme.captionStyle(color: AppTheme.textSecondary),
                   textAlign: TextAlign.center,
                 ),

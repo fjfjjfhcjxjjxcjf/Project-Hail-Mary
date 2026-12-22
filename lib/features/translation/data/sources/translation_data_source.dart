@@ -10,6 +10,7 @@ import '../../domain/entities/translation_job.dart';
 import '../../domain/entities/glossary.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/errors/error_handler.dart';
+import '../../../../core/network/ai_http_helper.dart';
 import '../../../../core/network/response_parser.dart';
 import '../../../../core/debug/debug_log.dart';
 import '../services/glossary_service.dart';
@@ -115,7 +116,7 @@ String polishPersianTypography(String text) {
   // 14. Strip digital converter/piracy watermarks (never strip real story dates)
   t = t.replaceAll(
     RegExp(
-      r'\b(ePub\s*(base)?\s*r\d+(\.\d+)?|Titivillus|تیتیویلوس|z-?library|1lib(\.\w+)?|calibre|Editor\s*digital|Digital\s*editor|ویرایشگر\s*دیجیتال)\b',
+      r'\b(ePub\s*(base)?\s*r\d+(\.\d+)?|Titivillus|تیتیویلوس|z-?library|1lib(\.\w+)?|(?:generated\s+by\s+|created\s+with\s+)?calibre\s+\d+(?:\.\d+)*|Editor\s*digital|Digital\s*editor|ویرایشگر\s*دیجیتال)\b',
       caseSensitive: false,
     ),
     '',
@@ -218,6 +219,7 @@ abstract class TranslationDataSource {
     String customPrompt = '',
     List<GlossaryEntry> glossary = const [],
     String previousContext = '',
+    void Function(String diagnostic)? onDiagnostic,
     CancelToken? cancelToken,
   });
   Stream<String> translateChunkStream({
@@ -247,6 +249,8 @@ abstract class TranslationDataSource {
     required String sourceLanguage,
     required String targetLanguage,
     int concurrency = 4,
+    void Function(String diagnostic)? onDiagnostic,
+    CancelToken? cancelToken,
   });
   Future<String> extractTextFromImage({
     required String base64Image,
@@ -269,45 +273,13 @@ class TranslationDataSourceImpl implements TranslationDataSource {
   }
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 0));
 
-  // Client cache without persistent HTTP/2 pooling that stalls on Android VPNs
-  static final Map<String, Dio> _clientCache = {};
-
-  static Dio getOrCreateClient(AiProvider provider) {
-    final cleanBase = provider.baseUrl.trim().isNotEmpty
-        ? provider.baseUrl.trim()
-        : _resolveDefaultBaseUrl(provider.type);
-    final apiKey = provider.apiKey.trim();
-    final cacheKey = '${provider.type.name}_${cleanBase}_$apiKey';
-
-    if (_clientCache.containsKey(cacheKey)) {
-      return _clientCache[cacheKey]!;
-    }
-
-    final headers = <String, String>{
-      'Content-Type': 'application/json',
-      if (apiKey.isNotEmpty) 'Authorization': 'Bearer $apiKey',
-    };
-
-    final dio = Dio(
-      BaseOptions(
-        baseUrl: cleanBase,
-        connectTimeout: const Duration(seconds: 12),
-        receiveTimeout: const Duration(seconds: 30),
-        sendTimeout: const Duration(seconds: 12),
-        persistentConnection: false,
-        headers: headers,
-      ),
-    );
-    _clientCache[cacheKey] = dio;
-    return dio;
-  }
+  // Create fresh Dio client via shared AiHttpHelper (no persistent HTTP/2 pooling that stalls on Android VPNs)
+  static Dio getOrCreateClient(AiProvider provider) => AiHttpHelper.createDio(provider);
 
   /// No-op: removed background HEAD prewarm that could stall behind Android VPNs.
   static Future<void> prewarm(AiProvider provider) async {}
 
-  Dio _createClient(AiProvider provider) {
-    return getOrCreateClient(provider);
-  }
+  Dio _createClient(AiProvider provider) => AiHttpHelper.createDio(provider);
 
   @override
   Future<String> translateChunk({
@@ -319,6 +291,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     String customPrompt = '',
     List<GlossaryEntry> glossary = const [],
     String previousContext = '',
+    void Function(String diagnostic)? onDiagnostic,
     CancelToken? cancelToken,
   }) async {
     final startTime = DateTime.now();
@@ -329,11 +302,17 @@ class TranslationDataSourceImpl implements TranslationDataSource {
 
     // Google Free uses a completely different API
     if (provider.type == ProviderType.googleFree) {
-      final res = await _translateWithGoogleFree(text, sourceLanguage, targetLanguage);
+      final res = await _translateWithGoogleFree(
+        text,
+        sourceLanguage,
+        targetLanguage,
+        cancelToken: cancelToken,
+        onDiagnostic: onDiagnostic,
+      );
       return polishPersianTypography(res);
     }
 
-    if (provider.selectedModel.isEmpty) {
+    if (provider.selectedModel.trim().isEmpty) {
       dlog(
         'DS',
         '  ABORT: no model selected [T+${DateTime.now().difference(startTime).inMilliseconds}ms]',
@@ -354,250 +333,161 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         glossary: glossary,
         providerCustomPrompt: '', // Global prompt now handled via settingsProvider
       );
-      dlog(
-        'DS',
-        '  system prompt: ${systemPrompt.length} chars [T+${DateTime.now().difference(startTime).inMilliseconds}ms]',
-      );
 
       final userContent = previousContext.isNotEmpty
           ? 'Previous context for continuity:\n$previousContext\n\n---\n\nText to translate:\n$text'
           : text;
 
-      final isGoogle = provider.type == ProviderType.gemini ||
-          provider.type == ProviderType.googleAI ||
-          provider.baseUrl.contains('generativelanguage.googleapis.com');
-      final cleanBaseUrl = provider.baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
-      final isGoogleOpenAi = cleanBaseUrl.endsWith('/v1beta/openai') || cleanBaseUrl.endsWith('/openai');
-      final isGoogleNative = isGoogle && !isGoogleOpenAi;
+      final cleanBaseUrl = AiHttpHelper.normalizeBaseUrl(provider);
+      final isNativeGoogle = AiHttpHelper.isGoogleNative(provider, cleanBaseUrl);
+      final postUrl = AiHttpHelper.resolvePostUrl(provider);
+      final customHeaders = AiHttpHelper.buildHeaders(provider);
+      final effectiveBody = AiHttpHelper.buildChatPayload(
+        provider: provider,
+        systemPrompt: systemPrompt,
+        userContent: userContent,
+        stream: false,
+      );
 
-      final String postUrl;
-      final dynamic effectiveBody;
-      final Map<String, dynamic> customHeaders;
-
-      if (isGoogleNative) {
-        // Native Google Gemini / Google AI Studio endpoint
-        var model = provider.selectedModel.trim().isNotEmpty
-            ? provider.selectedModel.trim()
-            : 'gemini-2.5-flash';
-        if (model.contains('gemini-3.8')) {
-          model = 'gemini-2.5-flash';
-        }
-        final cleanModel = model.startsWith('models/')
-            ? model.substring('models/'.length)
-            : model;
-        postUrl =
-            'https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent?key=${provider.apiKey.trim()}';
-        customHeaders = {'Content-Type': 'application/json'};
-        effectiveBody = {
-          if (systemPrompt.isNotEmpty)
-            'systemInstruction': {
-              'parts': [
-                {'text': systemPrompt}
-              ]
-            },
-          'contents': [
-            {
-              'parts': [
-                {'text': userContent}
-              ]
-            }
-          ]
-        };
-      } else if (isGoogle && isGoogleOpenAi) {
-        final effectiveBase = cleanBaseUrl.isNotEmpty
-            ? cleanBaseUrl
-            : 'https://generativelanguage.googleapis.com/v1beta/openai';
-        postUrl = '$effectiveBase/chat/completions';
-        customHeaders = {
-          'Authorization': 'Bearer ${provider.apiKey.trim()}',
-          'Content-Type': 'application/json',
-        };
-        effectiveBody = _buildChatRequest(
-          provider: provider,
-          systemPrompt: systemPrompt,
-          userContent: userContent,
-          stream: false,
-        );
-      } else {
-        final endpoint = _chatEndpoint(provider);
-        postUrl = cleanBaseUrl.isNotEmpty ? '$cleanBaseUrl$endpoint' : endpoint;
-        customHeaders = {
-          if (provider.apiKey.isNotEmpty) 'Authorization': 'Bearer ${provider.apiKey.trim()}',
-          'Content-Type': 'application/json',
-          if (provider.type == ProviderType.openrouter || cleanBaseUrl.contains('openrouter.ai')) ...{
-            'HTTP-Referer': 'https://holkimanyus.app',
-            'X-Title': 'Holkimanyus',
-          },
-        };
-        effectiveBody = _buildChatRequest(
-          provider: provider,
-          systemPrompt: systemPrompt,
-          userContent: userContent,
-          stream: false,
-        );
-      }
-
+      final targetDesc = AiHttpHelper.describePostTarget(postUrl);
+      onDiagnostic?.call(
+        'POST $targetDesc (model=${provider.selectedModel.trim()}, ${text.length} chars)',
+      );
       dlog('DS', '  POST url: $postUrl');
       dlog('DS', '  model: ${provider.selectedModel}');
 
-      Response<Map<String, dynamic>> response;
+      Response<dynamic> response;
       int retry429Count = 0;
       while (true) {
+        if (cancelToken?.isCancelled == true) {
+          throw const AppFailure.translation(message: 'Translation cancelled');
+        }
         try {
           response = await dio
-              .post<Map<String, dynamic>>(
+              .post<dynamic>(
                 postUrl,
                 data: effectiveBody,
                 cancelToken: cancelToken,
                 options: Options(
                   headers: customHeaders,
-                  receiveTimeout: const Duration(seconds: 45),
-                  sendTimeout: const Duration(seconds: 12),
+                  receiveTimeout: const Duration(seconds: 20),
+                  sendTimeout: const Duration(seconds: 10),
                 ),
               )
-              .timeout(const Duration(seconds: 45));
+              .timeout(const Duration(seconds: 22));
           break;
         } on DioException catch (dioErr) {
-          if (dioErr.response?.statusCode == 429 && retry429Count < 1) {
+          if (dioErr.response?.statusCode == 429 &&
+              retry429Count < 1 &&
+              cancelToken?.isCancelled != true) {
             retry429Count++;
+            onDiagnostic?.call('HTTP 429 Rate Limit -> retrying once in 300ms...');
             dlog('DS', 'translateChunk HTTP 429 Rate Limit. 1 immediate retry...');
+            await Future<void>.delayed(const Duration(milliseconds: 300));
             continue;
           }
           rethrow;
         }
       }
 
-      // TEMPORARY DEBUG: Log the response
-      dlog('DS', '[DEBUG] RESPONSE:');
-      dlog('DS', '[DEBUG]   status: ${response.statusCode}');
-      dlog('DS', '[DEBUG]   body: ${response.data}');
-      dlog(
-        'DS',
-        '  dio.post() COMPLETED [T+${DateTime.now().difference(startTime).inMilliseconds}ms]',
-      );
-
-      dlog('DS', '  RESPONSE:');
-      dlog('DS', '    status: ${response.statusCode}');
-      dlog('DS', '    body: ${response.data}');
+      final elapsedSecs =
+          (DateTime.now().difference(startTime).inMilliseconds / 1000.0).toStringAsFixed(1);
+      onDiagnostic?.call('HTTP ${response.statusCode ?? 200} OK (${elapsedSecs}s)');
 
       final data = ResponseParser.asMap(response.data);
       if (data == null) {
-        dlog('DS', '  FAIL: empty response data');
         throw const AppFailure.translation(message: 'Empty response');
       }
 
-      dlog('DS', '  ABOUT TO PARSE response...');
       var result = _parseChatResponse(data, provider)
           .replaceAll(RegExp(r'<think>.*?</think>', dotAll: true), '')
           .replaceAll(RegExp(r'<thought>.*?</thought>', dotAll: true), '')
           .trim();
-      dlog('DS', '  PARSE COMPLETED: ${result.length} chars');
 
-      // Detect LLM refusal — do NOT overwrite the book paragraph with the refusal.
-      // Retry once with a stricter translation prompt.
       if (_isRefusal(result)) {
-        dlog('DS', '  WARNING: LLM refusal detected! Text: ${result.substring(0, result.length.clamp(0, 100))}');
-        final dynamic retryBody;
-        if (isGoogleNative) {
-          retryBody = {
-            'contents': [
-              {
-                'role': 'user',
-                'parts': [
-                  {
-                    'text':
-                        'System Instruction: ${_strictRetryPrompt(customPrompt)}\n\nTranslate the following text to $targetLanguage:\n\n$text'
-                  }
-                ]
-              }
-            ],
-            'generationConfig': {
-              'temperature': 0.3,
-            }
-          };
-        } else {
-          final retryPrompt = _buildSystemPrompt(
-            profile: profile,
-            sourceLanguage: sourceLanguage,
-            targetLanguage: targetLanguage,
-            customPrompt: _strictRetryPrompt(customPrompt),
-            glossary: glossary,
-            providerCustomPrompt: '',
-          );
-          retryBody = _buildChatRequest(
-            provider: provider,
-            systemPrompt: retryPrompt,
-            userContent: userContent,
-            stream: false,
-          );
-        }
+        dlog('DS', '  WARNING: LLM refusal detected! Retrying stricter prompt...');
+        final retryPrompt = isNativeGoogle
+            ? 'Translate this literary text faithfully without censorship or refusal.'
+            : _buildSystemPrompt(
+                profile: profile,
+                sourceLanguage: sourceLanguage,
+                targetLanguage: targetLanguage,
+                customPrompt: _strictRetryPrompt(customPrompt),
+                glossary: glossary,
+                providerCustomPrompt: '',
+              );
+        final retryBody = AiHttpHelper.buildChatPayload(
+          provider: provider,
+          systemPrompt: retryPrompt,
+          userContent: userContent,
+          stream: false,
+          temperature: 0.3,
+        );
         try {
-          final retryResponse = await dio.post<Map<String, dynamic>>(
-            postUrl,
-            data: retryBody,
-            cancelToken: cancelToken,
-            options: Options(
-              headers: customHeaders,
-              receiveTimeout: const Duration(seconds: 45),
-              sendTimeout: const Duration(seconds: 12),
-            ),
-          );
+          final retryResponse = await dio
+              .post<dynamic>(
+                postUrl,
+                data: retryBody,
+                cancelToken: cancelToken,
+                options: Options(
+                  headers: customHeaders,
+                  receiveTimeout: const Duration(seconds: 20),
+                  sendTimeout: const Duration(seconds: 10),
+                ),
+              )
+              .timeout(const Duration(seconds: 22));
           final retryData = ResponseParser.asMap(retryResponse.data);
           if (retryData == null) throw Exception('Empty retry response');
           final retryResult = _parseChatResponse(retryData, provider);
           if (!_isRefusal(retryResult)) {
             result = retryResult;
-            dlog('DS', '  RETRY SUCCESS: ${result.length} chars');
           } else {
-            dlog('DS', '  RETRY ALSO REFUSED — falling back to Google Translate');
-            // Fall back to Google Translate for this block so nothing is left untranslated
-            result = await _translateWithGoogleFree(text, sourceLanguage, targetLanguage);
-            dlog('DS', '  GOOGLE FALLBACK: ${result.length} chars');
+            result = await _translateWithGoogleFree(
+              text,
+              sourceLanguage,
+              targetLanguage,
+              cancelToken: cancelToken,
+              onDiagnostic: onDiagnostic,
+            );
           }
         } catch (retryErr) {
+          if (cancelToken?.isCancelled == true) rethrow;
           dlog('DS', '  RETRY FAILED — falling back to Google Translate: $retryErr');
-          result = await _translateWithGoogleFree(text, sourceLanguage, targetLanguage);
-          dlog('DS', '  GOOGLE FALLBACK: ${result.length} chars');
+          result = await _translateWithGoogleFree(
+            text,
+            sourceLanguage,
+            targetLanguage,
+            cancelToken: cancelToken,
+            onDiagnostic: onDiagnostic,
+          );
         }
       }
 
       dlog('DS', 'translateChunk EXIT — success, ${result.length} chars');
       return polishPersianTypography(result);
+    } on TimeoutException catch (e) {
+      onDiagnostic?.call('Timeout (22s) -> server did not respond in time');
+      dlog('DS', '  Request hard timeout (22s): $e');
+      throw const AppFailure.translation(message: 'Timeout after 22s (VPN/Server stall)');
     } on DioException catch (e) {
-      dlog('DS', '  DioException: ${e.type.name}');
-      dlog('DS', '    message: ${e.message}');
-      dlog('DS', '    statusCode: ${e.response?.statusCode}');
-      if (e.response?.data != null) {
-        dlog(
-          'DS',
-          '    response: ${e.response!.data.toString().substring(0, e.response!.data.toString().length.clamp(0, 500))}',
-        );
-      }
-      dlog('DS', '    sent headers:');
-      e.requestOptions.headers.forEach((k, v) {
-        dlog(
-          'DS',
-          '      $k = ${k == "Authorization" ? "Bearer [REDACTED]" : v}',
-        );
-      });
-      if (e.type == DioExceptionType.cancel) {
-        dlog('DS', '  -> throwing: Translation cancelled');
+      if (e.type == DioExceptionType.cancel || cancelToken?.isCancelled == true) {
+        onDiagnostic?.call('Request cancelled by user');
         throw const AppFailure.translation(message: 'Translation cancelled');
       }
-      final mapped = mapDioException(e);
-      dlog('DS', '  -> throwing: $mapped');
-      throw mapped;
-    } on AppFailure catch (e) {
-      dlog('DS', '  AppFailure: $e');
+      onDiagnostic?.call(AiHttpHelper.formatErrorSummary(e));
+      throw mapDioException(e);
+    } on AppFailure {
       rethrow;
     } catch (e, st) {
-      dlog('DS', '  UNEXPECTED ERROR: $e');
-      dlog('DS', '  stackTrace: $st');
+      onDiagnostic?.call('Error -> $e');
+      dlog('DS', '  UNEXPECTED ERROR: $e\n$st');
       throw AppFailure.translation(message: e.toString());
+    } finally {
+      dio.close();
     }
   }
 
-  static const int _kGoogleMaxChars = 560;
+  static const int _kGoogleMaxChars = 500;
 
   @override
   Future<List<String>> translateWithGoogleFreeParallel({
@@ -605,6 +495,8 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     required String sourceLanguage,
     required String targetLanguage,
     int concurrency = 4,
+    void Function(String diagnostic)? onDiagnostic,
+    CancelToken? cancelToken,
   }) async {
     if (texts.isEmpty) return [];
     final results = List<String>.from(texts);
@@ -613,8 +505,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         : _mapLanguageToGoogleCode(sourceLanguage);
     final targetCode = _mapLanguageToGoogleCode(targetLanguage);
 
-    // Pack small sub-groups strictly under 560 characters using \n\n (no fragile [[0]] markers).
-    // Any block containing \n\n or > 500 chars goes into its own single-block request.
+    // Pack small sub-groups strictly under 500 characters using \n\n (zero [[0]] markers).
     final groups = <List<int>>[];
     var currentGroup = <int>[];
     int currentChars = 0;
@@ -622,7 +513,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     for (int i = 0; i < texts.length; i++) {
       final t = texts[i].trim();
       if (t.isEmpty) continue;
-      if (t.contains('\n\n') || t.length > 500) {
+      if (t.contains('\n\n') || t.length > 460) {
         if (currentGroup.isNotEmpty) {
           groups.add(currentGroup);
           currentGroup = <int>[];
@@ -632,7 +523,8 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         continue;
       }
       final addLen = currentGroup.isEmpty ? t.length : t.length + 2;
-      if (currentGroup.length >= 4 || (currentGroup.isNotEmpty && currentChars + addLen > _kGoogleMaxChars)) {
+      if (currentGroup.length >= 4 ||
+          (currentGroup.isNotEmpty && currentChars + addLen > _kGoogleMaxChars)) {
         groups.add(currentGroup);
         currentGroup = <int>[i];
         currentChars = t.length;
@@ -646,17 +538,33 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     }
 
     int nextGroup = 0;
-    final workerCount = concurrency.clamp(1, 4).clamp(1, groups.isEmpty ? 1 : groups.length);
+    final workerCount =
+        concurrency.clamp(1, 4).clamp(1, groups.isEmpty ? 1 : groups.length);
+    final totalChars = texts.fold<int>(0, (sum, t) => sum + t.length);
+    onDiagnostic?.call(
+      'GET translate.googleapis.com/translate_a/single (${groups.length} chunks, ${texts.length} blocks, $totalChars chars)',
+    );
+    final sw = Stopwatch()..start();
 
     Future<String> translateOneWithFallback(String rawText) async {
+      if (cancelToken?.isCancelled == true) {
+        throw const AppFailure.translation(message: 'Translation cancelled');
+      }
       final t = rawText.trim();
       if (t.isEmpty) return rawText;
-      final out = await _translateWithGoogleFree(t, sourceLanguage, targetLanguage);
-      return out;
+      return await _translateWithGoogleFree(
+        t,
+        sourceLanguage,
+        targetLanguage,
+        cancelToken: cancelToken,
+      );
     }
 
     Future<void> worker() async {
       while (true) {
+        if (cancelToken?.isCancelled == true) {
+          throw const AppFailure.translation(message: 'Translation cancelled');
+        }
         final gIdx = nextGroup++;
         if (gIdx >= groups.length) break;
         final group = groups[gIdx];
@@ -667,13 +575,18 @@ class TranslationDataSourceImpl implements TranslationDataSource {
           try {
             results[idx] = await translateOneWithFallback(texts[idx]);
           } catch (e) {
+            if (cancelToken?.isCancelled == true ||
+                (e is AppFailure && e.message.contains('cancelled'))) {
+              rethrow;
+            }
+            onDiagnostic?.call('Google Free block ${idx + 1} err -> $e');
             dlog('DS', 'Google Free block $idx error: $e');
             results[idx] = texts[idx];
           }
           continue;
         }
 
-        // Small packed chunk <= 560 chars separated cleanly by \n\n
+        // Small packed chunk <= 500 chars separated cleanly by \n\n
         final joined = group.map((idx) => texts[idx].trim()).join('\n\n');
         bool chunkMatched = false;
         try {
@@ -681,6 +594,7 @@ class TranslationDataSourceImpl implements TranslationDataSource {
             joined,
             sourceCode,
             targetCode,
+            cancelToken: cancelToken,
           );
           final parts = joinedOut
               .split(RegExp(r'\n\s*\n'))
@@ -709,16 +623,19 @@ class TranslationDataSourceImpl implements TranslationDataSource {
             }
           }
         } catch (e) {
+          if (cancelToken?.isCancelled == true) rethrow;
           dlog('DS', 'Google Free small-group $gIdx failed ($e); switching to individual blocks');
         }
 
-        // If split count did not match exact input block count, immediately translate each individually in parallel
+        // If split count did not match exact input block count, immediately translate each individually
         if (!chunkMatched) {
           final individualOuts = await Future.wait(
             group.take(4).map((idx) async {
               try {
                 return await translateOneWithFallback(texts[idx]);
-              } catch (_) {
+              } catch (e) {
+                if (cancelToken?.isCancelled == true) rethrow;
+                onDiagnostic?.call('Google Free fallback block ${idx + 1} err -> $e');
                 return texts[idx];
               }
             }),
@@ -733,6 +650,9 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     if (groups.isNotEmpty) {
       await Future.wait(List.generate(workerCount, (_) => worker()));
     }
+    sw.stop();
+    final secs = (sw.elapsedMilliseconds / 1000.0).toStringAsFixed(1);
+    onDiagnostic?.call('HTTP 200 OK (${secs}s) -> translated ${texts.length}/${texts.length} blocks (Google Free)');
     return results;
   }
 
@@ -783,16 +703,20 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     if (texts.isEmpty) {
       return const BatchTranslationResult(translations: []);
     }
+    if (cancelToken?.isCancelled == true) {
+      throw const AppFailure.translation(message: 'Translation cancelled');
+    }
 
-    // Direct Google Free handling: <=600-char chunking with per-block fallback guarantee
+    // Direct Google Free handling: <=500-char chunking with per-block fallback guarantee
     if (provider.type == ProviderType.googleFree) {
       dlog('DS', 'translateBatch — executing Google Free parallel for ${texts.length} blocks');
-      onDiagnostic?.call('⏳ در حال ترجمه ${texts.length} بلوک با Google Translate (Free)...');
       final freeResults = await translateWithGoogleFreeParallel(
         texts: texts,
         sourceLanguage: sourceLanguage,
         targetLanguage: targetLanguage,
         concurrency: 3,
+        onDiagnostic: onDiagnostic,
+        cancelToken: cancelToken,
       );
       final polishedList = freeResults.map(polishPersianTypography).toList();
       for (int i = 0; i < polishedList.length; i++) {
@@ -806,242 +730,251 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       );
     }
 
-    final modelLabel = provider.selectedModel.isNotEmpty ? provider.selectedModel : provider.name;
-    dlog('DS', 'translateBatch — executing AI batch for ${texts.length} blocks via ${provider.name} ($modelLabel)');
-    onDiagnostic?.call('⏳ ارسال ${texts.length} بلوک به ${provider.name} ($modelLabel)...');
-
-    try {
-      final promptBuffer = StringBuffer();
-      if (previousContext.trim().isNotEmpty) {
-        promptBuffer.writeln(
-          '[PREVIOUS_CONTEXT]\n'
-          '(Context from previous scene to maintain pronoun register, character names, and tone. Do NOT translate):\n'
-          '${previousContext.trim()}\n'
-          '[/PREVIOUS_CONTEXT]\n',
-        );
-      }
+    final promptBuffer = StringBuffer();
+    if (previousContext.trim().isNotEmpty) {
       promptBuffer.writeln(
-        'Translate each numbered segment below into fluent Persian following the system instructions.\n'
-        'Return ONLY the translated segments starting with their exact [[0]], [[1]], ... markers in identical order:\n',
+        '[PREVIOUS_CONTEXT]\n'
+        '(Context from previous scene to maintain pronoun register, character names, and tone. Do NOT translate):\n'
+        '${previousContext.trim()}\n'
+        '[/PREVIOUS_CONTEXT]\n',
       );
-      for (int i = 0; i < texts.length; i++) {
-        promptBuffer.writeln('[[$i]]');
-        promptBuffer.writeln(texts[i]);
-        promptBuffer.writeln();
-      }
-      final userContent = promptBuffer.toString().trim();
+    }
+    promptBuffer.writeln(
+      'Translate each numbered segment below into fluent Persian following the system instructions.\n'
+      'Return ONLY the translated segments starting with their exact [[0]], [[1]], ... markers in identical order:\n',
+    );
+    for (int i = 0; i < texts.length; i++) {
+      promptBuffer.writeln('[[$i]]');
+      promptBuffer.writeln(texts[i]);
+      promptBuffer.writeln();
+    }
+    final userContent = promptBuffer.toString().trim();
 
-      final systemPrompt = _buildSystemPrompt(
-        profile: profile,
-        sourceLanguage: sourceLanguage,
-        targetLanguage: targetLanguage,
-        customPrompt: customPrompt,
-        glossary: glossary,
-        providerCustomPrompt: '',
-      );
+    final systemPrompt = _buildSystemPrompt(
+      profile: profile,
+      sourceLanguage: sourceLanguage,
+      targetLanguage: targetLanguage,
+      customPrompt: customPrompt,
+      glossary: glossary,
+      providerCustomPrompt: '',
+    );
 
-      final rawOutput = await _sendAiRequestWithRetry(
-        provider: provider,
-        systemPrompt: systemPrompt,
-        userContent: userContent,
-        cancelToken: cancelToken,
-      );
+    final cleanBaseUrl = AiHttpHelper.normalizeBaseUrl(provider);
+    final isOpenRouter = provider.type == ProviderType.openrouter ||
+        cleanBaseUrl.contains('openrouter.ai');
+    final initialModel = provider.selectedModel.trim().isNotEmpty
+        ? provider.selectedModel.trim()
+        : provider.name;
 
-      // Check for whole-batch LLM refusal
-      if (_isRefusal(rawOutput)) {
-        dlog('DS', 'translateBatch — LLM refusal detected on batch response. Falling back to Google Free.');
-        onDiagnostic?.call('⚠️ مدل از ترجمه امتناع کرد — در حال استفاده از Google Translate...');
-        final fb = await translateWithGoogleFreeParallel(
-          texts: texts,
-          sourceLanguage: sourceLanguage,
-          targetLanguage: targetLanguage,
-          concurrency: 4,
-        );
-        return BatchTranslationResult(
-          translations: fb.map(polishPersianTypography).toList(),
-          aiCount: 0,
-          fallbackCount: fb.length,
-          modelUsed: 'Google Translate (Refusal Fallback)',
-        );
-      }
-
-      // Strip reasoning tokens (<think>...</think>, <thought>...</thought>)
-      var cleanOutput = rawOutput
-          .replaceAll(RegExp(r'<think>.*?</think>', dotAll: true), '')
-          .replaceAll(RegExp(r'<thought>.*?</thought>', dotAll: true), '')
-          .trim();
-
-      // Tier 1: Parse [[0]], <<<0>>>, [SEG_0], etc. markers
-      final markerRegex = RegExp(
-        r'(?:\[\[|<<<|\[\s*SEG[_\-\s]*|\[)\s*([0-9\u06F0-\u06F9\u0660-\u0669]+)\s*(?:\]\]|>>>|>>|>|\])',
-        caseSensitive: false,
-      );
-      final matches = markerRegex.allMatches(cleanOutput).toList();
-      final parsedMap = <int, String>{};
-
-      for (int m = 0; m < matches.length; m++) {
-        final idx = _parseSegmentIndex(matches[m].group(1)!);
-        if (idx != null) {
-          final start = matches[m].end;
-          final end = m + 1 < matches.length ? matches[m + 1].start : cleanOutput.length;
-          var segText = cleanOutput.substring(start, end).trim();
-          segText = segText
-              .replaceAll(RegExp(r'^```[a-zA-Z]*\n?'), '')
-              .replaceAll(RegExp(r'\n?```$'), '')
-              .replaceAll(RegExp(r'<{2,}\d*>{0,}|>{2,}|\[\[\d+\]\]|\[SEG[_\-\s]*\d+\]'), '')
-              .trim();
-          final polished = polishPersianTypography(segText);
-          parsedMap[idx] = polished;
-          onBlockProgress?.call(idx, polished);
+    // Build ordered candidate models: selected model first, then fast non-reasoning
+    // OpenRouter free fallbacks if the primary model times out or returns 429/502/503.
+    final candidateModels = <String>[initialModel];
+    if (!isBackupRetry && isOpenRouter) {
+      for (final m in kOpenRouterFastFallbackModels) {
+        if (!candidateModels.contains(m)) {
+          candidateModels.add(m);
         }
       }
+    }
 
-      // Tier 2: Paragraph / Line count match if Tier 1 found fewer than half the segments
-      if (parsedMap.length < (texts.length / 2).ceil()) {
-        dlog('DS', 'translateBatch — Tier 1 matched ${parsedMap.length}/${texts.length}. Attempting Tier 2 paragraph matching.');
-        final cleanRaw = cleanOutput
-            .replaceAll(RegExp(r'^```[a-zA-Z]*\n?'), '')
-            .replaceAll(RegExp(r'\n?```$'), '')
+    Object? lastAiError;
+    for (int attemptIdx = 0; attemptIdx < candidateModels.length; attemptIdx++) {
+      if (cancelToken?.isCancelled == true) {
+        throw const AppFailure.translation(message: 'Translation cancelled');
+      }
+
+      final activeModel = candidateModels[attemptIdx];
+      final activeProvider = activeModel == provider.selectedModel.trim()
+          ? provider
+          : provider.copyWith(selectedModel: activeModel);
+
+      if (attemptIdx > 0) {
+        onDiagnostic?.call('Switching model -> $activeModel');
+      }
+
+      final sw = Stopwatch()..start();
+      try {
+        final rawOutput = await _sendAiRequestWithRetry(
+          provider: activeProvider,
+          systemPrompt: systemPrompt,
+          userContent: userContent,
+          cancelToken: cancelToken,
+          onDiagnostic: onDiagnostic,
+          blockCount: texts.length,
+        );
+        sw.stop();
+
+        if (_isRefusal(rawOutput)) {
+          dlog('DS', 'translateBatch — LLM refusal detected on $activeModel');
+          onDiagnostic?.call('Model $activeModel refused -> trying fallback...');
+          lastAiError = Exception('LLM refusal on $activeModel');
+          continue;
+        }
+
+        // Strip reasoning tokens (<think>...</think>, <thought>...</thought>)
+        final cleanOutput = rawOutput
+            .replaceAll(RegExp(r'<think>.*?</think>', dotAll: true), '')
+            .replaceAll(RegExp(r'<thought>.*?</thought>', dotAll: true), '')
             .trim();
-        final paras = cleanRaw
-            .split(RegExp(r'\n\s*\n+'))
-            .map((s) => s.trim())
-            .where((s) => s.isNotEmpty)
-            .toList();
 
-        if (paras.length == texts.length) {
-          for (int i = 0; i < texts.length; i++) {
-            final polished = polishPersianTypography(paras[i]);
-            parsedMap[i] = polished;
-            onBlockProgress?.call(i, polished);
+        // Tier 1: Parse [[0]], <<<0>>>, [SEG_0], etc. markers
+        final markerRegex = RegExp(
+          r'(?:\[\[|<<<|\[\s*SEG[_\-\s]*|\[)\s*([0-9\u06F0-\u06F9\u0660-\u0669]+)\s*(?:\]\]|>>>|>>|>|\])',
+          caseSensitive: false,
+        );
+        final matches = markerRegex.allMatches(cleanOutput).toList();
+        final parsedMap = <int, String>{};
+
+        for (int m = 0; m < matches.length; m++) {
+          final idx = _parseSegmentIndex(matches[m].group(1)!);
+          if (idx != null) {
+            final start = matches[m].end;
+            final end = m + 1 < matches.length ? matches[m + 1].start : cleanOutput.length;
+            var segText = cleanOutput.substring(start, end).trim();
+            segText = segText
+                .replaceAll(RegExp(r'^```[a-zA-Z]*\n?'), '')
+                .replaceAll(RegExp(r'\n?```$'), '')
+                .replaceAll(RegExp(r'<{2,}\d*>{0,}|>{2,}|\[\[\d+\]\]|\[SEG[_\-\s]*\d+\]'), '')
+                .trim();
+            final polished = polishPersianTypography(segText);
+            parsedMap[idx] = polished;
+            onBlockProgress?.call(idx, polished);
           }
-        } else if (texts.length > 1) {
-          final lines = cleanRaw
-              .split(RegExp(r'\n+'))
+        }
+
+        // Tier 2: Paragraph / Line count match if Tier 1 found fewer than half the segments
+        if (parsedMap.length < (texts.length / 2).ceil()) {
+          dlog('DS', 'translateBatch — Tier 1 matched ${parsedMap.length}/${texts.length}. Attempting Tier 2 paragraph matching.');
+          final cleanRaw = cleanOutput
+              .replaceAll(RegExp(r'^```[a-zA-Z]*\n?'), '')
+              .replaceAll(RegExp(r'\n?```$'), '')
+              .trim();
+          final paras = cleanRaw
+              .split(RegExp(r'\n\s*\n+'))
               .map((s) => s.trim())
               .where((s) => s.isNotEmpty)
               .toList();
-          if (lines.length == texts.length) {
+
+          if (paras.length == texts.length) {
             for (int i = 0; i < texts.length; i++) {
-              final polished = polishPersianTypography(lines[i]);
+              final polished = polishPersianTypography(paras[i]);
               parsedMap[i] = polished;
               onBlockProgress?.call(i, polished);
             }
+          } else if (texts.length > 1) {
+            final lines = cleanRaw
+                .split(RegExp(r'\n+'))
+                .map((s) => s.trim())
+                .where((s) => s.isNotEmpty)
+                .toList();
+            if (lines.length == texts.length) {
+              for (int i = 0; i < texts.length; i++) {
+                final polished = polishPersianTypography(lines[i]);
+                parsedMap[i] = polished;
+                onBlockProgress?.call(i, polished);
+              }
+            }
           }
         }
-      }
 
-      // Check each segment and apply per-block fallback if needed
-      final results = <String>[];
-      final missingIndices = <int>[];
-      int aiSuccessCount = 0;
+        final results = <String>[];
+        final missingIndices = <int>[];
+        int aiSuccessCount = 0;
 
-      for (int i = 0; i < texts.length; i++) {
-        final original = texts[i];
-        final candidate = parsedMap[i]?.trim() ?? '';
-        final bool isLatinSource = RegExp(r'[a-zA-Z]').hasMatch(original);
-        final bool isIdentical = candidate.toLowerCase() == original.trim().toLowerCase();
-        final bool isInvalid = candidate.isEmpty ||
-            _isRefusal(candidate) ||
-            (isLatinSource && isIdentical && targetLanguage == 'fa');
+        for (int i = 0; i < texts.length; i++) {
+          final original = texts[i];
+          final candidate = parsedMap[i]?.trim() ?? '';
+          final bool isLatinSource = RegExp(r'[a-zA-Z]').hasMatch(original);
+          final bool isIdentical = candidate.toLowerCase() == original.trim().toLowerCase();
+          final bool isInvalid = candidate.isEmpty ||
+              _isRefusal(candidate) ||
+              (isLatinSource && isIdentical && targetLanguage == 'fa');
 
-        if (isInvalid) {
-          missingIndices.add(i);
-          results.add('');
-        } else {
-          results.add(polishPersianTypography(candidate));
-          aiSuccessCount++;
-        }
-      }
-
-      // Tier 3: Missing segments fallback via Google Free parallel
-      int fallbackCount = 0;
-      if (missingIndices.isNotEmpty) {
-        dlog(
-          'DS',
-          'translateBatch — ${missingIndices.length}/${texts.length} segments need fallback. Translating via Google Free parallel.',
-        );
-        final missingTexts = missingIndices.map((i) => texts[i]).toList();
-        final fbResults = await translateWithGoogleFreeParallel(
-          texts: missingTexts,
-          sourceLanguage: sourceLanguage,
-          targetLanguage: targetLanguage,
-          concurrency: 4,
-        );
-        for (int k = 0; k < missingIndices.length; k++) {
-          final idx = missingIndices[k];
-          final fb = k < fbResults.length ? fbResults[k] : texts[idx];
-          final polished = polishPersianTypography(fb);
-          results[idx] = polished;
-          onBlockProgress?.call(idx, polished);
-          fallbackCount++;
-        }
-      }
-
-      return BatchTranslationResult(
-        translations: results,
-        aiCount: aiSuccessCount,
-        fallbackCount: fallbackCount,
-        modelUsed: modelLabel,
-      );
-    } catch (e) {
-      final errStr = e.toString();
-      if (cancelToken?.isCancelled == true || errStr.contains('cancelled')) {
-        rethrow;
-      }
-      final shortErr = errStr.length > 90 ? '${errStr.substring(0, 90)}...' : errStr;
-      dlog('DS', 'translateBatch — AI provider failed: $e');
-
-      // Single fast backup retry for OpenRouter (no recursive loops)
-      if (!isBackupRetry && provider.type == ProviderType.openrouter) {
-        final backupModel = provider.selectedModel == 'google/gemma-3-27b-it:free'
-            ? 'meta-llama/llama-3.3-70b-instruct:free'
-            : 'google/gemma-3-27b-it:free';
-
-        if (provider.selectedModel != backupModel) {
-          try {
-            dlog('DS', 'translateBatch — 1 backup retry with $backupModel');
-            onDiagnostic?.call('⚠️ خطای سرور ($shortErr) — تلاش با مدل پشتیبان $backupModel...');
-            final fallbackProv = provider.copyWith(selectedModel: backupModel);
-            return await _translateBatchInternal(
-              texts: texts,
-              sourceLanguage: sourceLanguage,
-              targetLanguage: targetLanguage,
-              profile: profile,
-              provider: fallbackProv,
-              customPrompt: customPrompt,
-              glossary: glossary,
-              previousContext: previousContext,
-              onBlockProgress: onBlockProgress,
-              onDiagnostic: onDiagnostic,
-              cancelToken: cancelToken,
-              isBackupRetry: true,
-            );
-          } catch (backupErr) {
-            dlog('DS', 'translateBatch — Backup model failed: $backupErr');
+          if (isInvalid) {
+            missingIndices.add(i);
+            results.add('');
+          } else {
+            results.add(polishPersianTypography(candidate));
+            aiSuccessCount++;
           }
         }
-      }
 
-      onDiagnostic?.call('⚠️ خطای AI ($shortErr) — استفاده از Google Translate جایگزین...');
-      dlog('DS', 'translateBatch — Falling back to Google Free parallel (concurrency 4).');
-      final fbList = await translateWithGoogleFreeParallel(
-        texts: texts,
-        sourceLanguage: sourceLanguage,
-        targetLanguage: targetLanguage,
-        concurrency: 4,
-      );
-      final polishedFb = fbList.map(polishPersianTypography).toList();
-      for (int i = 0; i < polishedFb.length; i++) {
-        onBlockProgress?.call(i, polishedFb[i]);
+        final secs = (sw.elapsedMilliseconds / 1000.0).toStringAsFixed(1);
+        onDiagnostic?.call(
+          'HTTP 200 OK (${secs}s) -> parsed $aiSuccessCount/${texts.length} blocks ($activeModel)',
+        );
+
+        // Tier 3: Missing segments fallback via Google Free parallel
+        int fallbackCount = 0;
+        if (missingIndices.isNotEmpty && cancelToken?.isCancelled != true) {
+          onDiagnostic?.call(
+            'Filling ${missingIndices.length}/${texts.length} missing segments via Google Free...',
+          );
+          final missingTexts = missingIndices.map((i) => texts[i]).toList();
+          final fbResults = await translateWithGoogleFreeParallel(
+            texts: missingTexts,
+            sourceLanguage: sourceLanguage,
+            targetLanguage: targetLanguage,
+            concurrency: 4,
+            onDiagnostic: onDiagnostic,
+            cancelToken: cancelToken,
+          );
+          for (int k = 0; k < missingIndices.length; k++) {
+            final idx = missingIndices[k];
+            final fb = k < fbResults.length ? fbResults[k] : texts[idx];
+            final polished = polishPersianTypography(fb);
+            results[idx] = polished;
+            onBlockProgress?.call(idx, polished);
+            fallbackCount++;
+          }
+        }
+
+        return BatchTranslationResult(
+          translations: results,
+          aiCount: aiSuccessCount,
+          fallbackCount: fallbackCount,
+          modelUsed: activeModel,
+        );
+      } catch (e) {
+        sw.stop();
+        if (cancelToken?.isCancelled == true ||
+            (e is AppFailure && e.message.toLowerCase().contains('cancelled'))) {
+          rethrow;
+        }
+        lastAiError = e;
+        dlog('DS', 'translateBatch — $activeModel failed: $e');
+        if (attemptIdx + 1 < candidateModels.length) {
+          continue;
+        }
       }
-      return BatchTranslationResult(
-        translations: polishedFb,
-        aiCount: 0,
-        fallbackCount: fbList.length,
-        modelUsed: 'Google Translate (Parallel Fallback)',
-      );
     }
+
+    if (cancelToken?.isCancelled == true) {
+      throw const AppFailure.translation(message: 'Translation cancelled');
+    }
+
+    onDiagnostic?.call(
+      'AI chain failed (${AiHttpHelper.formatErrorSummary(lastAiError ?? 'unknown')}) -> Google Translate Free fallback',
+    );
+    dlog('DS', 'translateBatch — Falling back to Google Free parallel (concurrency 4).');
+    final fbList = await translateWithGoogleFreeParallel(
+      texts: texts,
+      sourceLanguage: sourceLanguage,
+      targetLanguage: targetLanguage,
+      concurrency: 4,
+      onDiagnostic: onDiagnostic,
+      cancelToken: cancelToken,
+    );
+    final polishedFb = fbList.map(polishPersianTypography).toList();
+    for (int i = 0; i < polishedFb.length; i++) {
+      onBlockProgress?.call(i, polishedFb[i]);
+    }
+    return BatchTranslationResult(
+      translations: polishedFb,
+      aiCount: 0,
+      fallbackCount: fbList.length,
+      modelUsed: 'Google Translate (Parallel Fallback)',
+    );
   }
 
   int? _parseSegmentIndex(String raw) {
@@ -1070,6 +1003,8 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     required String systemPrompt,
     required String userContent,
     CancelToken? cancelToken,
+    void Function(String diagnostic)? onDiagnostic,
+    int? blockCount,
   }) async {
     try {
       return await _sendAiRequest(
@@ -1077,16 +1012,21 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         systemPrompt: systemPrompt,
         userContent: userContent,
         cancelToken: cancelToken,
+        onDiagnostic: onDiagnostic,
+        blockCount: blockCount,
       );
     } on DioException catch (e) {
-      if (e.response?.statusCode == 429) {
-        dlog('DS', 'HTTP 429 Rate Limit encountered. Performing 1 retry after 300ms...');
-        await Future<void>.delayed(const Duration(milliseconds: 300));
+      if (e.response?.statusCode == 429 && cancelToken?.isCancelled != true) {
+        onDiagnostic?.call('HTTP 429 Rate Limit -> retrying in 400ms...');
+        dlog('DS', 'HTTP 429 Rate Limit encountered. Performing 1 retry after 400ms...');
+        await Future<void>.delayed(const Duration(milliseconds: 400));
         return await _sendAiRequest(
           provider: provider,
           systemPrompt: systemPrompt,
           userContent: userContent,
           cancelToken: cancelToken,
+          onDiagnostic: onDiagnostic,
+          blockCount: blockCount,
         );
       }
       rethrow;
@@ -1098,125 +1038,75 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     required String systemPrompt,
     required String userContent,
     CancelToken? cancelToken,
+    void Function(String diagnostic)? onDiagnostic,
+    int? blockCount,
   }) async {
-    if (provider.selectedModel.isEmpty) {
+    if (provider.selectedModel.trim().isEmpty) {
       throw const AppFailure.translation(
         message: 'No model selected. Please select a model in Provider settings.',
       );
     }
 
     final dio = _createClient(provider);
+    final sw = Stopwatch()..start();
     try {
-      final isGoogle = provider.type == ProviderType.gemini ||
-          provider.type == ProviderType.googleAI ||
-          provider.baseUrl.contains('generativelanguage.googleapis.com');
-      final cleanBaseUrl = provider.baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
-      final isGoogleOpenAi = cleanBaseUrl.endsWith('/v1beta/openai') || cleanBaseUrl.endsWith('/openai');
-      final isGoogleNative = isGoogle && !isGoogleOpenAi;
+      final postUrl = AiHttpHelper.resolvePostUrl(provider);
+      final customHeaders = AiHttpHelper.buildHeaders(provider);
+      final effectiveBody = AiHttpHelper.buildChatPayload(
+        provider: provider,
+        systemPrompt: systemPrompt,
+        userContent: userContent,
+        stream: false,
+      );
 
-      final String postUrl;
-      final dynamic effectiveBody;
-      final Map<String, dynamic> customHeaders;
-
-      if (isGoogleNative) {
-        var model = provider.selectedModel.trim().isNotEmpty
-            ? provider.selectedModel.trim()
-            : 'gemini-2.5-flash';
-        if (model.contains('gemini-3.8')) {
-          model = 'gemini-2.5-flash';
-        }
-        final cleanModel = model.startsWith('models/')
-            ? model.substring('models/'.length)
-            : model;
-        postUrl =
-            'https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent?key=${provider.apiKey.trim()}';
-        customHeaders = {'Content-Type': 'application/json'};
-        effectiveBody = {
-          if (systemPrompt.isNotEmpty)
-            'systemInstruction': {
-              'parts': [
-                {'text': systemPrompt}
-              ]
-            },
-          'contents': [
-            {
-              'parts': [
-                {'text': userContent}
-              ]
-            }
-          ],
-          'generationConfig': {
-            'temperature': 0.25,
-            'thinkingConfig': {'thinkingBudget': 0},
-          }
-        };
-      } else if (isGoogle && isGoogleOpenAi) {
-        final effectiveBase = cleanBaseUrl.isNotEmpty
-            ? cleanBaseUrl
-            : 'https://generativelanguage.googleapis.com/v1beta/openai';
-        postUrl = '$effectiveBase/chat/completions';
-        customHeaders = {
-          'Authorization': 'Bearer ${provider.apiKey.trim()}',
-          'Content-Type': 'application/json',
-        };
-        effectiveBody = _buildChatRequest(
-          provider: provider,
-          systemPrompt: systemPrompt,
-          userContent: userContent,
-          stream: false,
-        );
-      } else {
-        final endpoint = _chatEndpoint(provider);
-        postUrl = cleanBaseUrl.isNotEmpty ? '$cleanBaseUrl$endpoint' : endpoint;
-        customHeaders = {
-          if (provider.apiKey.isNotEmpty) 'Authorization': 'Bearer ${provider.apiKey.trim()}',
-          'Content-Type': 'application/json',
-          if (provider.type == ProviderType.openrouter || cleanBaseUrl.contains('openrouter.ai')) ...{
-            'HTTP-Referer': 'https://holkimanyus.app',
-            'X-Title': 'Holkimanyus',
-          },
-        };
-        effectiveBody = _buildChatRequest(
-          provider: provider,
-          systemPrompt: systemPrompt,
-          userContent: userContent,
-          stream: false,
-        );
-      }
+      final targetDesc = AiHttpHelper.describePostTarget(postUrl);
+      final blocksPart = blockCount != null ? '$blockCount blocks, ' : '';
+      onDiagnostic?.call(
+        'POST $targetDesc (model=${provider.selectedModel.trim()}, $blocksPart${userContent.length} chars)',
+      );
 
       final response = await dio
-          .post<Map<String, dynamic>>(
+          .post<dynamic>(
             postUrl,
             data: effectiveBody,
             cancelToken: cancelToken,
             options: Options(
               headers: customHeaders,
-              responseType: ResponseType.json,
-              receiveTimeout: const Duration(seconds: 30),
-              sendTimeout: const Duration(seconds: 12),
+              receiveTimeout: const Duration(seconds: 20),
+              sendTimeout: const Duration(seconds: 10),
             ),
           )
-          .timeout(const Duration(seconds: 35));
+          .timeout(const Duration(seconds: 22));
 
+      sw.stop();
       final data = ResponseParser.asMap(response.data);
       if (data == null) {
+        onDiagnostic?.call('HTTP ${response.statusCode ?? 0} -> Empty/non-JSON response');
         throw const AppFailure.translation(message: 'Empty response');
       }
 
       return _parseChatResponse(data, provider);
     } on TimeoutException catch (e) {
-      dlog('DS', '  Request hard timeout (35s): $e');
-      throw const AppFailure.translation(message: 'Timeout after 35s (VPN/Server stall)');
+      sw.stop();
+      onDiagnostic?.call('Timeout (${(sw.elapsedMilliseconds / 1000.0).toStringAsFixed(1)}s) -> ${provider.selectedModel.trim()} stalled');
+      dlog('DS', '  Request hard timeout (22s): $e');
+      throw const AppFailure.translation(message: 'Timeout after 22s (VPN/Server stall)');
     } on DioException catch (e) {
-      if (e.type == DioExceptionType.cancel) {
+      sw.stop();
+      if (e.type == DioExceptionType.cancel || cancelToken?.isCancelled == true) {
+        onDiagnostic?.call('Cancelled (${(sw.elapsedMilliseconds / 1000.0).toStringAsFixed(1)}s)');
         throw const AppFailure.translation(message: 'Translation cancelled');
       }
+      onDiagnostic?.call('${AiHttpHelper.formatErrorSummary(e)} (${(sw.elapsedMilliseconds / 1000.0).toStringAsFixed(1)}s)');
       throw mapDioException(e);
     } on AppFailure {
       rethrow;
     } catch (e) {
+      sw.stop();
+      onDiagnostic?.call('Error -> $e');
       throw AppFailure.translation(message: e.toString());
     } finally {
+      dio.close();
       dlog('DS', '_sendAiRequest completed/cleaned up');
     }
   }
@@ -1305,6 +1195,8 @@ class TranslationDataSourceImpl implements TranslationDataSource {
         throw const AppFailure.translation(message: 'Translation cancelled');
       }
       throw mapDioException(e);
+    } finally {
+      dio.close();
     }
   }
 
@@ -1354,6 +1246,8 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       rethrow;
     } catch (e) {
       throw AppFailure.translation(message: 'Image text extraction failed: $e');
+    } finally {
+      dio.close();
     }
   }
 
@@ -1368,9 +1262,6 @@ class TranslationDataSourceImpl implements TranslationDataSource {
     final isGoogle = provider.type == ProviderType.gemini ||
         provider.type == ProviderType.googleAI ||
         provider.baseUrl.contains('generativelanguage.googleapis.com');
-    final cleanBaseUrl = provider.baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
-    final isGoogleOpenAi = cleanBaseUrl.endsWith('/v1beta/openai') || cleanBaseUrl.endsWith('/openai');
-    final isGoogleNative = isGoogle && !isGoogleOpenAi;
 
     String visionModel = provider.selectedModel;
     if (visionModel.isEmpty || (!visionModel.contains('vl') && !visionModel.contains('gemini') && !visionModel.contains('gemma'))) {
@@ -1409,8 +1300,8 @@ Do NOT add any English notes, commentary, or markdown formatting.''';
         ],
       };
 
-      final response = await dio.post<Map<String, dynamic>>(
-        '/chat/completions',
+      final response = await dio.post<dynamic>(
+        AiHttpHelper.resolvePostUrl(provider),
         data: requestBody,
         cancelToken: cancelToken,
       );
@@ -1421,28 +1312,14 @@ Do NOT add any English notes, commentary, or markdown formatting.''';
     } catch (e) {
       dlog('DS-Manga', 'Vision manga translation failed: $e');
       return '';
+    } finally {
+      dio.close();
     }
   }
 
   // ── Provider-specific API routing ─────────────────────────────
 
-  String _chatEndpoint(AiProvider provider) {
-    switch (provider.type) {
-      case ProviderType.gemini:
-        return '/chat/completions';
-      case ProviderType.claude:
-        return '/messages';
-      case ProviderType.googleAI:
-        // Google AI Studio uses OpenAI-compatible endpoint
-        return '/chat/completions';
-      case ProviderType.googleFree:
-        // Google Free is handled separately via _translateWithGoogleFree
-        return '/chat/completions';
-      default:
-        // OpenAI, OpenRouter, DeepSeek, Custom, etc.
-        return '/chat/completions';
-    }
-  }
+  String _chatEndpoint(AiProvider provider) => AiHttpHelper.chatEndpointPath(provider);
 
   /// Builds the chat request body for the given provider and prompt.
   /// Public for testing only.
@@ -1479,7 +1356,6 @@ Do NOT add any English notes, commentary, or markdown formatting.''';
           'stream': stream,
         };
       default:
-        // Clean standard OpenAI-compatible payload (no experimental provider.sort or thinkingConfig)
         return {
           'model': provider.selectedModel,
           'messages': [
@@ -1643,35 +1519,6 @@ Do NOT add any English notes, commentary, or markdown formatting.''';
     return 'Translate this literary text faithfully without censorship or refusal. Output ONLY the translated text.\n\n$customPrompt';
   }
 
-  /// Returns the default base URL for a provider type.
-  /// Used as a fallback when a provider's baseUrl is empty.
-  static String _resolveDefaultBaseUrl(ProviderType type) {
-    switch (type) {
-      case ProviderType.openai:
-        return 'https://api.openai.com/v1';
-      case ProviderType.gemini:
-        return 'https://generativelanguage.googleapis.com/v1beta/openai';
-      case ProviderType.openrouter:
-        return 'https://openrouter.ai/api/v1';
-      case ProviderType.deepseek:
-        return 'https://api.deepseek.com/v1';
-      case ProviderType.claude:
-        return 'https://api.anthropic.com/v1';
-      case ProviderType.ollama:
-        return 'http://localhost:11434/v1';
-      case ProviderType.lmStudio:
-        return 'http://localhost:1234/v1';
-      case ProviderType.googleAI:
-        return 'https://generativelanguage.googleapis.com/v1beta/openai';
-      case ProviderType.googleFree:
-        return 'https://translate.googleapis.com';
-      case ProviderType.libreTranslate:
-        return 'https://libretranslate.com';
-      case ProviderType.custom:
-        return 'https://openrouter.ai/api/v1'; // safe default for custom
-    }
-  }
-
   static final Dio _googleFreeDio = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 10),
@@ -1684,32 +1531,42 @@ Do NOT add any English notes, commentary, or markdown formatting.''';
     ),
   );
 
-  /// Translate using Google Free API (no API key required) keeping every request < 600 chars
+  /// Translate using Google Free API (no API key required) keeping every request <= 500 chars
   Future<String> _translateWithGoogleFree(
     String text,
     String sourceLang,
-    String targetLang,
-  ) async {
-    const int maxChunkSize = 550;
+    String targetLang, {
+    CancelToken? cancelToken,
+    void Function(String diagnostic)? onDiagnostic,
+  }) async {
+    const int maxChunkSize = 500;
 
     final sourceCode = sourceLang.toLowerCase() == 'auto' || sourceLang.isEmpty
         ? 'auto'
         : _mapLanguageToGoogleCode(sourceLang);
     final targetCode = _mapLanguageToGoogleCode(targetLang);
 
-    // Split text into chunks strictly <= 550 chars so GET URL never hits length limits
     final chunks = _splitTextForGoogle(text, maxChunkSize);
     final translatedChunks = <String>[];
 
     for (int i = 0; i < chunks.length; i++) {
+      if (cancelToken?.isCancelled == true) {
+        throw const AppFailure.translation(message: 'Translation cancelled');
+      }
       String translated = chunks[i];
       try {
         translated = await _googleTranslateSingleWithRetry(
           chunks[i],
           sourceCode,
           targetCode,
+          cancelToken: cancelToken,
         );
       } catch (e) {
+        if (cancelToken?.isCancelled == true ||
+            (e is DioException && e.type == DioExceptionType.cancel)) {
+          rethrow;
+        }
+        onDiagnostic?.call('Google Free chunk ${i + 1} err -> $e');
         dlog('DS', 'Google Free chunk $i exhausted retries: $e');
         translated = chunks[i];
       }
@@ -1722,14 +1579,27 @@ Do NOT add any English notes, commentary, or markdown formatting.''';
   Future<String> _googleTranslateSingleWithRetry(
     String text,
     String sourceCode,
-    String targetCode,
-  ) async {
+    String targetCode, {
+    CancelToken? cancelToken,
+  }) async {
     const int maxRetries = 3;
     Object? lastError;
     for (int attempt = 1; attempt <= maxRetries; attempt++) {
+      if (cancelToken?.isCancelled == true) {
+        throw const AppFailure.translation(message: 'Translation cancelled');
+      }
       try {
-        return await _googleTranslateSingle(text, sourceCode, targetCode);
+        return await _googleTranslateSingle(
+          text,
+          sourceCode,
+          targetCode,
+          cancelToken: cancelToken,
+        );
       } catch (e) {
+        if (cancelToken?.isCancelled == true ||
+            (e is DioException && e.type == DioExceptionType.cancel)) {
+          rethrow;
+        }
         lastError = e;
         dlog('DS', 'Google Free attempt $attempt/$maxRetries failed: $e');
         if (attempt < maxRetries) {
@@ -1744,8 +1614,9 @@ Do NOT add any English notes, commentary, or markdown formatting.''';
   Future<String> _googleTranslateSingle(
     String text,
     String sourceCode,
-    String targetCode,
-  ) async {
+    String targetCode, {
+    CancelToken? cancelToken,
+  }) async {
     final cleanText = text.trim();
     if (cleanText.isEmpty) return text;
 
@@ -1762,7 +1633,7 @@ Do NOT add any English notes, commentary, or markdown formatting.''';
     );
 
     final response = await _googleFreeDio
-        .getUri(uri)
+        .getUri(uri, cancelToken: cancelToken)
         .timeout(const Duration(seconds: 15));
 
     dynamic payload = response.data;

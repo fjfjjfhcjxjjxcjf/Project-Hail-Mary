@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart';
 import 'package:xml/xml.dart';
 
 import '../../domain/entities/document_element.dart';
@@ -16,13 +17,13 @@ class EpubLayoutParser implements LayoutParser {
 
   static final _punctuationOnlyRegex = RegExp(r'^[\s\|\-—_«»\.\*#~،؛:!?؟]+$');
 
-  // Digital release / junk watermarks (Titivillus, ePub version, dates, Calibre)
+  // Digital release / junk watermarks (Titivillus, ePub version, Calibre; never strip real story dates)
   static final RegExp _digitalJunkRegex = RegExp(
-    r'(ePub\s*(base)?\s*r\d+(\.\d+)?|Titivillus|تیتیویلوس|z-library|1lib\.sk|calibre|'
+    r'(ePub\s*(base)?\s*r\d+(\.\d+)?|Titivillus|تیتیویلوس|z-?library|1lib(?:\.\w+)?|'
+    r'(?:generated\s+by\s+|created\s+with\s+)?\bcalibre\s+\d+(?:\.\d+)*|'
     r'Editor\s*digital|Digital\s*editor|ویرایشگر\s*دیجیتال|'
     r'Diseño\s*de\s*cubierta|Cover\s*design|طراحی\s*جلد|'
     r'Traducci[oó]n\s*de(\s+\w+){1,4}|ترجمه\s*از(\s+[\u0600-\u06FF]+){1,4}|Translated\s*by(\s+\w+){1,4}|'
-    r'^\s*\d{1,2}[\./-]\d{1,2}[\./-]\d{2,4}\s*$|'
     r'^\s*[\d\./-]+\s*(تیتیویلوس|Titivillus)\s*$|'
     r'^\s*(تیتیویلوس|Titivillus)\s*[\d\./-]+\s*$|'
     r'پایه\s*r\d+(\.\d+)?)',
@@ -263,7 +264,9 @@ class EpubLayoutParser implements LayoutParser {
           prevTitle = currentTitle;
           prevBlockCount = elements.length;
         }
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[EpubLayoutParser] Skipping unreadable spine file $contentFile: $e');
+      }
     }
 
     return DocumentLayout(
@@ -272,6 +275,29 @@ class EpubLayoutParser implements LayoutParser {
       author: detectedAuthor,
       sourceFormat: 'epub',
     );
+  }
+
+  String _normalizeXhtmlForXml(String raw) {
+    var s = raw
+        .replaceAll('&nbsp;', '&#160;')
+        .replaceAll('&mdash;', '&#8212;')
+        .replaceAll('&ndash;', '&#8211;')
+        .replaceAll('&hellip;', '&#8230;')
+        .replaceAll('&laquo;', '&#171;')
+        .replaceAll('&raquo;', '&#187;')
+        .replaceAll('&ldquo;', '&#8220;')
+        .replaceAll('&rdquo;', '&#8221;')
+        .replaceAll('&lsquo;', '&#8216;')
+        .replaceAll('&rsquo;', '&#8217;')
+        .replaceAll('&copy;', '&#169;')
+        .replaceAll('&reg;', '&#174;')
+        .replaceAll('&trade;', '&#8482;');
+    // Self-close void HTML tags if unclosed so XmlDocument.parse handles HTML5 EPUB chapters
+    s = s.replaceAllMapped(
+      RegExp(r'<(br|hr)(\s[^>]*)?(?<!/)>', caseSensitive: false),
+      (m) => '<${m[1]}${m[2] ?? ''} />',
+    );
+    return s;
   }
 
   List<DocumentElement> _parseXhtml(
@@ -283,14 +309,126 @@ class EpubLayoutParser implements LayoutParser {
     _currentY = 0.0;
 
     try {
-      final doc = XmlDocument.parse(html);
+      final doc = XmlDocument.parse(_normalizeXhtmlForXml(html));
       _parseElement(
         doc.rootElement,
         elements,
         imageFiles,
         basePath,
       );
-    } catch (_) {}
+      return elements;
+    } catch (e) {
+      debugPrint('[EpubLayoutParser] XmlDocument.parse failed on $basePath ($e); using single-pass offset extractor.');
+    }
+
+    // Single-pass DOM offset extractor so malformed XHTML never loses blocks or reorders images
+    final bodyMatch = RegExp(r'<body[^>]*>([\s\S]*?)</body>', caseSensitive: false).firstMatch(html);
+    final bodyHtml = bodyMatch?.group(1) ?? html;
+    final tokenRegex = RegExp(
+      r'<(h[1-6]|p|blockquote|li)\b[^>]*>([\s\S]*?)</\1>|<(img|image)\b([^>]*?)/?>',
+      caseSensitive: false,
+    );
+
+    for (final m in tokenRegex.allMatches(bodyHtml)) {
+      final textTag = m.group(1)?.toLowerCase();
+      final imgTag = m.group(3)?.toLowerCase();
+
+      if (imgTag != null) {
+        final attrs = m.group(4) ?? '';
+        final srcMatch = RegExp(r'''(?:src|xlink:href|href)\s*=\s*["']([^"']+)["']''', caseSensitive: false)
+            .firstMatch(attrs);
+        if (srcMatch != null) {
+          final cleanSrc = Uri.decodeComponent(srcMatch.group(1)!.split('#').first);
+          final resolvedPath = _resolvePath(basePath, cleanSrc);
+          final fname = cleanSrc.split('/').last.toLowerCase();
+          final imageBytes = imageFiles[resolvedPath] ??
+              imageFiles[resolvedPath.toLowerCase()] ??
+              imageFiles[cleanSrc] ??
+              imageFiles[cleanSrc.toLowerCase()] ??
+              imageFiles[fname];
+          if (imageBytes != null && !_isDecorativeImage(fname, imageBytes.length)) {
+            elements.add(
+              DocumentElement.imageBlock(
+                imageBytes: imageBytes,
+                x: 0,
+                y: _currentY,
+                width: 400,
+                height: 300,
+                mimeType: _getMimeType(cleanSrc.toLowerCase()),
+                altText: 'Image: ${cleanSrc.split('/').last}',
+                label: DocItemLabel.picture,
+                selfRef: '#/images/${elements.whereType<ImageBlock>().length}',
+                readingOrder: _readingOrder++,
+              ),
+            );
+            _currentY += 314.0;
+          }
+        }
+        continue;
+      }
+
+      if (textTag != null) {
+        final innerHtml = m.group(2) ?? '';
+        // Extract inline image inside leaf block in order before text
+        for (final inlineImg in RegExp(r'<(?:img|image)\b([^>]*?)/?>', caseSensitive: false).allMatches(innerHtml)) {
+          final attrs = inlineImg.group(1) ?? '';
+          final srcMatch = RegExp(r'''(?:src|xlink:href|href)\s*=\s*["']([^"']+)["']''', caseSensitive: false)
+              .firstMatch(attrs);
+          if (srcMatch != null) {
+            final cleanSrc = Uri.decodeComponent(srcMatch.group(1)!.split('#').first);
+            final resolvedPath = _resolvePath(basePath, cleanSrc);
+            final fname = cleanSrc.split('/').last.toLowerCase();
+            final imageBytes = imageFiles[resolvedPath] ??
+                imageFiles[resolvedPath.toLowerCase()] ??
+                imageFiles[cleanSrc] ??
+                imageFiles[cleanSrc.toLowerCase()] ??
+                imageFiles[fname];
+            if (imageBytes != null && !_isDecorativeImage(fname, imageBytes.length)) {
+              elements.add(
+                DocumentElement.imageBlock(
+                  imageBytes: imageBytes,
+                  x: 0,
+                  y: _currentY,
+                  width: 400,
+                  height: 300,
+                  mimeType: _getMimeType(cleanSrc.toLowerCase()),
+                  altText: 'Image: ${cleanSrc.split('/').last}',
+                  label: DocItemLabel.picture,
+                  selfRef: '#/images/${elements.whereType<ImageBlock>().length}',
+                  readingOrder: _readingOrder++,
+                ),
+              );
+              _currentY += 314.0;
+            }
+          }
+        }
+
+        final cleaned = _cleanAndDecodeText(innerHtml);
+        if (cleaned.isNotEmpty &&
+            !_punctuationOnlyRegex.hasMatch(cleaned) &&
+            !_digitalJunkRegex.hasMatch(cleaned)) {
+          final isHeading = textTag.startsWith('h');
+          final level = isHeading ? (int.tryParse(textTag.substring(1)) ?? 1) : 0;
+          elements.add(
+            DocumentElement.textBlock(
+              text: cleaned,
+              x: 0,
+              y: _currentY,
+              width: 400,
+              height: isHeading ? 30 : 20,
+              fontSize: isHeading ? (24.0 - level * 2) : 12.0,
+              fontWeight: isHeading ? 'bold' : 'normal',
+              label: isHeading
+                  ? (textTag == 'h1' ? DocItemLabel.title : DocItemLabel.sectionHeader)
+                  : DocItemLabel.text,
+              selfRef: '#/texts/${elements.length}',
+              readingOrder: _readingOrder++,
+            ),
+          );
+          _currentY += isHeading ? 36.0 : 24.0;
+        }
+      }
+    }
 
     return elements;
   }
