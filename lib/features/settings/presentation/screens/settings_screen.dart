@@ -177,7 +177,7 @@ class SettingsScreen extends ConsumerWidget {
                 Icon(Icons.auto_stories, size: 32, color: AppTheme.accent.withOpacity(0.6)),
                 const SizedBox(height: 8),
                 Text('Holkimanyus', style: AppTheme.headingStyle(size: 18, color: AppTheme.accent)),
-                Text('v1.0.27', style: AppTheme.captionStyle(size: 12, color: AppTheme.textSecondary)),
+                Text('v1.0.28', style: AppTheme.captionStyle(size: 12, color: AppTheme.textSecondary)),
                 const SizedBox(height: 4),
                 Text('Your Private Library', style: AppTheme.captionStyle(size: 11, color: AppTheme.textSecondary)),
               ],

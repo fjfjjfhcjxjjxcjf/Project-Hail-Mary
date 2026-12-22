@@ -145,9 +145,8 @@ jobs:
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
             ### Fixes & Enhancements in v${{ steps.version.outputs.version }}
-            - **Unified AI HTTP Pipeline & 0% Hang Fix:** Aligned `TranslationDataSource` HTTP client, endpoint URL normalization, headers, and connection behavior with `Test Key`; enforced strict `10s/10s/20s` + `22s` timeouts, CancelToken abort support, real-time debug log console in the progress card, and automatic OpenRouter free-model fallback (`google/gemma-3-27b-it:free` -> `meta-llama/llama-3.3-70b-instruct:free` -> `deepseek/deepseek-chat-v3-0324:free`).
-            - **Audited PDF & All-Format Pipeline:** Zero block loss or clipping in Persian RTL PDF export with live page-by-page progress & event-loop yields; audited EPUB3, DOCX, HTML, TXT/Markdown, and CBZ parsers & exporters; sliced page range before heavy pipeline processing to lower RAM usage on large books.
-            - **Android Scoped Storage & Clean Filenames:** Sanitizes exported filenames (`(z-library...)`, `1lib.sk`, illegal chars, `_fa`), saves reliably via Custom Folder -> `Download/HailMary_Translations/` -> Android SAF picker fallback, and adds FileProvider + Settings export folder picker with Open/Share post-export actions.
+            - **Standalone 5-Stage BYOK Manga & Comic AI Translation Studio:** Self-contained module under `lib/features/manga_translation/` with multi-image / CBZ / ZIP natural-order loader, Cloud Vision OCR + Persian translation + style extraction (Gemini Native Vision & OpenRouter/OpenAI multimodal), dual smart bubble cleaner + Cloud AI inpainting (Gemini Native Image Editing, ClipDrop LaMa, Stability AI, or graceful high-contrast outline fallback), full-resolution Flutter Canvas RTL Persian auto-typesetter with binary-search font fitting and rotation, and PNG / Full-Bleed Manga PDF / CBZ export.
+            - **Interactive Manga Viewer & Bubble Editor:** Swipeable gallery with pinch-to-zoom, press-and-hold original comparison, tap-any-bubble editing with instant `<100ms` re-rendering (no extra API call), live 5-stage progress tracker, CancelToken abort, and Manga Studio tab + Dashboard shortcut.
             
             ### Files
             - APK: app-release.apk (Android application package)

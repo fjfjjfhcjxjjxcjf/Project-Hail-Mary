@@ -5,7 +5,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
 import '../../features/text_translation/presentation/screens/text_translation_screen.dart';
 import '../../features/document_translation/presentation/screens/document_translation_screen.dart';
-import '../../features/manga_translation/presentation/screens/manga_translation_screen.dart';
+import '../../features/manga_translation/presentation/screens/manga_studio_screen.dart';
 import '../../features/settings/presentation/screens/settings_screen.dart';
 import '../../features/translation/presentation/screens/translation_screen.dart';
 import '../../features/translation/presentation/screens/provider_management_screen.dart';
@@ -47,7 +47,7 @@ GoRouter appRouter(AppRouterRef ref) {
               ),
               GoRoute(
                 path: '/manga',
-                builder: (_, __) => const MangaTranslationScreen(),
+                builder: (_, __) => const MangaStudioScreen(),
               ),
             ],
           ),

@@ -14,7 +14,7 @@ import 'features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'features/dashboard/presentation/screens/dashboard_screen.dart';
 import 'features/document_translation/presentation/screens/document_translation_screen.dart';
 import 'features/text_translation/presentation/screens/text_translation_screen.dart';
-import 'features/manga_translation/presentation/screens/manga_translation_screen.dart';
+import 'features/manga_translation/presentation/screens/manga_studio_screen.dart';
 import 'features/settings/presentation/providers/settings_provider.dart';
 import 'features/settings/domain/entities/app_settings.dart';
 
@@ -48,7 +48,8 @@ class DocLingoApp extends ConsumerWidget {
         '/home': (context) => const _MainNavigation(),
         '/document': (context) => const DocumentTranslationScreen(),
         '/text': (context) => const TextTranslationScreen(),
-        '/manga': (context) => const MangaTranslationScreen(),
+        '/manga': (context) => const MangaStudioScreen(),
+        '/manga-studio': (context) => const MangaStudioScreen(),
         '/providers': (context) => const ProviderManagementScreen(),
         '/settings': (context) => const SettingsScreen(),
       },
@@ -377,6 +378,11 @@ class _MainNavigation extends ConsumerWidget {
             selectedIcon: Icon(Icons.settings),
             label: 'Settings',
           ),
+          NavigationDestination(
+            icon: Icon(Icons.auto_stories_outlined),
+            selectedIcon: Icon(Icons.auto_stories),
+            label: 'Manga',
+          ),
         ],
       ),
     );
@@ -387,6 +393,7 @@ class _MainNavigation extends ConsumerWidget {
     const DocumentTranslationScreen(),
     const ProviderManagementScreen(),
     const SettingsScreen(),
+    const MangaStudioScreen(),
   ];
 }
 

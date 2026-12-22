@@ -105,9 +105,11 @@ class DashboardScreen extends ConsumerWidget {
                           Expanded(
                             child: _PrimaryWorkTile(
                               title: 'Manga & Comic',
-                              subtitle: 'OCR & Inpainting',
+                              subtitle: 'Vision, Inpaint & RTL',
                               icon: Icons.auto_fix_high_rounded,
-                              onTap: () => switchToTranslateAndNavigate('/manga'),
+                              onTap: () => ref
+                                  .read(navigationIndexProvider.notifier)
+                                  .setState(4),
                             ),
                           ),
                         ],
