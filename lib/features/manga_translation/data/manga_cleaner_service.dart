@@ -578,25 +578,18 @@ class MangaCleanerService {
       return luma < 90.0 && (bgLuma - luma) >= 65.0;
     }
 
-    // Track whether each probe ray has seen clean bubble interior near or outside
-    // the core box edge so text strokes/diacritics protruding across `d=0..2`
-    // are NOT mistaken for the outer speech-bubble ink border.
+    // Check ONLY the exact core box boundary (`d = 0`) so text strokes/diacritics
+    // straddling the edge start as `false`, whereas clean interior padding starts `true`
+    // and reliably detects the outer speech-bubble ink wall ahead.
     final raySawInterior = List<bool>.filled(probeCoords.length, false);
-    for (int dIn = -2; dIn <= 0; dIn++) {
-      final sampleFixed = isHorizontal
-          ? (dirX < 0 ? bx0 - dIn : bx1 - 1 + dIn)
-          : (dirY < 0 ? by0 - dIn : by1 - 1 + dIn);
-      if (sampleFixed < 0 ||
-          (isHorizontal ? sampleFixed >= w : sampleFixed >= h)) {
-        continue;
-      }
-      for (int k = 0; k < probeCoords.length; k++) {
-        if (raySawInterior[k]) continue;
-        final px = isHorizontal ? sampleFixed : probeCoords[k];
-        final py = isHorizontal ? probeCoords[k] : sampleFixed;
-        if (!isBarrier(_pixelLuma(image, px, py))) {
-          raySawInterior[k] = true;
-        }
+    final edgeFixed = isHorizontal
+        ? (dirX < 0 ? bx0 : bx1 - 1)
+        : (dirY < 0 ? by0 : by1 - 1);
+    for (int k = 0; k < probeCoords.length; k++) {
+      final px = isHorizontal ? edgeFixed : probeCoords[k];
+      final py = isHorizontal ? probeCoords[k] : edgeFixed;
+      if (!isBarrier(_pixelLuma(image, px, py))) {
+        raySawInterior[k] = true;
       }
     }
 
