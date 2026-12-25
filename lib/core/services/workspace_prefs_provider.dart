@@ -27,12 +27,15 @@ class WorkspacePrefsState {
   final String docsTargetLang;
   final Map<String, String> docsKeys;
 
-  // Manga tab independent Vision & Inpaint config
+  // Manga tab independent Vision, Language & Inpaint config
   final SimpleProviderType mangaProvider;
   final String mangaBaseUrl;
   final String mangaVisionApiKey;
   final String mangaVisionModelId;
   final ReadingDirection mangaReadingDirection;
+  final String mangaSourceLanguage;
+  final String mangaTargetLanguage;
+  final String mangaCustomPrompt;
   final bool mangaEnableAiInpainting;
   final InpaintEngineType mangaInpaintEngine;
   final String mangaInpaintApiKey;
@@ -56,8 +59,11 @@ class WorkspacePrefsState {
     this.mangaProvider = SimpleProviderType.openrouter,
     this.mangaBaseUrl = 'https://openrouter.ai/api/v1',
     this.mangaVisionApiKey = '',
-    this.mangaVisionModelId = '',
+    this.mangaVisionModelId = 'google/gemma-3-27b-it:free',
     this.mangaReadingDirection = ReadingDirection.mangaRtl,
+    this.mangaSourceLanguage = 'Auto Detect',
+    this.mangaTargetLanguage = 'Persian',
+    this.mangaCustomPrompt = '',
     this.mangaEnableAiInpainting = false,
     this.mangaInpaintEngine = InpaintEngineType.geminiAuto,
     this.mangaInpaintApiKey = '',
@@ -82,6 +88,9 @@ class WorkspacePrefsState {
     String? mangaVisionApiKey,
     String? mangaVisionModelId,
     ReadingDirection? mangaReadingDirection,
+    String? mangaSourceLanguage,
+    String? mangaTargetLanguage,
+    String? mangaCustomPrompt,
     bool? mangaEnableAiInpainting,
     InpaintEngineType? mangaInpaintEngine,
     String? mangaInpaintApiKey,
@@ -106,6 +115,9 @@ class WorkspacePrefsState {
       mangaVisionModelId: mangaVisionModelId ?? this.mangaVisionModelId,
       mangaReadingDirection:
           mangaReadingDirection ?? this.mangaReadingDirection,
+      mangaSourceLanguage: mangaSourceLanguage ?? this.mangaSourceLanguage,
+      mangaTargetLanguage: mangaTargetLanguage ?? this.mangaTargetLanguage,
+      mangaCustomPrompt: mangaCustomPrompt ?? this.mangaCustomPrompt,
       mangaEnableAiInpainting:
           mangaEnableAiInpainting ?? this.mangaEnableAiInpainting,
       mangaInpaintEngine: mangaInpaintEngine ?? this.mangaInpaintEngine,
@@ -141,6 +153,9 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
   static const _kMangaVisionKey = 'v2_manga_vision_api_key';
   static const _kMangaVisionModel = 'v2_manga_vision_model_id';
   static const _kMangaDirection = 'v2_manga_reading_direction';
+  static const _kMangaSourceLang = 'v2_manga_source_lang';
+  static const _kMangaTargetLang = 'v2_manga_target_lang';
+  static const _kMangaCustomPrompt = 'v2_manga_custom_prompt';
   static const _kMangaEnableInpaint = 'v2_manga_enable_ai_inpaint';
   static const _kMangaInpaintEngine = 'v2_manga_inpaint_engine';
   static const _kMangaInpaintKey = 'v2_manga_inpaint_api_key';
@@ -207,6 +222,20 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
       orElse: () => InpaintEngineType.geminiAuto,
     );
 
+    final savedMangaModel = (p.getString(_kMangaVisionModel) ?? '').trim();
+    final resolvedMangaModel = savedMangaModel.isNotEmpty
+        ? savedMangaModel
+        : mangaProv.defaultVisionModelId;
+
+    final rawMangaSrc = (p.getString(_kMangaSourceLang) ?? '').trim();
+    final resolvedMangaSrc = MangaLanguages.sourceOptions.contains(rawMangaSrc)
+        ? rawMangaSrc
+        : 'Auto Detect';
+    final rawMangaTgt = (p.getString(_kMangaTargetLang) ?? '').trim();
+    final resolvedMangaTgt = MangaLanguages.targetOptions.contains(rawMangaTgt)
+        ? rawMangaTgt
+        : 'Persian';
+
     state = WorkspacePrefsState(
       docsEngine: DocsEngineMode.fromString(p.getString(_kDocsEngine)),
       docsProvider: docsProv,
@@ -220,8 +249,11 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
       mangaProvider: mangaProv,
       mangaBaseUrl: p.getString(_kMangaBaseUrl) ?? mangaProv.defaultBaseUrl,
       mangaVisionApiKey: p.getString(_kMangaVisionKey) ?? '',
-      mangaVisionModelId: p.getString(_kMangaVisionModel) ?? '',
+      mangaVisionModelId: resolvedMangaModel,
       mangaReadingDirection: dir,
+      mangaSourceLanguage: resolvedMangaSrc,
+      mangaTargetLanguage: resolvedMangaTgt,
+      mangaCustomPrompt: p.getString(_kMangaCustomPrompt) ?? '',
       mangaEnableAiInpainting: p.getBool(_kMangaEnableInpaint) ?? false,
       mangaInpaintEngine: inpEngine,
       mangaInpaintApiKey: p.getString(_kMangaInpaintKey) ?? '',
@@ -297,6 +329,9 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
     String? visionApiKey,
     String? visionModelId,
     ReadingDirection? readingDirection,
+    String? sourceLanguage,
+    String? targetLanguage,
+    String? customPrompt,
     bool? enableAiInpainting,
     InpaintEngineType? inpaintEngine,
     String? inpaintApiKey,
@@ -308,6 +343,9 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
       mangaVisionApiKey: visionApiKey,
       mangaVisionModelId: visionModelId,
       mangaReadingDirection: readingDirection,
+      mangaSourceLanguage: sourceLanguage,
+      mangaTargetLanguage: targetLanguage,
+      mangaCustomPrompt: customPrompt,
       mangaEnableAiInpainting: enableAiInpainting,
       mangaInpaintEngine: inpaintEngine,
       mangaInpaintApiKey: inpaintApiKey,
@@ -319,6 +357,9 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
     await p.setString(_kMangaVisionKey, state.mangaVisionApiKey);
     await p.setString(_kMangaVisionModel, state.mangaVisionModelId);
     await p.setString(_kMangaDirection, state.mangaReadingDirection.name);
+    await p.setString(_kMangaSourceLang, state.mangaSourceLanguage);
+    await p.setString(_kMangaTargetLang, state.mangaTargetLanguage);
+    await p.setString(_kMangaCustomPrompt, state.mangaCustomPrompt);
     await p.setBool(_kMangaEnableInpaint, state.mangaEnableAiInpainting);
     await p.setString(_kMangaInpaintEngine, state.mangaInpaintEngine.name);
     await p.setString(_kMangaInpaintKey, state.mangaInpaintApiKey);

@@ -132,18 +132,36 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
 
   Future<void> _startPipeline() async {
     if (_pages.isEmpty || _runningPipeline) return;
-    final prefs = ref.read(workspacePrefsProvider);
-    final provider = prefs.mangaProvider;
-    final baseUrl = prefs.mangaBaseUrl.trim();
-    final apiKey = prefs.mangaVisionApiKey.trim();
-    final modelId = prefs.mangaVisionModelId.trim();
+    var prefs = ref.read(workspacePrefsProvider);
+    var provider = prefs.mangaProvider;
+    var baseUrl = prefs.mangaBaseUrl.trim();
+    var apiKey = prefs.mangaVisionApiKey.trim();
+    var modelId = prefs.mangaVisionModelId.trim().isNotEmpty
+        ? prefs.mangaVisionModelId.trim()
+        : provider.defaultVisionModelId;
 
     if (modelId.isEmpty ||
         (provider != SimpleProviderType.custom && apiKey.isEmpty) ||
         (provider == SimpleProviderType.custom && baseUrl.isEmpty)) {
-      await _showApiSettingsModal();
-      return;
+      final saved = await _showApiSettingsModal();
+      if (!saved || !mounted) return;
+      prefs = ref.read(workspacePrefsProvider);
+      provider = prefs.mangaProvider;
+      baseUrl = prefs.mangaBaseUrl.trim();
+      apiKey = prefs.mangaVisionApiKey.trim();
+      modelId = prefs.mangaVisionModelId.trim().isNotEmpty
+          ? prefs.mangaVisionModelId.trim()
+          : provider.defaultVisionModelId;
+      if (modelId.isEmpty ||
+          (provider != SimpleProviderType.custom && apiKey.isEmpty) ||
+          (provider == SimpleProviderType.custom && baseUrl.isEmpty)) {
+        return;
+      }
     }
+
+    final sourceLanguage = prefs.mangaSourceLanguage;
+    final targetLanguage = prefs.mangaTargetLanguage;
+    final customPrompt = prefs.mangaCustomPrompt;
 
     _cancelToken?.cancel('Restarted');
     final token = CancelToken();
@@ -169,7 +187,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             page.errorMessage = null;
             _activeStage = MangaPageStatus.detecting;
             _statusLine =
-                'صفحه ${i + 1}/${_pages.length}: تشخیص متن و ترجمه فارسی...';
+                'صفحه ${i + 1}/${_pages.length}: تشخیص متن و ترجمه به ${MangaLanguages.shortCode(targetLanguage)}...';
           });
           if (_pageController.hasClients && _currentPageIndex != i) {
             _pageController.animateToPage(
@@ -186,6 +204,9 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             apiKey: apiKey,
             modelId: modelId,
             readingDirection: prefs.mangaReadingDirection,
+            sourceLanguage: sourceLanguage,
+            targetLanguage: targetLanguage,
+            customPrompt: customPrompt,
             cancelToken: token,
             onStatus: (msg) {
               if (!mounted || _isCancelled) return;
@@ -228,12 +249,13 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             page.status = MangaPageStatus.typesetting;
             _activeStage = MangaPageStatus.typesetting;
             _statusLine =
-                'صفحه ${i + 1}/${_pages.length}: حروف‌چینی فارسی در رزولوشن اصلی...';
+                'صفحه ${i + 1}/${_pages.length}: حروف‌چینی در رزولوشن اصلی...';
           });
 
           final rendered = await _typesetter.renderPage(
             baseImageBytes: cleaned,
             regions: regions,
+            targetLanguage: targetLanguage,
           );
           page.renderedBytes = rendered;
           page.status = MangaPageStatus.done;
@@ -280,10 +302,12 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
   }
 
   Future<void> _rerenderPage(MangaPageItem page) async {
+    final targetLanguage = ref.read(workspacePrefsProvider).mangaTargetLanguage;
     final base = page.cleanedBytes ?? page.originalBytes;
     final rendered = await _typesetter.renderPage(
       baseImageBytes: base,
       regions: page.regions,
+      targetLanguage: targetLanguage,
     );
     if (!mounted) return;
     setState(() {
@@ -332,6 +356,8 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
     MangaPageItem page,
     MangaTextRegion region,
   ) async {
+    final targetLanguage = ref.read(workspacePrefsProvider).mangaTargetLanguage;
+    final isRtl = MangaLanguages.isRtlLanguage(targetLanguage);
     final controller = TextEditingController(text: region.translatedText);
     double tempScale = region.fontScaleOverride;
 
@@ -376,16 +402,17 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                 const SizedBox(height: 10),
               ],
               Directionality(
-                textDirection: TextDirection.rtl,
+                textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
                 child: TextField(
                   controller: controller,
                   maxLines: 3,
-                  style: const TextStyle(
-                    fontFamily: 'NotoSansArabic',
+                  style: TextStyle(
+                    fontFamily: MangaLanguages.fontFamilyForLanguage(targetLanguage),
                     fontSize: 15,
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'متن فارسی بالن',
+                  decoration: InputDecoration(
+                    labelText:
+                        'متن بالن (${MangaLanguages.shortCode(targetLanguage)})',
                   ),
                 ),
               ),
@@ -438,13 +465,24 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
     controller.dispose();
   }
 
-  Future<void> _showApiSettingsModal() async {
+  Future<bool> _showApiSettingsModal() async {
     final prefs = ref.read(workspacePrefsProvider);
     SimpleProviderType tempProvider = prefs.mangaProvider;
+    final initialModel = prefs.mangaVisionModelId.trim().isNotEmpty
+        ? prefs.mangaVisionModelId.trim()
+        : tempProvider.defaultVisionModelId;
     final baseUrlCtrl = TextEditingController(text: prefs.mangaBaseUrl);
     final visionKeyCtrl = TextEditingController(text: prefs.mangaVisionApiKey);
-    final visionModelCtrl =
-        TextEditingController(text: prefs.mangaVisionModelId);
+    final visionModelCtrl = TextEditingController(text: initialModel);
+    String tempSourceLang =
+        MangaLanguages.sourceOptions.contains(prefs.mangaSourceLanguage)
+            ? prefs.mangaSourceLanguage
+            : 'Auto Detect';
+    String tempTargetLang =
+        MangaLanguages.targetOptions.contains(prefs.mangaTargetLanguage)
+            ? prefs.mangaTargetLanguage
+            : 'Persian';
+    final customPromptCtrl = TextEditingController(text: prefs.mangaCustomPrompt);
     bool tempEnableInpaint = prefs.mangaEnableAiInpainting;
     InpaintEngineType tempInpaintEngine = prefs.mangaInpaintEngine;
     final inpaintKeyCtrl = TextEditingController(text: prefs.mangaInpaintApiKey);
@@ -452,8 +490,9 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
         TextEditingController(text: prefs.mangaInpaintEndpoint);
     bool obscureVisionKey = true;
     bool obscureInpaintKey = true;
+    String? modalError;
 
-    await showModalBottomSheet<void>(
+    final didSave = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
@@ -476,7 +515,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                   children: [
                     const Expanded(
                       child: Text(
-                        'تنظیمات API استودیو مانگا و کمیک',
+                        'تنظیمات API و زبان استودیو مانگا',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
@@ -485,7 +524,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                     ),
                     TextButton.icon(
                       onPressed: () {
-                        Navigator.pop(ctx);
+                        Navigator.pop(ctx, false);
                         ref.read(navigationIndexProvider.notifier).setState(2);
                       },
                       icon: const Icon(Icons.search, size: 16),
@@ -518,9 +557,15 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                   onChanged: (v) {
                     if (v == null) return;
                     setSheet(() {
+                      final prevDefault = tempProvider.defaultVisionModelId;
+                      final curModel = visionModelCtrl.text.trim();
                       tempProvider = v;
+                      modalError = null;
                       if (v != SimpleProviderType.custom) {
                         baseUrlCtrl.text = v.defaultBaseUrl;
+                      }
+                      if (curModel.isEmpty || curModel == prevDefault) {
+                        visionModelCtrl.text = v.defaultVisionModelId;
                       }
                     });
                   },
@@ -533,6 +578,9 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                     hintText: tempProvider.defaultBaseUrl,
                     isDense: true,
                   ),
+                  onChanged: (_) {
+                    if (modalError != null) setSheet(() => modalError = null);
+                  },
                 ),
                 const SizedBox(height: 10),
                 TextField(
@@ -555,14 +603,87 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                       ),
                     ),
                   ),
+                  onChanged: (_) {
+                    if (modalError != null) setSheet(() => modalError = null);
+                  },
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: visionModelCtrl,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Vision Model ID (هر مدل دلخواه)',
-                    hintText:
-                        'مثال: google/gemma-3-27b-it:free یا gemini-2.5-flash',
+                    hintText: tempProvider.defaultVisionModelId.isNotEmpty
+                        ? tempProvider.defaultVisionModelId
+                        : 'مثال: google/gemma-3-27b-it:free یا gemini-2.5-flash',
+                    isDense: true,
+                  ),
+                  onChanged: (_) {
+                    if (modalError != null) setSheet(() => modalError = null);
+                  },
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        value: tempSourceLang,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'زبان مبدا (Source)',
+                          isDense: true,
+                        ),
+                        items: MangaLanguages.sourceOptions
+                            .map(
+                              (lang) => DropdownMenuItem(
+                                value: lang,
+                                child: Text(
+                                  MangaLanguages.displayLabel(lang),
+                                  style: const TextStyle(fontSize: 12),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (v) {
+                          if (v != null) setSheet(() => tempSourceLang = v);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        value: tempTargetLang,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'زبان مقصد (Target)',
+                          isDense: true,
+                        ),
+                        items: MangaLanguages.targetOptions
+                            .map(
+                              (lang) => DropdownMenuItem(
+                                value: lang,
+                                child: Text(
+                                  MangaLanguages.displayLabel(lang),
+                                  style: const TextStyle(fontSize: 12),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (v) {
+                          if (v != null) setSheet(() => tempTargetLang = v);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: customPromptCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'پرامپت دلخواه مانگا (Custom Prompt — اختیاری)',
+                    hintText: 'مثال: لحن محاوره‌ای، بدون سانسور، نام شخصیت‌ها انگلیسی بماند...',
                     isDense: true,
                   ),
                 ),
@@ -637,25 +758,86 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                     ),
                   ],
                 ],
-                const SizedBox(height: 16),
+                if (modalError != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.red.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.red.withOpacity(0.5)),
+                    ),
+                    child: Text(
+                      modalError!,
+                      style: const TextStyle(
+                        color: Colors.redAccent,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
                 FilledButton.icon(
                   onPressed: () async {
+                    final cleanUrl = baseUrlCtrl.text.trim();
+                    final cleanKey = visionKeyCtrl.text.trim();
+                    var cleanModel = visionModelCtrl.text.trim();
+                    if (cleanModel.isEmpty &&
+                        tempProvider.defaultVisionModelId.isNotEmpty) {
+                      cleanModel = tempProvider.defaultVisionModelId;
+                      visionModelCtrl.text = cleanModel;
+                    }
+
+                    if (tempProvider == SimpleProviderType.custom &&
+                        cleanUrl.isEmpty) {
+                      setSheet(() {
+                        modalError =
+                            'آدرس Base URL برای ارائه‌دهنده Custom الزامی است.';
+                      });
+                      return;
+                    }
+                    if (tempProvider != SimpleProviderType.custom &&
+                        cleanKey.isEmpty) {
+                      setSheet(() {
+                        modalError =
+                            'لطفاً کلید Vision API برای ${tempProvider.displayName} را وارد کنید.';
+                      });
+                      return;
+                    }
+                    if (cleanModel.isEmpty) {
+                      setSheet(() {
+                        modalError =
+                            'لطفاً شناسه مدل بینایی (Vision Model ID) را وارد کنید.';
+                      });
+                      return;
+                    }
+
                     await ref
                         .read(workspacePrefsProvider.notifier)
                         .saveMangaSettings(
                           provider: tempProvider,
-                          baseUrl: baseUrlCtrl.text.trim(),
-                          visionApiKey: visionKeyCtrl.text.trim(),
-                          visionModelId: visionModelCtrl.text.trim(),
+                          baseUrl: cleanUrl.isEmpty &&
+                                  tempProvider != SimpleProviderType.custom
+                              ? tempProvider.defaultBaseUrl
+                              : cleanUrl,
+                          visionApiKey: cleanKey,
+                          visionModelId: cleanModel,
+                          sourceLanguage: tempSourceLang,
+                          targetLanguage: tempTargetLang,
+                          customPrompt: customPromptCtrl.text.trim(),
                           enableAiInpainting: tempEnableInpaint,
                           inpaintEngine: tempInpaintEngine,
                           inpaintApiKey: inpaintKeyCtrl.text.trim(),
                           inpaintEndpoint: inpaintEndpointCtrl.text.trim(),
                         );
-                    if (ctx.mounted) Navigator.pop(ctx);
+                    if (ctx.mounted) Navigator.pop(ctx, true);
                   },
                   icon: const Icon(Icons.save),
-                  label: const Text('ذخیره مستقل در SharedPreferences'),
+                  label: const Text('ذخیره تنظیمات'),
                 ),
               ],
             ),
@@ -667,8 +849,10 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
     baseUrlCtrl.dispose();
     visionKeyCtrl.dispose();
     visionModelCtrl.dispose();
+    customPromptCtrl.dispose();
     inpaintKeyCtrl.dispose();
     inpaintEndpointCtrl.dispose();
+    return didSave == true;
   }
 
   Future<void> _exportAction(String mode) async {
@@ -884,7 +1068,10 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
 
   Widget _buildTopControlsBar(WorkspacePrefsState prefs) {
     final colors = Theme.of(context).colorScheme;
-    final hasVisionReady = prefs.mangaVisionModelId.trim().isNotEmpty &&
+    final effectiveModel = prefs.mangaVisionModelId.trim().isNotEmpty
+        ? prefs.mangaVisionModelId.trim()
+        : prefs.mangaProvider.defaultVisionModelId;
+    final hasVisionReady = effectiveModel.isNotEmpty &&
         (prefs.mangaProvider == SimpleProviderType.custom ||
             prefs.mangaVisionApiKey.trim().isNotEmpty);
 
@@ -921,7 +1108,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                   Expanded(
                     child: Text(
                       hasVisionReady
-                          ? '${prefs.mangaProvider.displayName} • ${prefs.mangaVisionModelId}'
+                          ? '${prefs.mangaProvider.displayName} • $effectiveModel'
                           : 'کلید و مدل Vision مانگا را اینجا تنظیم کنید',
                       style: const TextStyle(
                         fontSize: 11.5,
@@ -941,6 +1128,20 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
+                ActionChip(
+                  avatar: const Icon(Icons.translate_rounded, size: 14),
+                  label: Text(
+                    '${MangaLanguages.shortCode(prefs.mangaSourceLanguage)} ← ${MangaLanguages.shortCode(prefs.mangaTargetLanguage)}'
+                    '${prefs.mangaCustomPrompt.trim().isNotEmpty ? ' • پرامپت' : ''}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  onPressed: _runningPipeline ? null : _showApiSettingsModal,
+                  visualDensity: VisualDensity.compact,
+                ),
+                const SizedBox(width: 6),
                 ChoiceChip(
                   label: const Text('🇯🇵 مانگا (راست به چپ)',
                       style: TextStyle(fontSize: 11)),

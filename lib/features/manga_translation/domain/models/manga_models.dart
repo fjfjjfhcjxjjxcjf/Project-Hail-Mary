@@ -1,6 +1,144 @@
 import 'dart:typed_data';
 import 'dart:ui';
 
+/// Supported source & target languages for Manga & Comic Studio.
+class MangaLanguages {
+  MangaLanguages._();
+
+  static const List<String> sourceOptions = [
+    'Auto Detect',
+    'English',
+    'Persian',
+    'Arabic',
+    'Japanese',
+    'Chinese',
+    'Korean',
+    'French',
+    'German',
+    'Spanish',
+    'Russian',
+    'Turkish',
+  ];
+
+  static const List<String> targetOptions = [
+    'Persian',
+    'English',
+    'Arabic',
+    'Japanese',
+    'Chinese',
+    'Korean',
+    'French',
+    'German',
+    'Spanish',
+    'Russian',
+    'Turkish',
+  ];
+
+  static bool isRtlLanguage(String lang) {
+    final lower = lang.trim().toLowerCase();
+    return lower == 'persian' ||
+        lower == 'fa' ||
+        lower == 'farsi' ||
+        lower == 'arabic' ||
+        lower == 'ar' ||
+        lower == 'hebrew' ||
+        lower == 'he' ||
+        lower == 'urdu' ||
+        lower == 'ur';
+  }
+
+  static String fontFamilyForLanguage(String lang) {
+    switch (lang.trim().toLowerCase()) {
+      case 'persian':
+      case 'fa':
+      case 'farsi':
+      case 'arabic':
+      case 'ar':
+      case 'urdu':
+      case 'ur':
+        return 'NotoSansArabic';
+      case 'japanese':
+      case 'ja':
+        return 'NotoSansJP';
+      case 'korean':
+      case 'ko':
+        return 'NotoSansKR';
+      case 'chinese':
+      case 'zh':
+        return 'NotoSansSC';
+      default:
+        return 'NotoSans';
+    }
+  }
+
+  static List<String> fallbackFontFamiliesForLanguage(String lang) {
+    if (isRtlLanguage(lang)) return const ['NotoSans', 'Lora'];
+    return const ['Lora', 'NotoSansArabic'];
+  }
+
+  static String displayLabel(String lang) {
+    switch (lang) {
+      case 'Auto Detect':
+        return 'Auto Detect (تشخیص خودکار)';
+      case 'Persian':
+        return 'Persian (فارسی)';
+      case 'English':
+        return 'English (انگلیسی)';
+      case 'Arabic':
+        return 'Arabic (عربی)';
+      case 'Japanese':
+        return 'Japanese (ژاپنی)';
+      case 'Chinese':
+        return 'Chinese (چینی)';
+      case 'Korean':
+        return 'Korean (کره‌ای)';
+      case 'French':
+        return 'French (فرانسوی)';
+      case 'German':
+        return 'German (آلمانی)';
+      case 'Spanish':
+        return 'Spanish (اسپانیایی)';
+      case 'Russian':
+        return 'Russian (روسی)';
+      case 'Turkish':
+        return 'Turkish (ترکی)';
+      default:
+        return lang;
+    }
+  }
+
+  static String shortCode(String lang) {
+    switch (lang) {
+      case 'Auto Detect':
+        return 'خودکار';
+      case 'Persian':
+        return 'فارسی';
+      case 'English':
+        return 'انگلیسی';
+      case 'Arabic':
+        return 'عربی';
+      case 'Japanese':
+        return 'ژاپنی';
+      case 'Chinese':
+        return 'چینی';
+      case 'Korean':
+        return 'کره‌ای';
+      case 'French':
+        return 'فرانسوی';
+      case 'German':
+        return 'آلمانی';
+      case 'Spanish':
+        return 'اسپانیایی';
+      case 'Russian':
+        return 'روسی';
+      case 'Turkish':
+        return 'ترکی';
+      default:
+        return lang;
+    }
+  }
+}
+
 /// Reading order for comic/manga page analysis.
 enum ReadingDirection {
   mangaRtl,
@@ -360,6 +498,9 @@ class MangaPageItem {
 /// Configuration for the BYOK Manga & Comic AI Studio pipeline.
 class MangaStudioConfig {
   final ReadingDirection readingDirection;
+  final String sourceLanguage;
+  final String targetLanguage;
+  final String customPrompt;
   final bool enableAiInpainting;
   final InpaintEngineType inpaintEngine;
   final String inpaintApiKey;
@@ -369,6 +510,9 @@ class MangaStudioConfig {
 
   const MangaStudioConfig({
     this.readingDirection = ReadingDirection.mangaRtl,
+    this.sourceLanguage = 'Auto Detect',
+    this.targetLanguage = 'Persian',
+    this.customPrompt = '',
     this.enableAiInpainting = true,
     this.inpaintEngine = InpaintEngineType.geminiAuto,
     this.inpaintApiKey = '',
@@ -379,6 +523,9 @@ class MangaStudioConfig {
 
   MangaStudioConfig copyWith({
     ReadingDirection? readingDirection,
+    String? sourceLanguage,
+    String? targetLanguage,
+    String? customPrompt,
     bool? enableAiInpainting,
     InpaintEngineType? inpaintEngine,
     String? inpaintApiKey,
@@ -388,6 +535,9 @@ class MangaStudioConfig {
   }) {
     return MangaStudioConfig(
       readingDirection: readingDirection ?? this.readingDirection,
+      sourceLanguage: sourceLanguage ?? this.sourceLanguage,
+      targetLanguage: targetLanguage ?? this.targetLanguage,
+      customPrompt: customPrompt ?? this.customPrompt,
       enableAiInpainting: enableAiInpainting ?? this.enableAiInpainting,
       inpaintEngine: inpaintEngine ?? this.inpaintEngine,
       inpaintApiKey: inpaintApiKey ?? this.inpaintApiKey,

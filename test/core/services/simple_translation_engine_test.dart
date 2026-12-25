@@ -2,8 +2,10 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holkimanyus/core/network/response_parser.dart';
 import 'package:holkimanyus/core/services/export_storage_helper.dart';
+import 'package:holkimanyus/core/services/persian_typography_engine.dart';
 import 'package:holkimanyus/core/services/simple_translation_engine.dart';
 import 'package:holkimanyus/features/manga_translation/data/manga_vision_service.dart';
+import 'package:holkimanyus/features/manga_translation/domain/models/manga_models.dart';
 
 void main() {
   group('GoogleTranslateDirectClient', () {
@@ -213,6 +215,40 @@ void main() {
         ),
         throwsException,
       );
+    });
+
+    test('provides sensible default Vision models, dynamic language prompt, and RTL/LTR detection', () {
+      expect(
+        SimpleProviderType.gemini.defaultVisionModelId,
+        'gemini-2.5-flash',
+      );
+      expect(
+        SimpleProviderType.openrouter.defaultVisionModelId,
+        'google/gemma-3-27b-it:free',
+      );
+
+      expect(MangaLanguages.isRtlLanguage('Persian'), isTrue);
+      expect(MangaLanguages.isRtlLanguage('Arabic'), isTrue);
+      expect(MangaLanguages.isRtlLanguage('English'), isFalse);
+      expect(MangaLanguages.isRtlLanguage('Japanese'), isFalse);
+      expect(MangaLanguages.fontFamilyForLanguage('English'), 'NotoSans');
+      expect(MangaLanguages.fontFamilyForLanguage('Persian'), 'NotoSansArabic');
+
+      final enPrompt = MangaVisionService.buildVisionPrompt(
+        ReadingDirection.mangaRtl,
+        sourceLanguage: 'Japanese',
+        targetLanguage: 'English',
+        customPrompt: 'Keep honorifics like -san.',
+      );
+      expect(enPrompt, contains('Source text language: Japanese.'));
+      expect(enPrompt, contains('Target translation language: English'));
+      expect(enPrompt, contains('Keep honorifics like -san.'));
+      expect(enPrompt, isNot(contains('literary Persian')));
+    });
+
+    test('polishPersianTypography fixes reversed dialogue colons cleanly', () {
+      expect(polishPersianTypography(':گفتم:'), 'گفتم:');
+      expect(polishPersianTypography('گفتم :«سلام»'), 'گفتم: «سلام»');
     });
   });
 

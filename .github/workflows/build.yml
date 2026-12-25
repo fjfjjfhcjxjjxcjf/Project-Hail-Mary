@@ -144,10 +144,12 @@ jobs:
           body: |
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
-            ### Performance, Rate-Limit & Stability in v${{ steps.version.outputs.version }}
-            - **AI Token & Speed Optimization:** Increased Engine B AI batch size to **3,000 characters** (up to 25 paragraphs joined cleanly with `\n\n`), switched the default Persian system instruction to the ultra-minimal 12-token prompt, set `"temperature": 0.2` & `"stream": false`, kept Engine A (Google Translate) at safe `<= 450`-char chunks, and simplified progress status to request counts (`درخواست X از Y تکمیل شد`).
-            - **Smart HTTP 429 Pacing & Auto-Backoff:** Added gentle `1500ms` inter-batch pacing and cancellable automatic `8s -> 15s -> 25s` backoff retries on transient HTTP 429 rate limits instead of aborting mid-book.
-            - **Fixed `Cannot modify an unmodifiable list` Crash in Document & Subtitle Translation:** Growable working element buffers + `@Freezed(makeCollectionsUnmodifiable: false)` + stack frame reporting.
+            ### Fixes & Improvements in v${{ steps.version.outputs.version }}
+            - **Manga Settings UX & Persistence:** Pre-fills sensible default Vision Model IDs per provider (`gemini-2.5-flash` for Gemini, `google/gemma-3-27b-it:free` for OpenRouter), adds inline validation inside the modal, and persists settings reliably in `SharedPreferences` so translation starts immediately without repeat popups.
+            - **Manga Multi-Language & Custom Prompt Support:** Added Source Language (`Auto Detect` + 11 languages), Target Language (`Persian`, `English`, `Arabic`, Japanese, Chinese, Korean, French, German, Spanish, Russian, Turkish), and Custom Prompt inside Manga API Settings + top language badge, with automatic RTL/LTR direction & font selection in `MangaTypesetterService`.
+            - **Upgraded Manga PDF Import:** Hardened Android `PdfRenderer` scaling/OOM protection (`content://` URIs, corrupted page isolation, stripped leading BOM/headers) plus full Pure-Dart PDF XObject extractor (`/DCTDecode` + `/FlateDecode` RGB/Gray/CMYK/PNG-predictor streams & marker-aware JPEG scanner).
+            - **Direct Save Button in Docs Result View:** Added prominent **ذخیره در گوشی** alongside **اشتراک‌گذاری** with instant `Download/HailMary_Translations` write, Android SAF fallback, and a confirmation SnackBar/banner with **باز کردن (Open)**.
+            - **Docs PDF Formatting, Duplicates & Page Numbers:** Fixed `\n\n` paragraph preservation with `9pt` spacing, dialogue colon normalization (`:گفتم:` -> `گفتم:`), rolling-window tail deduplication, and clean ASCII page numbers (`1, 2, 3, ..., 7, 8`) rendered via `Lora-Regular.ttf`.
             
             ### Files
             - APK: app-release.apk (Android application package)

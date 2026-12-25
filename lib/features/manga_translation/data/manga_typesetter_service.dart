@@ -6,19 +6,25 @@ import 'package:flutter/painting.dart';
 
 import '../domain/models/manga_models.dart';
 
-/// Stage 4: Full-resolution Flutter Canvas RTL Persian auto-typesetter.
-/// Renders Persian typography directly onto the cleaned base image using
+/// Stage 4: Full-resolution Flutter Canvas RTL/LTR comic auto-typesetter.
+/// Renders typography directly onto the cleaned base image using
 /// `ui.PictureRecorder`, binary-search font fitting, rotation, and two-layer stroke/fill.
 class MangaTypesetterService {
-  static const String _persianFontFamily = 'NotoSansArabic';
-  static const List<String> _fallbackFamilies = ['NotoSans', 'Lora'];
-
-  /// Renders all translated regions onto [baseImageBytes] at exact native resolution.
+  /// Renders all translated regions onto [baseImageBytes] at exact native resolution,
+  /// adapting text direction (`rtl` vs `ltr`) and font families to [targetLanguage].
   /// Completes in <100ms for instant live bubble edits without re-calling any API.
   Future<Uint8List> renderPage({
     required Uint8List baseImageBytes,
     required List<MangaTextRegion> regions,
+    String targetLanguage = 'Persian',
   }) async {
+    final bool isRtl = MangaLanguages.isRtlLanguage(targetLanguage);
+    final TextDirection textDirection =
+        isRtl ? TextDirection.rtl : TextDirection.ltr;
+    final String primaryFontFamily =
+        MangaLanguages.fontFamilyForLanguage(targetLanguage);
+    final List<String> fallbackFamilies =
+        MangaLanguages.fallbackFontFamiliesForLanguage(targetLanguage);
     final codec = await ui.instantiateImageCodec(baseImageBytes);
     final frame = await codec.getNextFrame();
     final ui.Image baseImage = frame.image;
@@ -79,6 +85,9 @@ class MangaTypesetterService {
         fontWeight: fontWeight,
         fontStyle: fontStyle,
         lineHeight: lineHeight,
+        fontFamily: primaryFontFamily,
+        fallbackFamilies: fallbackFamilies,
+        textDirection: textDirection,
       );
       final double finalFontSize = (fittedSize * region.fontScaleOverride)
           .clamp(8.0, baseMax * 1.8);
@@ -110,8 +119,8 @@ class MangaTypesetterService {
           text: TextSpan(
             text: text,
             style: TextStyle(
-              fontFamily: _persianFontFamily,
-              fontFamilyFallback: _fallbackFamilies,
+              fontFamily: primaryFontFamily,
+              fontFamilyFallback: fallbackFamilies,
               fontSize: finalFontSize,
               fontWeight: fontWeight,
               fontStyle: fontStyle,
@@ -119,7 +128,7 @@ class MangaTypesetterService {
               foreground: strokePaint,
             ),
           ),
-          textDirection: TextDirection.rtl,
+          textDirection: textDirection,
           textAlign: TextAlign.center,
         )..layout(maxWidth: maxWidth);
 
@@ -132,8 +141,8 @@ class MangaTypesetterService {
         text: TextSpan(
           text: text,
           style: TextStyle(
-            fontFamily: _persianFontFamily,
-            fontFamilyFallback: _fallbackFamilies,
+            fontFamily: primaryFontFamily,
+            fontFamilyFallback: fallbackFamilies,
             fontSize: finalFontSize,
             fontWeight: fontWeight,
             fontStyle: fontStyle,
@@ -141,7 +150,7 @@ class MangaTypesetterService {
             color: textColor,
           ),
         ),
-        textDirection: TextDirection.rtl,
+        textDirection: textDirection,
         textAlign: TextAlign.center,
       )..layout(maxWidth: maxWidth);
 
@@ -184,7 +193,7 @@ class MangaTypesetterService {
     return luminance > 0.55 ? const Color(0xFF000000) : const Color(0xFFFFFFFF);
   }
 
-  /// Binary search for the largest Persian font size fitting within [maxWidth] x [maxHeight].
+  /// Binary search for the largest font size fitting within [maxWidth] x [maxHeight].
   double _binarySearchFontSize({
     required String text,
     required double maxWidth,
@@ -194,6 +203,9 @@ class MangaTypesetterService {
     required FontWeight fontWeight,
     required FontStyle fontStyle,
     required double lineHeight,
+    required String fontFamily,
+    required List<String> fallbackFamilies,
+    required TextDirection textDirection,
   }) {
     double lo = minSize;
     double hi = maxSize;
@@ -205,15 +217,15 @@ class MangaTypesetterService {
         text: TextSpan(
           text: text,
           style: TextStyle(
-            fontFamily: _persianFontFamily,
-            fontFamilyFallback: _fallbackFamilies,
+            fontFamily: fontFamily,
+            fontFamilyFallback: fallbackFamilies,
             fontSize: mid,
             fontWeight: fontWeight,
             fontStyle: fontStyle,
             height: lineHeight,
           ),
         ),
-        textDirection: TextDirection.rtl,
+        textDirection: textDirection,
         textAlign: TextAlign.center,
       )..layout(maxWidth: maxWidth);
 

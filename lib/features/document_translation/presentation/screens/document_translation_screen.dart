@@ -93,8 +93,10 @@ class _DocumentTranslationScreenState
   List<List<DocumentElement>> _workingPageElements = <List<DocumentElement>>[];
   List<SubtitleCue> _workingSubtitleCues = <SubtitleCue>[];
   DocumentLayout? _translatedLayout;
-  final List<String> _livePreviewChunks = <String>[];
+  List<String> _livePreviewChunks = <String>[];
   final Map<int, String> _previewByChunkIndex = <int, String>{};
+  ExportSaveResult? _lastSavedResult;
+  String? _lastSavedExt;
 
   @override
   void dispose() {
@@ -285,8 +287,10 @@ class _DocumentTranslationScreenState
       _workingPageElements = <List<DocumentElement>>[];
       _workingSubtitleCues = <SubtitleCue>[];
       _chunks = <_TranslationChunk>[];
-      _livePreviewChunks.clear();
+      _livePreviewChunks = <String>[];
       _previewByChunkIndex.clear();
+      _lastSavedResult = null;
+      _lastSavedExt = null;
       _completedChunks = 0;
       _totalChunks = 0;
       _resumeChunkIndex = 0;
@@ -316,8 +320,10 @@ class _DocumentTranslationScreenState
       _workingPageElements = <List<DocumentElement>>[];
       _workingSubtitleCues = <SubtitleCue>[];
       _chunks = <_TranslationChunk>[];
-      _livePreviewChunks.clear();
+      _livePreviewChunks = <String>[];
       _previewByChunkIndex.clear();
+      _lastSavedResult = null;
+      _lastSavedExt = null;
       _translating = false;
       _progress = 0.0;
       _completedChunks = 0;
@@ -374,9 +380,11 @@ class _DocumentTranslationScreenState
       _completedChunkIndices.clear();
       _totalChunks = prepared.length;
       _progress = 0.0;
-      _livePreviewChunks.clear();
+      _livePreviewChunks = <String>[];
       _previewByChunkIndex.clear();
       _translatedLayout = null;
+      _lastSavedResult = null;
+      _lastSavedExt = null;
       _elapsedSeconds = 0;
     }
 
@@ -711,6 +719,7 @@ class _DocumentTranslationScreenState
 
     for (int idx = _resumeChunkIndex; idx < _chunks.length; idx++) {
       if (token.isCancelled || !mounted) return;
+      if (_completedChunkIndices.contains(idx)) continue;
       final chunk = _chunks[idx];
       final inputs = chunk.refs.map((r) => r.text).toList();
 
@@ -1021,9 +1030,24 @@ class _DocumentTranslationScreenState
     if (previewParts.isNotEmpty) {
       _previewByChunkIndex[chunkIndex] = previewParts.join('\n\n');
       final sortedKeys = _previewByChunkIndex.keys.toList()..sort();
-      _livePreviewChunks
-        ..clear()
-        ..addAll(sortedKeys.map((k) => _previewByChunkIndex[k]!));
+      _livePreviewChunks = <String>[
+        for (final k in sortedKeys) _previewByChunkIndex[k]!,
+      ];
+    }
+  }
+
+  Future<void> _openSavedFile(ExportSaveResult saveRes, String fmt) async {
+    try {
+      await ExportStorageHelper.openFileWithSystem(saveRes.savedPath, fmt);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('خطا در باز کردن فایل: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 
@@ -1114,9 +1138,26 @@ class _DocumentTranslationScreenState
 
       if (!mounted) return;
       setState(() {
+        _lastSavedResult = saveRes;
+        _lastSavedExt = fmt;
         _statusText = 'ذخیره شد: ${saveRes.displayPath}';
       });
-      await _showSavedDialog(saveRes, fmt, bytes);
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 7),
+          content: Text(
+            '✅ فایل ذخیره شد:\n${saveRes.displayPath}',
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+          action: SnackBarAction(
+            label: 'باز کردن (Open)',
+            onPressed: () => _openSavedFile(saveRes, fmt),
+          ),
+        ),
+      );
     } on ExportCancelledException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1135,74 +1176,6 @@ class _DocumentTranslationScreenState
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
-  }
-
-  Future<void> _showSavedDialog(
-    ExportSaveResult saveRes,
-    String fmt,
-    Uint8List bytes,
-  ) async {
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('فایل با موفقیت ذخیره شد ✅'),
-        content: Text(
-          'نام فایل: ${saveRes.fileName}\n'
-          'مسیر: ${saveRes.displayPath}\n'
-          'حجم: ${ExportStorageHelper.formatFileSize(saveRes.sizeBytes)}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('بستن'),
-          ),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.share),
-            label: const Text('اشتراک‌گذاری'),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              if (!saveRes.savedPath.startsWith('content://') &&
-                  await File(saveRes.savedPath).exists()) {
-                await Share.shareXFiles(
-                  [XFile(saveRes.savedPath)],
-                  subject: saveRes.fileName,
-                );
-              } else {
-                await Share.shareXFiles(
-                  [
-                    XFile.fromData(
-                      bytes,
-                      name: saveRes.fileName,
-                      mimeType: ExportStorageHelper.mimeTypeForExtension(fmt),
-                    ),
-                  ],
-                  subject: saveRes.fileName,
-                );
-              }
-            },
-          ),
-          FilledButton.icon(
-            icon: const Icon(Icons.folder_open),
-            label: const Text('باز کردن'),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              try {
-                await ExportStorageHelper.openFileWithSystem(
-                  saveRes.savedPath,
-                  fmt,
-                );
-              } catch (e) {
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('خطا در باز کردن فایل: $e')),
-                  );
-                }
-              }
-            },
-          ),
-        ],
-      ),
-    );
   }
 
   @override
@@ -1796,7 +1769,7 @@ class _DocumentTranslationScreenState
   }
 
   Widget _buildExportCard(ThemeData theme, ColorScheme colors) {
-    final shareExt = (_fileExt == 'srt' || _fileExt == 'vtt')
+    final defaultExt = (_fileExt == 'srt' || _fileExt == 'vtt')
         ? _fileExt
         : 'pdf';
     return Card(
@@ -1810,11 +1783,78 @@ class _DocumentTranslationScreenState
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
             ),
             const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _exporting ? null : () => _exportFile(defaultExt),
+                    icon: const Icon(Icons.save_alt_rounded, size: 18),
+                    label: Text(
+                      'ذخیره در گوشی (${defaultExt.toUpperCase()})',
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _exporting
+                        ? null
+                        : () => _exportFile(defaultExt, shareOnly: true),
+                    icon: const Icon(Icons.share_outlined, size: 18),
+                    label: const Text(
+                      'اشتراک‌گذاری (Share)',
+                      style: TextStyle(fontSize: 12.5),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (_lastSavedResult != null && _lastSavedExt != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.green.withOpacity(0.10),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.green.withOpacity(0.35)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.check_circle_outline,
+                        color: Colors.green, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _lastSavedResult!.displayPath,
+                        style: const TextStyle(fontSize: 11.5),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () =>
+                          _openSavedFile(_lastSavedResult!, _lastSavedExt!),
+                      icon: const Icon(Icons.folder_open, size: 16),
+                      label: const Text('باز کردن', style: TextStyle(fontSize: 11.5)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Text(
+              'ذخیره با فرمت‌های دیگر:',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                FilledButton.icon(
+                FilledButton.tonalIcon(
                   onPressed: _exporting ? null : () => _exportFile('pdf'),
                   icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
                   label: const Text('PDF (RTL)'),
@@ -1853,13 +1893,6 @@ class _DocumentTranslationScreenState
                   onPressed: _exporting ? null : () => _exportFile('vtt'),
                   icon: const Icon(Icons.closed_caption_outlined, size: 17),
                   label: const Text('VTT'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _exporting
-                      ? null
-                      : () => _exportFile(shareExt, shareOnly: true),
-                  icon: const Icon(Icons.share_outlined, size: 17),
-                  label: const Text('اشتراک‌گذاری'),
                 ),
               ],
             ),

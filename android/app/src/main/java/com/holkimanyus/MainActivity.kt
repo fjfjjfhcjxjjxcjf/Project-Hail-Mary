@@ -128,7 +128,7 @@ class MainActivity : FlutterActivity() {
 
             val path = call.argument<String>("path")?.trim()
             val maxPages = call.argument<Int>("maxPages") ?: 250
-            val maxEdgePx = call.argument<Int>("maxEdgePx") ?: 1800
+            val maxEdgePx = call.argument<Int>("maxEdgePx") ?: 1650
 
             if (path.isNullOrEmpty()) {
                 result.error("INVALID_ARGS", "Missing PDF path", null)
@@ -139,15 +139,25 @@ class MainActivity : FlutterActivity() {
                 var pfd: ParcelFileDescriptor? = null
                 var renderer: PdfRenderer? = null
                 try {
-                    val pdfFile = File(path)
-                    if (!pdfFile.exists()) {
-                        runOnUiThread {
-                            result.error("FILE_NOT_FOUND", "PDF file does not exist: $path", null)
+                    if (path.startsWith("content://")) {
+                        pfd = contentResolver.openFileDescriptor(Uri.parse(path), "r")
+                        if (pfd == null) {
+                            runOnUiThread {
+                                result.error("FILE_NOT_FOUND", "Cannot open PDF URI: $path", null)
+                            }
+                            return@execute
                         }
-                        return@execute
+                    } else {
+                        val pdfFile = File(path)
+                        if (!pdfFile.exists()) {
+                            runOnUiThread {
+                                result.error("FILE_NOT_FOUND", "PDF file does not exist: $path", null)
+                            }
+                            return@execute
+                        }
+                        pfd = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
                     }
 
-                    pfd = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
                     renderer = PdfRenderer(pfd)
                     val total = min(renderer.pageCount, max(1, maxPages))
                     val outDir = File(cacheDir, "manga_pdf_${System.currentTimeMillis()}").apply {
@@ -156,14 +166,28 @@ class MainActivity : FlutterActivity() {
                     val outPaths = ArrayList<String>(total)
 
                     for (i in 0 until total) {
-                        val page = renderer.openPage(i)
+                        var page: PdfRenderer.Page? = null
                         try {
+                            page = renderer.openPage(i)
                             val pageLong = max(1, max(page.width, page.height))
-                            val scale = (maxEdgePx.toFloat() / pageLong.toFloat()).coerceIn(1.0f, 3.0f)
-                            val targetW = max(1, (page.width * scale).toInt())
-                            val targetH = max(1, (page.height * scale).toInt())
+                            var scale = (maxEdgePx.toFloat() / pageLong.toFloat()).coerceIn(0.2f, 2.5f)
+                            val estPixels = (page.width * scale) * (page.height * scale)
+                            if (estPixels > 3800000f) {
+                                val factor = kotlin.math.sqrt(3800000f / estPixels)
+                                scale *= factor
+                            }
+                            var targetW = max(1, (page.width * scale).toInt())
+                            var targetH = max(1, (page.height * scale).toInt())
 
-                            val bitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                            val bitmap = try {
+                                Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                            } catch (_: OutOfMemoryError) {
+                                System.gc()
+                                targetW = max(1, targetW / 2)
+                                targetH = max(1, targetH / 2)
+                                Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                            }
+
                             try {
                                 val canvas = Canvas(bitmap)
                                 canvas.drawColor(Color.WHITE)
@@ -177,23 +201,33 @@ class MainActivity : FlutterActivity() {
                             } finally {
                                 bitmap.recycle()
                             }
+                        } catch (_: Throwable) {
+                            // Continue remaining pages if an individual PDF page is malformed
                         } finally {
-                            page.close()
+                            try {
+                                page?.close()
+                            } catch (_: Throwable) {}
                         }
                     }
 
-                    runOnUiThread { result.success(outPaths) }
-                } catch (e: Exception) {
+                    if (outPaths.isEmpty()) {
+                        runOnUiThread {
+                            result.error("PDF_EMPTY", "PdfRenderer produced 0 pages", null)
+                        }
+                    } else {
+                        runOnUiThread { result.success(outPaths) }
+                    }
+                } catch (t: Throwable) {
                     runOnUiThread {
-                        result.error("PDF_RENDER_ERROR", e.localizedMessage ?: e.toString(), null)
+                        result.error("PDF_RENDER_ERROR", t.localizedMessage ?: t.toString(), null)
                     }
                 } finally {
                     try {
                         renderer?.close()
-                    } catch (_: Exception) {}
+                    } catch (_: Throwable) {}
                     try {
                         pfd?.close()
-                    } catch (_: Exception) {}
+                    } catch (_: Throwable) {}
                 }
             }
         }

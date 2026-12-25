@@ -132,6 +132,31 @@ enum SimpleProviderType {
     }
   }
 
+  String get defaultVisionModelId {
+    switch (this) {
+      case SimpleProviderType.gemini:
+        return 'gemini-2.5-flash';
+      case SimpleProviderType.openrouter:
+        return 'google/gemma-3-27b-it:free';
+      case SimpleProviderType.groq:
+        return 'meta-llama/llama-4-scout-17b-16e-instruct';
+      case SimpleProviderType.mistral:
+        return 'pixtral-12b-2409';
+      case SimpleProviderType.together:
+        return 'meta-llama/Llama-3.2-11B-Vision-Instruct-Turbo';
+      case SimpleProviderType.nvidia:
+        return 'meta/llama-3.2-11b-vision-instruct';
+      case SimpleProviderType.huggingface:
+        return 'Qwen/Qwen2.5-VL-7B-Instruct';
+      case SimpleProviderType.github:
+        return 'gpt-4o-mini';
+      case SimpleProviderType.cohere:
+        return 'command-a-vision-07-2025';
+      default:
+        return '';
+    }
+  }
+
   bool get isGeminiNative => this == SimpleProviderType.gemini;
 
   static SimpleProviderType fromName(String? raw) {

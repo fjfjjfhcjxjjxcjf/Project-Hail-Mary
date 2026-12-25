@@ -338,8 +338,32 @@ class LayoutExporter {
 
   /// Generates PDF bytes using syncfusion_flutter_pdf for proper RTL/Arabic
   /// shaping support. Uses NotoSansArabic-Regular.ttf as primary font with
-  /// NotoSans.ttf as fallback for Latin-only blocks. Handles pagination by
+  /// Lora-Regular.ttf for Latin blocks & clean ASCII page numbers. Handles pagination by
   /// adding new pages when content exceeds page bounds.
+  static String formatPdfPageNumber(int pageNumber) => '$pageNumber';
+
+  static bool _isRecentDuplicate(String candidate, List<String> recentNormalized) {
+    final clean = candidate.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (clean.isEmpty) return false;
+    if (recentNormalized.isNotEmpty && clean == recentNormalized.last) {
+      return true;
+    }
+    if (clean.length < 70) return false;
+    for (final prev in recentNormalized) {
+      if (_isNearDuplicate(clean, prev)) return true;
+    }
+    return false;
+  }
+
+  static void _recordRecentBlock(String text, List<String> recentNormalized) {
+    final clean = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (clean.isEmpty) return;
+    recentNormalized.add(clean);
+    if (recentNormalized.length > 12) {
+      recentNormalized.removeAt(0);
+    }
+  }
+
   static Future<Uint8List> exportPdfBytes({
     required DocumentLayout layout,
     String direction = 'ltr',
@@ -363,12 +387,12 @@ class LayoutExporter {
     final document = PdfDocument();
     document.pageSettings.margins.all = 0;
 
-    // Book layout constants — match reference book typography with safe footer buffer
+    // Book layout constants — clean paragraph spacing (9pt) & safe footer buffer
     const double leftMargin = 62.0;
     const double rightMargin = 62.0;
     const double topMargin = 82.0;
     const double bottomMargin = 78.0;
-    const double paragraphSpacing = 8.5;
+    const double paragraphSpacing = 9.0;
     // Running header: title at y=44, no line underneath
     const double headerY = 44.0;
     // Bottom rule + page number — dynamically calculated from page size below
@@ -386,13 +410,13 @@ class LayoutExporter {
     footerRuleY = pageHeight - 54.0;
     footerNumY = pageHeight - 42.0;
 
-    // Font sizes
+    // Font sizes (page numbers use verified Latin font so ASCII digits render crisp 1..8)
     final bodyFontRegular = PdfTrueTypeFont(arabicFontData, 12.5);
     final bodyFontBold = PdfTrueTypeFont(arabicFontData, 12.5, style: PdfFontStyle.bold);
     final headingFont = PdfTrueTypeFont(arabicFontData, 16.5, style: PdfFontStyle.bold);
     final titleFont = PdfTrueTypeFont(arabicFontData, 20.0, style: PdfFontStyle.bold);
     final headerFont = PdfTrueTypeFont(arabicFontData, 9.5);
-    final footerFont = PdfTrueTypeFont(arabicFontData, 10.0);
+    final footerFont = PdfTrueTypeFont(loraFontData, 10.0);
     final latinBodyFont = PdfTrueTypeFont(loraFontData, 12.5);
     final latinBodyBold = PdfTrueTypeFont(loraFontData, 12.5, style: PdfFontStyle.bold);
     final latinHeadingFont = PdfTrueTypeFont(loraFontData, 16.5, style: PdfFontStyle.bold);
@@ -447,6 +471,7 @@ class LayoutExporter {
     bool chapterOpeningRendered = false;
     int totalInputBlocks = 0;
     int totalRenderedBlocks = 0;
+    final recentRenderedParagraphs = <String>[];
 
     // Process each source page separately, preserving original page layout
     for (int pageIdx = 0; pageIdx < layout.pages.length; pageIdx++) {
@@ -713,9 +738,13 @@ class LayoutExporter {
           yOffset = topMargin;
         }
 
-        // Strip internal newlines for continuous paragraph flow
-        final cleanText = displayText.replaceAll(RegExp(r'\s*\n\s*'), ' ').trim();
-        if (cleanText.isEmpty) continue;
+        // Preserve blank-line paragraph breaks (\n\n) cleanly with 9pt spacing between paragraphs
+        final subParagraphs = displayText
+            .split(RegExp(r'\n\s*\n+'))
+            .map((p) => p.replaceAll(RegExp(r'\s*\n\s*'), ' ').trim())
+            .where((p) => p.isNotEmpty)
+            .toList();
+        if (subParagraphs.isEmpty) continue;
 
         final Rect pageContentBounds = Rect.fromLTWH(
           leftMargin,
@@ -780,21 +809,37 @@ class LayoutExporter {
           return res;
         }
 
-        final primaryResult = drawChunk(cleanText);
-        if (primaryResult != null) {
-          totalRenderedBlocks += group.sourceBlockCount;
-        } else {
-          // Safeguard: split oversized single paragraph into bounded sub-chunks so zero text is lost
-          final safeChunks = _splitLongParagraphForPdf(cleanText, 900);
-          bool drewAny = false;
-          for (final subChunk in safeChunks) {
-            if (drawChunk(subChunk) != null) {
-              drewAny = true;
+        bool drewAnyForGroup = false;
+        for (final subPara in subParagraphs) {
+          if (_isRecentDuplicate(subPara, recentRenderedParagraphs)) {
+            continue;
+          }
+          if ((pageHeight - bottomMargin) - yOffset < 36.0) {
+            currentPage = document.pages.add();
+            graphics = currentPage.graphics;
+            yOffset = topMargin;
+          }
+          final primaryResult = drawChunk(subPara);
+          if (primaryResult != null) {
+            drewAnyForGroup = true;
+            _recordRecentBlock(subPara, recentRenderedParagraphs);
+          } else {
+            // Safeguard: split oversized single paragraph into bounded sub-chunks so zero text is lost
+            final safeChunks = _splitLongParagraphForPdf(subPara, 900);
+            bool drewSub = false;
+            for (final subChunk in safeChunks) {
+              if (drawChunk(subChunk) != null) {
+                drewSub = true;
+              }
+            }
+            if (drewSub) {
+              drewAnyForGroup = true;
+              _recordRecentBlock(subPara, recentRenderedParagraphs);
             }
           }
-          if (drewAny) {
-            totalRenderedBlocks += group.sourceBlockCount;
-          }
+        }
+        if (drewAnyForGroup) {
+          totalRenderedBlocks += group.sourceBlockCount;
         }
 
         // Render footnotes separately
@@ -903,20 +948,10 @@ class LayoutExporter {
         Offset(pageWidth - rightMargin, footerRuleY),
       );
 
-      // Page number: Persian digits for RTL, plain for LTR — centered below rule
+      // Page number: clean ASCII digits (1, 2, 3...) via verified Latin font
+      // so 7 and 8 never render as V and A.
       final int pageNumber = i + 1;
-      String pageNumText;
-      if (effectiveRtl) {
-        final persianDigits = '۰۱۲۳۴۵۶۷۸۹';
-        var numStr = pageNumber.toString();
-        String result = '';
-        for (int j = 0; j < numStr.length; j++) {
-          result += persianDigits[int.parse(numStr[j])];
-        }
-        pageNumText = result;
-      } else {
-        pageNumText = '$pageNumber';
-      }
+      final String pageNumText = formatPdfPageNumber(pageNumber);
       pg.drawString(
         pageNumText,
         footerFont,
@@ -929,6 +964,7 @@ class LayoutExporter {
         ),
         format: PdfStringFormat(
           alignment: PdfTextAlignment.center,
+          textDirection: PdfTextDirection.leftToRight,
         ),
       );
     }
@@ -1353,9 +1389,13 @@ class LayoutExporter {
           continue;
         }
         lastText = text;
-        final paraRtl = _containsRtl(text);
-        final paraDir = paraRtl ? ' dir="rtl"' : ' dir="ltr"';
-        buffer.writeln('  <p$paraDir>${_xmlEscape(text)}</p>');
+        for (final para in text.split(RegExp(r'\n\s*\n+'))) {
+          final cleanPara = para.trim();
+          if (cleanPara.isEmpty) continue;
+          final paraRtl = _containsRtl(cleanPara);
+          final paraDir = paraRtl ? ' dir="rtl"' : ' dir="ltr"';
+          buffer.writeln('  <p$paraDir>${_xmlEscape(cleanPara)}</p>');
+        }
       } else if (element is ImageBlock && element.imageBytes.isNotEmpty) {
         final mime = _detectImageMimeType(element.imageBytes);
         final b64 = base64Encode(element.imageBytes);
@@ -1490,8 +1530,12 @@ class LayoutExporter {
         if (element is TextBlock && element.text.trim().isNotEmpty) {
           final t = element.text.trim();
           if (!_junkReleaseRegex.hasMatch(t) && !_punctuationOnlyRegex.hasMatch(t)) {
-            final blockRtl = _containsRtl(t);
-            buffer.writeln('  <p dir="${blockRtl ? 'rtl' : 'ltr'}" style="text-align:${blockRtl ? 'right' : 'left'}">${_xmlEscape(t)}</p>');
+            for (final para in t.split(RegExp(r'\n\s*\n+'))) {
+              final cleanPara = para.trim();
+              if (cleanPara.isEmpty) continue;
+              final blockRtl = _containsRtl(cleanPara);
+              buffer.writeln('  <p dir="${blockRtl ? 'rtl' : 'ltr'}" style="text-align:${blockRtl ? 'right' : 'left'}">${_xmlEscape(cleanPara)}</p>');
+            }
           }
         } else if (element is ImageBlock && element.imageBytes.isNotEmpty) {
           final mime = _detectImageMimeType(element.imageBytes);

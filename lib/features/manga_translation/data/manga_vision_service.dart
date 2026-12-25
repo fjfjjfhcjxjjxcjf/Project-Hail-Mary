@@ -28,6 +28,9 @@ class MangaVisionService {
     required String apiKey,
     required String modelId,
     required ReadingDirection readingDirection,
+    String sourceLanguage = 'Auto Detect',
+    String targetLanguage = 'Persian',
+    String customPrompt = '',
     void Function(String status)? onStatus,
     CancelToken? cancelToken,
   }) async {
@@ -55,7 +58,12 @@ class MangaVisionService {
     final resizedJpeg = await compute(_resizeForVision, imageBytes);
     final base64Image = base64Encode(resizedJpeg);
 
-    final prompt = _buildVisionPrompt(readingDirection);
+    final prompt = buildVisionPrompt(
+      readingDirection,
+      sourceLanguage: sourceLanguage,
+      targetLanguage: targetLanguage,
+      customPrompt: customPrompt,
+    );
     final sw = Stopwatch()..start();
 
     onStatus?.call('ارسال تصویر به ${provider.displayName} ($cleanModel)...');
@@ -72,19 +80,45 @@ class MangaVisionService {
 
     sw.stop();
     final secs = (sw.elapsedMilliseconds / 1000.0).toStringAsFixed(1);
-    final regions = parseVisionJsonResponse(rawResponseText);
+    final regions = parseVisionJsonResponse(
+      rawResponseText,
+      targetLanguage: targetLanguage,
+    );
     onStatus?.call(
       'تشخیص و ترجمه کامل شد (${secs}s) — ${regions.length} بالن/متن یافت شد.',
     );
     return regions;
   }
 
-  String _buildVisionPrompt(ReadingDirection direction) {
-    return '''You are a master manga/comic OCR detector, visual context analyst, and literary Persian (Farsi) translator.
+  static String buildVisionPrompt(
+    ReadingDirection direction, {
+    String sourceLanguage = 'Auto Detect',
+    String targetLanguage = 'Persian',
+    String customPrompt = '',
+  }) {
+    final cleanTarget =
+        targetLanguage.trim().isEmpty ? 'Persian' : targetLanguage.trim();
+    final cleanSource =
+        sourceLanguage.trim().isEmpty ? 'Auto Detect' : sourceLanguage.trim();
+    final isPersianTarget =
+        cleanTarget.toLowerCase() == 'persian' || cleanTarget.toLowerCase() == 'fa';
+    final sourceRule = cleanSource.toLowerCase() == 'auto detect'
+        ? 'Detect the source language automatically from the page.'
+        : 'Source text language: $cleanSource.';
+    final styleRule = isPersianTarget
+        ? 'Translate into natural, punchy, expressive Persian comic dialogue: colloquial/emotional where characters speak casually, concise so it fits comfortably inside the bubble, proper Persian half-spaces (ZWNJ), NO literal robotic prose, and NO censorship.'
+        : 'Translate into natural, punchy, expressive $cleanTarget comic dialogue: colloquial/emotional where characters speak casually, concise so it fits comfortably inside the bubble, NO literal robotic prose, and NO censorship.';
+    final customSection = customPrompt.trim().isNotEmpty
+        ? '\n\nADDITIONAL USER INSTRUCTIONS:\n${customPrompt.trim()}'
+        : '';
+
+    return '''You are a master manga/comic OCR detector, visual context analyst, and literary $cleanTarget translator.
 
 Analyze the ENTIRE comic/manga page visually for character expressions, emotion, tone, and typography.
 Detect ALL readable speech bubbles, narration boxes, floating dialogue over artwork, and stylized sound effects (SFX).
 
+$sourceRule
+Target translation language: $cleanTarget (Output all translated dialogue strictly in $cleanTarget).
 Reading order: ${direction.promptRule}.
 
 Return ONLY a valid JSON object matching this exact schema (no markdown commentary):
@@ -95,7 +129,7 @@ Return ONLY a valid JSON object matching this exact schema (no markdown commenta
       "box_2d": [ymin, xmin, ymax, xmax],
       "type": "bubble|narration_box|floating|sfx",
       "original_text": "...",
-      "persian_translation": "...",
+      "translated_text": "...",
       "is_bold": false,
       "is_shout": false,
       "is_whisper": false,
@@ -110,14 +144,17 @@ Return ONLY a valid JSON object matching this exact schema (no markdown commenta
 CRITICAL RULES:
 1. "box_2d" MUST be tight [ymin, xmin, ymax, xmax] normalized strictly to 0..1000 covering the text region inside each bubble/box/SFX accurately.
 2. Classify text inside speech bubbles as "bubble", rectangular narrator/caption boxes as "narration_box", text drawn directly over character hair/face/body/complex art as "floating", and stylized sound effects as "sfx".
-3. Translate into natural, punchy, expressive Persian comic dialogue: colloquial/emotional where characters speak casually, concise so it fits comfortably inside the bubble, proper Persian half-spaces (ZWNJ), NO literal robotic prose, and NO censorship.
+3. $styleRule
 4. Set "is_shout": true for screaming/jagged bubbles, "is_whisper": true for whispered/tiny faint text, "is_bold": true for emphasized dialogue, and "angle_deg" for tilted floating/SFX text (-90 to 90).
-5. If there is no text on the page, return {"regions": []}.''';
+5. If there is no text on the page, return {"regions": []}.$customSection''';
   }
 
   /// Bulletproof JSON extractor handling ```json fences, raw JSON arrays,
   /// or {"regions": [...]} objects, validating 0..1000 coordinates.
-  static List<MangaTextRegion> parseVisionJsonResponse(String raw) {
+  static List<MangaTextRegion> parseVisionJsonResponse(
+    String raw, {
+    String targetLanguage = 'Persian',
+  }) {
     var cleaned = raw.trim();
     if (cleaned.isEmpty) return <MangaTextRegion>[];
 
@@ -198,7 +235,13 @@ CRITICAL RULES:
       if (region.xmax - region.xmin < 3 || region.ymax - region.ymin < 3) {
         continue;
       }
-      region.translatedText = polishPersianTypography(region.translatedText);
+      final isPersianTarget = targetLanguage.trim().toLowerCase() == 'persian' ||
+          targetLanguage.trim().toLowerCase() == 'fa';
+      if (isPersianTarget) {
+        region.translatedText = polishPersianTypography(region.translatedText);
+      } else {
+        region.translatedText = region.translatedText.trim();
+      }
       parsed.add(region);
     }
 

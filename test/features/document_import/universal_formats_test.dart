@@ -1,12 +1,14 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holkimanyus/core/services/export_storage_helper.dart';
 import 'package:holkimanyus/core/services/simple_translation_engine.dart';
 import 'package:holkimanyus/features/document_import/data/parsers/pdf_layout_parser.dart';
 import 'package:holkimanyus/features/document_import/data/parsers/subtitle_parser.dart';
 import 'package:holkimanyus/features/document_import/domain/entities/document_element.dart';
+import 'package:holkimanyus/features/document_import/domain/services/layout_exporter.dart';
 import 'package:holkimanyus/features/manga_translation/data/manga_loader_service.dart';
 import 'package:image/image.dart' as img;
 
@@ -132,6 +134,41 @@ Ready for launch?
       expect(decoded, isNotNull);
       expect(decoded!.width, 240);
       expect(decoded.height, 320);
+    });
+
+    test('extractEmbeddedImagesFromPdfBytes decodes FlateDecode RGB XObject streams', () {
+      const w = 120;
+      const h = 160;
+      final rgbBytes = Uint8List(w * h * 3);
+      for (int i = 0; i < w * h; i++) {
+        rgbBytes[i * 3] = 220;
+        rgbBytes[i * 3 + 1] = 180;
+        rgbBytes[i * 3 + 2] = 90;
+      }
+      final deflated = ZLibEncoder().encode(rgbBytes);
+      final pdfBytes = BytesBuilder()
+        ..add(utf8.encode(
+          '%PDF-1.5\n5 0 obj\n<< /Type /XObject /Subtype /Image /Width $w /Height $h '
+          '/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length 9 0 R >>\nstream\n',
+        ))
+        ..add(deflated)
+        ..add(utf8.encode('\nendstream\nendobj\n%%EOF'));
+
+      final extracted =
+          MangaLoaderService.extractEmbeddedImagesFromPdfBytes(pdfBytes.toBytes());
+      expect(extracted.length, 1);
+      final decoded = img.decodeJpg(extracted.first);
+      expect(decoded, isNotNull);
+      expect(decoded!.width, w);
+      expect(decoded.height, h);
+    });
+  });
+
+  group('LayoutExporter page numbers', () {
+    test('uses crisp ASCII digits so 7 and 8 never become V and A', () {
+      expect(LayoutExporter.formatPdfPageNumber(1), '1');
+      expect(LayoutExporter.formatPdfPageNumber(7), '7');
+      expect(LayoutExporter.formatPdfPageNumber(8), '8');
     });
   });
 
