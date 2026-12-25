@@ -392,9 +392,11 @@ void main() {
       // Core white text inside inverted black bubble should now be clean black
       final darkCenter = out.getPixel(110, 158);
       expect(darkCenter.r, lessThan(40));
-      // Light bubble border should stay preserved while inner stroke is erased white
+      // Light bubble border should stay preserved while protruding inner stroke is erased white
       final lightCenter = out.getPixel(110, 35);
       expect(lightCenter.r, greaterThan(220));
+      final lightBorder = out.getPixel(20, 50);
+      expect(lightBorder.r, lessThan(30));
     });
   });
 }

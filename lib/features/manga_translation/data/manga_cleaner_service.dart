@@ -564,12 +564,41 @@ class MangaCleanerService {
     final spanEnd = isHorizontal ? by1 : bx1;
     final spanLen = math.max(1, spanEnd - spanStart);
     final probeCoords = <int>[
-      for (final frac in const [0.22, 0.36, 0.50, 0.64, 0.78])
+      for (final frac in const [0.15, 0.27, 0.38, 0.50, 0.62, 0.73, 0.85])
         (spanStart + spanLen * frac).round().clamp(
               0,
               (isHorizontal ? h : w) - 1,
             ),
     ];
+
+    bool isBarrier(double luma) {
+      if (isInvertedDark) {
+        return luma > 165.0;
+      }
+      return luma < 90.0 && (bgLuma - luma) >= 65.0;
+    }
+
+    // Track whether each probe ray has seen clean bubble interior near or outside
+    // the core box edge so text strokes/diacritics protruding across `d=0..2`
+    // are NOT mistaken for the outer speech-bubble ink border.
+    final raySawInterior = List<bool>.filled(probeCoords.length, false);
+    for (int dIn = -2; dIn <= 0; dIn++) {
+      final sampleFixed = isHorizontal
+          ? (dirX < 0 ? bx0 - dIn : bx1 - 1 + dIn)
+          : (dirY < 0 ? by0 - dIn : by1 - 1 + dIn);
+      if (sampleFixed < 0 ||
+          (isHorizontal ? sampleFixed >= w : sampleFixed >= h)) {
+        continue;
+      }
+      for (int k = 0; k < probeCoords.length; k++) {
+        if (raySawInterior[k]) continue;
+        final px = isHorizontal ? sampleFixed : probeCoords[k];
+        final py = isHorizontal ? probeCoords[k] : sampleFixed;
+        if (!isBarrier(_pixelLuma(image, px, py))) {
+          raySawInterior[k] = true;
+        }
+      }
+    }
 
     for (int d = 1; d <= desiredPad; d++) {
       final probeCoordFixed = isHorizontal
@@ -580,18 +609,20 @@ class MangaCleanerService {
         return math.max(0, d - 1);
       }
 
-      int barrierHits = 0;
-      for (final varCoord in probeCoords) {
-        final px = isHorizontal ? probeCoordFixed : varCoord;
-        final py = isHorizontal ? varCoord : probeCoordFixed;
-        final luma = _pixelLuma(image, px, py);
-        if (isInvertedDark) {
-          if (luma > 165.0) barrierHits++;
-        } else {
-          if (luma < 90.0 && (bgLuma - luma) >= 65.0) barrierHits++;
+      int wallTransitions = 0;
+      for (int k = 0; k < probeCoords.length; k++) {
+        final px = isHorizontal ? probeCoordFixed : probeCoords[k];
+        final py = isHorizontal ? probeCoords[k] : probeCoordFixed;
+        final hit = isBarrier(_pixelLuma(image, px, py));
+        if (!raySawInterior[k]) {
+          if (!hit) {
+            raySawInterior[k] = true;
+          }
+        } else if (hit) {
+          wallTransitions++;
         }
       }
-      if (barrierHits >= 2) {
+      if (wallTransitions >= 3) {
         return math.max(0, d - 2);
       }
     }
