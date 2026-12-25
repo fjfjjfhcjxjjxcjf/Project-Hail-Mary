@@ -1006,6 +1006,9 @@ class _DocumentTranslationScreenState
       final pageElems = _workingPageElements[ref.pageIndex];
       final origEl = pageElems[ref.elementIndex];
       if (origEl is TextBlock) {
+        final isMergedProse = translated.length > 85 ||
+            translated.contains('\n\n') ||
+            RegExp(r'[.!?؟،؛:…»"]$').hasMatch(translated.trim());
         pageElems[ref.elementIndex] = DocumentElement.textBlock(
           text: translated,
           orig: origEl.orig ?? origEl.text,
@@ -1013,13 +1016,13 @@ class _DocumentTranslationScreenState
           y: origEl.y,
           width: origEl.width,
           height: origEl.height,
-          fontSize: origEl.fontSize,
-          fontWeight: origEl.fontWeight,
+          fontSize: isMergedProse ? 11.0 : origEl.fontSize,
+          fontWeight: isMergedProse ? 'normal' : origEl.fontWeight,
           fontStyle: origEl.fontStyle,
           fontFamily: origEl.fontFamily,
           color: origEl.color,
           language: targetLang,
-          label: origEl.label,
+          label: isMergedProse ? DocItemLabel.text : origEl.label,
           contentLayer: origEl.contentLayer,
           selfRef: origEl.selfRef,
           readingOrder: origEl.readingOrder,

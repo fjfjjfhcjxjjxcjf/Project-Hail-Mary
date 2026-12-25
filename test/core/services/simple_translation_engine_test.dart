@@ -250,6 +250,51 @@ void main() {
       expect(polishPersianTypography(':گفتم:'), 'گفتم:');
       expect(polishPersianTypography('گفتم :«سلام»'), 'گفتم: «سلام»');
     });
+
+    test('detects provider/key mismatch and safely resolves invalid Vision models', () {
+      final mismatchMsg = SimpleAiClient.validateProviderKeyMismatch(
+        SimpleProviderType.gemini,
+        '  sk-or-v1-abc123\n',
+      );
+      expect(
+        mismatchMsg,
+        'این کلید مربوط به OpenRouter است! لطفاً ارائه‌دهنده را روی OpenRouter بگذارید یا کلید Gemini (AIza...) وارد کنید.',
+      );
+
+      expect(
+        SimpleAiClient.validateProviderKeyMismatch(
+          SimpleProviderType.gemini,
+          ' AIzaSyDummyKey123 ',
+        ),
+        isNull,
+      );
+
+      expect(
+        SimpleAiClient.sanitizeApiKey('  AIzaSyTest \n\t '),
+        'AIzaSyTest',
+      );
+      expect(
+        SimpleAiClient.sanitizeVisionModelId(
+          SimpleProviderType.gemini,
+          'gemini-3.5-flash-lite',
+        ),
+        'gemini-2.5-flash',
+      );
+      expect(
+        SimpleAiClient.sanitizeVisionModelId(
+          SimpleProviderType.openrouter,
+          'gemini-3.5-flash-lite',
+        ),
+        'google/gemma-3-27b-it:free',
+      );
+      expect(
+        SimpleAiClient.sanitizeVisionModelId(
+          SimpleProviderType.gemini,
+          'gemini-2.0-flash',
+        ),
+        'gemini-2.0-flash',
+      );
+    });
   });
 
   group('ExportStorageHelper', () {

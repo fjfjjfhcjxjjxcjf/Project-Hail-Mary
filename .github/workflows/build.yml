@@ -144,12 +144,10 @@ jobs:
           body: |
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
-            ### Fixes & Improvements in v${{ steps.version.outputs.version }}
-            - **Manga Settings UX & Persistence:** Pre-fills sensible default Vision Model IDs per provider (`gemini-2.5-flash` for Gemini, `google/gemma-3-27b-it:free` for OpenRouter), adds inline validation inside the modal, and persists settings reliably in `SharedPreferences` so translation starts immediately without repeat popups.
-            - **Manga Multi-Language & Custom Prompt Support:** Added Source Language (`Auto Detect` + 11 languages), Target Language (`Persian`, `English`, `Arabic`, Japanese, Chinese, Korean, French, German, Spanish, Russian, Turkish), and Custom Prompt inside Manga API Settings + top language badge, with automatic RTL/LTR direction & font selection in `MangaTypesetterService`.
-            - **Upgraded Manga PDF Import:** Hardened Android `PdfRenderer` scaling/OOM protection (`content://` URIs, corrupted page isolation, stripped leading BOM/headers) plus full Pure-Dart PDF XObject extractor (`/DCTDecode` + `/FlateDecode` RGB/Gray/CMYK/PNG-predictor streams & marker-aware JPEG scanner).
-            - **Direct Save Button in Docs Result View:** Added prominent **ذخیره در گوشی** alongside **اشتراک‌گذاری** with instant `Download/HailMary_Translations` write, Android SAF fallback, and a confirmation SnackBar/banner with **باز کردن (Open)**.
-            - **Docs PDF Formatting, Duplicates & Page Numbers:** Fixed `\n\n` paragraph preservation with `9pt` spacing, dialogue colon normalization (`:گفتم:` -> `گفتم:`), rolling-window tail deduplication, and clean ASCII page numbers (`1, 2, 3, ..., 7, 8`) rendered via `Lora-Regular.ttf`.
+            ### Fixes & Redesigns in v${{ steps.version.outputs.version }}
+            - **Minimalist A5 Persian Book PDF Redesign (`layout_exporter.dart`):** Standardized A5 page size (`148 × 210 mm`, `16mm/18mm` margins), strict uniform `11pt` regular body text (`1.6x` line height, `#1F2937` dark ink), `14pt` bold ONLY for genuine chapter headings, clean Page 1 title with a single divider (zero mid-story divider lines or oversized bold body blocks), crisp split dialogue paragraphs (`6–8pt` spacing), top-to-bottom reading order (`_safeSortBlocks` fixed), subtle pages 2+ `8pt` running header, and clean centered `9pt` ASCII page numbers (`1, 2, 3, ...`).
+            - **Manga API Key Validation, Trimming & Inline Test:** Auto-trims keys/models, detects OpenRouter (`sk-or-`) vs Gemini (`AIza...`) / Groq (`gsk_`) key mismatches before sending, auto-resolves `gemini-3.5-flash-lite` or cross-provider model slugs safely to `gemini-2.5-flash` / `google/gemma-3-27b-it:free`, and adds a **تست کلید Vision** button right inside Manga Settings.
+            - **3-Tier PDF Manga Loader (`manga_loader_service.dart`):** Writes PDFs cleanly via `getTemporaryDirectory()`, retries via `syncfusion_flutter_pdf` normalization if native `PdfRenderer` rejects the container, and extracts embedded JPEG/PNG/`FlateDecode` image streams or `>15KB` raw JPEG frames as fallback.
             
             ### Files
             - APK: app-release.apk (Android application package)

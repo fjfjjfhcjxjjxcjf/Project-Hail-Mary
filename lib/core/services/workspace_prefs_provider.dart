@@ -223,9 +223,10 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
     );
 
     final savedMangaModel = (p.getString(_kMangaVisionModel) ?? '').trim();
-    final resolvedMangaModel = savedMangaModel.isNotEmpty
-        ? savedMangaModel
-        : mangaProv.defaultVisionModelId;
+    final resolvedMangaModel =
+        SimpleAiClient.sanitizeVisionModelId(mangaProv, savedMangaModel);
+    final cleanedMangaKey =
+        SimpleAiClient.sanitizeApiKey(p.getString(_kMangaVisionKey) ?? '');
 
     final rawMangaSrc = (p.getString(_kMangaSourceLang) ?? '').trim();
     final resolvedMangaSrc = MangaLanguages.sourceOptions.contains(rawMangaSrc)
@@ -247,8 +248,8 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
       docsTargetLang: p.getString(_kDocsTargetLang) ?? 'fa',
       docsKeys: docsKeyMap,
       mangaProvider: mangaProv,
-      mangaBaseUrl: p.getString(_kMangaBaseUrl) ?? mangaProv.defaultBaseUrl,
-      mangaVisionApiKey: p.getString(_kMangaVisionKey) ?? '',
+      mangaBaseUrl: (p.getString(_kMangaBaseUrl) ?? mangaProv.defaultBaseUrl).trim(),
+      mangaVisionApiKey: cleanedMangaKey,
       mangaVisionModelId: resolvedMangaModel,
       mangaReadingDirection: dir,
       mangaSourceLanguage: resolvedMangaSrc,
@@ -337,19 +338,28 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
     String? inpaintApiKey,
     String? inpaintEndpoint,
   }) async {
+    final targetProvider = provider ?? state.mangaProvider;
+    final cleanKey = visionApiKey != null
+        ? SimpleAiClient.sanitizeApiKey(visionApiKey)
+        : null;
+    final cleanModel = visionModelId != null
+        ? SimpleAiClient.sanitizeVisionModelId(targetProvider, visionModelId)
+        : null;
+
     state = state.copyWith(
       mangaProvider: provider,
-      mangaBaseUrl: baseUrl,
-      mangaVisionApiKey: visionApiKey,
-      mangaVisionModelId: visionModelId,
+      mangaBaseUrl: baseUrl?.trim(),
+      mangaVisionApiKey: cleanKey,
+      mangaVisionModelId: cleanModel,
       mangaReadingDirection: readingDirection,
       mangaSourceLanguage: sourceLanguage,
       mangaTargetLanguage: targetLanguage,
-      mangaCustomPrompt: customPrompt,
+      mangaCustomPrompt: customPrompt?.trim(),
       mangaEnableAiInpainting: enableAiInpainting,
       mangaInpaintEngine: inpaintEngine,
-      mangaInpaintApiKey: inpaintApiKey,
-      mangaInpaintEndpoint: inpaintEndpoint,
+      mangaInpaintApiKey:
+          inpaintApiKey != null ? SimpleAiClient.sanitizeApiKey(inpaintApiKey) : null,
+      mangaInpaintEndpoint: inpaintEndpoint?.trim(),
     );
     final p = await _ensurePrefs();
     await p.setString(_kMangaProvider, state.mangaProvider.name);

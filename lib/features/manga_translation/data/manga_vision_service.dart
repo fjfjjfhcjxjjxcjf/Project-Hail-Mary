@@ -34,8 +34,8 @@ class MangaVisionService {
     void Function(String status)? onStatus,
     CancelToken? cancelToken,
   }) async {
-    final cleanKey = apiKey.trim();
-    final cleanModel = modelId.trim();
+    final cleanKey = SimpleAiClient.sanitizeApiKey(apiKey);
+    final cleanModel = SimpleAiClient.sanitizeVisionModelId(provider, modelId);
     final cleanUrl = SimpleAiClient.normalizeBaseUrl(provider, baseUrl);
 
     if (cleanModel.isEmpty) {
@@ -47,6 +47,10 @@ class MangaVisionService {
       throw Exception(
         'کلید Vision API برای ${provider.displayName} وارد نشده است. لطفاً در تنظیمات مانگا کلید خود را وارد کنید.',
       );
+    }
+    final mismatch = SimpleAiClient.validateProviderKeyMismatch(provider, cleanKey);
+    if (mismatch != null) {
+      throw Exception(mismatch);
     }
     if (provider == SimpleProviderType.custom && cleanUrl.isEmpty) {
       throw Exception(

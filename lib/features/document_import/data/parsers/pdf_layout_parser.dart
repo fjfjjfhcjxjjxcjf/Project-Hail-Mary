@@ -208,35 +208,48 @@ class PdfLayoutParser implements LayoutParser {
     return name.replaceAll(RegExp(r'\.[^.]+$'), '');
   }
 
-  /// Sorts text blocks for two-column academic layouts without unsafe dynamic casts.
+  /// Preserves strict top-to-bottom reading order and only separates into columns
+  /// when genuine parallel columns exist (preventing short opening lines from sorting after paragraphs).
   static List<DocumentElement> _safeSortBlocks(
     List<DocumentElement> blocks,
     double pageWidth,
   ) {
-    if (blocks.isEmpty) return blocks;
+    if (blocks.length <= 1) return blocks;
 
-    final midPoint = pageWidth / 2;
+    final sortedByY = List<DocumentElement>.from(blocks, growable: true)
+      ..sort((a, b) => a.y.compareTo(b.y));
+
+    final midPoint = pageWidth / 2.0;
     final leftColumn = <DocumentElement>[];
     final rightColumn = <DocumentElement>[];
     final fullWidth = <DocumentElement>[];
 
-    for (final block in blocks) {
+    for (final block in sortedByY) {
       final bx = block.x;
       final bw = block.width;
 
       if (bx < midPoint && (bx + bw) > (midPoint + (pageWidth * 0.15))) {
         fullWidth.add(block);
-      } else if (bx < midPoint) {
+      } else if (bx + bw * 0.5 < midPoint) {
         leftColumn.add(block);
       } else {
         rightColumn.add(block);
       }
     }
 
-    fullWidth.sort((a, b) => a.y.compareTo(b.y));
-    leftColumn.sort((a, b) => a.y.compareTo(b.y));
-    rightColumn.sort((a, b) => a.y.compareTo(b.y));
+    // Only apply two-column split when both left & right columns actually exist and overlap vertically
+    if (leftColumn.length >= 2 && rightColumn.length >= 2) {
+      final leftTop = leftColumn.first.y;
+      final leftBottom = leftColumn.last.y;
+      final rightTop = rightColumn.first.y;
+      final rightBottom = rightColumn.last.y;
+      final overlap =
+          leftTop < rightBottom - 20.0 && rightTop < leftBottom - 20.0;
+      if (overlap) {
+        return [...fullWidth, ...leftColumn, ...rightColumn];
+      }
+    }
 
-    return [...fullWidth, ...leftColumn, ...rightColumn];
+    return sortedByY;
   }
 }

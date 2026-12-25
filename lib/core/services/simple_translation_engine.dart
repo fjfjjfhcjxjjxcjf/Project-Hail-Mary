@@ -661,6 +661,63 @@ class SimpleAiClient {
         lower.contains('too many requests');
   }
 
+  /// Removes stray whitespace/newlines from pasted API keys.
+  static String sanitizeApiKey(String rawKey) {
+    return rawKey.replaceAll(RegExp(r'[\r\n\t\s]+'), '').trim();
+  }
+
+  /// Validates obvious provider vs API key prefix mismatches before sending requests.
+  static String? validateProviderKeyMismatch(
+    SimpleProviderType provider,
+    String rawKey,
+  ) {
+    final key = sanitizeApiKey(rawKey);
+    if (key.isEmpty) return null;
+
+    if (provider == SimpleProviderType.gemini) {
+      if (key.startsWith('sk-or-')) {
+        return 'این کلید مربوط به OpenRouter است! لطفاً ارائه‌دهنده را روی OpenRouter بگذارید یا کلید Gemini (AIza...) وارد کنید.';
+      }
+      if (key.startsWith('gsk_')) {
+        return 'این کلید مربوط به Groq است! لطفاً ارائه‌دهنده را روی Groq بگذارید یا کلید Gemini (AIza...) وارد کنید.';
+      }
+    } else if (provider == SimpleProviderType.openrouter) {
+      if (key.startsWith('AIza')) {
+        return 'این کلید مربوط به Google Gemini (AIza...) است! لطفاً ارائه‌دهنده را روی Google AI Studio (Gemini) بگذارید یا کلید OpenRouter (sk-or-...) وارد کنید.';
+      }
+    }
+    return null;
+  }
+
+  /// Safely resolves empty or known invalid Vision model IDs (e.g. gemini-3.5-flash-lite)
+  /// to working defaults while preserving valid user-entered model IDs untouched.
+  static String sanitizeVisionModelId(
+    SimpleProviderType provider,
+    String rawModel,
+  ) {
+    final clean = rawModel.trim();
+    final lower = clean.toLowerCase();
+    if (clean.isEmpty) {
+      return provider.defaultVisionModelId;
+    }
+
+    if (provider == SimpleProviderType.gemini) {
+      if (lower == 'gemini-3.5-flash-lite' ||
+          lower.contains('3.5-flash') ||
+          clean.contains('/')) {
+        return 'gemini-2.5-flash';
+      }
+    } else if (provider == SimpleProviderType.openrouter) {
+      if (lower == 'gemini-3.5-flash-lite' || !clean.contains('/')) {
+        return 'google/gemma-3-27b-it:free';
+      }
+    } else if (lower == 'gemini-3.5-flash-lite' &&
+        provider.defaultVisionModelId.isNotEmpty) {
+      return provider.defaultVisionModelId;
+    }
+    return clean;
+  }
+
   static String normalizeBaseUrl(
     SimpleProviderType provider,
     String customBaseUrl,
@@ -1280,7 +1337,7 @@ class SimpleAiClient {
     CancelToken? cancelToken,
   }) async {
     final cleanModel = model.trim();
-    final cleanKey = apiKey.trim();
+    final cleanKey = sanitizeApiKey(apiKey);
     final cleanBase = normalizeBaseUrl(provider, baseUrl);
 
     if (cleanModel.isEmpty) {
@@ -1288,6 +1345,10 @@ class SimpleAiClient {
     }
     if (provider != SimpleProviderType.custom && cleanKey.isEmpty) {
       throw Exception('کلید API برای ${provider.displayName} وارد نشده است.');
+    }
+    final mismatch = validateProviderKeyMismatch(provider, cleanKey);
+    if (mismatch != null) {
+      throw Exception(mismatch);
     }
     if (provider == SimpleProviderType.custom && cleanBase.isEmpty) {
       throw Exception('آدرس Base URL برای ارائه‌دهنده Custom وارد نشده است.');
@@ -1420,8 +1481,8 @@ class SimpleAiClient {
     double temperature = 0.2,
     CancelToken? cancelToken,
   }) async {
-    final cleanModel = model.trim();
-    final cleanKey = apiKey.trim();
+    final cleanModel = sanitizeVisionModelId(provider, model);
+    final cleanKey = sanitizeApiKey(apiKey);
     final cleanBase = normalizeBaseUrl(provider, baseUrl);
 
     if (cleanModel.isEmpty) {
@@ -1429,6 +1490,10 @@ class SimpleAiClient {
     }
     if (provider != SimpleProviderType.custom && cleanKey.isEmpty) {
       throw Exception('کلید Vision API برای ${provider.displayName} وارد نشده است.');
+    }
+    final mismatch = validateProviderKeyMismatch(provider, cleanKey);
+    if (mismatch != null) {
+      throw Exception(mismatch);
     }
     if (provider == SimpleProviderType.custom && cleanBase.isEmpty) {
       throw Exception('آدرس Base URL برای ارائه‌دهنده Custom وارد نشده است.');

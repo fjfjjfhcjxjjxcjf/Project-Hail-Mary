@@ -7,8 +7,6 @@ import 'dart:math' as math;
 
 import 'package:archive/archive.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:pdf/pdf.dart' hide PdfDocument, PdfColor;
-import 'package:pdf/widgets.dart' as pw;
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -19,22 +17,8 @@ import '../../../../core/services/persian_typography_engine.dart'
     show polishPersianTypography;
 
 class LayoutExporter {
-  static final Map<String, pw.Font> _fontCache = {};
-  static final Map<String, String> _langToFont = {
-    'fa': 'assets/fonts/NotoSansArabic-Regular.ttf',
-    'ar': 'assets/fonts/NotoSansArabic-Regular.ttf',
-    'he': 'assets/fonts/NotoSansHebrew.ttf',
-    'ur': 'assets/fonts/NotoSansArabic-Regular.ttf',
-    'ja': 'assets/fonts/NotoSansJP.ttf',
-    'ko': 'assets/fonts/NotoSansKR.ttf',
-    'zh': 'assets/fonts/NotoSansSC.ttf',
-  };
   static final RegExp _footnoteRegex = RegExp(
     r'\[FOOTNOTE:\s*(.*?)\s*-\s*(.*?)\]',
-  );
-  static final RegExp _authorBioRegex = RegExp(
-    r'(درباره\s*نویسنده|درباره‌ی\s*نویسنده|About\s*the\s*Author|About\s*Author|sobre\s*el\s*autor|a\s*propos\s*de\s*l.auteur|biography|author\s*bio)\b',
-    caseSensitive: false,
   );
   // EPUB release/junk watermarks that should be silently dropped (never strip genuine story dates)
   static final RegExp _junkReleaseRegex = RegExp(
@@ -46,14 +30,6 @@ class LayoutExporter {
     r'(تیتیویلوس|Titivillus)\s*[\d\./-]+|'
     r'پایه\s*r\d+(\.\d+)?)',
     caseSensitive: false,
-  );
-  // Sentence-ending punctuation (including Arabic/Persian)
-  static final RegExp _sentenceEndRegex = RegExp(
-    r'[.!؟،؛:”"…\.\u061F\u061B\u06D4\u203C]$',
-  );
-  // Dialogue/quote/opening markers at start of a block
-  static final RegExp _dialogueStartRegex = RegExp(
-    r'^[«"\u201C\u201E\u2014\u2013\u2022\u060C\u061B-]',
   );
   static final RegExp _markdownBoldRegex = RegExp(r'\*\*(.*?)\*\*');
   static final RegExp _markdownItalicRegex = RegExp(r'\*(.*?)\*');
@@ -71,69 +47,6 @@ class LayoutExporter {
     return RegExp(
       r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]',
     ).hasMatch(text);
-  }
-
-  /// Returns the font asset path for a given language code.
-  static String _fontPathForLanguage(String languageCode) {
-    final lower = languageCode.toLowerCase();
-    if (_langToFont.containsKey(lower)) {
-      return _langToFont[lower]!;
-    }
-    // Check if any stored key contains this language
-    for (final entry in _langToFont.entries) {
-      if (entry.key.contains(lower) || lower.contains(entry.key)) {
-        return entry.value;
-      }
-    }
-    return 'assets/fonts/Lora-Regular.ttf';
-  }
-
-  /// Loads a font from assets, caching by asset path.
-  static Future<pw.Font> _loadFont(String assetPath) async {
-    if (_fontCache.containsKey(assetPath)) {
-      return _fontCache[assetPath]!;
-    }
-    try {
-      final data = await rootBundle.load(assetPath);
-      final font = pw.Font.ttf(data);
-      _fontCache[assetPath] = font;
-      return font;
-    } catch (e, st) {
-      dev.log('Failed to load font $assetPath: $e\n$st', level: 900);
-      // Fallback to Lora for Latin glyphs
-      final fallbackPath = 'assets/fonts/Lora-Regular.ttf';
-      if (assetPath == fallbackPath) rethrow;
-      return _loadFont(fallbackPath);
-    }
-  }
-
-  /// Resolves appropriate fonts based on layout content and language.
-  /// Returns (primaryFont, latinFallbackFont).
-  static Future<(pw.Font primary, pw.Font fallback)> _resolveFonts(
-    DocumentLayout layout,
-    String? aiForeword,
-  ) async {
-    // Determine the dominant language from layout or foreword
-    String primaryLang = 'en';
-    if (layout.defaultDirection == 'rtl') {
-      primaryLang = 'fa';
-    }
-    if (aiForeword != null && _containsRtl(aiForeword)) {
-      primaryLang = 'fa';
-    }
-    // Check first few text blocks for language hint
-    for (final block in layout.allTextBlocks.take(5)) {
-      if (block.language.isNotEmpty &&
-          _langToFont.containsKey(block.language.toLowerCase())) {
-        primaryLang = block.language.toLowerCase();
-        break;
-      }
-    }
-
-    final fontAsset = _fontPathForLanguage(primaryLang);
-    final primaryFont = await _loadFont(fontAsset);
-    final latinFont = await _loadFont('assets/fonts/Lora-Regular.ttf');
-    return (primaryFont, latinFont);
   }
 
   /// Checks if [text] is a near-duplicate of [previous] using normalized exact match
@@ -154,159 +67,8 @@ class LayoutExporter {
     return union > 0 && (intersection / union) >= 0.92;
   }
 
-  /// Paragraph-style merge: groups consecutive TextBlock elements that share
-  /// identical font size and boldness into one combined string.
-  /// Deduplicates only truly identical or >=92%-word-overlapping consecutive blocks.
-  /// NEVER merges two blocks when the first ends with sentence punctuation or
-  /// the second starts with a dialogue/quote marker.
-  static List<_ParaGroup> _mergeParagraphs(List<DocumentElement> elements) {
-    final result = <_ParaGroup>[];
-    String? lastKey;
-    StringBuffer? buf;
-    double? lastSize;
-    bool? lastBold;
-    String? lastTextBlockText;
-    String? lastCleanText;
-    int groupSourceCount = 0;
-
-    for (final element in elements) {
-      if (element is! TextBlock || element.text.trim().isEmpty) continue;
-      if (_punctuationOnlyRegex.hasMatch(element.text.trim())) continue;
-
-      // Skip genuine identical/92%-token-overlapping consecutive duplicate blocks only
-      if (_isNearDuplicate(element.text, lastTextBlockText)) {
-        continue;
-      }
-      lastTextBlockText = element.text;
-      final cleanCurrent = element.text.trim();
-
-      final isBold = _markdownBoldRegex.hasMatch(element.text);
-      final key = '${element.fontSize}_${isBold}';
-
-      final prevEndedSentence = lastCleanText != null && _sentenceEndRegex.hasMatch(lastCleanText);
-      final currStartsDialogue = _dialogueStartRegex.hasMatch(cleanCurrent);
-      final prevIsFullParagraph = (lastCleanText?.length ?? 0) >= 90;
-
-      final shouldSplit = lastKey != key || lastSize != element.fontSize || lastBold != isBold
-          || prevEndedSentence || currStartsDialogue || prevIsFullParagraph;
-
-      if (shouldSplit) {
-        if (buf != null) {
-          result.add(_ParaGroup(lastKey!, buf.toString(), groupSourceCount));
-        }
-        lastKey = key;
-        lastSize = element.fontSize;
-        lastBold = isBold;
-        buf = StringBuffer(element.text);
-        lastCleanText = cleanCurrent;
-        groupSourceCount = 1;
-      } else {
-        buf!.write('\n${element.text}');
-        lastCleanText = cleanCurrent;
-        groupSourceCount++;
-      }
-    }
-    if (buf != null) {
-      result.add(_ParaGroup(lastKey!, buf.toString(), groupSourceCount));
-    }
-    return result;
-  }
-
-  /// Lays out a chapter opening: optional metadata author subtitle → main title → accent line.
-  /// NEVER consumes story paragraphs as subtitle lines. Returns yOffset after accent line.
-  static double _layoutChapterOpening({
-    required dynamic graphics,
-    required double pageWidth,
-    required double leftMargin,
-    required double rightMargin,
-    required double contentWidth,
-    required double startY,
-    required List<String> headingTexts,
-    required bool effectiveRtl,
-    required Uint8List arabicFontData,
-    required Uint8List latinFontData,
-    String? authorText,
-  }) {
-    var y = startY;
-    if (y < 82.0) y = 82.0;
-
-    if (headingTexts.isEmpty) return y;
-
-    final String? subtitleText = (authorText != null &&
-            authorText.trim().isNotEmpty &&
-            !_junkReleaseRegex.hasMatch(authorText))
-        ? authorText.trim()
-        : null;
-    final String mainTitleText = headingTexts
-        .map((h) => h.replaceAll(RegExp(r'^#{1,6}\s*'), '').trim())
-        .where((h) => h.isNotEmpty)
-        .join(' — ');
-
-    if (mainTitleText.isEmpty) return y;
-
-    // Draw optional document metadata author centered in muted gray 12pt
-    if (subtitleText != null) {
-      final subRtl = _containsRtl(subtitleText);
-      final subtitleFont = subRtl
-          ? PdfTrueTypeFont(arabicFontData, 12)
-          : PdfTrueTypeFont(latinFontData, 12);
-      graphics.drawString(
-        subtitleText,
-        subtitleFont,
-        brush: PdfSolidBrush(PdfColor(115, 115, 115)),
-        bounds: Rect.fromLTWH(leftMargin, y, contentWidth, 24),
-        format: PdfStringFormat(
-          alignment: PdfTextAlignment.center,
-          textDirection: subRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
-        ),
-      );
-      y += 22.0;
-    }
-
-    // Draw main heading centered in 20pt Bold deep black with safe measured height
-    final titleRtl = _containsRtl(mainTitleText);
-    final titleF = titleRtl
-        ? PdfTrueTypeFont(arabicFontData, 20, style: PdfFontStyle.bold)
-        : PdfTrueTypeFont(latinFontData, 20, style: PdfFontStyle.bold);
-    final measured = titleF.measureString(
-      mainTitleText,
-      layoutArea: Size(contentWidth, 400),
-      format: PdfStringFormat(
-        alignment: PdfTextAlignment.center,
-        textDirection: titleRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
-        wordWrap: PdfWordWrapType.word,
-      ),
-    );
-    final drawH = math.max(30.0, measured.height + 8.0);
-    graphics.drawString(
-      mainTitleText,
-      titleF,
-      brush: PdfSolidBrush(PdfColor(20, 20, 20)),
-      bounds: Rect.fromLTWH(leftMargin, y, contentWidth, drawH),
-      format: PdfStringFormat(
-        alignment: PdfTextAlignment.center,
-        textDirection: titleRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
-        wordWrap: PdfWordWrapType.word,
-      ),
-    );
-    y += drawH + 4.0;
-
-    // Draw chapter accent line directly under the title
-    graphics.drawLine(
-      PdfPen(PdfColor(45, 45, 45), width: 0.85),
-      Offset(leftMargin, y),
-      Offset(pageWidth - rightMargin, y),
-    );
-    y += 22.0;
-
-    return y;
-  }
-
-    /// Exports a DocumentLayout to PDF using the pdf package with MultiPage.
-  /// Respects layout.defaultDirection for RTL/LTR layout.
+  /// Exports a DocumentLayout to PDF in minimalist A5 Persian/RTL book layout.
   /// When share is true, opens the system share sheet after saving.
-  /// Saves to [getTemporaryDirectory]; use exportPdfBytes + FilePicker for
-  /// user-chosen save locations.
   static Future<String> exportToPdf({
     required DocumentLayout layout,
     required String fileName,
@@ -336,11 +98,58 @@ class LayoutExporter {
     return filePath;
   }
 
-  /// Generates PDF bytes using syncfusion_flutter_pdf for proper RTL/Arabic
-  /// shaping support. Uses NotoSansArabic-Regular.ttf as primary font with
-  /// Lora-Regular.ttf for Latin blocks & clean ASCII page numbers. Handles pagination by
-  /// adding new pages when content exceeds page bounds.
   static String formatPdfPageNumber(int pageNumber) => '$pageNumber';
+
+  /// Clean A5 typography classifier: ONLY genuine short, standalone, non-sentence
+  /// headings are styled as 14pt Bold chapter headings. Multi-sentence or body blocks
+  /// ALWAYS stay uniform 11pt Regular.
+  static bool isGenuineChapterHeading(TextBlock block, String cleanText) {
+    if (cleanText.isEmpty || cleanText.length > 85) return false;
+    if (cleanText.contains('\n')) return false;
+    final endsSentence = RegExp(r'[.!?؟،؛:…»"]$').hasMatch(cleanText);
+    if (endsSentence) return false;
+    if (_markdownHeaderRegex.hasMatch(block.text.trim())) return true;
+    if (_explicitChapterRegex.hasMatch(cleanText) && cleanText.length <= 60) {
+      return true;
+    }
+    final isTaggedHeading = block.label == DocItemLabel.title ||
+        block.label == DocItemLabel.sectionHeader ||
+        block.label == DocItemLabel.subtitle;
+    return isTaggedHeading && cleanText.length <= 65;
+  }
+
+  /// Splits collapsed multi-dialogue or multi-line blocks cleanly into separate paragraphs:
+  /// - Splits on line breaks (`\r?\n+`)
+  /// - Splits before new Persian dialogue markers (`«` or dash turn after `[.؟!…»]`)
+  static List<String> splitDialogueParagraphs(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return const [];
+
+    final out = <String>[];
+    for (final rawLine in trimmed.split(RegExp(r'\r?\n+'))) {
+      var line = rawLine.trim();
+      if (line.isEmpty) continue;
+
+      line = line.replaceAllMapped(
+        RegExp(r'([.؟!…»])\s*(?:[—–-]\s*)?(?=«)'),
+        (m) => '${m.group(1)}\n',
+      );
+      line = line.replaceAllMapped(
+        RegExp(r'([.؟!…»])\s+(?=[—–]\s*\S)'),
+        (m) => '${m.group(1)}\n',
+      );
+
+      for (final part in line.split('\n')) {
+        var clean = part.trim();
+        if (clean.isEmpty) continue;
+        clean = clean.replaceFirst(RegExp(r'^[—–-]+\s*(?=«)'), '');
+        if (clean.isNotEmpty) {
+          out.add(clean);
+        }
+      }
+    }
+    return out;
+  }
 
   static bool _isRecentDuplicate(String candidate, List<String> recentNormalized) {
     final clean = candidate.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -376,104 +185,192 @@ class LayoutExporter {
         ? 'rtl'
         : direction;
     final isRtl = effectiveDirection == 'rtl';
-    // Auto-detect RTL from translated content
     final allText = layout.allTextBlocks.map((b) => b.text).join(' ');
     final effectiveRtl = isRtl || _containsRtl(allText);
 
-    // Load fonts for syncfusion — combined Latin+Arabic via NotoSansArabic (Vazirmatn-based)
+    // Load fonts: NotoSansArabic for Persian/RTL, Lora for Latin & clean ASCII page numbers
     final arabicFontData = await _loadFontBytes('assets/fonts/NotoSansArabic-Regular.ttf');
     final loraFontData = await _loadFontBytes('assets/fonts/Lora-Regular.ttf');
 
     final document = PdfDocument();
+    // Minimalist A5 book page size: 148 x 210 mm = 419.53 x 595.28 pt
+    document.pageSettings.size = const Size(419.53, 595.28);
     document.pageSettings.margins.all = 0;
 
-    // Book layout constants — clean paragraph spacing (9pt) & safe footer buffer
-    const double leftMargin = 62.0;
-    const double rightMargin = 62.0;
-    const double topMargin = 82.0;
-    const double bottomMargin = 78.0;
-    const double paragraphSpacing = 9.0;
-    // Running header: title at y=44, no line underneath
-    const double headerY = 44.0;
-    // Bottom rule + page number — dynamically calculated from page size below
-    double footerRuleY = 740.0;
-    double footerNumY = 752.0;
+    // Margins: left/right 16mm (45.35pt), top/bottom 18mm (51.02pt)
+    const double leftMargin = 45.35;
+    const double rightMargin = 45.35;
+    const double topMargin = 51.02;
+    const double bottomMargin = 51.02;
+    const double paragraphSpacing = 7.0;
+    const double headerY = 20.0;
 
-    // Add a temporary page to get page size, then remove it if not needed
+    final darkInkBrush = PdfSolidBrush(PdfColor(31, 41, 55)); // #1F2937
+    final mutedGrayBrush = PdfSolidBrush(PdfColor(156, 163, 175));
+    final footerBrush = PdfSolidBrush(PdfColor(115, 115, 115));
+
+    // Add initial page to read exact A5 client dimensions
     document.pages.add();
     final pageSize = document.pages[0].getClientSize();
     final pageWidth = pageSize.width;
     final pageHeight = pageSize.height;
     final contentWidth = pageWidth - leftMargin - rightMargin;
+    final footerNumY = pageHeight - 30.0;
 
-    // Dynamically calculate footer positions based on actual page height
-    footerRuleY = pageHeight - 54.0;
-    footerNumY = pageHeight - 42.0;
+    // Strict uniform book typography: 11pt Regular body (~1.6 line height via 6.6pt lineSpacing),
+    // 14pt Bold ONLY for genuine chapter headings, 15pt Bold for Page 1 title.
+    final bodyFontRegular = PdfTrueTypeFont(arabicFontData, 11.0);
+    final chapterHeadingFont = PdfTrueTypeFont(arabicFontData, 14.0, style: PdfFontStyle.bold);
+    final page1TitleFont = PdfTrueTypeFont(arabicFontData, 15.0, style: PdfFontStyle.bold);
+    final authorSubFont = PdfTrueTypeFont(arabicFontData, 9.5);
+    final headerFont = PdfTrueTypeFont(arabicFontData, 8.0);
 
-    // Font sizes (page numbers use verified Latin font so ASCII digits render crisp 1..8)
-    final bodyFontRegular = PdfTrueTypeFont(arabicFontData, 12.5);
-    final bodyFontBold = PdfTrueTypeFont(arabicFontData, 12.5, style: PdfFontStyle.bold);
-    final headingFont = PdfTrueTypeFont(arabicFontData, 16.5, style: PdfFontStyle.bold);
-    final titleFont = PdfTrueTypeFont(arabicFontData, 20.0, style: PdfFontStyle.bold);
-    final headerFont = PdfTrueTypeFont(arabicFontData, 9.5);
-    final footerFont = PdfTrueTypeFont(loraFontData, 10.0);
-    final latinBodyFont = PdfTrueTypeFont(loraFontData, 12.5);
-    final latinBodyBold = PdfTrueTypeFont(loraFontData, 12.5, style: PdfFontStyle.bold);
-    final latinHeadingFont = PdfTrueTypeFont(loraFontData, 16.5, style: PdfFontStyle.bold);
+    final latinBodyFont = PdfTrueTypeFont(loraFontData, 11.0);
+    final latinChapterHeadingFont = PdfTrueTypeFont(loraFontData, 14.0, style: PdfFontStyle.bold);
+    final latinPage1TitleFont = PdfTrueTypeFont(loraFontData, 15.0, style: PdfFontStyle.bold);
+    final latinAuthorSubFont = PdfTrueTypeFont(loraFontData, 9.5);
+    final latinHeaderFont = PdfTrueTypeFont(loraFontData, 8.0);
+    final footerFont = PdfTrueTypeFont(loraFontData, 9.0);
 
-    // Clean book title for header
-    String bookTitle = layout.title;
-    if (bookTitle.isEmpty) {
-      bookTitle = 'Translation';
+    // Clean book title for Page 1 title block and subtle pages 2+ running header
+    String cleanBookTitle = layout.title
+        .replaceAll(
+          RegExp(r'\.(pdf|epub|docx?|txt|md|srt|vtt|cbz|cbr)$', caseSensitive: false),
+          '',
+        )
+        .replaceAll(RegExp(r'\s*\(.*?\)\s*'), ' ')
+        .trim();
+    if (_junkReleaseRegex.hasMatch(cleanBookTitle)) {
+      cleanBookTitle = '';
     }
-    // Remove .pdf/.epub/.docx extensions and non-greedy parenthetical tags
-    bookTitle = bookTitle.replaceAll(RegExp(r'\.(pdf|epub|docx?|txt|cbz|cbr)$', caseSensitive: false), '');
-    bookTitle = bookTitle.replaceAll(RegExp(r'\s*\(.*?\)\s*'), ' ').trim();
-    if (bookTitle.length > 40) {
-      bookTitle = bookTitle.substring(0, 40) + '...';
+    // If Page 1 starts with a translated short doc Title (e.g. "تخم‌مرغ") while metadata title is still English,
+    // use the translated title when RTL is active so running header matches the book language.
+    if (effectiveRtl && !_containsRtl(cleanBookTitle) && layout.pages.isNotEmpty) {
+      final firstBlocks = layout.pages.first.elements.whereType<TextBlock>();
+      for (final b in firstBlocks.take(2)) {
+        final t = b.text.trim();
+        if (t.isNotEmpty &&
+            t.length <= 65 &&
+            _containsRtl(t) &&
+            isGenuineChapterHeading(b, t)) {
+          cleanBookTitle = t;
+          break;
+        }
+      }
     }
-
-    // Add foreword page if present
-    if (aiForeword != null && aiForeword.trim().isNotEmpty) {
-      final forewordPage = document.pages.add();
-      final fg = forewordPage.graphics;
-      const double m = 72.0;
-
-      final forewordTitle = isRtl ? 'پیشگفتار' : 'Foreword';
-      fg.drawString(
-        forewordTitle,
-        isRtl ? titleFont : latinHeadingFont,
-        brush: PdfBrushes.black,
-        bounds: Rect.fromLTWH(m, 40, pageWidth - m * 2, 50),
-        format: PdfStringFormat(
-          textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
-          alignment: PdfTextAlignment.center,
-        ),
-      );
-
-      fg.drawString(
-        aiForeword,
-        isRtl ? bodyFontRegular : latinBodyFont,
-        brush: PdfBrushes.black,
-        bounds: Rect.fromLTWH(m, 100, pageWidth - m * 2, pageHeight - 120),
-        format: PdfStringFormat(
-          textDirection: isRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
-        ),
-      );
+    if (cleanBookTitle.isEmpty) {
+      cleanBookTitle = effectiveRtl ? 'ترجمه کتاب' : 'Translation';
     }
 
-    // Start content on the first page (already added above for page size)
     var currentPage = document.pages[0];
     var graphics = currentPage.graphics;
     double yOffset = topMargin;
 
-    // Track whether we've rendered a chapter/title opening on current page
-    bool chapterOpeningRendered = false;
+    // Optional AI foreword page
+    if (aiForeword != null && aiForeword.trim().isNotEmpty) {
+      final forewordRtl = _containsRtl(aiForeword);
+      final fTitle = forewordRtl ? 'پیشگفتار' : 'Foreword';
+      graphics.drawString(
+        fTitle,
+        forewordRtl ? chapterHeadingFont : latinChapterHeadingFont,
+        brush: darkInkBrush,
+        bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, 26),
+        format: PdfStringFormat(
+          textDirection: forewordRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+          alignment: forewordRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
+        ),
+      );
+      yOffset += 28.0;
+      PdfTextElement(
+        text: aiForeword.trim(),
+        font: forewordRtl ? bodyFontRegular : latinBodyFont,
+        brush: darkInkBrush,
+        format: PdfStringFormat(
+          lineSpacing: 6.6,
+          alignment: forewordRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
+          textDirection: forewordRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+          wordWrap: PdfWordWrapType.word,
+        ),
+      ).draw(
+        page: currentPage,
+        bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, pageHeight - bottomMargin - yOffset),
+        format: PdfLayoutFormat(
+          layoutType: PdfLayoutType.paginate,
+          breakType: PdfLayoutBreakType.fitPage,
+          paginateBounds: Rect.fromLTWH(
+            leftMargin,
+            topMargin,
+            contentWidth,
+            pageHeight - topMargin - bottomMargin,
+          ),
+        ),
+      );
+      currentPage = document.pages.add();
+      graphics = currentPage.graphics;
+      yOffset = topMargin;
+    }
+
+    // Minimalist Page 1 Title + Author + ONE thin divider ONLY on Page 1
+    final titleRtl = _containsRtl(cleanBookTitle);
+    final tFont = titleRtl ? page1TitleFont : latinPage1TitleFont;
+    final tFormat = PdfStringFormat(
+      alignment: PdfTextAlignment.center,
+      textDirection: titleRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+      wordWrap: PdfWordWrapType.word,
+    );
+    final measuredTitle = tFont.measureString(
+      cleanBookTitle,
+      layoutArea: Size(contentWidth, 160),
+      format: tFormat,
+    );
+    final titleH = math.max(24.0, measuredTitle.height + 6.0);
+    graphics.drawString(
+      cleanBookTitle,
+      tFont,
+      brush: darkInkBrush,
+      bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, titleH),
+      format: tFormat,
+    );
+    yOffset += titleH + 2.0;
+
+    final cleanAuthor = layout.author.trim();
+    if (cleanAuthor.isNotEmpty && !_junkReleaseRegex.hasMatch(cleanAuthor)) {
+      final aRtl = _containsRtl(cleanAuthor);
+      graphics.drawString(
+        cleanAuthor,
+        aRtl ? authorSubFont : latinAuthorSubFont,
+        brush: footerBrush,
+        bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, 16),
+        format: PdfStringFormat(
+          alignment: PdfTextAlignment.center,
+          textDirection: aRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+        ),
+      );
+      yOffset += 18.0;
+    }
+
+    yOffset += 4.0;
+    graphics.drawLine(
+      PdfPen(PdfColor(209, 213, 219), width: 0.7),
+      Offset(leftMargin, yOffset),
+      Offset(pageWidth - rightMargin, yOffset),
+    );
+    yOffset += 16.0;
+
     int totalInputBlocks = 0;
     int totalRenderedBlocks = 0;
-    final recentRenderedParagraphs = <String>[];
+    final recentRenderedParagraphs = <String>[
+      cleanBookTitle.replaceAll(RegExp(r'\s+'), ' ').trim(),
+    ];
 
-    // Process each source page separately, preserving original page layout
+    final Rect pageContentBounds = Rect.fromLTWH(
+      leftMargin,
+      topMargin,
+      contentWidth,
+      pageHeight - topMargin - bottomMargin,
+    );
+
+    // Strictly iterate pages 0..N-1 and elements 0..M-1 in exact top-to-bottom reading order
     for (int pageIdx = 0; pageIdx < layout.pages.length; pageIdx++) {
       onProgress?.call(pageIdx + 1, layout.pages.length);
       if (pageIdx > 0) {
@@ -481,171 +378,59 @@ class LayoutExporter {
       }
       final page = layout.pages[pageIdx];
 
-      // Skip empty pages
       final hasText = page.elements.any(
         (e) => e is TextBlock && e.text.trim().isNotEmpty,
       );
-      final hasImage = page.elements.any((e) => e is ImageBlock && e.imageBytes.isNotEmpty);
-      if (!hasText && !hasImage) {
-        continue;
-      }
-
-      // Collect ONLY genuine short non-sentence headings (never normal story sentences)
-      final firstTextBlocks = page.elements.whereType<TextBlock>().toList();
-      final headingBlocks = firstTextBlocks.where((b) {
-        final t = b.text.trim();
-        if (t.isEmpty || t.length > 100) return false;
-        final endsSentence = RegExp(r'[.!?؟،؛:…]$').hasMatch(t);
-        if (b.label == DocItemLabel.title || b.label == DocItemLabel.sectionHeader) {
-          return !endsSentence;
-        }
-        if (_markdownHeaderRegex.hasMatch(t)) return true;
-        if (_explicitChapterRegex.hasMatch(t) && t.length <= 60) return true;
-        if (b.fontSize >= 17.0 && !endsSentence) return true;
-        return false;
-      }).toList();
-
-      // Filter out release/junk blocks (ePub metadata, z-library, etc.)
-      final cleanHeadings = headingBlocks
-          .where((b) => !_junkReleaseRegex.hasMatch(b.text))
-          .toList();
-
-      // Detect dedicated image pages & manga panels
       final imageBlocks = page.elements
           .whereType<ImageBlock>()
           .where((e) => e.imageBytes.isNotEmpty)
           .toList();
-      final textBlocks = page.elements
-          .whereType<TextBlock>()
-          .where((e) =>
-              e.text.trim().isNotEmpty &&
-              !_junkReleaseRegex.hasMatch(e.text) &&
-              !_punctuationOnlyRegex.hasMatch(e.text.trim()))
-          .toList();
-      totalInputBlocks += textBlocks.length;
-      final isImageOnlyPage = imageBlocks.isNotEmpty && textBlocks.isEmpty;
-      final isMangaPage = layout.sourceFormat == 'cbz' ||
-          layout.sourceFormat == 'image' ||
-          (imageBlocks.isNotEmpty && textBlocks.length <= 4);
+      if (!hasText && imageBlocks.isEmpty) continue;
 
-      // Determine if this page should start a chapter opening
-      final hasChapterHeading = cleanHeadings.isNotEmpty && !chapterOpeningRendered;
-
-      // Start fresh page if dedicated image, chapter heading, or far down the page
-      if (pageIdx > 0 &&
-          (isImageOnlyPage || hasChapterHeading || ((pageHeight - bottomMargin) - yOffset < 100.0))) {
+      final isImageOnlyPage = imageBlocks.isNotEmpty && !hasText;
+      if (isImageOnlyPage && yOffset > topMargin + 40.0) {
         currentPage = document.pages.add();
         graphics = currentPage.graphics;
         yOffset = topMargin;
-      } else if (pageIdx > 0 && yOffset > topMargin) {
-        yOffset += 14.0;
       }
 
-      if (hasChapterHeading) {
-        chapterOpeningRendered = true;
-
-        // Layout chapter opening using metadata author + genuine headings only
-        final headingTexts = cleanHeadings.map((b) => b.text.trim()).toList();
-        yOffset = _layoutChapterOpening(
-          graphics: graphics,
-          pageWidth: pageWidth,
-          leftMargin: leftMargin,
-          rightMargin: rightMargin,
-          contentWidth: contentWidth,
-          startY: yOffset,
-          headingTexts: headingTexts,
-          effectiveRtl: effectiveRtl,
-          arabicFontData: arabicFontData,
-          latinFontData: loraFontData,
-          authorText: pageIdx == 0 ? layout.author : null,
-        );
-        totalRenderedBlocks += cleanHeadings.length;
-      } else {
-        chapterOpeningRendered = false;
-      }
-
-      // Elements to render (filter out headings rendered by _layoutChapterOpening)
-      final elementsToRender = hasChapterHeading
-          ? page.elements.where((e) => !cleanHeadings.contains(e)).toList()
-          : page.elements;
-
-      // Group consecutive text blocks into paragraphs while preserving ImageBlock reading order
-      final itemsToRender = <_PdfContentItem>[];
-      var pendingTextBlocks = <DocumentElement>[];
-
-      void flushPendingText() {
-        if (pendingTextBlocks.isNotEmpty) {
-          final groups = _mergeParagraphs(pendingTextBlocks);
-          for (final g in groups) {
-            itemsToRender.add(_PdfTextItem(g));
-          }
-          pendingTextBlocks = <DocumentElement>[];
-        }
-      }
-
-      for (final el in elementsToRender) {
-        if (el is TextBlock) {
-          pendingTextBlocks.add(el);
-        } else if (el is ImageBlock && el.imageBytes.isNotEmpty) {
-          flushPendingText();
-          itemsToRender.add(_PdfImageItem(el));
-        }
-      }
-      flushPendingText();
-
-      bool authorBioRendered = false;
-
-      for (final item in itemsToRender) {
-        if (item is _PdfImageItem) {
+      for (final el in page.elements) {
+        if (el is ImageBlock && el.imageBytes.isNotEmpty) {
           try {
-            final img = PdfBitmap(item.block.imageBytes);
+            final img = PdfBitmap(el.imageBytes);
             final naturalW = img.width.toDouble();
             final naturalH = img.height.toDouble();
-
             if (naturalW > 0 && naturalH > 0) {
-              final maxWidth = contentWidth;
-              final maxHeight = isImageOnlyPage
-                  ? (pageHeight - topMargin - bottomMargin) * 0.82
-                  : (isMangaPage
-                      ? (pageHeight - topMargin - bottomMargin) * 0.68
-                      : (pageHeight - topMargin - bottomMargin) * 0.65);
-
-              final maxScale = math.min(maxWidth / naturalW, maxHeight / naturalH);
-              final scale = (naturalW > maxWidth || naturalH > maxHeight)
+              final availH = pageHeight - topMargin - bottomMargin;
+              final maxHeight = isImageOnlyPage ? availH * 0.85 : availH * 0.55;
+              final maxScale = math.min(contentWidth / naturalW, maxHeight / naturalH);
+              final scale = (naturalW > contentWidth || naturalH > maxHeight)
                   ? maxScale
                   : (isImageOnlyPage ? maxScale : math.min(maxScale, 1.0));
-
               final drawW = naturalW * scale;
               final drawH = naturalH * scale;
+              const imgPad = 8.0;
 
-              const double imgPadding = 12.0;
-
-              if ((pageHeight - bottomMargin) - yOffset < drawH + imgPadding * 2) {
+              if ((pageHeight - bottomMargin) - yOffset < drawH + imgPad * 2) {
                 currentPage = document.pages.add();
                 graphics = currentPage.graphics;
                 yOffset = topMargin;
               }
-
               final drawX = leftMargin + (contentWidth - drawW) / 2.0;
-
-              yOffset += imgPadding;
-              graphics.drawImage(
-                img,
-                Rect.fromLTWH(drawX, yOffset, drawW, drawH),
-              );
-              yOffset += drawH + imgPadding;
+              yOffset += imgPad;
+              graphics.drawImage(img, Rect.fromLTWH(drawX, yOffset, drawW, drawH));
+              yOffset += drawH + imgPad;
             }
           } catch (e) {
-            dev.log('Failed to render ImageBlock in PDF export: $e');
+            dev.log('Failed to render ImageBlock in A5 PDF export: $e');
           }
           continue;
         }
 
-        final group = (item as _PdfTextItem).group;
-        final rawText = group.text;
+        if (el is! TextBlock) continue;
+        final rawText = el.text;
+        if (rawText.trim().isEmpty) continue;
 
-        // Safe footnote marker stripping (no mutating indices)
-        final bool isHeader = _markdownHeaderRegex.hasMatch(rawText.trim());
         String displayText = rawText
             .replaceAll(_footnoteRegex, '')
             .replaceAllMapped(_markdownHeaderRegex, (m) => m[1] ?? '')
@@ -654,7 +439,6 @@ class LayoutExporter {
             .replaceAll('\r', '')
             .trim();
 
-        // Clean leftover PDF kerning artifacts & apply Persian typography polish
         displayText = displayText.replaceAllMapped(
           RegExp(r'\b([B-HJ-Z])\s+([a-z]{1,})\b'),
           (m) => '${m[1]}${m[2]}',
@@ -671,128 +455,50 @@ class LayoutExporter {
           continue;
         }
 
-        // Determine per-paragraph text direction strictly from block characters
-        final bool blockIsRtl = _containsRtl(displayText);
+        totalInputBlocks++;
 
-        // Section divider & Author Biography detection
-        final isAuthorBio = !authorBioRendered && _authorBioRegex.hasMatch(displayText);
-        if (isAuthorBio) {
-          authorBioRendered = true;
-
-          if (yOffset > topMargin + 20.0) {
-            yOffset += 16.0;
-            if ((pageHeight - bottomMargin) - yOffset < 75.0) {
-              currentPage = document.pages.add();
-              graphics = currentPage.graphics;
-              yOffset = topMargin;
-            } else {
-              graphics.drawString(
-                '✦   ✦   ✦',
-                bodyFontRegular,
-                brush: PdfBrushes.darkGray,
-                bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, 22),
-                format: PdfStringFormat(alignment: PdfTextAlignment.center),
-              );
-              yOffset += 26.0;
-            }
-          }
-
-          final hasSubheadInText = displayText.startsWith('درباره نویسنده') ||
-              displayText.startsWith('درباره‌ی نویسنده') ||
-              displayText.toLowerCase().startsWith('about the author');
-          if (!hasSubheadInText) {
-            final bioHeaderFont = blockIsRtl ? headingFont : latinHeadingFont;
-            graphics.drawString(
-              blockIsRtl ? 'درباره نویسنده' : 'About the Author',
-              bioHeaderFont,
-              brush: PdfBrushes.black,
-              bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, 26),
-              format: PdfStringFormat(
-                alignment: blockIsRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
-                textDirection: blockIsRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
-              ),
-            );
-            yOffset += 28.0;
-          }
-        }
-
-        // Parse the style key
-        final parts = group.key.split('_');
-        final fontSize = double.tryParse(parts[0]) ?? 12.5;
-        final isBold = parts.length > 1 && parts[1] == 'true';
-        final isTitleOrHeading = isHeader || fontSize > 15.0;
-
-        // Choose font based on whether text contains RTL characters and styling
-        final blockFont = blockIsRtl
-            ? (isTitleOrHeading
-                ? headingFont
-                : (isBold ? bodyFontBold : bodyFontRegular))
-            : (isTitleOrHeading
-                ? latinHeadingFont
-                : (isBold ? latinBodyBold : latinBodyFont));
-
-        // Pre-draw page break check: if remaining space is < 36pt, start a new page
-        if ((pageHeight - bottomMargin) - yOffset < 36.0) {
-          currentPage = document.pages.add();
-          graphics = currentPage.graphics;
-          yOffset = topMargin;
-        }
-
-        // Preserve blank-line paragraph breaks (\n\n) cleanly with 9pt spacing between paragraphs
-        final subParagraphs = displayText
-            .split(RegExp(r'\n\s*\n+'))
-            .map((p) => p.replaceAll(RegExp(r'\s*\n\s*'), ' ').trim())
-            .where((p) => p.isNotEmpty)
-            .toList();
+        // Split any collapsed multi-dialogue or multi-line block cleanly
+        final subParagraphs = splitDialogueParagraphs(displayText);
         if (subParagraphs.isEmpty) continue;
 
-        final Rect pageContentBounds = Rect.fromLTWH(
-          leftMargin,
-          topMargin,
-          contentWidth,
-          pageHeight - topMargin - bottomMargin,
-        );
+        final bool useChapterHeadingStyle =
+            subParagraphs.length == 1 && isGenuineChapterHeading(el, subParagraphs.first);
 
-        final textFormat = PdfStringFormat(
-          alignment: blockIsRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
-          textDirection: blockIsRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
-          lineSpacing: 7.0,
-          paragraphIndent: 0.0,
-          wordWrap: PdfWordWrapType.word,
-        );
+        bool drewAnyForBlock = false;
+        for (final subPara in subParagraphs) {
+          if (_isRecentDuplicate(subPara, recentRenderedParagraphs)) {
+            continue;
+          }
 
-        PdfLayoutResult? drawChunk(String chunkText) {
-          final el = PdfTextElement(
-            text: chunkText,
-            font: blockFont,
-            brush: PdfBrushes.black,
-            format: textFormat,
+          final bool blockIsRtl = _containsRtl(subPara);
+          final PdfFont blockFont = blockIsRtl
+              ? (useChapterHeadingStyle ? chapterHeadingFont : bodyFontRegular)
+              : (useChapterHeadingStyle ? latinChapterHeadingFont : latinBodyFont);
+          final double blockBottomGap =
+              useChapterHeadingStyle ? (paragraphSpacing + 3.0) : paragraphSpacing;
+
+          final textFormat = PdfStringFormat(
+            alignment: blockIsRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
+            textDirection: blockIsRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+            lineSpacing: useChapterHeadingStyle ? 4.0 : 6.6,
+            paragraphIndent: 0.0,
+            wordWrap: PdfWordWrapType.word,
           );
-          var res = el.draw(
-            page: currentPage,
-            bounds: Rect.fromLTWH(
-              leftMargin,
-              yOffset,
-              contentWidth,
-              math.max(20.0, pageHeight - bottomMargin - yOffset),
-            ),
-            format: PdfLayoutFormat(
-              layoutType: PdfLayoutType.paginate,
-              breakType: PdfLayoutBreakType.fitPage,
-              paginateBounds: pageContentBounds,
-            ),
-          );
-          if (res == null) {
-            currentPage = document.pages.add();
-            graphics = currentPage.graphics;
-            yOffset = topMargin;
-            res = el.draw(
+
+          PdfLayoutResult? drawChunk(String chunkText) {
+            final textEl = PdfTextElement(
+              text: chunkText,
+              font: blockFont,
+              brush: darkInkBrush,
+              format: textFormat,
+            );
+            var res = textEl.draw(
               page: currentPage,
               bounds: Rect.fromLTWH(
                 leftMargin,
                 yOffset,
                 contentWidth,
-                pageHeight - bottomMargin - yOffset,
+                math.max(20.0, pageHeight - bottomMargin - yOffset),
               ),
               format: PdfLayoutFormat(
                 layoutType: PdfLayoutType.paginate,
@@ -800,31 +506,44 @@ class LayoutExporter {
                 paginateBounds: pageContentBounds,
               ),
             );
+            if (res == null) {
+              currentPage = document.pages.add();
+              graphics = currentPage.graphics;
+              yOffset = topMargin;
+              res = textEl.draw(
+                page: currentPage,
+                bounds: Rect.fromLTWH(
+                  leftMargin,
+                  yOffset,
+                  contentWidth,
+                  pageHeight - bottomMargin - yOffset,
+                ),
+                format: PdfLayoutFormat(
+                  layoutType: PdfLayoutType.paginate,
+                  breakType: PdfLayoutBreakType.fitPage,
+                  paginateBounds: pageContentBounds,
+                ),
+              );
+            }
+            if (res != null) {
+              currentPage = res.page;
+              graphics = currentPage.graphics;
+              yOffset = res.bounds.bottom + blockBottomGap;
+            }
+            return res;
           }
-          if (res != null) {
-            currentPage = res.page;
-            graphics = currentPage.graphics;
-            yOffset = res.bounds.bottom + paragraphSpacing;
-          }
-          return res;
-        }
 
-        bool drewAnyForGroup = false;
-        for (final subPara in subParagraphs) {
-          if (_isRecentDuplicate(subPara, recentRenderedParagraphs)) {
-            continue;
-          }
-          if ((pageHeight - bottomMargin) - yOffset < 36.0) {
+          if ((pageHeight - bottomMargin) - yOffset < (useChapterHeadingStyle ? 44.0 : 28.0)) {
             currentPage = document.pages.add();
             graphics = currentPage.graphics;
             yOffset = topMargin;
           }
+
           final primaryResult = drawChunk(subPara);
           if (primaryResult != null) {
-            drewAnyForGroup = true;
+            drewAnyForBlock = true;
             _recordRecentBlock(subPara, recentRenderedParagraphs);
           } else {
-            // Safeguard: split oversized single paragraph into bounded sub-chunks so zero text is lost
             final safeChunks = _splitLongParagraphForPdf(subPara, 900);
             bool drewSub = false;
             for (final subChunk in safeChunks) {
@@ -833,50 +552,47 @@ class LayoutExporter {
               }
             }
             if (drewSub) {
-              drewAnyForGroup = true;
+              drewAnyForBlock = true;
               _recordRecentBlock(subPara, recentRenderedParagraphs);
             }
           }
         }
-        if (drewAnyForGroup) {
-          totalRenderedBlocks += group.sourceBlockCount;
+
+        if (drewAnyForBlock) {
+          totalRenderedBlocks++;
         }
 
-        // Render footnotes separately
+        // Render footnotes concisely at end of block if present
         for (final match in _footnoteRegex.allMatches(rawText)) {
           final footnoteText = '${match.group(1)}: ${match.group(2)}';
           final fnIsRtl = _containsRtl(footnoteText);
           final footnoteFont = fnIsRtl
-              ? PdfTrueTypeFont(arabicFontData, 9)
-              : PdfTrueTypeFont(loraFontData, 9);
-          final footnoteFormat = PdfStringFormat(
-            alignment: fnIsRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
-            textDirection: fnIsRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
-          );
-
+              ? PdfTrueTypeFont(arabicFontData, 8.5)
+              : PdfTrueTypeFont(loraFontData, 8.5);
           if (yOffset + 15 > pageHeight - bottomMargin) {
             currentPage = document.pages.add();
             graphics = currentPage.graphics;
             yOffset = topMargin;
           }
-
           graphics.drawString(
             footnoteText,
             footnoteFont,
-            brush: PdfBrushes.black,
+            brush: footerBrush,
             bounds: Rect.fromLTWH(
-              leftMargin + 16,
+              leftMargin + 8,
               yOffset,
-              contentWidth - 16,
+              contentWidth - 8,
               pageHeight - yOffset - bottomMargin,
             ),
-            format: footnoteFormat,
+            format: PdfStringFormat(
+              alignment: fnIsRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
+              textDirection: fnIsRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+            ),
           );
-          yOffset += 18.0;
+          yOffset += 15.0;
         }
       }
 
-      // If this was an image-only page (e.g. Cover), advance to fresh page for text
       if (isImageOnlyPage && pageIdx + 1 < layout.pages.length) {
         currentPage = document.pages.add();
         graphics = currentPage.graphics;
@@ -885,34 +601,21 @@ class LayoutExporter {
     }
 
     dev.log(
-      'PDF Export parity audit: inputBlocks=$totalInputBlocks renderedBlocks=$totalRenderedBlocks',
+      'A5 PDF Export parity audit: inputBlocks=$totalInputBlocks renderedBlocks=$totalRenderedBlocks',
       name: 'LayoutExporter',
     );
     assert(totalRenderedBlocks <= totalInputBlocks);
 
-    // Ensure at least one page exists
     if (document.pages.count == 0) {
       document.pages.add();
     }
 
-    // Post-processing: add running header (metadata ONLY — never consume body text blocks) + page numbers
+    // Post-processing: minimalist running header (pages 2+ ONLY, subtle 8pt, no line)
+    // and centered 9pt ASCII page number footer on every page.
     final int totalPages = document.pages.count;
-    final String cleanMetaTitle = layout.title
-        .replaceAll(RegExp(r'\.(pdf|epub|docx?|txt|cbz|cbr)$', caseSensitive: false), '')
-        .replaceAll(RegExp(r'\s*\(.*?\)\s*'), ' ')
-        .trim();
-    final String cleanMetaAuthor = layout.author.trim();
-    String headerDisplayText = cleanMetaTitle.isNotEmpty
-        ? (cleanMetaAuthor.isNotEmpty && !_junkReleaseRegex.hasMatch(cleanMetaAuthor)
-            ? '$cleanMetaTitle — $cleanMetaAuthor'
-            : cleanMetaTitle)
-        : (cleanMetaAuthor.isNotEmpty ? cleanMetaAuthor : 'Translation');
-    headerDisplayText = headerDisplayText
-        .replaceAll(RegExp(r'\s*\|\s*'), ' — ')
-        .replaceAll(RegExp(r'—+'), '—')
-        .trim();
-    if (headerDisplayText.length > 52) {
-      headerDisplayText = '${headerDisplayText.substring(0, 52)}...';
+    String headerDisplayText = cleanBookTitle;
+    if (headerDisplayText.length > 48) {
+      headerDisplayText = '${headerDisplayText.substring(0, 48)}...';
     }
     final bool headerIsRtl = _containsRtl(headerDisplayText);
 
@@ -923,45 +626,25 @@ class LayoutExporter {
       final page = document.pages[i];
       final pg = page.graphics;
 
-      // Running header strictly aligned to header text's own LTR/RTL direction
-      final headerFormat = PdfStringFormat(
-        textDirection: headerIsRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
-        alignment: headerIsRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
-      );
-      pg.drawString(
-        headerDisplayText,
-        headerFont,
-        brush: PdfSolidBrush(PdfColor(135, 135, 135)),
-        bounds: Rect.fromLTWH(
-          leftMargin,
-          headerY,
-          contentWidth,
-          18,
-        ),
-        format: headerFormat,
-      );
+      if (i > 0) {
+        pg.drawString(
+          headerDisplayText,
+          headerIsRtl ? headerFont : latinHeaderFont,
+          brush: mutedGrayBrush,
+          bounds: Rect.fromLTWH(leftMargin, headerY, contentWidth, 16),
+          format: PdfStringFormat(
+            textDirection: headerIsRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+            alignment: headerIsRtl ? PdfTextAlignment.right : PdfTextAlignment.center,
+          ),
+        );
+      }
 
-      // Bottom rule: thin light-gray line across content width
-      pg.drawLine(
-        PdfPen(PdfColor(200, 200, 200), width: 0.5),
-        Offset(leftMargin, footerRuleY),
-        Offset(pageWidth - rightMargin, footerRuleY),
-      );
-
-      // Page number: clean ASCII digits (1, 2, 3...) via verified Latin font
-      // so 7 and 8 never render as V and A.
-      final int pageNumber = i + 1;
-      final String pageNumText = formatPdfPageNumber(pageNumber);
+      final String pageNumText = formatPdfPageNumber(i + 1);
       pg.drawString(
         pageNumText,
         footerFont,
-        brush: PdfSolidBrush(PdfColor(100, 100, 100)),
-        bounds: Rect.fromLTWH(
-          leftMargin,
-          footerNumY,
-          contentWidth,
-          18,
-        ),
+        brush: footerBrush,
+        bounds: Rect.fromLTWH(leftMargin, footerNumY, contentWidth, 16),
         format: PdfStringFormat(
           alignment: PdfTextAlignment.center,
           textDirection: PdfTextDirection.leftToRight,
@@ -1575,24 +1258,4 @@ class LayoutExporter {
         .replaceAll('"', '&quot;')
         .replaceAll("'", '&apos;');
   }
-}
-
-/// Helper class for grouped paragraph data.
-class _ParaGroup {
-  final String key;
-  final String text;
-  final int sourceBlockCount;
-  const _ParaGroup(this.key, this.text, [this.sourceBlockCount = 1]);
-}
-
-abstract class _PdfContentItem {}
-
-class _PdfTextItem extends _PdfContentItem {
-  final _ParaGroup group;
-  _PdfTextItem(this.group);
-}
-
-class _PdfImageItem extends _PdfContentItem {
-  final ImageBlock block;
-  _PdfImageItem(this.block);
 }

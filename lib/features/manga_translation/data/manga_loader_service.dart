@@ -7,6 +7,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
+import 'package:path_provider/path_provider.dart';
+import 'package:syncfusion_flutter_pdf/pdf.dart' as sfpdf;
 
 import '../domain/models/manga_models.dart';
 
@@ -66,8 +68,9 @@ class MangaLoaderService {
       File? tempMaterializedFile;
       try {
         if ((path == null || path.isEmpty) && pf.bytes != null) {
+          final appTemp = await getTemporaryDirectory();
           tempMaterializedFile = File(
-            '${Directory.systemTemp.path}/hm_pick_${DateTime.now().microsecondsSinceEpoch}_${pf.name}',
+            '${appTemp.path}/hm_pick_${DateTime.now().microsecondsSinceEpoch}.dat',
           );
           await tempMaterializedFile.writeAsBytes(pf.bytes!, flush: true);
           path = tempMaterializedFile.path;
@@ -212,44 +215,86 @@ class MangaLoaderService {
     final stem = _stripExtension(fileName);
     String? nativeError;
 
-    if (Platform.isAndroid) {
+    Uint8List? rawBytes = rawBytesOverride;
+    if (rawBytes == null && !path.startsWith('content://')) {
       try {
-        final rendered = await _renderPdfViaAndroidChannel(path, stem);
-        if (rendered.isNotEmpty) return rendered;
+        final f = File(path);
+        if (await f.exists()) {
+          rawBytes = await f.readAsBytes();
+        }
       } catch (e) {
-        nativeError = e.toString();
-        debugPrint('[MangaLoader] Android PdfRenderer attempt 1 failed: $e');
+        debugPrint('[MangaLoader] Direct file read failed: $e');
       }
     }
 
-    Uint8List? rawBytes = rawBytesOverride;
-    if (rawBytes == null && !path.startsWith('content://')) {
-      rawBytes = await File(path).readAsBytes();
-    }
-
-    // Retry native PdfRenderer if the PDF has leading garbage/BOM before %PDF-
-    if (Platform.isAndroid && rawBytes != null) {
-      final headerOffset = _indexOfAscii(rawBytes, '%PDF-', 0, math.min(rawBytes.length, 4096));
-      if (headerOffset > 0) {
-        File? cleanedTemp;
+    // Tier 1: Render via Android PdfRenderer using a clean temporary .pdf path
+    // in getTemporaryDirectory() (after stripping any stray leading bytes before %PDF-).
+    if (Platform.isAndroid) {
+      if (rawBytes != null && rawBytes.isNotEmpty) {
+        File? tempPdfFile;
         try {
-          cleanedTemp = File(
-            '${Directory.systemTemp.path}/hm_clean_${DateTime.now().microsecondsSinceEpoch}.pdf',
+          final appTemp = await getTemporaryDirectory();
+          final headerOffset = _indexOfAscii(
+            rawBytes,
+            '%PDF-',
+            0,
+            math.min(rawBytes.length, 4096),
           );
-          await cleanedTemp.writeAsBytes(
-            rawBytes.sublist(headerOffset),
-            flush: true,
+          final pdfSlice =
+              headerOffset > 0 ? rawBytes.sublist(headerOffset) : rawBytes;
+          tempPdfFile = File(
+            '${appTemp.path}/hm_manga_pdf_${DateTime.now().microsecondsSinceEpoch}.pdf',
           );
+          await tempPdfFile.writeAsBytes(pdfSlice, flush: true);
+
           final rendered =
-              await _renderPdfViaAndroidChannel(cleanedTemp.path, stem);
+              await _renderPdfViaAndroidChannel(tempPdfFile.path, stem);
           if (rendered.isNotEmpty) return rendered;
         } catch (e) {
-          nativeError ??= e.toString();
-          debugPrint('[MangaLoader] Android PdfRenderer sanitized retry failed: $e');
+          nativeError = e.toString();
+          debugPrint('[MangaLoader] Tier 1 temp openFile PdfRenderer failed: $e');
         } finally {
-          if (cleanedTemp != null) {
+          if (tempPdfFile != null) {
             try {
-              if (await cleanedTemp.exists()) await cleanedTemp.delete();
+              if (await tempPdfFile.exists()) await tempPdfFile.delete();
+            } catch (_) {}
+          }
+        }
+      } else {
+        try {
+          final rendered = await _renderPdfViaAndroidChannel(path, stem);
+          if (rendered.isNotEmpty) return rendered;
+        } catch (e) {
+          nativeError = e.toString();
+          debugPrint('[MangaLoader] Tier 1 URI PdfRenderer failed: $e');
+        }
+      }
+
+      // Tier 2: Normalize PDF xref/structure with syncfusion_flutter_pdf and re-render via openFile.
+      if (rawBytes != null && rawBytes.isNotEmpty) {
+        File? normPdfFile;
+        sfpdf.PdfDocument? sfDoc;
+        try {
+          sfDoc = sfpdf.PdfDocument(inputBytes: rawBytes);
+          if (sfDoc.pages.count > 0) {
+            final normalizedBytes = await sfDoc.save();
+            final appTemp = await getTemporaryDirectory();
+            normPdfFile = File(
+              '${appTemp.path}/hm_norm_pdf_${DateTime.now().microsecondsSinceEpoch}.pdf',
+            );
+            await normPdfFile.writeAsBytes(normalizedBytes, flush: true);
+            final rendered =
+                await _renderPdfViaAndroidChannel(normPdfFile.path, stem);
+            if (rendered.isNotEmpty) return rendered;
+          }
+        } catch (e) {
+          nativeError ??= e.toString();
+          debugPrint('[MangaLoader] Tier 2 Syncfusion normalize PdfRenderer failed: $e');
+        } finally {
+          sfDoc?.dispose();
+          if (normPdfFile != null) {
+            try {
+              if (await normPdfFile.exists()) await normPdfFile.delete();
             } catch (_) {}
           }
         }
@@ -263,6 +308,7 @@ class MangaLoaderService {
       );
     }
 
+    // Tier 3: Extract embedded XObject JPEG/PNG/FlateDecode streams or raw JPEG SOI/EOI frames directly.
     final extracted = await compute(extractEmbeddedImagesFromPdfBytes, rawBytes);
     if (extracted.isEmpty) {
       throw Exception(
@@ -281,14 +327,15 @@ class MangaLoaderService {
 
   /// Pure-Dart PDF embedded XObject image extractor:
   /// 1) Parses PDF `/Subtype /Image` `stream ... endstream` objects supporting
-  ///    `/DCTDecode` (JPEG, preserving EXIF segments), raw PNG headers, and
-  ///    `/FlateDecode` RGB/RGBA/Grayscale/CMYK streams (including PNG row predictors 10-15).
-  /// 2) Falls back to marker-aware JPEG (`FF D8 FF ... FF D9`) scanning for
-  ///    PDFs using object streams (`/Type /ObjStm`).
+  ///    `/DCTDecode` (JPEG), raw PNG headers, and `/FlateDecode` RGB/RGBA/Grayscale/CMYK streams.
+  /// 2) Falls back to marker-aware JPEG (`FF D8 FF ... FF D9`) scanning.
+  /// 3) Final fallback scans raw JPEG SOI/EOI frames (`> 15KB` preferred, or `>= 512B` valid decoded frames).
   static List<Uint8List> extractEmbeddedImagesFromPdfBytes(Uint8List pdfBytes) {
     final xObjectImages = _extractXObjectImageStreams(pdfBytes);
     if (xObjectImages.isNotEmpty) return xObjectImages;
-    return _scanMarkerAwareJpegs(pdfBytes);
+    final markerJpegs = _scanMarkerAwareJpegs(pdfBytes);
+    if (markerJpegs.isNotEmpty) return markerJpegs;
+    return _scanRawJpegFramesFallback(pdfBytes);
   }
 
   static List<Uint8List> _extractXObjectImageStreams(Uint8List pdfBytes) {
@@ -505,6 +552,45 @@ class MangaLoaderService {
             i = endOffset;
             continue;
           }
+        }
+      }
+      i++;
+    }
+    return images;
+  }
+
+  /// Final raw SOI (`FF D8 FF`) -> EOI (`FF D9`) JPEG frame scanner focusing on
+  /// comic page frames (> 15 KB first, then >= 512 B) when marker-walking hits odd APP headers.
+  static List<Uint8List> _scanRawJpegFramesFallback(Uint8List pdfBytes) {
+    final images = <Uint8List>[];
+    int i = 0;
+    final len = pdfBytes.length;
+
+    while (i + 3 < len && images.length < _maxArchiveImages) {
+      if (pdfBytes[i] == 0xFF &&
+          pdfBytes[i + 1] == 0xD8 &&
+          pdfBytes[i + 2] == 0xFF) {
+        int j = i + 3;
+        int? matchedEnd;
+        final maxEnd = math.min(len, i + 25 * 1024 * 1024);
+        while (j + 1 < maxEnd) {
+          if (pdfBytes[j] == 0xFF && pdfBytes[j + 1] == 0xD9) {
+            final candidateEnd = j + 2;
+            if (candidateEnd - i >= 15360) {
+              final slice = Uint8List.fromList(pdfBytes.sublist(i, candidateEnd));
+              final decoded = img.decodeJpg(slice);
+              if (decoded != null && decoded.width >= 64 && decoded.height >= 64) {
+                images.add(slice);
+                matchedEnd = candidateEnd;
+                break;
+              }
+            }
+          }
+          j++;
+        }
+        if (matchedEnd != null) {
+          i = matchedEnd;
+          continue;
         }
       }
       i++;

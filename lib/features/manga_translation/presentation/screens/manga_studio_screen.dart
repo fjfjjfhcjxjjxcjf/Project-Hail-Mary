@@ -135,24 +135,31 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
     var prefs = ref.read(workspacePrefsProvider);
     var provider = prefs.mangaProvider;
     var baseUrl = prefs.mangaBaseUrl.trim();
-    var apiKey = prefs.mangaVisionApiKey.trim();
-    var modelId = prefs.mangaVisionModelId.trim().isNotEmpty
-        ? prefs.mangaVisionModelId.trim()
-        : provider.defaultVisionModelId;
+    var apiKey = SimpleAiClient.sanitizeApiKey(prefs.mangaVisionApiKey);
+    var modelId = SimpleAiClient.sanitizeVisionModelId(
+      provider,
+      prefs.mangaVisionModelId,
+    );
+    final keyMismatch =
+        SimpleAiClient.validateProviderKeyMismatch(provider, apiKey);
 
     if (modelId.isEmpty ||
+        keyMismatch != null ||
         (provider != SimpleProviderType.custom && apiKey.isEmpty) ||
         (provider == SimpleProviderType.custom && baseUrl.isEmpty)) {
-      final saved = await _showApiSettingsModal();
+      final saved = await _showApiSettingsModal(initialError: keyMismatch);
       if (!saved || !mounted) return;
       prefs = ref.read(workspacePrefsProvider);
       provider = prefs.mangaProvider;
       baseUrl = prefs.mangaBaseUrl.trim();
-      apiKey = prefs.mangaVisionApiKey.trim();
-      modelId = prefs.mangaVisionModelId.trim().isNotEmpty
-          ? prefs.mangaVisionModelId.trim()
-          : provider.defaultVisionModelId;
+      apiKey = SimpleAiClient.sanitizeApiKey(prefs.mangaVisionApiKey);
+      modelId = SimpleAiClient.sanitizeVisionModelId(
+        provider,
+        prefs.mangaVisionModelId,
+      );
       if (modelId.isEmpty ||
+          SimpleAiClient.validateProviderKeyMismatch(provider, apiKey) !=
+              null ||
           (provider != SimpleProviderType.custom && apiKey.isEmpty) ||
           (provider == SimpleProviderType.custom && baseUrl.isEmpty)) {
         return;
@@ -465,14 +472,17 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
     controller.dispose();
   }
 
-  Future<bool> _showApiSettingsModal() async {
+  Future<bool> _showApiSettingsModal({String? initialError}) async {
     final prefs = ref.read(workspacePrefsProvider);
     SimpleProviderType tempProvider = prefs.mangaProvider;
-    final initialModel = prefs.mangaVisionModelId.trim().isNotEmpty
-        ? prefs.mangaVisionModelId.trim()
-        : tempProvider.defaultVisionModelId;
-    final baseUrlCtrl = TextEditingController(text: prefs.mangaBaseUrl);
-    final visionKeyCtrl = TextEditingController(text: prefs.mangaVisionApiKey);
+    final initialModel = SimpleAiClient.sanitizeVisionModelId(
+      tempProvider,
+      prefs.mangaVisionModelId,
+    );
+    final baseUrlCtrl = TextEditingController(text: prefs.mangaBaseUrl.trim());
+    final visionKeyCtrl = TextEditingController(
+      text: SimpleAiClient.sanitizeApiKey(prefs.mangaVisionApiKey),
+    );
     final visionModelCtrl = TextEditingController(text: initialModel);
     String tempSourceLang =
         MangaLanguages.sourceOptions.contains(prefs.mangaSourceLanguage)
@@ -485,12 +495,18 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
     final customPromptCtrl = TextEditingController(text: prefs.mangaCustomPrompt);
     bool tempEnableInpaint = prefs.mangaEnableAiInpainting;
     InpaintEngineType tempInpaintEngine = prefs.mangaInpaintEngine;
-    final inpaintKeyCtrl = TextEditingController(text: prefs.mangaInpaintApiKey);
+    final inpaintKeyCtrl = TextEditingController(
+      text: SimpleAiClient.sanitizeApiKey(prefs.mangaInpaintApiKey),
+    );
     final inpaintEndpointCtrl =
-        TextEditingController(text: prefs.mangaInpaintEndpoint);
+        TextEditingController(text: prefs.mangaInpaintEndpoint.trim());
     bool obscureVisionKey = true;
     bool obscureInpaintKey = true;
-    String? modalError;
+    String? modalError = initialError;
+    String? modalSuccess;
+    bool testingKey = false;
+    final testClient = SimpleAiClient();
+    CancelToken? testCancelToken;
 
     final didSave = await showModalBottomSheet<bool>(
       context: context,
@@ -557,16 +573,17 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                   onChanged: (v) {
                     if (v == null) return;
                     setSheet(() {
-                      final prevDefault = tempProvider.defaultVisionModelId;
-                      final curModel = visionModelCtrl.text.trim();
                       tempProvider = v;
                       modalError = null;
+                      modalSuccess = null;
                       if (v != SimpleProviderType.custom) {
                         baseUrlCtrl.text = v.defaultBaseUrl;
                       }
-                      if (curModel.isEmpty || curModel == prevDefault) {
-                        visionModelCtrl.text = v.defaultVisionModelId;
-                      }
+                      visionModelCtrl.text =
+                          SimpleAiClient.sanitizeVisionModelId(
+                        v,
+                        visionModelCtrl.text,
+                      );
                     });
                   },
                 ),
@@ -579,7 +596,12 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                     isDense: true,
                   ),
                   onChanged: (_) {
-                    if (modalError != null) setSheet(() => modalError = null);
+                    if (modalError != null || modalSuccess != null) {
+                      setSheet(() {
+                        modalError = null;
+                        modalSuccess = null;
+                      });
+                    }
                   },
                 ),
                 const SizedBox(height: 10),
@@ -604,22 +626,153 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                     ),
                   ),
                   onChanged: (_) {
-                    if (modalError != null) setSheet(() => modalError = null);
+                    if (modalError != null || modalSuccess != null) {
+                      setSheet(() {
+                        modalError = null;
+                        modalSuccess = null;
+                      });
+                    }
                   },
                 ),
                 const SizedBox(height: 10),
-                TextField(
-                  controller: visionModelCtrl,
-                  decoration: InputDecoration(
-                    labelText: 'Vision Model ID (هر مدل دلخواه)',
-                    hintText: tempProvider.defaultVisionModelId.isNotEmpty
-                        ? tempProvider.defaultVisionModelId
-                        : 'مثال: google/gemma-3-27b-it:free یا gemini-2.5-flash',
-                    isDense: true,
-                  ),
-                  onChanged: (_) {
-                    if (modalError != null) setSheet(() => modalError = null);
-                  },
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: visionModelCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'Vision Model ID (هر مدل دلخواه)',
+                          hintText: tempProvider.defaultVisionModelId.isNotEmpty
+                              ? tempProvider.defaultVisionModelId
+                              : 'مثال: google/gemma-3-27b-it:free یا gemini-2.5-flash',
+                          isDense: true,
+                        ),
+                        onChanged: (_) {
+                          if (modalError != null || modalSuccess != null) {
+                            setSheet(() {
+                              modalError = null;
+                              modalSuccess = null;
+                            });
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      onPressed: testingKey
+                          ? null
+                          : () async {
+                              final cleanUrl = baseUrlCtrl.text.trim();
+                              final cleanKey = SimpleAiClient.sanitizeApiKey(
+                                visionKeyCtrl.text,
+                              );
+                              visionKeyCtrl.text = cleanKey;
+                              final sanitizedModel =
+                                  SimpleAiClient.sanitizeVisionModelId(
+                                tempProvider,
+                                visionModelCtrl.text,
+                              );
+                              visionModelCtrl.text = sanitizedModel;
+
+                              if (tempProvider == SimpleProviderType.custom &&
+                                  cleanUrl.isEmpty) {
+                                setSheet(() {
+                                  modalSuccess = null;
+                                  modalError =
+                                      'آدرس Base URL برای ارائه‌دهنده Custom الزامی است.';
+                                });
+                                return;
+                              }
+                              if (tempProvider != SimpleProviderType.custom &&
+                                  cleanKey.isEmpty) {
+                                setSheet(() {
+                                  modalSuccess = null;
+                                  modalError =
+                                      'لطفاً کلید Vision API برای ${tempProvider.displayName} را وارد کنید.';
+                                });
+                                return;
+                              }
+                              final mismatch =
+                                  SimpleAiClient.validateProviderKeyMismatch(
+                                tempProvider,
+                                cleanKey,
+                              );
+                              if (mismatch != null) {
+                                setSheet(() {
+                                  modalSuccess = null;
+                                  modalError = mismatch;
+                                });
+                                return;
+                              }
+                              if (sanitizedModel.isEmpty) {
+                                setSheet(() {
+                                  modalSuccess = null;
+                                  modalError =
+                                      'لطفاً شناسه مدل بینایی (Vision Model ID) را وارد کنید.';
+                                });
+                                return;
+                              }
+
+                              testCancelToken?.cancel();
+                              testCancelToken = CancelToken();
+                              setSheet(() {
+                                testingKey = true;
+                                modalError = null;
+                                modalSuccess = null;
+                              });
+                              try {
+                                await testClient.completeText(
+                                  provider: tempProvider,
+                                  baseUrl: cleanUrl.isEmpty &&
+                                          tempProvider !=
+                                              SimpleProviderType.custom
+                                      ? tempProvider.defaultBaseUrl
+                                      : cleanUrl,
+                                  apiKey: cleanKey,
+                                  model: sanitizedModel,
+                                  systemPrompt: 'Reply with OK only.',
+                                  userPrompt: 'OK',
+                                  temperature: 0.0,
+                                  cancelToken: testCancelToken,
+                                );
+                                if (!ctx.mounted) return;
+                                setSheet(() {
+                                  testingKey = false;
+                                  modalSuccess =
+                                      '✅ کلید و مدل ($sanitizedModel) معتبر هستند و پاسخ دادند!';
+                                });
+                              } catch (e) {
+                                if (!ctx.mounted ||
+                                    (testCancelToken?.isCancelled ?? false)) {
+                                  return;
+                                }
+                                setSheet(() {
+                                  testingKey = false;
+                                  modalError =
+                                      e.toString().replaceFirst('Exception: ', '');
+                                });
+                              }
+                            },
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 12,
+                        ),
+                      ),
+                      icon: testingKey
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.verified_user_outlined, size: 16),
+                      label: const Text(
+                        'تست کلید Vision',
+                        style: TextStyle(fontSize: 11.5),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -758,6 +911,28 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                     ),
                   ],
                 ],
+                if (modalSuccess != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.green.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.green.withOpacity(0.5)),
+                    ),
+                    child: Text(
+                      modalSuccess!,
+                      style: const TextStyle(
+                        color: Colors.green,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
                 if (modalError != null) ...[
                   const SizedBox(height: 10),
                   Container(
@@ -784,17 +959,20 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                 FilledButton.icon(
                   onPressed: () async {
                     final cleanUrl = baseUrlCtrl.text.trim();
-                    final cleanKey = visionKeyCtrl.text.trim();
-                    var cleanModel = visionModelCtrl.text.trim();
-                    if (cleanModel.isEmpty &&
-                        tempProvider.defaultVisionModelId.isNotEmpty) {
-                      cleanModel = tempProvider.defaultVisionModelId;
-                      visionModelCtrl.text = cleanModel;
-                    }
+                    final cleanKey = SimpleAiClient.sanitizeApiKey(
+                      visionKeyCtrl.text,
+                    );
+                    visionKeyCtrl.text = cleanKey;
+                    final cleanModel = SimpleAiClient.sanitizeVisionModelId(
+                      tempProvider,
+                      visionModelCtrl.text,
+                    );
+                    visionModelCtrl.text = cleanModel;
 
                     if (tempProvider == SimpleProviderType.custom &&
                         cleanUrl.isEmpty) {
                       setSheet(() {
+                        modalSuccess = null;
                         modalError =
                             'آدرس Base URL برای ارائه‌دهنده Custom الزامی است.';
                       });
@@ -803,13 +981,26 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                     if (tempProvider != SimpleProviderType.custom &&
                         cleanKey.isEmpty) {
                       setSheet(() {
+                        modalSuccess = null;
                         modalError =
                             'لطفاً کلید Vision API برای ${tempProvider.displayName} را وارد کنید.';
                       });
                       return;
                     }
+                    final mismatch = SimpleAiClient.validateProviderKeyMismatch(
+                      tempProvider,
+                      cleanKey,
+                    );
+                    if (mismatch != null) {
+                      setSheet(() {
+                        modalSuccess = null;
+                        modalError = mismatch;
+                      });
+                      return;
+                    }
                     if (cleanModel.isEmpty) {
                       setSheet(() {
+                        modalSuccess = null;
                         modalError =
                             'لطفاً شناسه مدل بینایی (Vision Model ID) را وارد کنید.';
                       });
@@ -846,6 +1037,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
       ),
     );
 
+    testCancelToken?.cancel('Modal closed');
     baseUrlCtrl.dispose();
     visionKeyCtrl.dispose();
     visionModelCtrl.dispose();

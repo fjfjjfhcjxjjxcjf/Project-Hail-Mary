@@ -164,11 +164,42 @@ Ready for launch?
     });
   });
 
-  group('LayoutExporter page numbers', () {
+  group('LayoutExporter page numbers & A5 book formatting', () {
     test('uses crisp ASCII digits so 7 and 8 never become V and A', () {
       expect(LayoutExporter.formatPdfPageNumber(1), '1');
       expect(LayoutExporter.formatPdfPageNumber(7), '7');
       expect(LayoutExporter.formatPdfPageNumber(8), '8');
+    });
+
+    test('splits collapsed multi-dialogue blocks cleanly and prevents huge headings on body text', () {
+      final split = LayoutExporter.splitDialogueParagraphs(
+        'به اطراف نگاه کردی. — «اینجا کجاست؟» گفتم: «خانه من است.» — «واقعاً؟»',
+      );
+      expect(split, [
+        'به اطراف نگاه کردی.',
+        '«اینجا کجاست؟» گفتم: «خانه من است.»',
+        '«واقعاً؟»',
+      ]);
+
+      final longTitleBlock = DocumentElement.textBlock(
+        text: 'در راه خانه بودی که تصادف اتفاق افتاد و ناگهان همه‌چیز تغییر کرد و تاریک شد.',
+        fontSize: 22.0,
+        label: DocItemLabel.title,
+      ) as TextBlock;
+      expect(
+        LayoutExporter.isGenuineChapterHeading(longTitleBlock, longTitleBlock.text),
+        isFalse,
+      );
+
+      final shortHeading = DocumentElement.textBlock(
+        text: 'فصل اول',
+        fontSize: 18.0,
+        label: DocItemLabel.sectionHeader,
+      ) as TextBlock;
+      expect(
+        LayoutExporter.isGenuineChapterHeading(shortHeading, shortHeading.text),
+        isTrue,
+      );
     });
   });
 
