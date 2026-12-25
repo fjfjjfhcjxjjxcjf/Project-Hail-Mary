@@ -144,10 +144,9 @@ jobs:
           body: |
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
-            ### Fixes & Redesigns in v${{ steps.version.outputs.version }}
-            - **Minimalist A5 Persian Book PDF Redesign (`layout_exporter.dart`):** Standardized A5 page size (`148 × 210 mm`, `16mm/18mm` margins), strict uniform `11pt` regular body text (`1.6x` line height, `#1F2937` dark ink), `14pt` bold ONLY for genuine chapter headings, clean Page 1 title with a single divider (zero mid-story divider lines or oversized bold body blocks), crisp split dialogue paragraphs (`6–8pt` spacing), top-to-bottom reading order (`_safeSortBlocks` fixed), subtle pages 2+ `8pt` running header, and clean centered `9pt` ASCII page numbers (`1, 2, 3, ...`).
-            - **Manga API Key Validation, Trimming & Inline Test:** Auto-trims keys/models, detects OpenRouter (`sk-or-`) vs Gemini (`AIza...`) / Groq (`gsk_`) key mismatches before sending, auto-resolves `gemini-3.5-flash-lite` or cross-provider model slugs safely to `gemini-2.5-flash` / `google/gemma-3-27b-it:free`, and adds a **تست کلید Vision** button right inside Manga Settings.
-            - **3-Tier PDF Manga Loader (`manga_loader_service.dart`):** Writes PDFs cleanly via `getTemporaryDirectory()`, retries via `syncfusion_flutter_pdf` normalization if native `PdfRenderer` rejects the container, and extracts embedded JPEG/PNG/`FlateDecode` image streams or `>15KB` raw JPEG frames as fallback.
+            ### Fixes in v${{ steps.version.outputs.version }}
+            - **No More Forced Gemini Vision Model Overwrites (`manga_studio_screen.dart`, `manga_vision_service.dart`, `simple_translation_engine.dart`):** Removed all hardcoded model replacement (`sanitizeVisionModelId` override to `gemini-2.5-flash`). Whatever Vision Model ID the user enters (including `gemini-3.5-flash-lite` or custom IDs) is preserved, saved, tested, and sent verbatim, and the empty-field default for Google AI Studio is now `gemini-3.5-flash-lite`.
+            - **Uniform `11pt Regular` Body Font in A5 PDF Exporter (`layout_exporter.dart`):** Removed the loose short-line / no-period / tag heading heuristic so story sentences never render randomly as huge bold headings; bold `14pt` headings apply strictly to explicit `فصل ` / `Chapter ` / `Part ` headings and `15pt` solely to the Page 1 book title.
             
             ### Files
             - APK: app-release.apk (Android application package)

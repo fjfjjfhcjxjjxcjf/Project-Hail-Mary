@@ -35,7 +35,7 @@ class MangaVisionService {
     CancelToken? cancelToken,
   }) async {
     final cleanKey = SimpleAiClient.sanitizeApiKey(apiKey);
-    final cleanModel = SimpleAiClient.sanitizeVisionModelId(provider, modelId);
+    final cleanModel = modelId.trim();
     final cleanUrl = SimpleAiClient.normalizeBaseUrl(provider, baseUrl);
 
     if (cleanModel.isEmpty) {

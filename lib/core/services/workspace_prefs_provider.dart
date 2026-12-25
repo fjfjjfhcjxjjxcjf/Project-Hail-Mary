@@ -223,8 +223,9 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
     );
 
     final savedMangaModel = (p.getString(_kMangaVisionModel) ?? '').trim();
-    final resolvedMangaModel =
-        SimpleAiClient.sanitizeVisionModelId(mangaProv, savedMangaModel);
+    final resolvedMangaModel = savedMangaModel.isNotEmpty
+        ? savedMangaModel
+        : mangaProv.defaultVisionModelId;
     final cleanedMangaKey =
         SimpleAiClient.sanitizeApiKey(p.getString(_kMangaVisionKey) ?? '');
 
@@ -338,13 +339,10 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
     String? inpaintApiKey,
     String? inpaintEndpoint,
   }) async {
-    final targetProvider = provider ?? state.mangaProvider;
     final cleanKey = visionApiKey != null
         ? SimpleAiClient.sanitizeApiKey(visionApiKey)
         : null;
-    final cleanModel = visionModelId != null
-        ? SimpleAiClient.sanitizeVisionModelId(targetProvider, visionModelId)
-        : null;
+    final cleanModel = visionModelId?.trim();
 
     state = state.copyWith(
       mangaProvider: provider,

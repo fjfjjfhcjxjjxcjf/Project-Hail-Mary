@@ -220,7 +220,7 @@ void main() {
     test('provides sensible default Vision models, dynamic language prompt, and RTL/LTR detection', () {
       expect(
         SimpleProviderType.gemini.defaultVisionModelId,
-        'gemini-2.5-flash',
+        'gemini-3.5-flash-lite',
       );
       expect(
         SimpleProviderType.openrouter.defaultVisionModelId,
@@ -251,7 +251,7 @@ void main() {
       expect(polishPersianTypography('گفتم :«سلام»'), 'گفتم: «سلام»');
     });
 
-    test('detects provider/key mismatch and safely resolves invalid Vision models', () {
+    test('detects provider/key mismatch and never overrides user Vision model IDs', () {
       final mismatchMsg = SimpleAiClient.validateProviderKeyMismatch(
         SimpleProviderType.gemini,
         '  sk-or-v1-abc123\n',
@@ -274,25 +274,32 @@ void main() {
         'AIzaSyTest',
       );
       expect(
-        SimpleAiClient.sanitizeVisionModelId(
+        SimpleAiClient.resolveVisionModelId(
           SimpleProviderType.gemini,
-          'gemini-3.5-flash-lite',
+          '   ',
         ),
-        'gemini-2.5-flash',
+        'gemini-3.5-flash-lite',
       );
       expect(
-        SimpleAiClient.sanitizeVisionModelId(
+        SimpleAiClient.resolveVisionModelId(
           SimpleProviderType.openrouter,
-          'gemini-3.5-flash-lite',
+          '',
         ),
         'google/gemma-3-27b-it:free',
       );
       expect(
-        SimpleAiClient.sanitizeVisionModelId(
+        SimpleAiClient.resolveVisionModelId(
           SimpleProviderType.gemini,
-          'gemini-2.0-flash',
+          '  gemini-3.5-flash-lite  ',
         ),
-        'gemini-2.0-flash',
+        'gemini-3.5-flash-lite',
+      );
+      expect(
+        SimpleAiClient.resolveVisionModelId(
+          SimpleProviderType.gemini,
+          'custom-model-v9',
+        ),
+        'custom-model-v9',
       );
     });
   });

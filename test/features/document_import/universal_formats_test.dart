@@ -171,7 +171,7 @@ Ready for launch?
       expect(LayoutExporter.formatPdfPageNumber(8), '8');
     });
 
-    test('splits collapsed multi-dialogue blocks cleanly and prevents huge headings on body text', () {
+    test('splits collapsed multi-dialogue blocks cleanly and enforces strict explicit chapter headings', () {
       final split = LayoutExporter.splitDialogueParagraphs(
         'به اطراف نگاه کردی. — «اینجا کجاست؟» گفتم: «خانه من است.» — «واقعاً؟»',
       );
@@ -181,24 +181,17 @@ Ready for launch?
         '«واقعاً؟»',
       ]);
 
-      final longTitleBlock = DocumentElement.textBlock(
-        text: 'در راه خانه بودی که تصادف اتفاق افتاد و ناگهان همه‌چیز تغییر کرد و تاریک شد.',
-        fontSize: 22.0,
-        label: DocItemLabel.title,
-      ) as TextBlock;
+      expect(LayoutExporter.isExplicitChapterHeading('فصل ۱: آغاز'), isTrue);
+      expect(LayoutExporter.isExplicitChapterHeading('Chapter 2'), isTrue);
+      expect(LayoutExporter.isExplicitChapterHeading('Part III'), isTrue);
+      // Random short lines or story sentences without trailing periods must NEVER be bold headings
       expect(
-        LayoutExporter.isGenuineChapterHeading(longTitleBlock, longTitleBlock.text),
+        LayoutExporter.isExplicitChapterHeading('در راه خانه بودی'),
         isFalse,
       );
-
-      final shortHeading = DocumentElement.textBlock(
-        text: 'فصل اول',
-        fontSize: 18.0,
-        label: DocItemLabel.sectionHeader,
-      ) as TextBlock;
       expect(
-        LayoutExporter.isGenuineChapterHeading(shortHeading, shortHeading.text),
-        isTrue,
+        LayoutExporter.isExplicitChapterHeading('ناگهان همه‌چیز آرام شد'),
+        isFalse,
       );
     });
   });

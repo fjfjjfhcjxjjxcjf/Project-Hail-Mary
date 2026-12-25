@@ -35,7 +35,7 @@ class LayoutExporter {
   static final RegExp _markdownItalicRegex = RegExp(r'\*(.*?)\*');
   static final RegExp _markdownHeaderRegex = RegExp(r'^#{1,6}\s+(.*)');
   static final RegExp _explicitChapterRegex = RegExp(
-    r'^(فصل|بخش|قسمت|گفتار|باب|مبحث|دفتر|chapter|part|section|act|book)\b',
+    r'^(?:فصل\s+|chapter\s+|part\s+)',
     caseSensitive: false,
   );
   static final RegExp _punctuationOnlyRegex = RegExp(
@@ -100,22 +100,13 @@ class LayoutExporter {
 
   static String formatPdfPageNumber(int pageNumber) => '$pageNumber';
 
-  /// Clean A5 typography classifier: ONLY genuine short, standalone, non-sentence
-  /// headings are styled as 14pt Bold chapter headings. Multi-sentence or body blocks
-  /// ALWAYS stay uniform 11pt Regular.
-  static bool isGenuineChapterHeading(TextBlock block, String cleanText) {
-    if (cleanText.isEmpty || cleanText.length > 85) return false;
-    if (cleanText.contains('\n')) return false;
-    final endsSentence = RegExp(r'[.!?؟،؛:…»"]$').hasMatch(cleanText);
-    if (endsSentence) return false;
-    if (_markdownHeaderRegex.hasMatch(block.text.trim())) return true;
-    if (_explicitChapterRegex.hasMatch(cleanText) && cleanText.length <= 60) {
-      return true;
-    }
-    final isTaggedHeading = block.label == DocItemLabel.title ||
-        block.label == DocItemLabel.sectionHeader ||
-        block.label == DocItemLabel.subtitle;
-    return isTaggedHeading && cleanText.length <= 65;
+  /// ONLY matches explicit chapter headers starting with `فصل ` / `Chapter ` / `Part `.
+  /// Removes all loose short-line / no-period heuristics so regular story text ALWAYS
+  /// renders in uniform 11pt Regular body typography.
+  static bool isExplicitChapterHeading(String cleanText) {
+    final t = cleanText.trim();
+    if (t.isEmpty || t.length > 85 || t.contains('\n')) return false;
+    return _explicitChapterRegex.hasMatch(t);
   }
 
   /// Splits collapsed multi-dialogue or multi-line blocks cleanly into separate paragraphs:
@@ -247,14 +238,17 @@ class LayoutExporter {
     // use the translated title when RTL is active so running header matches the book language.
     if (effectiveRtl && !_containsRtl(cleanBookTitle) && layout.pages.isNotEmpty) {
       final firstBlocks = layout.pages.first.elements.whereType<TextBlock>();
-      for (final b in firstBlocks.take(2)) {
+      if (firstBlocks.isNotEmpty) {
+        final b = firstBlocks.first;
         final t = b.text.trim();
-        if (t.isNotEmpty &&
-            t.length <= 65 &&
+        final words = t.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+        if (b.label == DocItemLabel.title &&
+            t.isNotEmpty &&
+            t.length <= 40 &&
+            words <= 6 &&
             _containsRtl(t) &&
-            isGenuineChapterHeading(b, t)) {
+            !RegExp(r'[.!?؟،؛]').hasMatch(t)) {
           cleanBookTitle = t;
-          break;
         }
       }
     }
@@ -462,7 +456,7 @@ class LayoutExporter {
         if (subParagraphs.isEmpty) continue;
 
         final bool useChapterHeadingStyle =
-            subParagraphs.length == 1 && isGenuineChapterHeading(el, subParagraphs.first);
+            subParagraphs.length == 1 && isExplicitChapterHeading(subParagraphs.first);
 
         bool drewAnyForBlock = false;
         for (final subPara in subParagraphs) {

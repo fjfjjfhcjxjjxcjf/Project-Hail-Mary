@@ -135,7 +135,7 @@ enum SimpleProviderType {
   String get defaultVisionModelId {
     switch (this) {
       case SimpleProviderType.gemini:
-        return 'gemini-2.5-flash';
+        return 'gemini-3.5-flash-lite';
       case SimpleProviderType.openrouter:
         return 'google/gemma-3-27b-it:free';
       case SimpleProviderType.groq:
@@ -689,30 +689,14 @@ class SimpleAiClient {
     return null;
   }
 
-  /// Safely resolves empty or known invalid Vision model IDs (e.g. gemini-3.5-flash-lite)
-  /// to working defaults while preserving valid user-entered model IDs untouched.
-  static String sanitizeVisionModelId(
+  /// Resolves an empty Vision model field to the provider's empty-field default
+  /// while preserving any user-entered model ID verbatim (trimmed).
+  static String resolveVisionModelId(
     SimpleProviderType provider,
     String rawModel,
   ) {
     final clean = rawModel.trim();
-    final lower = clean.toLowerCase();
     if (clean.isEmpty) {
-      return provider.defaultVisionModelId;
-    }
-
-    if (provider == SimpleProviderType.gemini) {
-      if (lower == 'gemini-3.5-flash-lite' ||
-          lower.contains('3.5-flash') ||
-          clean.contains('/')) {
-        return 'gemini-2.5-flash';
-      }
-    } else if (provider == SimpleProviderType.openrouter) {
-      if (lower == 'gemini-3.5-flash-lite' || !clean.contains('/')) {
-        return 'google/gemma-3-27b-it:free';
-      }
-    } else if (lower == 'gemini-3.5-flash-lite' &&
-        provider.defaultVisionModelId.isNotEmpty) {
       return provider.defaultVisionModelId;
     }
     return clean;
@@ -1481,7 +1465,7 @@ class SimpleAiClient {
     double temperature = 0.2,
     CancelToken? cancelToken,
   }) async {
-    final cleanModel = sanitizeVisionModelId(provider, model);
+    final cleanModel = model.trim();
     final cleanKey = sanitizeApiKey(apiKey);
     final cleanBase = normalizeBaseUrl(provider, baseUrl);
 

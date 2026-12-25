@@ -136,7 +136,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
     var provider = prefs.mangaProvider;
     var baseUrl = prefs.mangaBaseUrl.trim();
     var apiKey = SimpleAiClient.sanitizeApiKey(prefs.mangaVisionApiKey);
-    var modelId = SimpleAiClient.sanitizeVisionModelId(
+    var modelId = SimpleAiClient.resolveVisionModelId(
       provider,
       prefs.mangaVisionModelId,
     );
@@ -153,7 +153,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
       provider = prefs.mangaProvider;
       baseUrl = prefs.mangaBaseUrl.trim();
       apiKey = SimpleAiClient.sanitizeApiKey(prefs.mangaVisionApiKey);
-      modelId = SimpleAiClient.sanitizeVisionModelId(
+      modelId = SimpleAiClient.resolveVisionModelId(
         provider,
         prefs.mangaVisionModelId,
       );
@@ -475,7 +475,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
   Future<bool> _showApiSettingsModal({String? initialError}) async {
     final prefs = ref.read(workspacePrefsProvider);
     SimpleProviderType tempProvider = prefs.mangaProvider;
-    final initialModel = SimpleAiClient.sanitizeVisionModelId(
+    final initialModel = SimpleAiClient.resolveVisionModelId(
       tempProvider,
       prefs.mangaVisionModelId,
     );
@@ -573,17 +573,17 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                   onChanged: (v) {
                     if (v == null) return;
                     setSheet(() {
+                      final prevDefault = tempProvider.defaultVisionModelId;
+                      final curModel = visionModelCtrl.text.trim();
                       tempProvider = v;
                       modalError = null;
                       modalSuccess = null;
                       if (v != SimpleProviderType.custom) {
                         baseUrlCtrl.text = v.defaultBaseUrl;
                       }
-                      visionModelCtrl.text =
-                          SimpleAiClient.sanitizeVisionModelId(
-                        v,
-                        visionModelCtrl.text,
-                      );
+                      if (curModel.isEmpty || curModel == prevDefault) {
+                        visionModelCtrl.text = v.defaultVisionModelId;
+                      }
                     });
                   },
                 ),
@@ -645,7 +645,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                           labelText: 'Vision Model ID (هر مدل دلخواه)',
                           hintText: tempProvider.defaultVisionModelId.isNotEmpty
                               ? tempProvider.defaultVisionModelId
-                              : 'مثال: google/gemma-3-27b-it:free یا gemini-2.5-flash',
+                              : 'مثال: google/gemma-3-27b-it:free یا gemini-3.5-flash-lite',
                           isDense: true,
                         ),
                         onChanged: (_) {
@@ -668,12 +668,15 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                                 visionKeyCtrl.text,
                               );
                               visionKeyCtrl.text = cleanKey;
-                              final sanitizedModel =
-                                  SimpleAiClient.sanitizeVisionModelId(
+                              final testedModel =
+                                  SimpleAiClient.resolveVisionModelId(
                                 tempProvider,
                                 visionModelCtrl.text,
                               );
-                              visionModelCtrl.text = sanitizedModel;
+                              if (visionModelCtrl.text.trim().isEmpty &&
+                                  testedModel.isNotEmpty) {
+                                visionModelCtrl.text = testedModel;
+                              }
 
                               if (tempProvider == SimpleProviderType.custom &&
                                   cleanUrl.isEmpty) {
@@ -705,7 +708,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                                 });
                                 return;
                               }
-                              if (sanitizedModel.isEmpty) {
+                              if (testedModel.isEmpty) {
                                 setSheet(() {
                                   modalSuccess = null;
                                   modalError =
@@ -730,7 +733,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                                       ? tempProvider.defaultBaseUrl
                                       : cleanUrl,
                                   apiKey: cleanKey,
-                                  model: sanitizedModel,
+                                  model: testedModel,
                                   systemPrompt: 'Reply with OK only.',
                                   userPrompt: 'OK',
                                   temperature: 0.0,
@@ -740,7 +743,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                                 setSheet(() {
                                   testingKey = false;
                                   modalSuccess =
-                                      '✅ کلید و مدل ($sanitizedModel) معتبر هستند و پاسخ دادند!';
+                                      '✅ کلید و مدل ($testedModel) معتبر هستند و پاسخ دادند!';
                                 });
                               } catch (e) {
                                 if (!ctx.mounted ||
@@ -963,11 +966,14 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                       visionKeyCtrl.text,
                     );
                     visionKeyCtrl.text = cleanKey;
-                    final cleanModel = SimpleAiClient.sanitizeVisionModelId(
+                    final cleanModel = SimpleAiClient.resolveVisionModelId(
                       tempProvider,
                       visionModelCtrl.text,
                     );
-                    visionModelCtrl.text = cleanModel;
+                    if (visionModelCtrl.text.trim().isEmpty &&
+                        cleanModel.isNotEmpty) {
+                      visionModelCtrl.text = cleanModel;
+                    }
 
                     if (tempProvider == SimpleProviderType.custom &&
                         cleanUrl.isEmpty) {
