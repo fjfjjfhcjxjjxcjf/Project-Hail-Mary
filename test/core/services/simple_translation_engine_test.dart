@@ -362,7 +362,7 @@ void main() {
       img.fillRect(canvas, x1: 30, y1: 55, x2: 37, y2: 68, color: img.ColorRgb8(0, 0, 0));
       img.fillRect(canvas, x1: 95, y1: 93, x2: 145, y2: 98, color: img.ColorRgb8(0, 0, 0));
       // Edge word blob sitting 1-2px inside inner border (must be cleared by 1px erosion + component cleanup)
-      img.fillRect(canvas, x1: 60, y1: 18, x2: 72, y2: 21, color: img.ColorRgb8(0, 0, 0));
+      img.fillRect(canvas, x1: 60, y1: 19, x2: 72, y2: 22, color: img.ColorRgb8(0, 0, 0));
       // Subtle faint gray smudge inside interior (|242 - 255| = 13 > 10, must be wiped by Pass 2)
       img.fillRect(canvas, x1: 112, y1: 68, x2: 118, y2: 74, color: img.ColorRgb8(242, 242, 242));
 

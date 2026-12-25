@@ -865,31 +865,42 @@ class MangaCleanerService {
       final idx = queue[qHead++];
       final lx = idx % sw;
       final ly = idx ~/ sw;
+      // Do not cross from a dark ink wall back onto interior background gaps
+      // bridged by _morphologicalClose1 (keeps edge words near borders cleanable).
+      final curWall = rawWallMask[idx];
 
       if (lx > 0) {
         final n = idx - 1;
-        if (bgVisited[n] == 0 && extVisited[n] == 0) {
+        if (bgVisited[n] == 0 &&
+            extVisited[n] == 0 &&
+            !(curWall == 1 && rawWallMask[n] == 0)) {
           extVisited[n] = 1;
           queue[qTail++] = n;
         }
       }
       if (lx + 1 < sw) {
         final n = idx + 1;
-        if (bgVisited[n] == 0 && extVisited[n] == 0) {
+        if (bgVisited[n] == 0 &&
+            extVisited[n] == 0 &&
+            !(curWall == 1 && rawWallMask[n] == 0)) {
           extVisited[n] = 1;
           queue[qTail++] = n;
         }
       }
       if (ly > 0) {
         final n = idx - sw;
-        if (bgVisited[n] == 0 && extVisited[n] == 0) {
+        if (bgVisited[n] == 0 &&
+            extVisited[n] == 0 &&
+            !(curWall == 1 && rawWallMask[n] == 0)) {
           extVisited[n] = 1;
           queue[qTail++] = n;
         }
       }
       if (ly + 1 < sh) {
         final n = idx + sw;
-        if (bgVisited[n] == 0 && extVisited[n] == 0) {
+        if (bgVisited[n] == 0 &&
+            extVisited[n] == 0 &&
+            !(curWall == 1 && rawWallMask[n] == 0)) {
           extVisited[n] = 1;
           queue[qTail++] = n;
         }
