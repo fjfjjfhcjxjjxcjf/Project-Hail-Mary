@@ -39,13 +39,14 @@ class ExportStorageHelper {
   static const MethodChannel _fileOpenerChannel =
       MethodChannel('com.holkimanyus/file_opener');
 
-  /// Strips `(z-library...)` / `1lib.sk`, illegal chars `[<>:"/\\|?*,]`,
-  /// trims base name to max 60 chars, appends `_fa`, and returns `<base>_fa.<ext>`.
-  static String sanitizeExportFilename(String rawName, String ext) {
-    final cleanExt = ext.replaceAll(RegExp(r'^\.+'), '').trim().toLowerCase();
+  /// Sanitizes a base title (strips z-library tags, illegal chars, max 60 chars, `_fa` suffix).
+  static String sanitizeBaseTitle(String rawName) {
     var base = rawName.trim();
     base = base.replaceAll(
-      RegExp(r'\.(pdf|epub|docx?|txt|md|markdown|json|html?|cbz|cbr|zip)$', caseSensitive: false),
+      RegExp(
+        r'\.(pdf|epub|docx?|txt|md|markdown|json|html?|srt|vtt|cbz|cbr|zip|rar|png|jpe?g|webp|bmp|gif)$',
+        caseSensitive: false,
+      ),
       '',
     );
     // Strip z-library / 1lib / calibre digital release parentheticals or trailing domains
@@ -72,7 +73,15 @@ class ExportStorageHelper {
       base = base.substring(0, 60).replaceAll(RegExp(r'_+$'), '');
       if (base.isEmpty) base = 'document';
     }
-    return '${base}_fa.$cleanExt';
+    return '${base}_fa';
+  }
+
+  /// Strips `(z-library...)` / `1lib.sk`, illegal chars `[<>:"/\\|?*,]`,
+  /// trims base name to max 60 chars, appends `_fa`, and returns `<base>_fa.<ext>`.
+  static String sanitizeExportFilename(String rawName, String ext) {
+    final cleanExt = ext.replaceAll(RegExp(r'^\.+'), '').trim().toLowerCase();
+    final stem = sanitizeBaseTitle(rawName);
+    return '$stem.$cleanExt';
   }
 
   /// Writes bytes directly to [targetDir] using unique `_1`, `_2` suffixing if needed.
@@ -97,6 +106,46 @@ class ExportStorageHelper {
     final outFile = File(candidatePath);
     await outFile.writeAsBytes(bytes, flush: true);
     return outFile.path;
+  }
+
+  /// Saves bytes into a dedicated subfolder under [customDirectory] or
+  /// `/storage/emulated/0/Download/HailMary_Translations/<subfolder>/`,
+  /// falling back to SAF FilePicker if direct filesystem write fails.
+  static Future<ExportSaveResult> saveExportedBytesInSubfolder({
+    required Uint8List bytes,
+    required String subfolderRawName,
+    required String fileName,
+    required String ext,
+    String? customDirectory,
+  }) async {
+    final folderName = sanitizeBaseTitle(subfolderRawName);
+    final baseRoots = <String>[
+      if (customDirectory != null && customDirectory.trim().isNotEmpty)
+        customDirectory.trim(),
+      defaultPublicDirPath,
+    ];
+
+    for (final root in baseRoots) {
+      try {
+        final targetDir = Directory('$root/$folderName');
+        final saved = await _writeUniqueToDirectory(targetDir, fileName, bytes);
+        return ExportSaveResult(
+          fileName: saved.split('/').last,
+          savedPath: saved,
+          displayPath: formatDisplayPath(saved),
+          sizeBytes: bytes.length,
+        );
+      } catch (e) {
+        debugPrint('[ExportStorage] Subfolder write failed ($root/$folderName): $e');
+      }
+    }
+
+    return saveExportedBytes(
+      bytes: bytes,
+      rawName: '${folderName}_$fileName',
+      ext: ext,
+      customDirectory: customDirectory,
+    );
   }
 
   /// 3-step Android-safe export save pipeline:
@@ -213,11 +262,23 @@ class ExportStorageHelper {
         return 'application/json';
       case 'txt':
       case 'srt':
+      case 'vtt':
         return 'text/plain';
       case 'png':
         return 'image/png';
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      case 'webp':
+        return 'image/webp';
+      case 'bmp':
+        return 'image/bmp';
+      case 'gif':
+        return 'image/gif';
       case 'cbz':
         return 'application/x-cbz';
+      case 'zip':
+        return 'application/zip';
       default:
         return '*/*';
     }

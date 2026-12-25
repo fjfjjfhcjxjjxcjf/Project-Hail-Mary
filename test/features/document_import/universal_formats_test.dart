@@ -1,0 +1,148 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:holkimanyus/core/services/export_storage_helper.dart';
+import 'package:holkimanyus/features/document_import/data/parsers/pdf_layout_parser.dart';
+import 'package:holkimanyus/features/document_import/data/parsers/subtitle_parser.dart';
+import 'package:holkimanyus/features/manga_translation/data/manga_loader_service.dart';
+import 'package:image/image.dart' as img;
+
+void main() {
+  group('SubtitleParser (.srt and .vtt)', () {
+    test('parses SRT and preserves timestamps verbatim on export', () {
+      const srt = '''1
+00:00:01,500 --> 00:00:04,200
+Hello world.
+
+2
+00:00:05,000 --> 00:00:08,125
+Line one
+Line two
+''';
+      final cues = SubtitleParser.parse(srt, ext: 'srt');
+      expect(cues.length, 2);
+      expect(cues[0].timecode, '00:00:01,500 --> 00:00:04,200');
+      expect(cues[1].text, 'Line one\nLine two');
+
+      cues[0].translatedText = 'سلام دنیا.';
+      cues[1].translatedText = 'خط اول\nخط دوم';
+      final exported = SubtitleParser.formatSrt(cues);
+      expect(exported, contains('00:00:01,500 --> 00:00:04,200'));
+      expect(exported, contains('سلام دنیا.'));
+      expect(exported, contains('00:00:05,000 --> 00:00:08,125'));
+      expect(exported, contains('خط اول\nخط دوم'));
+    });
+
+    test('parses VTT skipping NOTE/STYLE blocks and preserves cue settings', () {
+      const vtt = '''WEBVTT - Sample
+
+NOTE This comment must be skipped
+
+STYLE
+::cue { color: white; }
+
+intro
+00:01:02.300 --> 00:01:05.800 align:start position:10%
+Welcome aboard.
+
+01:10.000 --> 01:12.500
+Ready for launch?
+''';
+      final cues = SubtitleParser.parse(vtt, ext: 'vtt');
+      expect(cues.length, 2);
+      expect(cues[0].identifier, 'intro');
+      expect(cues[0].timecode, '00:01:02.300 --> 00:01:05.800 align:start position:10%');
+      expect(cues[1].text, 'Ready for launch?');
+
+      cues[0].translatedText = 'خوش آمدید.';
+      cues[1].translatedText = 'آماده پرتاب هستید؟';
+      final exportedVtt = SubtitleParser.formatVtt(cues);
+      expect(exportedVtt, startsWith('WEBVTT\n\n'));
+      expect(
+        exportedVtt,
+        contains('00:01:02.300 --> 00:01:05.800 align:start position:10%'),
+      );
+      expect(exportedVtt, contains('خوش آمدید.'));
+
+      final convertedSrt = SubtitleParser.formatSrt(cues);
+      expect(convertedSrt, contains('00:01:02,300 --> 00:01:05,800'));
+      expect(convertedSrt, contains('00:01:10,000 --> 00:01:12,500'));
+    });
+  });
+
+  group('PdfLayoutParser.cleanPdfKerning', () {
+    test('fixes split capital letters without altering A, I, or newlines', () {
+      expect(cleanPdfKerning('Y ou said T o go.'), 'You said To go.');
+      expect(cleanPdfKerning('I am reading A book.'), 'I am reading A book.');
+      expect(cleanPdfKerning('End B\nstart next line'), 'End B\nstart next line');
+    });
+  });
+
+  group('MangaLoaderService universal formats', () {
+    test('accepts all comic image extensions and ignores __MACOSX/hidden files', () {
+      for (final ext in ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif']) {
+        expect(
+          MangaLoaderService.isSupportedImageName('chapter/page_01.$ext'),
+          isTrue,
+          reason: '.$ext should be supported',
+        );
+      }
+      expect(
+        MangaLoaderService.isSupportedImageName('__MACOSX/chapter/._page_01.png'),
+        isFalse,
+      );
+      expect(MangaLoaderService.isSupportedImageName('.DS_Store'), isFalse);
+      expect(
+        MangaLoaderService.naturalCompare('page_2.jpg', 'page_10.jpg'),
+        lessThan(0),
+      );
+    });
+
+    test('detects ZIP vs RAR archive magic bytes accurately', () {
+      final zipHeader = Uint8List.fromList([0x50, 0x4B, 0x03, 0x04, 0x14]);
+      final rarHeader = Uint8List.fromList([0x52, 0x61, 0x72, 0x21, 0x1A]);
+      expect(MangaLoaderService.isZipArchiveBytes(zipHeader), isTrue);
+      expect(MangaLoaderService.isRarArchiveBytes(zipHeader), isFalse);
+      expect(MangaLoaderService.isRarArchiveBytes(rarHeader), isTrue);
+      expect(MangaLoaderService.isZipArchiveBytes(rarHeader), isFalse);
+    });
+
+    test('extractEmbeddedImagesFromPdfBytes extracts embedded JPEG pages', () {
+      final canvas = img.Image(width: 240, height: 320);
+      img.fill(canvas, color: img.ColorRgb8(240, 240, 240));
+      for (int y = 10; y < 310; y += 3) {
+        for (int x = 10; x < 230; x += 3) {
+          canvas.setPixelRgb(x, y, (x * 7) % 255, (y * 5) % 255, (x + y) % 255);
+        }
+      }
+      final jpg = Uint8List.fromList(img.encodeJpg(canvas, quality: 95));
+
+      final pdfBytes = BytesBuilder()
+        ..add(utf8.encode('%PDF-1.4\n1 0 obj\n<< /Subtype /Image >>\nstream\n'))
+        ..add(jpg)
+        ..add(utf8.encode('\nendstream\nendobj\n%%EOF'));
+
+      final extracted =
+          MangaLoaderService.extractEmbeddedImagesFromPdfBytes(pdfBytes.toBytes());
+      expect(extracted.length, 1);
+      final decoded = img.decodeJpg(extracted.first);
+      expect(decoded, isNotNull);
+      expect(decoded!.width, 240);
+      expect(decoded.height, 320);
+    });
+  });
+
+  group('ExportStorageHelper universal extensions', () {
+    test('strips subtitle/comic extensions and produces clean subfolder names', () {
+      expect(
+        ExportStorageHelper.sanitizeExportFilename('Episode.01.vtt', 'srt'),
+        'Episode.01_fa.srt',
+      );
+      expect(
+        ExportStorageHelper.sanitizeBaseTitle('Solo Leveling Ch.05 (z-lib.org).cbz'),
+        'Solo_Leveling_Ch.05_fa',
+      );
+    });
+  });
+}

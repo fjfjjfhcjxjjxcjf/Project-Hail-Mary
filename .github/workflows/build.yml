@@ -144,11 +144,10 @@ jobs:
           body: |
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
-            ### Clean-Slate Rebuild in v${{ steps.version.outputs.version }}
-            - **2 Focused Translation Engines:** Direct Google Translate Free (`translate.googleapis.com`, `<= 500` char chunks with 1-by-1 fallback) and universal `SimpleAiClient` (OpenAI-compatible `/chat/completions` + native Google Gemini `generateContent`, zero silent model swaps, zero retry cascades, exact Persian HTTP error messages).
-            - **Live Free Models Finder (`Providers` tab):** Real-time model discovery from OpenRouter, Google AI Studio, Groq, Cerebras, Mistral, Cohere, NVIDIA NIM, HuggingFace, Together AI, GitHub Models, DeepSeek, and Custom OpenAI endpoints with `📝 متن` / `👁 تصویر / مانگا` badges and instant **استفاده در اسناد** / **استفاده در مانگا** actions.
-            - **Simple Document & Subtitle Translation (`Docs` tab):** Inline Google/AI toggle, inline provider/key/model/prompt fields, `.pdf`/`.epub`/`.docx`/`.txt`/`.md`/`.srt` import with optional page range, live progress & Persian preview, working `CancelToken`, and RTL PDF / TXT / SRT export.
-            - **Universal Manga & Comic Studio (`Manga` tab):** Provider-agnostic Vision OCR & translation with dedicated Vision API Key & Model ID, optional AI Inpainting with graceful local bubble fill + outline fallback, and full-resolution Canvas RTL Persian typesetting.
+            ### Universal Multi-Format Import & Export in v${{ steps.version.outputs.version }}
+            - **Manga & Comic Studio (Universal Import/Export):** Imports `.jpg`, `.jpeg`, `.png`, `.webp`, `.bmp`, `.gif`, `.cbz`, `.zip`, ZIP-backed `.cbr` (with clear Persian conversion guidance for proprietary RAR `.cbr`/`.rar`), and `.pdf` manga via Android `PdfRenderer` + pure-Dart JPEG stream extractor. Exports full-bleed `.pdf`, `.cbz`, `.zip`, PNG/JPG folder sequences, and single-page share into `Download/HailMary_Translations/` with SAF fallback.
+            - **Document & Subtitle Translation (Universal Import/Export):** Imports `.pdf`, `.epub`, `.docx`, `.txt`, `.md`, `.srt`, and `.vtt` (preserving subtitle timestamps 100% verbatim). Exports `.pdf` (RTL), `.epub`, `.docx`, `.html`, `.txt`, `.md`, `.srt`, and `.vtt` with sanitized `_fa.<ext>` filenames and Open/Share dialog.
+            - **Clean 3-Tab Architecture & 2 Engines:** Direct Google Translate Free (`<= 500` char chunks), universal `SimpleAiClient` (OpenAI-compatible + Gemini Native, exact Persian HTTP error messages), and real-time free model discovery across all supported providers.
             
             ### Files
             - APK: app-release.apk (Android application package)

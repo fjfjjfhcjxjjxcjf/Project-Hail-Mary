@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../../core/providers/nav_shell_provider.dart';
 import '../../../../core/services/export_storage_helper.dart';
@@ -94,6 +96,25 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
       if (_pageController.hasClients) {
         _pageController.jumpToPage(0);
       }
+    } on UnsupportedComicArchiveException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingFiles = false;
+        _statusLine = 'فرمت آرشیو RAR (.cbr) پشتیبانی نمی‌شود.';
+      });
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('آرشیو RAR پشتیبانی نمی‌شود (${e.fileName})'),
+          content: Text(e.message),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('متوجه شدم'),
+            ),
+          ],
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -670,10 +691,11 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
         return;
       }
 
-      if (mode == 'png') {
-        final savedList = await _exporter.savePagesAsPng(
+      if (mode == 'png' || mode == 'jpg') {
+        final savedList = await _exporter.savePagesAsSequence(
           pages: _pages,
           chapterTitle: _chapterTitle,
+          format: mode,
           customDirectory: customDir,
           onProgress: (cur, total) {
             if (mounted) {
@@ -682,12 +704,14 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
           },
         );
         if (!mounted) return;
-        final displayDir = savedList.isNotEmpty
+        final folderDisplay = savedList.isNotEmpty
             ? savedList.first.displayPath
             : 'Download/HailMary_Translations';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('✅ ${savedList.length} تصویر PNG ذخیره شد:\n$displayDir'),
+            content: Text(
+              '✅ ${savedList.length} تصویر ${mode.toUpperCase()} در پوشه ذخیره شد:\n$folderDisplay',
+            ),
             backgroundColor: AppTheme.success,
           ),
         );
@@ -721,6 +745,21 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
         );
         if (!mounted) return;
         _showSavedDialog(res, 'cbz');
+      } else if (mode == 'zip') {
+        final res = await _exporter.exportZip(
+          pages: _pages,
+          chapterTitle: _chapterTitle,
+          customDirectory: customDir,
+          onProgress: (cur, total) {
+            if (mounted) {
+              setState(
+                () => _statusLine = 'ساخت آرشیو ZIP: صفحه $cur از $total...',
+              );
+            }
+          },
+        );
+        if (!mounted) return;
+        _showSavedDialog(res, 'zip');
       }
     } on ExportCancelledException catch (e) {
       if (mounted) {
@@ -755,6 +794,19 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             onPressed: () => Navigator.pop(ctx),
             child: const Text('بستن'),
           ),
+          if (!res.savedPath.startsWith('content://') &&
+              File(res.savedPath).existsSync())
+            OutlinedButton.icon(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await Share.shareXFiles(
+                  [XFile(res.savedPath)],
+                  subject: res.fileName,
+                );
+              },
+              icon: const Icon(Icons.share, size: 17),
+              label: const Text('اشتراک‌گذاری'),
+            ),
           FilledButton.icon(
             onPressed: () async {
               Navigator.pop(ctx);
@@ -793,7 +845,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
         actions: [
           IconButton(
             icon: const Icon(Icons.add_photo_alternate_outlined),
-            tooltip: 'ایمپورت صفحات / CBZ',
+            tooltip: 'ایمپورت تصاویر / CBZ / ZIP / PDF',
             onPressed: _runningPipeline ? null : _importPages,
           ),
           IconButton(
@@ -1053,7 +1105,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             ),
             const SizedBox(height: 8),
             Text(
-              'تصاویر (JPG / PNG / WebP) یا فایل فصل (CBZ / ZIP) را انتخاب کنید. با هر ارائه‌دهنده Vision (OpenRouter، Gemini، Groq، Mistral، Custom و...) کار می‌کند.',
+              'تصاویر (JPG, PNG, WebP, BMP, GIF)، آرشیو (CBZ, ZIP, CBR) یا PDF مانگا را انتخاب کنید. با هر ارائه‌دهنده Vision (OpenRouter، Gemini، Groq، Mistral، Custom و...) کار می‌کند.',
               style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12.5),
               textAlign: TextAlign.center,
             ),
@@ -1061,7 +1113,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             FilledButton.icon(
               onPressed: _importPages,
               icon: const Icon(Icons.upload_file),
-              label: const Text('انتخاب تصاویر یا فایل CBZ'),
+              label: const Text('انتخاب تصاویر، CBZ/ZIP یا PDF'),
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
@@ -1230,12 +1282,31 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                 enabled: !_exporting && !_runningPipeline,
                 onSelected: _exportAction,
                 itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'png', child: Text('ذخیره PNG')),
-                  PopupMenuItem(value: 'pdf', child: Text('ساخت PDF مانگا')),
-                  PopupMenuItem(value: 'cbz', child: Text('ساخت CBZ')),
+                  PopupMenuItem(
+                    value: 'pdf',
+                    child: Text('ساخت PDF مانگا (.pdf)'),
+                  ),
+                  PopupMenuItem(
+                    value: 'cbz',
+                    child: Text('ساخت آرشیو CBZ (.cbz)'),
+                  ),
+                  PopupMenuItem(
+                    value: 'zip',
+                    child: Text('ساخت آرشیو ZIP (.zip)'),
+                  ),
+                  PopupMenuItem(
+                    value: 'png',
+                    child: Text('ذخیره تصاویر PNG (پوشه)'),
+                  ),
+                  PopupMenuItem(
+                    value: 'jpg',
+                    child: Text('ذخیره تصاویر JPG (پوشه)'),
+                  ),
                   PopupMenuDivider(),
                   PopupMenuItem(
-                      value: 'share', child: Text('اشتراک‌گذاری صفحه')),
+                    value: 'share',
+                    child: Text('اشتراک‌گذاری صفحه جاری'),
+                  ),
                 ],
                 child: Container(
                   padding:

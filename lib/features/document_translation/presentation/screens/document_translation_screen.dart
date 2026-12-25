@@ -22,6 +22,7 @@ import '../../../../core/widgets/language_picker.dart';
 import '../../../document_import/data/parsers/docx_layout_parser.dart';
 import '../../../document_import/data/parsers/epub_layout_parser.dart';
 import '../../../document_import/data/parsers/pdf_layout_parser.dart';
+import '../../../document_import/data/parsers/subtitle_parser.dart';
 import '../../../document_import/data/parsers/txt_parser.dart';
 import '../../../document_import/domain/entities/document_element.dart';
 import '../../../document_import/domain/entities/layout_parser.dart';
@@ -31,10 +32,10 @@ import '../../../settings/presentation/screens/settings_screen.dart';
 
 /// Screen 2: Simple, Predictable Document & Subtitle Translation.
 /// - Inline engine toggle: Google Translate (Free) | BYOK AI API
-/// - Supports .pdf, .epub, .docx, .txt, .md, .srt + optional page range
+/// - Supports .pdf, .epub, .docx, .txt, .md, .srt, .vtt + optional page range
 /// - Predictable ~800-char chunk loop (concurrency 1 for AI, 2 for Google Translate)
 /// - Live LinearProgressIndicator, live Persian preview, working CancelToken
-/// - Clean export to PDF (RTL Persian), TXT, or SRT in Download/HailMary_Translations/
+/// - Universal export: PDF (RTL), EPUB, DOCX, HTML, TXT, MD, SRT, VTT in Download/HailMary_Translations/
 class DocumentTranslationScreen extends ConsumerStatefulWidget {
   const DocumentTranslationScreen({super.key});
 
@@ -67,7 +68,7 @@ class _DocumentTranslationScreenState
   String? _fileName;
   String _fileExt = '';
   DocumentLayout? _originalLayout;
-  List<_SrtCue> _srtCues = const [];
+  List<SubtitleCue> _subtitleCues = const [];
   int _rangeStart = 1;
   int _rangeEnd = 1;
 
@@ -89,7 +90,7 @@ class _DocumentTranslationScreenState
   // Working chunk state & live translated output
   List<_TranslationChunk> _chunks = const [];
   List<PageLayout> _workingPages = const [];
-  List<_SrtCue> _workingSrtCues = const [];
+  List<SubtitleCue> _workingSubtitleCues = const [];
   DocumentLayout? _translatedLayout;
   final List<String> _livePreviewChunks = [];
   final Map<int, String> _previewByChunkIndex = {};
@@ -152,7 +153,15 @@ class _DocumentTranslationScreenState
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
-        allowedExtensions: const ['pdf', 'epub', 'docx', 'txt', 'md', 'srt'],
+        allowedExtensions: const [
+          'pdf',
+          'epub',
+          'docx',
+          'txt',
+          'md',
+          'srt',
+          'vtt',
+        ],
       );
       if (result == null || result.files.isEmpty) {
         if (mounted) {
@@ -172,12 +181,14 @@ class _DocumentTranslationScreenState
 
       final ext = file.name.toLowerCase().split('.').last;
 
-      if (ext == 'srt') {
+      if (ext == 'srt' || ext == 'vtt') {
         final rawBytes = await File(path).readAsBytes();
-        final decoded = _decodeBytesUtf8OrLatin1(rawBytes);
-        final cues = _parseSrtCues(decoded);
+        final decoded = SubtitleParser.decodeBytesUtf8OrLatin1(rawBytes);
+        final cues = SubtitleParser.parse(decoded, ext: ext);
         if (cues.isEmpty) {
-          throw Exception('هیچ زیرنویس معتبری در فایل SRT پیدا نشد.');
+          throw Exception(
+            'هیچ زیرنویس معتبری در فایل ${ext.toUpperCase()} پیدا نشد.',
+          );
         }
 
         const cuesPerVirtualPage = 40;
@@ -193,7 +204,7 @@ class _DocumentTranslationScreenState
                   text: c.text,
                   orig: c.text,
                   fontSize: 12,
-                  selfRef: '#srt/${c.index}',
+                  selfRef: '#$ext/${c.index}',
                   readingOrder: c.index,
                 ),
               )
@@ -211,13 +222,13 @@ class _DocumentTranslationScreenState
         final layout = DocumentLayout(
           pages: pages,
           title: file.name.replaceAll(RegExp(r'\.[^.]+$'), ''),
-          sourceFormat: 'srt',
+          sourceFormat: ext,
         );
         _applyLoadedDocument(
           fileName: file.name,
           ext: ext,
           layout: layout,
-          srtCues: cues,
+          subtitleCues: cues,
         );
         return;
       }
@@ -231,7 +242,7 @@ class _DocumentTranslationScreenState
       };
       if (parser == null) {
         throw Exception(
-          'فرمت .$ext پشتیبانی نمی‌شود. فرمت‌های مجاز: PDF, EPUB, DOCX, TXT, MD, SRT',
+          'فرمت .$ext پشتیبانی نمی‌شود. فرمت‌های مجاز: PDF, EPUB, DOCX, TXT, MD, SRT, VTT',
         );
       }
 
@@ -244,7 +255,7 @@ class _DocumentTranslationScreenState
         fileName: file.name,
         ext: ext,
         layout: layout,
-        srtCues: const [],
+        subtitleCues: const [],
       );
     } catch (e) {
       if (!mounted) return;
@@ -260,17 +271,17 @@ class _DocumentTranslationScreenState
     required String fileName,
     required String ext,
     required DocumentLayout layout,
-    required List<_SrtCue> srtCues,
+    required List<SubtitleCue> subtitleCues,
   }) {
     final totalPages = math.max(1, layout.pages.length);
     setState(() {
       _fileName = fileName;
       _fileExt = ext;
       _originalLayout = layout;
-      _srtCues = srtCues;
+      _subtitleCues = subtitleCues;
       _translatedLayout = null;
       _workingPages = const [];
-      _workingSrtCues = const [];
+      _workingSubtitleCues = const [];
       _chunks = const [];
       _livePreviewChunks.clear();
       _previewByChunkIndex.clear();
@@ -284,8 +295,8 @@ class _DocumentTranslationScreenState
       _rangeEnd = totalPages;
       _startPageCtrl.text = '1';
       _endPageCtrl.text = '$totalPages';
-      _statusText = ext == 'srt'
-          ? '${srtCues.length} خط زیرنویس ($totalPages بخش) آماده ترجمه است.'
+      _statusText = (ext == 'srt' || ext == 'vtt')
+          ? '${subtitleCues.length} خط زیرنویس ${ext.toUpperCase()} ($totalPages بخش) آماده ترجمه است.'
           : '$totalPages صفحه بارگذاری شد و آماده ترجمه است.';
     });
   }
@@ -297,10 +308,10 @@ class _DocumentTranslationScreenState
       _fileName = null;
       _fileExt = '';
       _originalLayout = null;
-      _srtCues = const [];
+      _subtitleCues = const [];
       _translatedLayout = null;
       _workingPages = const [];
-      _workingSrtCues = const [];
+      _workingSubtitleCues = const [];
       _chunks = const [];
       _livePreviewChunks.clear();
       _previewByChunkIndex.clear();
@@ -474,22 +485,22 @@ class _DocumentTranslationScreenState
         )
         .toList();
 
-    if (_fileExt == 'srt' && _srtCues.isNotEmpty) {
+    if ((_fileExt == 'srt' || _fileExt == 'vtt') && _subtitleCues.isNotEmpty) {
       const cuesPerPage = 40;
       final startCue = (start - 1) * cuesPerVirtualPage(cuesPerPage);
-      final endCue = math.min(end * cuesPerPage, _srtCues.length);
-      _workingSrtCues = _srtCues
-          .sublist(startCue.clamp(0, _srtCues.length), endCue)
+      final endCue = math.min(end * cuesPerPage, _subtitleCues.length);
+      _workingSubtitleCues = _subtitleCues
+          .sublist(startCue.clamp(0, _subtitleCues.length), endCue)
           .map((c) => c.copy())
           .toList();
 
-      // Pack SRT cues into <= 800-char chunks while preserving 1-to-1 cue index mapping
+      // Pack subtitle cues into <= 800-char chunks while preserving 1-to-1 cue index mapping
       final chunks = <_TranslationChunk>[];
       var curRefs = <_CueOrBlockRef>[];
       var curChars = 0;
 
-      for (int i = 0; i < _workingSrtCues.length; i++) {
-        final cue = _workingSrtCues[i];
+      for (int i = 0; i < _workingSubtitleCues.length; i++) {
+        final cue = _workingSubtitleCues[i];
         final clean = cue.text.trim();
         if (clean.isEmpty) continue;
         final pageIdx = i ~/ cuesPerPage;
@@ -814,8 +825,8 @@ class _DocumentTranslationScreenState
         previewParts.add(translated);
       }
 
-      if (ref.srtIndex != null && ref.srtIndex! < _workingSrtCues.length) {
-        _workingSrtCues[ref.srtIndex!].translatedText = translated;
+      if (ref.srtIndex != null && ref.srtIndex! < _workingSubtitleCues.length) {
+        _workingSubtitleCues[ref.srtIndex!].translatedText = translated;
       }
 
       final page = _workingPages[ref.pageIndex];
@@ -867,24 +878,50 @@ class _DocumentTranslationScreenState
     });
 
     try {
+      final blocks = _translatedLayout!.pages
+          .expand((p) => p.elements)
+          .whereType<TextBlock>()
+          .map((e) => e.text.trim())
+          .where((t) => t.isNotEmpty)
+          .toList();
+
       late Uint8List bytes;
       if (fmt == 'pdf') {
         bytes = await LayoutExporter.exportPdfBytes(
           layout: _translatedLayout!,
           direction: isRtl ? 'rtl' : 'ltr',
         );
+      } else if (fmt == 'epub') {
+        bytes = await LayoutExporter.exportEpubBytes(
+          layout: _translatedLayout!,
+        );
+      } else if (fmt == 'docx') {
+        bytes = await LayoutExporter.exportDocxBytes(
+          layout: _translatedLayout!,
+          direction: isRtl ? 'rtl' : 'ltr',
+        );
+      } else if (fmt == 'html') {
+        final html = LayoutExporter.toHtml(_translatedLayout!);
+        bytes = Uint8List.fromList(utf8.encode(html));
       } else if (fmt == 'txt') {
-        final text = _translatedLayout!.pages
-            .expand((p) => p.elements)
-            .whereType<TextBlock>()
-            .map((e) => e.text.trim())
-            .where((t) => t.isNotEmpty)
-            .join('\n\n');
+        final text = blocks.join('\n\n');
         final content = isRtl ? '\u200F$text' : text;
         bytes = Uint8List.fromList(utf8.encode(content));
+      } else if (fmt == 'md') {
+        final md = LayoutExporter.toMarkdown(_translatedLayout!);
+        bytes = Uint8List.fromList(utf8.encode(md));
       } else if (fmt == 'srt') {
-        final srtContent = _buildExportSrtContent();
+        final srtContent = SubtitleParser.formatSrt(
+          _workingSubtitleCues,
+          fallbackBlocks: blocks,
+        );
         bytes = Uint8List.fromList(utf8.encode(srtContent));
+      } else if (fmt == 'vtt') {
+        final vttContent = SubtitleParser.formatVtt(
+          _workingSubtitleCues,
+          fallbackBlocks: blocks,
+        );
+        bytes = Uint8List.fromList(utf8.encode(vttContent));
       } else {
         throw Exception('فرمت نامعتبر: $fmt');
       }
@@ -933,45 +970,6 @@ class _DocumentTranslationScreenState
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
-  }
-
-  String _buildExportSrtContent() {
-    final buf = StringBuffer();
-    if (_workingSrtCues.isNotEmpty) {
-      for (final cue in _workingSrtCues) {
-        buf.writeln(cue.index);
-        buf.writeln(cue.timecode);
-        buf.writeln(
-          cue.translatedText.trim().isNotEmpty ? cue.translatedText.trim() : cue.text,
-        );
-        buf.writeln();
-      }
-      return buf.toString();
-    }
-
-    // Fallback: emit sequential 4-second SRT blocks if user exports non-SRT text to SRT
-    final blocks = _translatedLayout!.pages
-        .expand((p) => p.elements)
-        .whereType<TextBlock>()
-        .map((e) => e.text.trim())
-        .where((t) => t.isNotEmpty)
-        .toList();
-    for (int i = 0; i < blocks.length; i++) {
-      final startSec = i * 4;
-      final endSec = startSec + 4;
-      buf.writeln(i + 1);
-      buf.writeln('${_formatSrtTime(startSec)} --> ${_formatSrtTime(endSec)}');
-      buf.writeln(blocks[i]);
-      buf.writeln();
-    }
-    return buf.toString();
-  }
-
-  String _formatSrtTime(int totalSeconds) {
-    final h = (totalSeconds ~/ 3600).toString().padLeft(2, '0');
-    final m = ((totalSeconds % 3600) ~/ 60).toString().padLeft(2, '0');
-    final s = (totalSeconds % 60).toString().padLeft(2, '0');
-    return '$h:$m:$s,000';
   }
 
   Future<void> _showSavedDialog(
@@ -1411,7 +1409,7 @@ class _DocumentTranslationScreenState
               ),
               const SizedBox(height: 4),
               Text(
-                'پشتیبانی از PDF, EPUB, DOCX, TXT, MD, SRT',
+                'پشتیبانی از PDF, EPUB, DOCX, TXT, MD, SRT, VTT',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
@@ -1448,8 +1446,8 @@ class _DocumentTranslationScreenState
                           overflow: TextOverflow.ellipsis,
                         ),
                         Text(
-                          _fileExt == 'srt'
-                              ? 'SRT • ${_srtCues.length} زیرنویس ($totalPages بخش)'
+                          (_fileExt == 'srt' || _fileExt == 'vtt')
+                              ? '${_fileExt.toUpperCase()} • ${_subtitleCues.length} زیرنویس ($totalPages بخش)'
                               : '${_fileExt.toUpperCase()} • $totalPages صفحه',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colors.onSurfaceVariant,
@@ -1633,6 +1631,9 @@ class _DocumentTranslationScreenState
   }
 
   Widget _buildExportCard(ThemeData theme, ColorScheme colors) {
+    final shareExt = (_fileExt == 'srt' || _fileExt == 'vtt')
+        ? _fileExt
+        : 'pdf';
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -1650,27 +1651,49 @@ class _DocumentTranslationScreenState
               children: [
                 FilledButton.icon(
                   onPressed: _exporting ? null : () => _exportFile('pdf'),
-                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-                  label: const Text('PDF (فارسی RTL)'),
+                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
+                  label: const Text('PDF (RTL)'),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: _exporting ? null : () => _exportFile('epub'),
+                  icon: const Icon(Icons.menu_book_outlined, size: 17),
+                  label: const Text('EPUB'),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: _exporting ? null : () => _exportFile('docx'),
+                  icon: const Icon(Icons.article_outlined, size: 17),
+                  label: const Text('DOCX'),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: _exporting ? null : () => _exportFile('html'),
+                  icon: const Icon(Icons.language_outlined, size: 17),
+                  label: const Text('HTML'),
                 ),
                 FilledButton.tonalIcon(
                   onPressed: _exporting ? null : () => _exportFile('txt'),
-                  icon: const Icon(Icons.text_snippet_outlined, size: 18),
+                  icon: const Icon(Icons.text_snippet_outlined, size: 17),
                   label: const Text('TXT'),
                 ),
                 FilledButton.tonalIcon(
+                  onPressed: _exporting ? null : () => _exportFile('md'),
+                  icon: const Icon(Icons.code_outlined, size: 17),
+                  label: const Text('MD'),
+                ),
+                FilledButton.tonalIcon(
                   onPressed: _exporting ? null : () => _exportFile('srt'),
-                  icon: const Icon(Icons.subtitles_outlined, size: 18),
+                  icon: const Icon(Icons.subtitles_outlined, size: 17),
                   label: const Text('SRT'),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: _exporting ? null : () => _exportFile('vtt'),
+                  icon: const Icon(Icons.closed_caption_outlined, size: 17),
+                  label: const Text('VTT'),
                 ),
                 OutlinedButton.icon(
                   onPressed: _exporting
                       ? null
-                      : () => _exportFile(
-                            _fileExt == 'srt' ? 'srt' : 'pdf',
-                            shareOnly: true,
-                          ),
-                  icon: const Icon(Icons.share_outlined, size: 18),
+                      : () => _exportFile(shareExt, shareOnly: true),
+                  icon: const Icon(Icons.share_outlined, size: 17),
                   label: const Text('اشتراک‌گذاری'),
                 ),
               ],
@@ -1716,82 +1739,6 @@ class _DocumentTranslationScreenState
     );
   }
 
-  static String _decodeBytesUtf8OrLatin1(List<int> bytes) {
-    var list = bytes;
-    if (list.length >= 3 &&
-        list[0] == 0xEF &&
-        list[1] == 0xBB &&
-        list[2] == 0xBF) {
-      list = list.sublist(3);
-    }
-    try {
-      return utf8.decode(list, allowMalformed: false);
-    } on FormatException {
-      return latin1.decode(list, allowInvalid: true);
-    }
-  }
-
-  static List<_SrtCue> _parseSrtCues(String raw) {
-    final lines = raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n');
-    final cues = <_SrtCue>[];
-    int idx = -1;
-    String timecode = '';
-    final buf = StringBuffer();
-
-    void flush() {
-      if (timecode.isNotEmpty && buf.isNotEmpty) {
-        cues.add(
-          _SrtCue(
-            index: idx > 0 ? idx : cues.length + 1,
-            timecode: timecode,
-            text: buf.toString().trim(),
-          ),
-        );
-      }
-      idx = -1;
-      timecode = '';
-      buf.clear();
-    }
-
-    for (final line in lines) {
-      final t = line.trim();
-      if (t.isEmpty) {
-        flush();
-        continue;
-      }
-      if (idx == -1 && timecode.isEmpty && RegExp(r'^\d+$').hasMatch(t)) {
-        idx = int.parse(t);
-      } else if (timecode.isEmpty && t.contains('-->')) {
-        timecode = t;
-      } else {
-        if (buf.isNotEmpty) buf.write('\n');
-        buf.write(t);
-      }
-    }
-    flush();
-    return cues;
-  }
-}
-
-class _SrtCue {
-  final int index;
-  final String timecode;
-  final String text;
-  String translatedText;
-
-  _SrtCue({
-    required this.index,
-    required this.timecode,
-    required this.text,
-    this.translatedText = '',
-  });
-
-  _SrtCue copy() => _SrtCue(
-        index: index,
-        timecode: timecode,
-        text: text,
-        translatedText: translatedText,
-      );
 }
 
 class _CueOrBlockRef {

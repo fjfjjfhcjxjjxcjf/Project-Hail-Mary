@@ -6,14 +6,15 @@ import '../../domain/entities/document_element.dart';
 import '../../domain/entities/layout_parser.dart';
 
 /// Cleans common PDF kerning artifacts (e.g. "Y ou" -> "You", "T o" -> "To")
+/// without touching standalone words "A " or "I ".
 String cleanPdfKerning(String text) {
   if (text.isEmpty) return text;
   var cleaned = text.replaceAllMapped(
-    RegExp(r'\b([B-HJ-Z])\s+([a-z]{1,})\b'),
+    RegExp(r'\b([B-HJ-Z])[ \t]+([a-z]{1,})\b'),
     (m) => '${m[1]}${m[2]}',
   );
   cleaned = cleaned.replaceAllMapped(
-    RegExp(r'\b([A-Z]{2,})\s+s\b'),
+    RegExp(r'\b([A-Z]{2,})[ \t]+s\b'),
     (m) => '${m[1]}s',
   );
   return cleaned;
