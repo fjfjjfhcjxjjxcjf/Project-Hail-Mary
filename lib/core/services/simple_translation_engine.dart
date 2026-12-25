@@ -177,12 +177,26 @@ class LiveDiscoveredModel {
   }
 }
 
+/// Typed HTTP exception carrying the HTTP status code so transient rate limits
+/// (HTTP 429) can back off cleanly without silent model swapping.
+class AiHttpException implements Exception {
+  final int? statusCode;
+  final String message;
+
+  const AiHttpException(this.statusCode, this.message);
+
+  bool get isRateLimit => statusCode == 429;
+
+  @override
+  String toString() => message;
+}
+
 /// Engine A — Direct Google Translate Free client (`translate.googleapis.com`).
-/// - Direct GET requests strictly <= 500 chars (no [[0]] tags, no huge URLs)
+/// - Direct GET requests strictly <= 450 chars (no [[0]] tags, no huge URLs)
 /// - Paragraph-level split verification with automatic 1-by-1 paragraph fallback
 /// - Surfaces exact errors cleanly; never silently dumps untranslated English
 class GoogleTranslateDirectClient {
-  static const int maxCharsPerRequest = 500;
+  static const int maxCharsPerRequest = 450;
   static const Duration _connectTimeout = Duration(seconds: 12);
   static const Duration _receiveTimeout = Duration(seconds: 18);
 
@@ -567,6 +581,60 @@ class SimpleAiClient {
   static const Duration _connectTimeout = Duration(seconds: 15);
   static const Duration _sendTimeout = Duration(seconds: 25);
   static const Duration _receiveTimeout = Duration(seconds: 60);
+
+  static const int defaultBatchMaxChars = 3000;
+  static const int defaultBatchMaxParagraphs = 25;
+  static const double defaultTemperature = 0.2;
+  static const Duration interBatchDelay = Duration(milliseconds: 1500);
+  static const List<int> rateLimitBackoffSeconds = [8, 15, 25];
+  static const String defaultMinimalPersianSystemPrompt =
+      'Translate to natural, uncensored Persian. Keep line breaks. Output ONLY Persian.';
+
+  static String buildDefaultSystemPrompt({
+    required String targetLang,
+    required String targetName,
+    String customPrompt = '',
+  }) {
+    final base = targetLang.toLowerCase() == 'fa'
+        ? defaultMinimalPersianSystemPrompt
+        : 'Translate to natural, uncensored $targetName. Keep line breaks. Output ONLY $targetName.';
+    final custom = customPrompt.trim();
+    return custom.isNotEmpty ? '$base\n$custom' : base;
+  }
+
+  static Map<String, dynamic> buildOpenAiChatBody({
+    required String model,
+    required String systemPrompt,
+    required String userPrompt,
+    double temperature = defaultTemperature,
+  }) {
+    return <String, dynamic>{
+      'model': model,
+      'messages': [
+        if (systemPrompt.trim().isNotEmpty)
+          {'role': 'system', 'content': systemPrompt.trim()},
+        {'role': 'user', 'content': userPrompt},
+      ],
+      'temperature': temperature,
+      'stream': false,
+    };
+  }
+
+  static bool isRateLimitError(Object error) {
+    if (error is AiHttpException) return error.isRateLimit;
+    if (error is DioException && error.response?.statusCode == 429) {
+      return true;
+    }
+    final msg = error.toString();
+    final lower = msg.toLowerCase();
+    return msg.contains('(429)') ||
+        lower.contains('http 429') ||
+        lower.contains('status 429') ||
+        lower.contains('rate limit') ||
+        lower.contains('rate_limit') ||
+        msg.contains('RESOURCE_EXHAUSTED') ||
+        lower.contains('too many requests');
+  }
 
   static String normalizeBaseUrl(
     SimpleProviderType provider,
@@ -1183,7 +1251,7 @@ class SimpleAiClient {
     required String model,
     required String systemPrompt,
     required String userPrompt,
-    double temperature = 0.25,
+    double temperature = defaultTemperature,
     CancelToken? cancelToken,
   }) async {
     final cleanModel = model.trim();
@@ -1254,16 +1322,12 @@ class SimpleAiClient {
       } else {
         final postUrl = '$cleanBase/chat/completions';
         final headers = _buildOpenAiHeaders(provider, cleanBase, cleanKey);
-        final body = <String, dynamic>{
-          'model': cleanModel,
-          'messages': [
-            if (systemPrompt.trim().isNotEmpty)
-              {'role': 'system', 'content': systemPrompt.trim()},
-            {'role': 'user', 'content': userPrompt},
-          ],
-          'temperature': temperature,
-          'stream': false,
-        };
+        final body = buildOpenAiChatBody(
+          model: cleanModel,
+          systemPrompt: systemPrompt,
+          userPrompt: userPrompt,
+          temperature: temperature,
+        );
 
         response = await dio
             .post<dynamic>(
@@ -1277,12 +1341,21 @@ class SimpleAiClient {
 
       final code = response.statusCode ?? 0;
       if (code < 200 || code >= 300) {
-        throw Exception(extractHttpError(code, response.data));
+        throw AiHttpException(code, extractHttpError(code, response.data));
       }
 
       final map = ResponseParser.asMap(response.data);
       if (map == null) {
         throw Exception('پاسخ خالی یا نامعتبر از سرور دریافت شد.');
+      }
+
+      final errObj = map['error'];
+      if (errObj is Map) {
+        final rawCode = errObj['code'];
+        final parsedCode = rawCode is int ? rawCode : int.tryParse('$rawCode');
+        if (parsedCode != null && parsedCode >= 400) {
+          throw AiHttpException(parsedCode, extractHttpError(parsedCode, map));
+        }
       }
 
       final extracted = ResponseParser.extractContent(map)
@@ -1299,7 +1372,10 @@ class SimpleAiClient {
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) rethrow;
       if (e.response != null) {
-        throw Exception(extractHttpError(e.response?.statusCode, e.response?.data, e.message));
+        throw AiHttpException(
+          e.response?.statusCode,
+          extractHttpError(e.response?.statusCode, e.response?.data, e.message),
+        );
       }
       throw Exception('خطای شبکه: ${e.message ?? e.type.name}');
     } finally {
@@ -1410,7 +1486,7 @@ class SimpleAiClient {
 
       final code = response.statusCode ?? 0;
       if (code < 200 || code >= 300) {
-        throw Exception(extractHttpError(code, response.data));
+        throw AiHttpException(code, extractHttpError(code, response.data));
       }
 
       final map = ResponseParser.asMap(response.data);
@@ -1424,7 +1500,10 @@ class SimpleAiClient {
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) rethrow;
       if (e.response != null) {
-        throw Exception(extractHttpError(e.response?.statusCode, e.response?.data, e.message));
+        throw AiHttpException(
+          e.response?.statusCode,
+          extractHttpError(e.response?.statusCode, e.response?.data, e.message),
+        );
       }
       throw Exception('خطای شبکه Vision API: ${e.message ?? e.type.name}');
     } finally {

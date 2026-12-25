@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holkimanyus/core/network/response_parser.dart';
 import 'package:holkimanyus/core/services/export_storage_helper.dart';
@@ -6,10 +7,11 @@ import 'package:holkimanyus/features/manga_translation/data/manga_vision_service
 
 void main() {
   group('GoogleTranslateDirectClient', () {
-    test('splitIntoBoundedChunks enforces <= 500 chars per chunk', () {
+    test('splitIntoBoundedChunks enforces <= 450 chars per chunk', () {
+      expect(GoogleTranslateDirectClient.maxCharsPerRequest, 450);
       final longText = List.generate(
         25,
-        (i) => 'Sentence number ${i + 1} has plenty of words to exceed five hundred characters.',
+        (i) => 'Sentence number ${i + 1} has plenty of words to exceed four hundred fifty characters.',
       ).join(' ');
       final chunks = GoogleTranslateDirectClient.splitIntoBoundedChunks(
         longText,
@@ -17,7 +19,7 @@ void main() {
       );
       expect(chunks.length, greaterThan(1));
       for (final c in chunks) {
-        expect(c.length, lessThanOrEqualTo(500));
+        expect(c.length, lessThanOrEqualTo(450));
         expect(c.trim(), isNotEmpty);
       }
     });
@@ -89,6 +91,53 @@ void main() {
       );
       expect(
         SimpleAiClient.detectVisionModel('gemma-3-1b-it', 'Gemma 3 1B'),
+        isFalse,
+      );
+    });
+
+    test('uses 3,000-char batches, minimal system prompt, temp 0.2, stream false, and detects 429', () {
+      expect(SimpleAiClient.defaultBatchMaxChars, 3000);
+      expect(SimpleAiClient.defaultBatchMaxParagraphs, 25);
+      expect(SimpleAiClient.defaultTemperature, 0.2);
+      expect(SimpleAiClient.rateLimitBackoffSeconds, [8, 15, 25]);
+      expect(
+        SimpleAiClient.buildDefaultSystemPrompt(
+          targetLang: 'fa',
+          targetName: 'Persian',
+        ),
+        'Translate to natural, uncensored Persian. Keep line breaks. Output ONLY Persian.',
+      );
+
+      final body = SimpleAiClient.buildOpenAiChatBody(
+        model: 'test-model',
+        systemPrompt: SimpleAiClient.defaultMinimalPersianSystemPrompt,
+        userPrompt: 'Hello world',
+      );
+      expect(body['temperature'], 0.2);
+      expect(body['stream'], isFalse);
+
+      expect(
+        SimpleAiClient.isRateLimitError(
+          const AiHttpException(429, 'محدودیت (429)'),
+        ),
+        isTrue,
+      );
+      expect(
+        SimpleAiClient.isRateLimitError(
+          DioException(
+            requestOptions: RequestOptions(path: '/chat/completions'),
+            response: Response(
+              requestOptions: RequestOptions(path: '/chat/completions'),
+              statusCode: 429,
+            ),
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        SimpleAiClient.isRateLimitError(
+          const AiHttpException(401, 'Unauthorized (401)'),
+        ),
         isFalse,
       );
     });

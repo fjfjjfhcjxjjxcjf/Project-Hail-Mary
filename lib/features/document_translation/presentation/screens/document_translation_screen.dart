@@ -33,7 +33,7 @@ import '../../../settings/presentation/screens/settings_screen.dart';
 /// Screen 2: Simple, Predictable Document & Subtitle Translation.
 /// - Inline engine toggle: Google Translate (Free) | BYOK AI API
 /// - Supports .pdf, .epub, .docx, .txt, .md, .srt, .vtt + optional page range
-/// - Predictable ~800-char chunk loop (concurrency 1 for AI, 2 for Google Translate)
+/// - Predictable batching loop: <=3,000-char batches (concurrency 1) for AI with 429 backoff; <=450-char chunks (concurrency 2) for Google Translate
 /// - Live LinearProgressIndicator, live Persian preview, working CancelToken
 /// - Universal export: PDF (RTL), EPUB, DOCX, HTML, TXT, MD, SRT, VTT in Download/HailMary_Translations/
 class DocumentTranslationScreen extends ConsumerStatefulWidget {
@@ -361,7 +361,7 @@ class _DocumentTranslationScreenState
     }
 
     if (!resume || _chunks.isEmpty) {
-      final prepared = _prepareChunksFromRange();
+      final prepared = _prepareChunksFromRange(isAi: isAi);
       if (prepared.isEmpty) {
         setState(() {
           _errorMessage = 'در محدوده صفحات انتخاب‌شده متنی برای ترجمه یافت نشد.';
@@ -431,7 +431,7 @@ class _DocumentTranslationScreenState
           sourceFormat: _originalLayout!.sourceFormat,
           defaultDirection: targetIsRtl ? 'rtl' : 'ltr',
         );
-        _statusText = 'ترجمه با موفقیت کامل شد! (${_totalChunks} بخش)';
+        _statusText = 'ترجمه با موفقیت کامل شد! ($_totalChunks درخواست)';
       });
     } on DioException catch (e, stackTrace) {
       if (e.type == DioExceptionType.cancel || token.isCancelled) {
@@ -456,7 +456,7 @@ class _DocumentTranslationScreenState
           _errorMessage = firstFrame.isNotEmpty
               ? '$readable\n($firstFrame)'
               : readable;
-          _statusText = 'ترجمه در بخش ${_resumeChunkIndex + 1} متوقف شد.';
+          _statusText = 'ترجمه در درخواست ${_resumeChunkIndex + 1} متوقف شد.';
         });
       }
     } catch (e, stackTrace) {
@@ -476,7 +476,7 @@ class _DocumentTranslationScreenState
         setState(() {
           _translating = false;
           _errorMessage = firstFrame.isNotEmpty ? '$msg\n($firstFrame)' : msg;
-          _statusText = 'ترجمه در بخش ${_resumeChunkIndex + 1} متوقف شد.';
+          _statusText = 'ترجمه در درخواست ${_resumeChunkIndex + 1} متوقف شد.';
         });
       }
     } finally {
@@ -499,8 +499,14 @@ class _DocumentTranslationScreenState
     return appLine;
   }
 
-  /// Prepares ~800-char chunks cleanly from the chosen page range.
-  List<_TranslationChunk> _prepareChunksFromRange() {
+  /// Prepares high-efficiency batches for AI (~3,000 chars / <= 25 paragraphs)
+  /// or safe small chunks for Google Translate Free (<= 450 chars).
+  List<_TranslationChunk> _prepareChunksFromRange({required bool isAi}) {
+    final maxBatchChars = isAi
+        ? SimpleAiClient.defaultBatchMaxChars
+        : GoogleTranslateDirectClient.maxCharsPerRequest;
+    final maxBatchItems = isAi ? SimpleAiClient.defaultBatchMaxParagraphs : 5;
+
     final pages = List<PageLayout>.from(_originalLayout!.pages, growable: true);
     final total = pages.length;
     final start =
@@ -536,7 +542,7 @@ class _DocumentTranslationScreenState
         growable: true,
       );
 
-      // Pack subtitle cues into <= 800-char chunks while preserving 1-to-1 cue index mapping
+      // Pack subtitle cues while preserving 1-to-1 cue index mapping
       final chunks = <_TranslationChunk>[];
       var curRefs = <_CueOrBlockRef>[];
       var curChars = 0;
@@ -555,7 +561,8 @@ class _DocumentTranslationScreenState
         );
 
         if (curRefs.isNotEmpty &&
-            (curRefs.length >= 6 || curChars + clean.length + 2 > 800)) {
+            (curRefs.length >= maxBatchItems ||
+                curChars + clean.length + 2 > maxBatchChars)) {
           chunks.add(_TranslationChunk(refs: curRefs, isSrt: true));
           curRefs = <_CueOrBlockRef>[];
           curChars = 0;
@@ -569,7 +576,7 @@ class _DocumentTranslationScreenState
       return chunks;
     }
 
-    // Document blocks grouped into ~800-char chunks (keep headings isolated)
+    // Document blocks grouped up to maxBatchChars / maxBatchItems (joined by \n\n)
     final chunks = <_TranslationChunk>[];
     var curRefs = <_CueOrBlockRef>[];
     var curChars = 0;
@@ -592,7 +599,8 @@ class _DocumentTranslationScreenState
             el.label == DocItemLabel.sectionHeader ||
             el.label == DocItemLabel.subtitle;
 
-        if (isHeading || cleaned.length > 800) {
+        // Isolate oversized blocks, and only isolate headings for small Google chunks
+        if (cleaned.length > maxBatchChars || (!isAi && isHeading)) {
           if (curRefs.isNotEmpty) {
             chunks.add(_TranslationChunk(refs: curRefs, isSrt: false));
             curRefs = <_CueOrBlockRef>[];
@@ -602,7 +610,9 @@ class _DocumentTranslationScreenState
           continue;
         }
 
-        if (curRefs.isNotEmpty && curChars + cleaned.length + 2 > 800) {
+        if (curRefs.isNotEmpty &&
+            (curRefs.length >= maxBatchItems ||
+                curChars + cleaned.length + 2 > maxBatchChars)) {
           chunks.add(_TranslationChunk(refs: curRefs, isSrt: false));
           curRefs = <_CueOrBlockRef>[];
           curChars = 0;
@@ -619,8 +629,8 @@ class _DocumentTranslationScreenState
 
   static int cuesPerVirtualPage(int n) => n;
 
-  /// Google Translate Free loop: concurrency = 2 over ~800-char chunks,
-  /// internally enforcing <= 500-char GET requests with 1-by-1 paragraph fallback.
+  /// Google Translate Free loop: concurrency = 2 over <= 450-char chunks,
+  /// internally enforcing <= 450-char GET requests with 1-by-1 paragraph fallback.
   Future<void> _runGoogleConcurrentLoop(
     WorkspacePrefsState prefs,
     CancelToken token,
@@ -676,7 +686,8 @@ class _DocumentTranslationScreenState
     }
   }
 
-  /// Simple BYOK AI loop: concurrency = 1, zero hidden retries, zero silent model swaps.
+  /// Simple BYOK AI loop: concurrency = 1, ~3,000-char / <=25-paragraph batches,
+  /// gentle 1500ms pacing, and smart 429 rate-limit backoff (8s -> 15s -> 25s).
   Future<void> _runAiSequentialLoop(
     WorkspacePrefsState prefs,
     CancelToken token,
@@ -690,12 +701,13 @@ class _DocumentTranslationScreenState
     final sourceLang = prefs.docsSourceLang;
 
     final targetName = Languages.findByCode(targetLang)?.name ?? targetLang;
-    final baseSystem = targetLang == 'fa'
-        ? 'شما مترجم حرفه‌ای ادبی و تخصصی به زبان فارسی روان هستید. متن را دقیق، طبیعی، بدون سانسور و بدون هیچ توضیح اضافه یا متن انگلیسی ترجمه کنید. تعداد پاراگراف‌ها را حفظ کنید.'
-        : 'You are an expert translator. Translate the provided text accurately and naturally into $targetName without commentary. Preserve paragraph breaks.';
-    final systemPrompt = customPrompt.isNotEmpty
-        ? '$baseSystem\n\nدستورالعمل کاربر:\n$customPrompt'
-        : baseSystem;
+    final systemPrompt = SimpleAiClient.buildDefaultSystemPrompt(
+      targetLang: targetLang,
+      targetName: targetName,
+      customPrompt: customPrompt,
+    );
+    final baseStatusText =
+        'در حال ترجمه با ${provider.displayName} ($model)...';
 
     for (int idx = _resumeChunkIndex; idx < _chunks.length; idx++) {
       if (token.isCancelled || !mounted) return;
@@ -703,26 +715,34 @@ class _DocumentTranslationScreenState
       final inputs = chunk.refs.map((r) => r.text).toList();
 
       List<String> outputs;
-      if (inputs.length == 1 && inputs.first.length > 800) {
-        // Split oversized single block into <=800 char sub-chunks cleanly
-        final parts =
-            GoogleTranslateDirectClient.splitIntoBoundedChunks(inputs.first, 800);
+      if (inputs.length == 1 &&
+          inputs.first.length > SimpleAiClient.defaultBatchMaxChars) {
+        // Split oversized single block into <= 3,000-char sub-chunks cleanly
+        final parts = GoogleTranslateDirectClient.splitIntoBoundedChunks(
+          inputs.first,
+          SimpleAiClient.defaultBatchMaxChars,
+        );
         final outParts = <String>[];
-        for (final part in parts) {
+        for (int partIdx = 0; partIdx < parts.length; partIdx++) {
           if (token.isCancelled) return;
-          final translated = await _aiClient.completeText(
+          if (partIdx > 0) {
+            await _cancellableDelay(SimpleAiClient.interBatchDelay, token);
+            if (token.isCancelled || !mounted) return;
+          }
+          final translated = await _completeAiWithBackoff(
             provider: provider,
             baseUrl: baseUrl,
             apiKey: apiKey,
             model: model,
             systemPrompt: systemPrompt,
             userPrompt: _buildAiUserPrompt(
-              part,
+              parts[partIdx],
               sourceLang: sourceLang,
               targetName: targetName,
               paragraphCount: 1,
             ),
-            cancelToken: token,
+            token: token,
+            baseStatusText: baseStatusText,
           );
           outParts.add(
             targetLang == 'fa' ? polishPersianTypography(translated) : translated,
@@ -730,7 +750,7 @@ class _DocumentTranslationScreenState
         }
         outputs = [outParts.join(' ')];
       } else if (inputs.length == 1) {
-        final translated = await _aiClient.completeText(
+        final translated = await _completeAiWithBackoff(
           provider: provider,
           baseUrl: baseUrl,
           apiKey: apiKey,
@@ -742,7 +762,8 @@ class _DocumentTranslationScreenState
             targetName: targetName,
             paragraphCount: 1,
           ),
-          cancelToken: token,
+          token: token,
+          baseStatusText: baseStatusText,
         );
         outputs = [
           targetLang == 'fa' ? polishPersianTypography(translated) : translated,
@@ -750,7 +771,7 @@ class _DocumentTranslationScreenState
       } else if (chunk.isSrt) {
         // For SRT cues: try clean paragraph split; if count mismatches, translate 1-by-1 so timecodes stay 100% aligned
         final joined = inputs.join('\n\n');
-        final rawOut = await _aiClient.completeText(
+        final rawOut = await _completeAiWithBackoff(
           provider: provider,
           baseUrl: baseUrl,
           apiKey: apiKey,
@@ -762,7 +783,8 @@ class _DocumentTranslationScreenState
             targetName: targetName,
             paragraphCount: inputs.length,
           ),
-          cancelToken: token,
+          token: token,
+          baseStatusText: baseStatusText,
         );
         final splitOut = rawOut
             .split(RegExp(r'\n\s*\n+'))
@@ -775,29 +797,32 @@ class _DocumentTranslationScreenState
               .toList();
         } else {
           outputs = <String>[];
-          for (final singleCue in inputs) {
+          for (int cueIdx = 0; cueIdx < inputs.length; cueIdx++) {
             if (token.isCancelled) return;
-            final one = await _aiClient.completeText(
+            await _cancellableDelay(SimpleAiClient.interBatchDelay, token);
+            if (token.isCancelled || !mounted) return;
+            final one = await _completeAiWithBackoff(
               provider: provider,
               baseUrl: baseUrl,
               apiKey: apiKey,
               model: model,
               systemPrompt: systemPrompt,
               userPrompt: _buildAiUserPrompt(
-                singleCue,
+                inputs[cueIdx],
                 sourceLang: sourceLang,
                 targetName: targetName,
                 paragraphCount: 1,
               ),
-              cancelToken: token,
+              token: token,
+              baseStatusText: baseStatusText,
             );
             outputs.add(targetLang == 'fa' ? polishPersianTypography(one) : one);
           }
         }
       } else {
-        // Document blocks (~800 chars): join by \n\n and preserve full translated prose
+        // Document blocks (<= 3,000 chars / <= 25 paragraphs): join by \n\n and preserve full translated prose
         final joined = inputs.join('\n\n');
-        final rawOut = await _aiClient.completeText(
+        final rawOut = await _completeAiWithBackoff(
           provider: provider,
           baseUrl: baseUrl,
           apiKey: apiKey,
@@ -809,7 +834,8 @@ class _DocumentTranslationScreenState
             targetName: targetName,
             paragraphCount: inputs.length,
           ),
-          cancelToken: token,
+          token: token,
+          baseStatusText: baseStatusText,
         );
         final polished =
             targetLang == 'fa' ? polishPersianTypography(rawOut) : rawOut.trim();
@@ -821,9 +847,19 @@ class _DocumentTranslationScreenState
 
         if (splitOut.length == inputs.length) {
           outputs = splitOut;
+        } else if (splitOut.length > inputs.length) {
+          outputs = List<String>.filled(inputs.length, '', growable: true);
+          for (int i = 0; i < inputs.length - 1; i++) {
+            outputs[i] = splitOut[i];
+          }
+          outputs[inputs.length - 1] =
+              splitOut.sublist(inputs.length - 1).join('\n\n');
+        } else if (splitOut.isNotEmpty) {
+          outputs = List<String>.filled(inputs.length, '', growable: true);
+          for (int i = 0; i < splitOut.length; i++) {
+            outputs[i] = splitOut[i];
+          }
         } else {
-          // Keep 100% of translated prose in the first slot and clear merged slots
-          // so zero translated text is lost and zero untranslated English remains.
           outputs = List<String>.filled(inputs.length, '', growable: true);
           outputs[0] = polished;
         }
@@ -836,7 +872,93 @@ class _DocumentTranslationScreenState
       _completedChunks = _completedChunkIndices.length;
       _progress = (_completedChunks / _totalChunks).clamp(0.0, 1.0);
       setState(() {});
+
+      // Respect free-tier RPM limits between consecutive AI batches
+      if (idx + 1 < _chunks.length && !token.isCancelled && mounted) {
+        await _cancellableDelay(SimpleAiClient.interBatchDelay, token);
+      }
     }
+  }
+
+  Future<String> _completeAiWithBackoff({
+    required SimpleProviderType provider,
+    required String baseUrl,
+    required String apiKey,
+    required String model,
+    required String systemPrompt,
+    required String userPrompt,
+    required CancelToken token,
+    required String baseStatusText,
+  }) async {
+    const backoffSeconds = SimpleAiClient.rateLimitBackoffSeconds;
+    for (int retry = 0;; retry++) {
+      if (token.isCancelled || !mounted) {
+        throw DioException.requestCancelled(
+          requestOptions: RequestOptions(path: baseUrl),
+          reason: 'Cancelled by user',
+        );
+      }
+      try {
+        return await _aiClient.completeText(
+          provider: provider,
+          baseUrl: baseUrl,
+          apiKey: apiKey,
+          model: model,
+          systemPrompt: systemPrompt,
+          userPrompt: userPrompt,
+          temperature: SimpleAiClient.defaultTemperature,
+          cancelToken: token,
+        );
+      } catch (error) {
+        if (token.isCancelled ||
+            retry >= backoffSeconds.length ||
+            !SimpleAiClient.isRateLimitError(error)) {
+          rethrow;
+        }
+        final waitSec = backoffSeconds[retry];
+        if (mounted) {
+          setState(() {
+            _statusText =
+                '⏳ محدودیت سرعت موقت (429) — صبر برای ${_toPersianDigits(waitSec)} ثانیه و ادامه خودکار...';
+          });
+        }
+        await _cancellableDelay(Duration(seconds: waitSec), token);
+        if (token.isCancelled || !mounted) {
+          throw DioException.requestCancelled(
+            requestOptions: RequestOptions(path: baseUrl),
+            reason: 'Cancelled by user',
+          );
+        }
+        if (mounted) {
+          setState(() {
+            _statusText = baseStatusText;
+          });
+        }
+      }
+    }
+  }
+
+  Future<void> _cancellableDelay(Duration duration, CancelToken token) async {
+    const step = Duration(milliseconds: 100);
+    var remaining = duration;
+    while (remaining > Duration.zero) {
+      if (token.isCancelled || !mounted) return;
+      final slice = remaining < step ? remaining : step;
+      await Future<void>.delayed(slice);
+      remaining -= slice;
+    }
+  }
+
+  static String _toPersianDigits(int value) {
+    const digits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+    return value
+        .toString()
+        .split('')
+        .map((ch) {
+          final n = int.tryParse(ch);
+          return n == null ? ch : digits[n];
+        })
+        .join();
   }
 
   String _buildAiUserPrompt(
@@ -845,12 +967,13 @@ class _DocumentTranslationScreenState
     required String targetName,
     required int paragraphCount,
   }) {
-    final srcHint =
-        sourceLang == 'auto' ? '' : 'from $sourceLang ';
+    final srcHint = sourceLang == 'auto' ? '' : 'from $sourceLang ';
     if (paragraphCount <= 1) {
-      return 'Translate ${srcHint}into $targetName:\n\n$text';
+      return srcHint.isEmpty ? text : 'Translate ${srcHint}to $targetName:\n\n$text';
     }
-    return 'Translate all $paragraphCount paragraphs below ${srcHint}into $targetName. Keep the exact same $paragraphCount paragraphs separated by blank lines:\n\n$text';
+    return srcHint.isEmpty
+        ? 'Translate ($paragraphCount paragraphs, keep blank lines):\n\n$text'
+        : 'Translate ${srcHint}to $targetName ($paragraphCount paragraphs, keep blank lines):\n\n$text';
   }
 
   void _applyChunkOutputs(
@@ -1595,7 +1718,7 @@ class _DocumentTranslationScreenState
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'بخش $_completedChunks از $_totalChunks',
+                        'درخواست $_completedChunks از $_totalChunks تکمیل شد',
                         style: theme.textTheme.bodySmall,
                       ),
                       Text(
