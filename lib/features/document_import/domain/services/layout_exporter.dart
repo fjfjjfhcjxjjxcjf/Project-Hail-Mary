@@ -14,7 +14,7 @@ import 'package:share_plus/share_plus.dart';
 import '../entities/document_element.dart';
 import '../entities/document_content.dart';
 import '../../../../core/services/persian_typography_engine.dart'
-    show polishPersianTypography;
+    show polishPersianTypography, sanitizePdfRenderText;
 
 class LayoutExporter {
   static final RegExp _footnoteRegex = RegExp(
@@ -99,6 +99,10 @@ class LayoutExporter {
   }
 
   static String formatPdfPageNumber(int pageNumber) => '$pageNumber';
+
+  /// Strict text sanitizer applied right before drawing ANY string into Syncfusion PDF.
+  /// Replaces exotic/invisible spaces & stray Greek `Ά` (`U+0386`) while preserving `\u200C` ZWNJ.
+  static String cleanPdfText(String input) => sanitizePdfRenderText(input);
 
   /// ONLY matches explicit chapter headers starting with `فصل ` / `Chapter ` / `Part `.
   /// Removes all loose short-line / no-period heuristics so regular story text ALWAYS
@@ -208,29 +212,31 @@ class LayoutExporter {
     final contentWidth = pageWidth - leftMargin - rightMargin;
     final footerNumY = pageHeight - 30.0;
 
-    // Strict uniform book typography: 11pt Regular body (~1.6 line height via 6.6pt lineSpacing),
-    // 14pt Bold ONLY for genuine chapter headings, 15pt Bold for Page 1 title.
+    // Reuse single loaded PdfTrueTypeFont instances across ALL pages (zero loop allocations).
     final bodyFontRegular = PdfTrueTypeFont(arabicFontData, 11.0);
     final chapterHeadingFont = PdfTrueTypeFont(arabicFontData, 14.0, style: PdfFontStyle.bold);
     final page1TitleFont = PdfTrueTypeFont(arabicFontData, 15.0, style: PdfFontStyle.bold);
     final authorSubFont = PdfTrueTypeFont(arabicFontData, 9.5);
     final headerFont = PdfTrueTypeFont(arabicFontData, 8.0);
+    final footnoteFontRtl = PdfTrueTypeFont(arabicFontData, 8.5);
 
     final latinBodyFont = PdfTrueTypeFont(loraFontData, 11.0);
     final latinChapterHeadingFont = PdfTrueTypeFont(loraFontData, 14.0, style: PdfFontStyle.bold);
     final latinPage1TitleFont = PdfTrueTypeFont(loraFontData, 15.0, style: PdfFontStyle.bold);
     final latinAuthorSubFont = PdfTrueTypeFont(loraFontData, 9.5);
     final latinHeaderFont = PdfTrueTypeFont(loraFontData, 8.0);
+    final footnoteFontLtr = PdfTrueTypeFont(loraFontData, 8.5);
     final footerFont = PdfTrueTypeFont(loraFontData, 9.0);
 
     // Clean book title for Page 1 title block and subtle pages 2+ running header
-    String cleanBookTitle = layout.title
-        .replaceAll(
-          RegExp(r'\.(pdf|epub|docx?|txt|md|srt|vtt|cbz|cbr)$', caseSensitive: false),
-          '',
-        )
-        .replaceAll(RegExp(r'\s*\(.*?\)\s*'), ' ')
-        .trim();
+    String cleanBookTitle = cleanPdfText(
+      layout.title
+          .replaceAll(
+            RegExp(r'\.(pdf|epub|docx?|txt|md|srt|vtt|cbz|cbr)$', caseSensitive: false),
+            '',
+          )
+          .replaceAll(RegExp(r'\s*\(.*?\)\s*'), ' '),
+    ).trim();
     if (_junkReleaseRegex.hasMatch(cleanBookTitle)) {
       cleanBookTitle = '';
     }
@@ -263,14 +269,26 @@ class LayoutExporter {
 
     // Resolve Cover & Inline Image Anchors without sending images to AI or touching text order.
     ExtractedImage? resolvedCover = (coverImg != null &&
-            !ExtractedImage.isJunkImage(coverImg.name, coverImg.bytes.length))
+            !ExtractedImage.isJunkImage(
+              coverImg.name,
+              coverImg.bytes.length,
+              width: coverImg.width,
+              height: coverImg.height,
+            ))
         ? coverImg
         : null;
     final inlineByAnchor = <int, List<ExtractedImage>>{};
 
     if (layout.extractedImages.isNotEmpty) {
       for (final img in layout.extractedImages) {
-        if (ExtractedImage.isJunkImage(img.name, img.bytes.length)) continue;
+        if (ExtractedImage.isJunkImage(
+          img.name,
+          img.bytes.length,
+          width: img.width,
+          height: img.height,
+        )) {
+          continue;
+        }
         if (img.isCover) {
           resolvedCover ??= img;
           continue;
@@ -290,7 +308,12 @@ class LayoutExporter {
             scanTextIdx++;
           } else if (el is ImageBlock &&
               el.imageBytes.isNotEmpty &&
-              !ExtractedImage.isJunkImage(el.altText, el.imageBytes.length)) {
+              !ExtractedImage.isJunkImage(
+                el.altText,
+                el.imageBytes.length,
+                width: el.width.round(),
+                height: el.height.round(),
+              )) {
             final isCov = resolvedCover == null &&
                 (el.selfRef == '#/cover' ||
                     el.altText.toLowerCase().contains('cover') ||
@@ -302,6 +325,8 @@ class LayoutExporter {
                 afterBlockIndex: -1,
                 mimeType: el.mimeType,
                 name: el.altText,
+                width: el.width.round(),
+                height: el.height.round(),
               );
             } else {
               inlineByAnchor
@@ -313,6 +338,8 @@ class LayoutExporter {
                       afterBlockIndex: scanTextIdx - 1,
                       mimeType: el.mimeType,
                       name: el.altText,
+                      width: el.width.round(),
+                      height: el.height.round(),
                     ),
                   );
             }
@@ -398,7 +425,7 @@ class LayoutExporter {
       );
       yOffset += 28.0;
       PdfTextElement(
-        text: aiForeword.trim(),
+        text: cleanPdfText(aiForeword.trim()),
         font: forewordRtl ? bodyFontRegular : latinBodyFont,
         brush: darkInkBrush,
         format: PdfStringFormat(
@@ -449,7 +476,7 @@ class LayoutExporter {
     );
     yOffset += titleH + 2.0;
 
-    final cleanAuthor = layout.author.trim();
+    final cleanAuthor = cleanPdfText(layout.author).trim();
     if (cleanAuthor.isNotEmpty && !_junkReleaseRegex.hasMatch(cleanAuthor)) {
       final aRtl = _containsRtl(cleanAuthor);
       graphics.drawString(
@@ -529,6 +556,7 @@ class LayoutExporter {
             (m) => '${m[1]}s',
           );
           displayText = polishPersianTypography(displayText);
+          displayText = cleanPdfText(displayText);
 
           if (displayText.isNotEmpty &&
               !_junkReleaseRegex.hasMatch(displayText) &&
@@ -541,7 +569,9 @@ class LayoutExporter {
                   subParagraphs.length == 1 && isExplicitChapterHeading(subParagraphs.first);
 
               bool drewAnyForBlock = false;
-              for (final subPara in subParagraphs) {
+              for (final rawSubPara in subParagraphs) {
+                final subPara = cleanPdfText(rawSubPara).trim();
+                if (subPara.isEmpty) continue;
                 if (_isRecentDuplicate(subPara, recentRenderedParagraphs)) {
                   continue;
                 }
@@ -639,13 +669,12 @@ class LayoutExporter {
               }
             }
 
-            // Render footnotes concisely at end of block if present
+            // Render footnotes concisely at end of block if present (reusing preloaded fonts)
             for (final match in _footnoteRegex.allMatches(rawText)) {
-              final footnoteText = '${match.group(1)}: ${match.group(2)}';
+              final footnoteText = cleanPdfText('${match.group(1)}: ${match.group(2)}');
+              if (footnoteText.trim().isEmpty) continue;
               final fnIsRtl = _containsRtl(footnoteText);
-              final footnoteFont = fnIsRtl
-                  ? PdfTrueTypeFont(arabicFontData, 8.5)
-                  : PdfTrueTypeFont(loraFontData, 8.5);
+              final footnoteFont = fnIsRtl ? footnoteFontRtl : footnoteFontLtr;
               if (yOffset + 15 > pageHeight - bottomMargin) {
                 currentPage = document.pages.add();
                 graphics = currentPage.graphics;
@@ -705,7 +734,7 @@ class LayoutExporter {
     // and centered 9pt ASCII page numbers on text pages (never overlapping Page 1 Cover).
     final int totalPages = document.pages.count;
     final int titlePageIdx = (hasCoverPage ? 1 : 0) + (hasForeword ? 1 : 0);
-    String headerDisplayText = cleanBookTitle;
+    String headerDisplayText = cleanPdfText(cleanBookTitle);
     if (headerDisplayText.length > 48) {
       headerDisplayText = '${headerDisplayText.substring(0, 48)}...';
     }
@@ -1030,7 +1059,12 @@ class LayoutExporter {
     final chapters = <String>[];
 
     if (epubCover != null &&
-        !ExtractedImage.isJunkImage(epubCover.name, epubCover.bytes.length)) {
+        !ExtractedImage.isJunkImage(
+          epubCover.name,
+          epubCover.bytes.length,
+          width: epubCover.width,
+          height: epubCover.height,
+        )) {
       epubCoverMime = _detectImageMimeType(epubCover.bytes);
       final coverExt = epubCoverMime == 'image/png' ? 'png' : 'jpg';
       epubCoverHref = 'images/cover.$coverExt';
@@ -1069,7 +1103,13 @@ class LayoutExporter {
     final epubInlineByAnchor = <int, List<ExtractedImage>>{};
     if (!hasAnyPageImageBlock && layout.extractedImages.isNotEmpty) {
       for (final img in layout.extractedImages) {
-        if (img.isCover || ExtractedImage.isJunkImage(img.name, img.bytes.length)) {
+        if (img.isCover ||
+            ExtractedImage.isJunkImage(
+              img.name,
+              img.bytes.length,
+              width: img.width,
+              height: img.height,
+            )) {
           continue;
         }
         epubInlineByAnchor.putIfAbsent(img.afterBlockIndex, () => []).add(img);

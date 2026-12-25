@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:image/image.dart' as img;
 
 part 'document_element.freezed.dart';
 
@@ -350,6 +351,8 @@ class ExtractedImage {
   final int afterBlockIndex;
   final String mimeType;
   final String name;
+  final int width;
+  final int height;
 
   const ExtractedImage({
     required this.bytes,
@@ -357,6 +360,8 @@ class ExtractedImage {
     this.afterBlockIndex = -1,
     this.mimeType = 'image/jpeg',
     this.name = '',
+    this.width = 0,
+    this.height = 0,
   });
 
   static final RegExp _junkImageNameRegex = RegExp(
@@ -364,11 +369,37 @@ class ExtractedImage {
     caseSensitive: false,
   );
 
-  /// Filters out tiny icons/watermarks (< 5 KB) and common publisher logos.
-  static bool isJunkImage(String name, int byteLength) {
-    if (byteLength < 5120) return true;
-    if (name.trim().isEmpty) return false;
-    return _junkImageNameRegex.hasMatch(name.toLowerCase());
+  /// Fast header-only dimension probe without full pixel decode when supported.
+  static ({int width, int height}) probeDimensions(Uint8List bytes) {
+    if (bytes.isEmpty) return const (width: 0, height: 0);
+    try {
+      final decoder = img.findDecoderForData(bytes);
+      final info = decoder?.startDecode(bytes);
+      if (info != null && info.width > 0 && info.height > 0) {
+        return (width: info.width, height: info.height);
+      }
+      final decoded = img.decodeImage(bytes);
+      if (decoded != null) {
+        return (width: decoded.width, height: decoded.height);
+      }
+    } catch (_) {}
+    return const (width: 0, height: 0);
+  }
+
+  /// Keeps genuine plates/figures (`width > 300 && height > 300` OR `byteLength >= 5120`)
+  /// while filtering out tiny icons and publisher logos/watermarks.
+  static bool isJunkImage(
+    String name,
+    int byteLength, {
+    int width = 0,
+    int height = 0,
+  }) {
+    if (name.trim().isNotEmpty &&
+        _junkImageNameRegex.hasMatch(name.toLowerCase())) {
+      return true;
+    }
+    if (width > 300 && height > 300) return false;
+    return byteLength < 5120;
   }
 }
 
@@ -390,7 +421,15 @@ class DocumentLayout with _$DocumentLayout {
   /// Returns the primary cover image if present.
   ExtractedImage? get coverImage {
     for (final img in extractedImages) {
-      if (img.isCover && img.bytes.length >= 5120) return img;
+      if (img.isCover &&
+          !ExtractedImage.isJunkImage(
+            img.name,
+            img.bytes.length,
+            width: img.width,
+            height: img.height,
+          )) {
+        return img;
+      }
     }
     return null;
   }

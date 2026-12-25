@@ -272,6 +272,7 @@ class MangaTextRegion {
   final String bgColorHex;
   double fontScaleOverride;
   bool needsStrongOutline;
+  bool isInvertedDarkBubble;
 
   MangaTextRegion({
     required this.id,
@@ -292,6 +293,7 @@ class MangaTextRegion {
     this.bgColorHex = '#FFFFFF',
     this.fontScaleOverride = 1.0,
     this.needsStrongOutline = false,
+    this.isInvertedDarkBubble = false,
   });
 
   double get normWidth => (xmax - xmin).clamp(1.0, 1000.0);
@@ -329,6 +331,7 @@ class MangaTextRegion {
     String? bgColorHex,
     double? fontScaleOverride,
     bool? needsStrongOutline,
+    bool? isInvertedDarkBubble,
   }) {
     return MangaTextRegion(
       id: id ?? this.id,
@@ -349,6 +352,8 @@ class MangaTextRegion {
       bgColorHex: bgColorHex ?? this.bgColorHex,
       fontScaleOverride: fontScaleOverride ?? this.fontScaleOverride,
       needsStrongOutline: needsStrongOutline ?? this.needsStrongOutline,
+      isInvertedDarkBubble:
+          isInvertedDarkBubble ?? this.isInvertedDarkBubble,
     );
   }
 

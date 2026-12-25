@@ -39,11 +39,18 @@ class MangaCleanerService {
     if (regions.isEmpty) return originalBytes;
 
     // Path A: Instant local median-sampled bubble & narration box cleaning
+    // with +14%/+16% outline-clamped padding, SDF feathering, and dark bubble detection
     onStatus?.call('کلین هوشمند بالن‌های گفتگو و کادرهای راوی...');
-    final workingBytes = await compute(
-      _cleanEnclosedBubblesIsolate,
+    final cleanResult = await compute(
+      cleanEnclosedBubblesIsolate,
       _CleanTask(bytes: originalBytes, regions: regions),
     );
+    final workingBytes = cleanResult.bytes;
+    for (final region in regions) {
+      if (cleanResult.darkRegionIds.contains(region.id)) {
+        region.isInvertedDarkBubble = true;
+      }
+    }
 
     final artRegions = regions.where((r) => r.type.needsArtworkInpaint).toList();
     if (artRegions.isEmpty) {
@@ -459,7 +466,11 @@ class MangaCleanerService {
     img.Image patch,
     _CropSpec crop,
   ) {
-    final feather = math.max(6, (math.min(crop.w, crop.h) * 0.12).round());
+    final maxAllowed = math.max(1, math.min(crop.w, crop.h) ~/ 2);
+    final feather = math.min(
+      maxAllowed,
+      (math.min(crop.w, crop.h) * 0.14).round().clamp(10, 14),
+    );
     for (int py = 0; py < crop.h; py++) {
       final dy = math.min(py, crop.h - 1 - py);
       final ay = dy < feather ? dy / feather : 1.0;
@@ -485,124 +496,307 @@ class MangaCleanerService {
     final rx = math.max(1.0, (crop.maskRight - crop.maskLeft) / 2.0);
     final ry = math.max(1.0, (crop.maskBottom - crop.maskTop) / 2.0);
 
+    // Sample average local luminance so dark artwork gets a dark haze and light art gets a white haze
+    double lumaSum = 0.0;
+    int lumaCount = 0;
+    for (int py = crop.maskTop; py < crop.maskBottom; py += 4) {
+      for (int px = crop.maskLeft; px < crop.maskRight; px += 4) {
+        final p = base.getPixel(crop.x + px, crop.y + py);
+        lumaSum += 0.299 * p.r + 0.587 * p.g + 0.114 * p.b;
+        lumaCount++;
+      }
+    }
+    final isDarkArt = lumaCount > 0 && (lumaSum / lumaCount) < 110.0;
+    final hazeVal = isDarkArt ? 14 : 255;
+
     for (int py = crop.maskTop; py < crop.maskBottom; py++) {
       for (int px = crop.maskLeft; px < crop.maskRight; px++) {
         final nx = (px - cx) / rx;
         final ny = (py - cy) / ry;
         final dist = math.sqrt(nx * nx + ny * ny);
         if (dist >= 1.0) continue;
-        final alpha = (1.0 - dist) * 0.22;
+        final alpha = (1.0 - dist) * 0.26;
         final p = base.getPixel(crop.x + px, crop.y + py);
-        final r = (p.r * (1.0 - alpha) + 255 * alpha).round().clamp(0, 255);
-        final g = (p.g * (1.0 - alpha) + 255 * alpha).round().clamp(0, 255);
-        final b = (p.b * (1.0 - alpha) + 255 * alpha).round().clamp(0, 255);
+        final r = (p.r * (1.0 - alpha) + hazeVal * alpha).round().clamp(0, 255);
+        final g = (p.g * (1.0 - alpha) + hazeVal * alpha).round().clamp(0, 255);
+        final b = (p.b * (1.0 - alpha) + hazeVal * alpha).round().clamp(0, 255);
         base.setPixelRgba(crop.x + px, crop.y + py, r, g, b, 255);
       }
     }
   }
 
-  static Uint8List _cleanEnclosedBubblesIsolate(_CleanTask task) {
+  /// Directly callable in unit tests & background isolates for cleaning
+  /// enclosed `bubble` and `narrationBox` regions.
+  static ({Uint8List bytes, Set<String> darkRegionIds})
+      cleanEnclosedBubblesForTest(
+    Uint8List bytes,
+    List<MangaTextRegion> regions,
+  ) {
+    return cleanEnclosedBubblesIsolate(
+      _CleanTask(bytes: bytes, regions: regions),
+    );
+  }
+
+  static double _pixelLuma(img.Image image, int x, int y) {
+    final px = image.getPixel(
+      x.clamp(0, image.width - 1),
+      y.clamp(0, image.height - 1),
+    );
+    return 0.299 * px.r + 0.587 * px.g + 0.114 * px.b;
+  }
+
+  static int _clampPaddingToOutline({
+    required img.Image image,
+    required int bx0,
+    required int by0,
+    required int bx1,
+    required int by1,
+    required int desiredPad,
+    required int dirX,
+    required int dirY,
+    required double bgLuma,
+    required bool isInvertedDark,
+  }) {
+    final w = image.width;
+    final h = image.height;
+    final isHorizontal = dirX != 0;
+    final spanStart = isHorizontal ? by0 : bx0;
+    final spanEnd = isHorizontal ? by1 : bx1;
+    final spanLen = math.max(1, spanEnd - spanStart);
+    final probeCoords = <int>[
+      for (final frac in const [0.22, 0.36, 0.50, 0.64, 0.78])
+        (spanStart + spanLen * frac).round().clamp(
+              0,
+              (isHorizontal ? h : w) - 1,
+            ),
+    ];
+
+    for (int d = 1; d <= desiredPad; d++) {
+      final probeCoordFixed = isHorizontal
+          ? (dirX < 0 ? bx0 - d : bx1 - 1 + d)
+          : (dirY < 0 ? by0 - d : by1 - 1 + d);
+      if (probeCoordFixed < 0 ||
+          (isHorizontal ? probeCoordFixed >= w : probeCoordFixed >= h)) {
+        return math.max(0, d - 1);
+      }
+
+      int barrierHits = 0;
+      for (final varCoord in probeCoords) {
+        final px = isHorizontal ? probeCoordFixed : varCoord;
+        final py = isHorizontal ? varCoord : probeCoordFixed;
+        final luma = _pixelLuma(image, px, py);
+        if (isInvertedDark) {
+          if (luma > 165.0) barrierHits++;
+        } else {
+          if (luma < 90.0 && (bgLuma - luma) >= 65.0) barrierHits++;
+        }
+      }
+      if (barrierHits >= 2) {
+        return math.max(0, d - 2);
+      }
+    }
+    return desiredPad;
+  }
+
+  static ({Uint8List bytes, Set<String> darkRegionIds})
+      cleanEnclosedBubblesIsolate(_CleanTask task) {
     final decoded = img.decodeImage(task.bytes);
-    if (decoded == null) return task.bytes;
+    if (decoded == null) {
+      return (bytes: task.bytes, darkRegionIds: <String>{});
+    }
 
     final w = decoded.width;
     final h = decoded.height;
+    final darkRegionIds = <String>{};
 
     for (final region in task.regions) {
       if (!region.type.isEnclosed) continue;
 
-      final x0 = (region.xmin.clamp(0.0, 1000.0) / 1000.0 * w).floor();
-      final y0 = (region.ymin.clamp(0.0, 1000.0) / 1000.0 * h).floor();
-      final x1 = (region.xmax.clamp(0.0, 1000.0) / 1000.0 * w).ceil();
-      final y1 = (region.ymax.clamp(0.0, 1000.0) / 1000.0 * h).ceil();
-      final bw = x1 - x0;
-      final bh = y1 - y0;
-      if (bw < 6 || bh < 6) continue;
+      final bx0 = (region.xmin.clamp(0.0, 1000.0) / 1000.0 * w)
+          .floor()
+          .clamp(0, w - 1);
+      final by0 = (region.ymin.clamp(0.0, 1000.0) / 1000.0 * h)
+          .floor()
+          .clamp(0, h - 1);
+      final bx1 = (region.xmax.clamp(0.0, 1000.0) / 1000.0 * w)
+          .ceil()
+          .clamp(bx0 + 1, w);
+      final by1 = (region.ymax.clamp(0.0, 1000.0) / 1000.0 * h)
+          .ceil()
+          .clamp(by0 + 1, h);
+      final bw = bx1 - bx0;
+      final bh = by1 - by0;
+      if (bw < 4 || bh < 4) continue;
 
-      final insetX = math.max(1, (bw * 0.04).round());
-      final insetY = math.max(1, (bh * 0.04).round());
-      final ix0 = (x0 + insetX).clamp(0, w - 1);
-      final iy0 = (y0 + insetY).clamp(0, h - 1);
-      final ix1 = (x1 - insetX).clamp(ix0 + 1, w);
-      final iy1 = (y1 - insetY).clamp(iy0 + 1, h);
+      // 1. Sample flat interior & perimeter background pixels to distinguish white,
+      // cream, gray, and inverted black bubbles accurately despite text strokes.
+      final flatR = <int>[];
+      final flatG = <int>[];
+      final flatB = <int>[];
+      final allR = <int>[];
+      final allG = <int>[];
+      final allB = <int>[];
 
-      final rs = <int>[];
-      final gs = <int>[];
-      final bs = <int>[];
-      final stepX = math.max(1, (ix1 - ix0) ~/ 18);
-      final stepY = math.max(1, (iy1 - iy0) ~/ 18);
+      final stepX = math.max(1, bw ~/ 14);
+      final stepY = math.max(1, bh ~/ 14);
+      for (int sy = by0; sy < by1; sy += stepY) {
+        for (int sx = bx0; sx < bx1; sx += stepX) {
+          final isPerimeter = sy == by0 ||
+              sy + stepY >= by1 ||
+              sx == bx0 ||
+              sx + stepX >= bx1;
+          final px = decoded.getPixel(sx, sy);
+          final luma = 0.299 * px.r + 0.587 * px.g + 0.114 * px.b;
+          final rightLuma = _pixelLuma(decoded, sx + 1, sy);
+          final downLuma = _pixelLuma(decoded, sx, sy + 1);
+          final isFlat = (luma - rightLuma).abs() <= 14.0 &&
+              (luma - downLuma).abs() <= 14.0;
 
-      void addSample(int sx, int sy) {
-        final px = decoded.getPixel(sx.clamp(0, w - 1), sy.clamp(0, h - 1));
-        rs.add(px.r.round());
-        gs.add(px.g.round());
-        bs.add(px.b.round());
-      }
-
-      for (int sx = ix0; sx < ix1; sx += stepX) {
-        addSample(sx, iy0);
-        addSample(sx, iy1 - 1);
-      }
-      for (int sy = iy0; sy < iy1; sy += stepY) {
-        addSample(ix0, sy);
-        addSample(ix1 - 1, sy);
+          if (isFlat) {
+            flatR.add(px.r.round());
+            flatG.add(px.g.round());
+            flatB.add(px.b.round());
+          }
+          if (isPerimeter) {
+            allR.add(px.r.round());
+            allG.add(px.g.round());
+            allB.add(px.b.round());
+          }
+        }
       }
 
       int bgR = 255;
       int bgG = 255;
       int bgB = 255;
-      if (rs.isNotEmpty) {
-        rs.sort();
-        gs.sort();
-        bs.sort();
-        final mid = rs.length ~/ 2;
-        bgR = rs[mid];
-        bgG = gs[mid];
-        bgB = bs[mid];
+      final useR = flatR.length >= 6 ? flatR : allR;
+      final useG = flatG.length >= 6 ? flatG : allG;
+      final useB = flatB.length >= 6 ? flatB : allB;
+      if (useR.isNotEmpty) {
+        useR.sort();
+        useG.sort();
+        useB.sort();
+        final mid = useR.length ~/ 2;
+        bgR = useR[mid];
+        bgG = useG[mid];
+        bgB = useB[mid];
       }
 
-      final isOval = region.type == TextRegionType.bubble;
-      final cx = (ix0 + ix1) / 2.0;
-      final cy = (iy0 + iy1) / 2.0;
-      final rx = math.max(1.0, (ix1 - ix0) / 2.0);
-      final ry = math.max(1.0, (iy1 - iy0) / 2.0);
-      final featherEdge = isOval ? 0.14 : 0.08;
+      final double bgLuma = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
+      final bool isInvertedDark = bgLuma < 80.0;
+      if (isInvertedDark) {
+        darkRegionIds.add(region.id);
+      }
 
-      for (int py = iy0; py < iy1; py++) {
-        for (int px = ix0; px < ix1; px++) {
-          double alpha = 1.0;
-          if (isOval) {
-            final nx = (px - cx) / rx;
-            final ny = (py - cy) / ry;
-            final dist = math.sqrt(nx * nx + ny * ny);
-            if (dist > 1.0) continue;
-            if (dist > 1.0 - featherEdge) {
-              alpha = ((1.0 - dist) / featherEdge).clamp(0.0, 1.0);
-            }
-          } else {
-            final dx = math.min(px - ix0, ix1 - 1 - px);
-            final dy = math.min(py - iy0, iy1 - 1 - py);
-            final minEdge = math.min(dx, dy).toDouble();
-            final featherPx = math.max(2.0, math.min(rx, ry) * featherEdge);
-            if (minEdge < featherPx) {
-              alpha = (minEdge / featherPx).clamp(0.0, 1.0);
-            }
-          }
+      // 2. Expand box_2d by +14% horizontal & +16% vertical padding,
+      // clamped safely before crossing speech-bubble outlines or light gutters.
+      final desiredPadX = math.max(3, (bw * 0.14).round());
+      final desiredPadY = math.max(3, (bh * 0.16).round());
+
+      final padLeft = _clampPaddingToOutline(
+        image: decoded,
+        bx0: bx0,
+        by0: by0,
+        bx1: bx1,
+        by1: by1,
+        desiredPad: desiredPadX,
+        dirX: -1,
+        dirY: 0,
+        bgLuma: bgLuma,
+        isInvertedDark: isInvertedDark,
+      );
+      final padRight = _clampPaddingToOutline(
+        image: decoded,
+        bx0: bx0,
+        by0: by0,
+        bx1: bx1,
+        by1: by1,
+        desiredPad: desiredPadX,
+        dirX: 1,
+        dirY: 0,
+        bgLuma: bgLuma,
+        isInvertedDark: isInvertedDark,
+      );
+      final padTop = _clampPaddingToOutline(
+        image: decoded,
+        bx0: bx0,
+        by0: by0,
+        bx1: bx1,
+        by1: by1,
+        desiredPad: desiredPadY,
+        dirX: 0,
+        dirY: -1,
+        bgLuma: bgLuma,
+        isInvertedDark: isInvertedDark,
+      );
+      final padBottom = _clampPaddingToOutline(
+        image: decoded,
+        bx0: bx0,
+        by0: by0,
+        bx1: bx1,
+        by1: by1,
+        desiredPad: desiredPadY,
+        dirX: 0,
+        dirY: 1,
+        bgLuma: bgLuma,
+        isInvertedDark: isInvertedDark,
+      );
+
+      final ex0 = (bx0 - padLeft).clamp(0, w - 1);
+      final ey0 = (by0 - padTop).clamp(0, h - 1);
+      final ex1 = (bx1 + padRight).clamp(ex0 + 1, w);
+      final ey1 = (by1 + padBottom).clamp(ey0 + 1, h);
+
+      // 3. Smoothly feathered rounded-rect / rounded-oval SDF fill wiping 100%
+      // of original ascenders, descenders, and dots inside box_2d cleanly.
+      final pw = (ex1 - ex0).toDouble();
+      final ph = (ey1 - ey0).toDouble();
+      final halfW = pw / 2.0;
+      final halfH = ph / 2.0;
+      final cx = ex0 + halfW;
+      final cy = ey0 + halfH;
+      final isOval = region.type == TextRegionType.bubble;
+      final cornerRad = (math.min(pw, ph) * (isOval ? 0.26 : 0.10))
+          .clamp(1.0, math.min(halfW, halfH));
+      final featherPx = math.max(2.5, math.min(pw, ph) * (isOval ? 0.08 : 0.05));
+
+      for (int py = ey0; py < ey1; py++) {
+        for (int px = ex0; px < ex1; px++) {
+          final qx = (px + 0.5 - cx).abs() - (halfW - cornerRad);
+          final qy = (py + 0.5 - cy).abs() - (halfH - cornerRad);
+          final distOutside =
+              math.sqrt(math.pow(math.max(qx, 0.0), 2) +
+                      math.pow(math.max(qy, 0.0), 2)) +
+                  math.min(math.max(qx, qy), 0.0) -
+                  cornerRad;
+
+          final inCoreTextBox =
+              px >= bx0 && px < bx1 && py >= by0 && py < by1;
+          if (!inCoreTextBox && distOutside > 0.0) continue;
+
+          final double alpha = (inCoreTextBox || distOutside <= -featherPx)
+              ? 1.0
+              : ((-distOutside) / featherPx).clamp(0.0, 1.0);
 
           if (alpha >= 0.99) {
             decoded.setPixelRgba(px, py, bgR, bgG, bgB, 255);
           } else if (alpha > 0.01) {
             final orig = decoded.getPixel(px, py);
-            final r = (orig.r * (1.0 - alpha) + bgR * alpha).round().clamp(0, 255);
-            final g = (orig.g * (1.0 - alpha) + bgG * alpha).round().clamp(0, 255);
-            final b = (orig.b * (1.0 - alpha) + bgB * alpha).round().clamp(0, 255);
+            final r =
+                (orig.r * (1.0 - alpha) + bgR * alpha).round().clamp(0, 255);
+            final g =
+                (orig.g * (1.0 - alpha) + bgG * alpha).round().clamp(0, 255);
+            final b =
+                (orig.b * (1.0 - alpha) + bgB * alpha).round().clamp(0, 255);
             decoded.setPixelRgba(px, py, r, g, b, 255);
           }
         }
       }
     }
 
-    return Uint8List.fromList(img.encodePng(decoded));
+    return (
+      bytes: Uint8List.fromList(img.encodePng(decoded)),
+      darkRegionIds: darkRegionIds,
+    );
   }
 }
 

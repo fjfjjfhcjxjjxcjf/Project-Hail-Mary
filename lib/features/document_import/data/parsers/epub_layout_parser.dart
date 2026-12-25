@@ -192,9 +192,16 @@ class EpubLayoutParser implements LayoutParser {
           imageFiles[opfCoverHref.toLowerCase()] ??
           imageFiles[coverBasename] ??
           imageFiles[coverBasename.toLowerCase()];
-      if (candidate != null &&
-          !ExtractedImage.isJunkImage(coverBasename, candidate.length)) {
-        opfCoverBytes = candidate;
+      if (candidate != null) {
+        final dims = ExtractedImage.probeDimensions(candidate);
+        if (!ExtractedImage.isJunkImage(
+          coverBasename,
+          candidate.length,
+          width: dims.width,
+          height: dims.height,
+        )) {
+          opfCoverBytes = candidate;
+        }
       }
     }
 
@@ -293,7 +300,14 @@ class EpubLayoutParser implements LayoutParser {
               globalTextBlockCount++;
             } else if (el is ImageBlock && el.imageBytes.isNotEmpty) {
               final altName = el.altText.replaceFirst('Image: ', '').trim();
-              if (ExtractedImage.isJunkImage(altName, el.imageBytes.length)) {
+              final w = el.width.round();
+              final h = el.height.round();
+              if (ExtractedImage.isJunkImage(
+                altName,
+                el.imageBytes.length,
+                width: w,
+                height: h,
+              )) {
                 continue;
               }
               final isExplicitCover = !coverAdded &&
@@ -302,7 +316,8 @@ class EpubLayoutParser implements LayoutParser {
                       (pages.isEmpty &&
                           globalTextBlockCount == 0 &&
                           (lowerPath.contains('cover') ||
-                              el.imageBytes.length >= 15360)) ||
+                              el.imageBytes.length >= 15360 ||
+                              (w > 300 && h > 300))) ||
                       lowerPath.contains('cover'));
               if (isExplicitCover) {
                 coverAdded = true;
@@ -315,6 +330,8 @@ class EpubLayoutParser implements LayoutParser {
                       isExplicitCover ? -1 : (globalTextBlockCount - 1),
                   mimeType: el.mimeType,
                   name: altName,
+                  width: w,
+                  height: h,
                 ),
               );
             }
@@ -340,6 +357,9 @@ class EpubLayoutParser implements LayoutParser {
     // If OPF declared a valid cover image not already embedded in any spine XHTML, prepend Page 1 Cover
     if (opfCoverBytes != null && !coverAdded) {
       final coverName = (opfCoverHref ?? 'cover.jpg').split('/').last;
+      final coverDims = ExtractedImage.probeDimensions(opfCoverBytes);
+      final coverW = coverDims.width > 0 ? coverDims.width : 400;
+      final coverH = coverDims.height > 0 ? coverDims.height : 600;
       extractedImages.insert(
         0,
         ExtractedImage(
@@ -348,6 +368,8 @@ class EpubLayoutParser implements LayoutParser {
           afterBlockIndex: -1,
           mimeType: _getMimeType(coverName.toLowerCase()),
           name: coverName,
+          width: coverW,
+          height: coverH,
         ),
       );
       pages.insert(
@@ -455,14 +477,16 @@ class EpubLayoutParser implements LayoutParser {
               imageFiles[cleanSrc] ??
               imageFiles[cleanSrc.toLowerCase()] ??
               imageFiles[fname];
-          if (imageBytes != null && !_isDecorativeImage(fname, imageBytes.length)) {
+          if (imageBytes != null &&
+              !_isDecorativeImage(fname, imageBytes)) {
+            final dims = ExtractedImage.probeDimensions(imageBytes);
             elements.add(
               DocumentElement.imageBlock(
                 imageBytes: imageBytes,
                 x: 0,
                 y: _currentY,
-                width: 400,
-                height: 300,
+                width: dims.width > 0 ? dims.width.toDouble() : 400,
+                height: dims.height > 0 ? dims.height.toDouble() : 300,
                 mimeType: _getMimeType(cleanSrc.toLowerCase()),
                 altText: 'Image: ${cleanSrc.split('/').last}',
                 label: DocItemLabel.picture,
@@ -492,14 +516,16 @@ class EpubLayoutParser implements LayoutParser {
                 imageFiles[cleanSrc] ??
                 imageFiles[cleanSrc.toLowerCase()] ??
                 imageFiles[fname];
-            if (imageBytes != null && !_isDecorativeImage(fname, imageBytes.length)) {
+            if (imageBytes != null &&
+                !_isDecorativeImage(fname, imageBytes)) {
+              final dims = ExtractedImage.probeDimensions(imageBytes);
               elements.add(
                 DocumentElement.imageBlock(
                   imageBytes: imageBytes,
                   x: 0,
                   y: _currentY,
-                  width: 400,
-                  height: 300,
+                  width: dims.width > 0 ? dims.width.toDouble() : 400,
+                  height: dims.height > 0 ? dims.height.toDouble() : 300,
                   mimeType: _getMimeType(cleanSrc.toLowerCase()),
                   altText: 'Image: ${cleanSrc.split('/').last}',
                   label: DocItemLabel.picture,
@@ -561,8 +587,16 @@ class EpubLayoutParser implements LayoutParser {
     return '';
   }
 
-  bool _isDecorativeImage(String filename, int byteLength) {
-    return ExtractedImage.isJunkImage(filename, byteLength);
+  bool _isDecorativeImage(String filename, Uint8List bytes) {
+    final dims = bytes.length < 5120
+        ? ExtractedImage.probeDimensions(bytes)
+        : const (width: 0, height: 0);
+    return ExtractedImage.isJunkImage(
+      filename,
+      bytes.length,
+      width: dims.width,
+      height: dims.height,
+    );
   }
 
   void _extractImage(
@@ -584,13 +618,13 @@ class EpubLayoutParser implements LayoutParser {
         imageFiles[fname];
 
     if (imageBytes == null) return;
-    if (_isDecorativeImage(fname, imageBytes.length)) return;
 
-    double imgWidth = 400.0;
-    double imgHeight = 300.0;
+    final dims = ExtractedImage.probeDimensions(imageBytes);
+    double imgWidth = dims.width > 0 ? dims.width.toDouble() : 400.0;
+    double imgHeight = dims.height > 0 ? dims.height.toDouble() : 300.0;
 
     final style = element.getAttribute('style');
-    if (style != null) {
+    if (dims.width <= 0 && style != null) {
       final widthMatch = RegExp(r'width:(\d+(\.\d+)?)(px)?').firstMatch(style);
       final heightMatch = RegExp(r'height:(\d+(\.\d+)?)(px)?').firstMatch(style);
       if (widthMatch != null) {
@@ -599,7 +633,7 @@ class EpubLayoutParser implements LayoutParser {
       if (heightMatch != null) {
         imgHeight = double.tryParse(heightMatch.group(1)!) ?? imgHeight;
       }
-    } else {
+    } else if (dims.width <= 0) {
       final widthAttr = _getAttr(element, ['width']);
       final heightAttr = _getAttr(element, ['height']);
       if (widthAttr.isNotEmpty) {
@@ -608,6 +642,15 @@ class EpubLayoutParser implements LayoutParser {
       if (heightAttr.isNotEmpty) {
         imgHeight = double.tryParse(heightAttr) ?? imgHeight;
       }
+    }
+
+    if (ExtractedImage.isJunkImage(
+      fname,
+      imageBytes.length,
+      width: imgWidth.round(),
+      height: imgHeight.round(),
+    )) {
+      return;
     }
 
     elements.add(

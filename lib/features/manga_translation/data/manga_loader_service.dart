@@ -465,6 +465,24 @@ class MangaLoaderService {
           if (width == null || height == null || width < 64 || height < 64) {
             continue;
           }
+
+          if (bpc == 1) {
+            final rowBytes = (width + 7) ~/ 8;
+            if (inflated.length >= rowBytes * height) {
+              final outImg = img.Image(width: width, height: height);
+              for (int y = 0; y < height; y++) {
+                final rowStart = y * rowBytes;
+                for (int x = 0; x < width; x++) {
+                  final b = inflated[rowStart + (x >> 3)];
+                  final bit = (b >> (7 - (x & 7))) & 1;
+                  final v = bit == 1 ? 255 : 0;
+                  outImg.setPixelRgb(x, y, v, v, v);
+                }
+              }
+              images.add(Uint8List.fromList(img.encodeJpg(outImg, quality: 92)));
+            }
+            continue;
+          }
           if (bpc != 8) continue;
 
           int channels = 3;

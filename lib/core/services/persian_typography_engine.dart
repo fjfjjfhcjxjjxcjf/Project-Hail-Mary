@@ -140,7 +140,7 @@ String polishPersianTypography(String text) {
 
   // 1. Replace quotes with Persian guillemets «...»
   t = t.replaceAllMapped(
-    RegExp(r'["“]([^"”\r\n]{1,300})["”]'),
+    RegExp(r'["“]([^"”\r\n]{1,800})["”]'),
     (m) => '«${m.group(1)}»',
   );
 
@@ -161,9 +161,9 @@ String polishPersianTypography(String text) {
     (m) => '، ${m.group(1)}',
   );
 
-  // 5. Half-spaces (ZWNJ) for verb prefixes: می / نمی
+  // 5. Half-spaces (ZWNJ) for verb prefixes: می / نمی (including after quotes/parens/punctuation)
   t = t.replaceAllMapped(
-    RegExp(r'(^|\s)(می|نمی)\s+([\u0600-\u06FF])'),
+    RegExp(r'(^|[\s«(\[—–\-،])(می|نمی)\s+([\u0600-\u06FF])'),
     (m) => '${m.group(1)}${m.group(2)}$zwnj${m.group(3)}',
   );
 
@@ -231,6 +231,50 @@ String polishPersianTypography(String text) {
   }
 
   return t.trim();
+}
+
+/// Sanitizes extracted PDF/translated text before rendering into Syncfusion PDF:
+/// - Preserves Persian ZWNJ (`\u200C`)
+/// - Replaces exotic/invisible spaces (`\u00A0`, `\u2000`..`\u200B`, `\u202F`, `\u205F`,
+///   `\u3000`, `\uFEFF`, `\u200E`, `\u200F`, `\u202A`..`\u202E`, `\u2066`..`\u2069`) with ASCII `' '`
+/// - Replaces stray Greek `\u0386` (`Ά`) between word characters (or isolated non-Greek usage) with `' '`
+/// - Collapses repeated horizontal whitespace cleanly while preserving newlines
+String sanitizePdfRenderText(String input) {
+  if (input.isEmpty) return input;
+  var t = input;
+  t = t.replaceAll('\u00AD', ''); // soft hyphen
+  t = t.replaceAll(
+    RegExp(
+      r'[\u00A0\u2000-\u200B\u200E\u200F\u202A-\u202E\u202F\u205F\u2066-\u2069\u3000\uFEFF]',
+    ),
+    ' ',
+  );
+  // Replace stray Greek Ά (U+0386) between word chars (Latin/Persian/digits) or isolated outside Greek text
+  t = t.replaceAllMapped(
+    RegExp(r'([\w\u0600-\u06FF])\u0386([\w\u0600-\u06FF])'),
+    (m) => '${m.group(1)} ${m.group(2)}',
+  );
+  t = t.replaceAll(
+    RegExp(
+      r'(?<![\u0370-\u0385\u0387-\u03FF])\u0386(?![\u0370-\u0385\u0387-\u03FF])',
+    ),
+    ' ',
+  );
+  // Clean accidental spaces adjacent to ZWNJ without deleting ZWNJ
+  t = t.replaceAll(RegExp(r'[ \t]+\u200C'), '\u200C');
+  t = t.replaceAll(RegExp(r'\u200C[ \t]+'), '\u200C');
+  // Collapse repeated horizontal spaces per line while preserving line breaks
+  t = t.replaceAll(RegExp(r'[ \t]{2,}'), ' ');
+  return t.replaceAll(RegExp(r'[ \t]+\n'), '\n').replaceAll(RegExp(r'\n[ \t]+'), '\n');
+}
+
+/// Joins hyphenated line breaks (`word-\nnext`) before translation.
+String dehyphenateText(String input) {
+  if (input.isEmpty) return input;
+  return input.replaceAllMapped(
+    RegExp(r'([A-Za-zÀ-ÿ]+)-\s*\n\s*([a-zà-ÿ]+)'),
+    (m) => '${m.group(1)}${m.group(2)}',
+  );
 }
 
 /// Safely decode raw HTTP error body (Map, String, List<int>, Uint8List) into UTF-8 text.

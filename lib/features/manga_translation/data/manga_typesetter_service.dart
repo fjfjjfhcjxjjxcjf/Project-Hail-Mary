@@ -56,16 +56,20 @@ class MangaTypesetterService {
       final fontStyle = region.isWhisper ? FontStyle.italic : FontStyle.normal;
       final lineHeight = (region.isShout || region.isBold) ? 1.12 : 1.25;
 
-      final textColor = MangaTextRegion.parseHexColor(
-        region.textColorHex,
-        fallback: region.type.needsArtworkInpaint
-            ? const Color(0xFFFFFFFF)
-            : const Color(0xFF111111),
-      );
-      final strokeColor = MangaTextRegion.parseHexColor(
-        region.strokeColorHex,
-        fallback: _contrastingOutline(textColor),
-      );
+      final textColor = region.isInvertedDarkBubble
+          ? const Color(0xFFFFFFFF)
+          : MangaTextRegion.parseHexColor(
+              region.textColorHex,
+              fallback: region.type.needsArtworkInpaint
+                  ? const Color(0xFFFFFFFF)
+                  : const Color(0xFF111111),
+            );
+      final strokeColor = region.isInvertedDarkBubble
+          ? const Color(0xFF000000)
+          : MangaTextRegion.parseHexColor(
+              region.strokeColorHex,
+              fallback: _contrastingOutline(textColor),
+            );
 
       // Binary search for the largest font size that fits cleanly inside the bubble/box
       final double baseMin = 10.0;

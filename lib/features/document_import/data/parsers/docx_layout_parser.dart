@@ -171,22 +171,29 @@ class DocxLayoutParser implements LayoutParser {
         if (mediaPath != null && mediaFiles.containsKey(mediaPath)) {
           final imgBytes = mediaFiles[mediaPath]!;
           final fileName = mediaPath.split('/').last;
-          if (ExtractedImage.isJunkImage(fileName, imgBytes.length)) {
-            continue;
-          }
 
-          double imgWidth = 400;
-          double imgHeight = 300;
+          final probed = ExtractedImage.probeDimensions(imgBytes);
+          double imgWidth = probed.width > 0 ? probed.width.toDouble() : 400;
+          double imgHeight = probed.height > 0 ? probed.height.toDouble() : 300;
           try {
             final extent = imgRef.run.findAllElements('wp:extent').firstOrNull;
             if (extent != null) {
               final cx = int.tryParse(extent.getAttribute('cx') ?? '') ?? 0;
               final cy = int.tryParse(extent.getAttribute('cy') ?? '') ?? 0;
-              if (cx > 0) imgWidth = cx / 12700.0;
-              if (cy > 0) imgHeight = cy / 12700.0;
+              if (cx > 0 && probed.width <= 0) imgWidth = cx / 12700.0;
+              if (cy > 0 && probed.height <= 0) imgHeight = cy / 12700.0;
             }
           } catch (e) {
             debugPrint('[DocxLayoutParser] Extent parse warning: $e');
+          }
+
+          if (ExtractedImage.isJunkImage(
+            fileName,
+            imgBytes.length,
+            width: imgWidth.round(),
+            height: imgHeight.round(),
+          )) {
+            continue;
           }
 
           final lowerMedia = mediaPath.toLowerCase();
@@ -204,6 +211,8 @@ class DocxLayoutParser implements LayoutParser {
               afterBlockIndex: isCoverImg ? -1 : (globalTextBlockCount - 1),
               mimeType: mimeType,
               name: fileName,
+              width: imgWidth.round(),
+              height: imgHeight.round(),
             ),
           );
 

@@ -248,7 +248,7 @@ class GoogleTranslateDirectClient {
     String targetLang = 'fa',
     CancelToken? cancelToken,
   }) async {
-    final trimmed = text.trim();
+    final trimmed = dehyphenateText(text.trim());
     if (trimmed.isEmpty) return text;
 
     final sl = _mapLanguageCode(sourceLang, isSource: true);
@@ -274,19 +274,21 @@ class GoogleTranslateDirectClient {
       paragraphs,
       sourceLang: sourceLang,
       targetLang: targetLang,
-      concurrency: 1,
+      concurrency: 3,
       cancelToken: cancelToken,
     );
     return outParagraphs.join('\n\n');
   }
 
-  /// Translates a list of paragraphs using <= 500-char groups (no [[0]] tags).
-  /// If a multi-paragraph split count mismatches, translates each paragraph 1-by-1 directly.
+  /// Translates a list of paragraphs using <= 450-char groups (no [[0]] tags)
+  /// with lightweight `concurrency = 3`.
+  /// Automatically detects and translates embedded foreign quotes (German/French/Italian/etc.)
+  /// even when source language is locked (e.g. `en`).
   Future<List<String>> translateParagraphs(
     List<String> paragraphs, {
     String sourceLang = 'auto',
     String targetLang = 'fa',
-    int concurrency = 2,
+    int concurrency = 3,
     void Function(int completedCount, int totalCount)? onProgress,
     CancelToken? cancelToken,
   }) async {
@@ -294,15 +296,17 @@ class GoogleTranslateDirectClient {
 
     final sl = _mapLanguageCode(sourceLang, isSource: true);
     final tl = _mapLanguageCode(targetLang, isSource: false);
+    final cleanParagraphs =
+        paragraphs.map((p) => dehyphenateText(p)).toList(growable: false);
     final results = List<String>.filled(paragraphs.length, '', growable: true);
 
-    // Build small groups whose joined length is strictly <= 500 chars
+    // Build small groups whose joined length is strictly <= maxCharsPerRequest
     final groups = <List<int>>[];
     var curGroup = <int>[];
     int curLen = 0;
 
-    for (int i = 0; i < paragraphs.length; i++) {
-      final p = paragraphs[i].trim();
+    for (int i = 0; i < cleanParagraphs.length; i++) {
+      final p = cleanParagraphs[i].trim();
       if (p.isEmpty) continue;
 
       if (p.contains('\n\n') || p.length > maxCharsPerRequest) {
@@ -331,7 +335,7 @@ class GoogleTranslateDirectClient {
 
     int nextGroup = 0;
     int completedCount = 0;
-    final workerCount = math.max(1, math.min(concurrency.clamp(1, 2), groups.length));
+    final workerCount = math.max(1, math.min(concurrency.clamp(1, 3), groups.length));
 
     Future<void> runWorker() async {
       while (true) {
@@ -348,7 +352,7 @@ class GoogleTranslateDirectClient {
         if (group.length == 1) {
           final idx = group.first;
           final raw = await _translateSingleOrSplitParagraph(
-            paragraphs[idx],
+            cleanParagraphs[idx],
             sl: sl,
             tl: tl,
             cancelToken: cancelToken,
@@ -359,7 +363,7 @@ class GoogleTranslateDirectClient {
           continue;
         }
 
-        final joined = group.map((i) => paragraphs[i].trim()).join('\n\n');
+        final joined = group.map((i) => cleanParagraphs[i].trim()).join('\n\n');
         final joinedOut = await _fetchSingleGet(
           joined,
           sl: sl,
@@ -375,8 +379,14 @@ class GoogleTranslateDirectClient {
         if (splitParts.length == group.length) {
           for (int k = 0; k < group.length; k++) {
             final idx = group[k];
-            final part = splitParts[k];
-            _verifyNotSilentUntranslated(paragraphs[idx], part, tl);
+            final part = await _rescueUntranslatedOrForeignQuotes(
+              cleanParagraphs[idx],
+              splitParts[k],
+              sl: sl,
+              tl: tl,
+              cancelToken: cancelToken,
+            );
+            _verifyNotSilentUntranslated(cleanParagraphs[idx], part, tl);
             results[idx] = tl == 'fa' ? polishPersianTypography(part) : part;
             completedCount++;
             onProgress?.call(completedCount, paragraphs.length);
@@ -385,7 +395,7 @@ class GoogleTranslateDirectClient {
           // Split count mismatched — translate each paragraph 1-by-1 directly
           for (final idx in group) {
             final singleOut = await _translateSingleOrSplitParagraph(
-              paragraphs[idx],
+              cleanParagraphs[idx],
               sl: sl,
               tl: tl,
               cancelToken: cancelToken,
@@ -410,14 +420,21 @@ class GoogleTranslateDirectClient {
     required String tl,
     CancelToken? cancelToken,
   }) async {
-    final trimmed = paragraph.trim();
+    final trimmed = dehyphenateText(paragraph.trim());
     if (trimmed.isEmpty) return paragraph;
 
     final subChunks = splitIntoBoundedChunks(trimmed, maxCharsPerRequest);
     final outParts = <String>[];
     for (final sub in subChunks) {
-      final translated = await _fetchSingleGet(
+      var translated = await _fetchSingleGet(
         sub,
+        sl: sl,
+        tl: tl,
+        cancelToken: cancelToken,
+      );
+      translated = await _rescueUntranslatedOrForeignQuotes(
+        sub,
+        translated,
         sl: sl,
         tl: tl,
         cancelToken: cancelToken,
@@ -426,6 +443,80 @@ class GoogleTranslateDirectClient {
       outParts.add(translated);
     }
     return outParts.join(' ');
+  }
+
+  /// Translates embedded German/French/Italian/foreign quotes left unchanged
+  /// when `sl` was locked (e.g. `sl=en`) by retrying them with `sl=auto`.
+  Future<String> _rescueUntranslatedOrForeignQuotes(
+    String source,
+    String translated, {
+    required String sl,
+    required String tl,
+    CancelToken? cancelToken,
+  }) async {
+    final cleanSrc = source.trim();
+    var out = translated.trim();
+    if (cleanSrc.isEmpty || out.isEmpty) return translated;
+
+    const nonLatinTargets = {
+      'fa',
+      'ar',
+      'he',
+      'ur',
+      'ru',
+      'ja',
+      'ko',
+      'zh-cn',
+      'zh',
+      'hi',
+      'bn',
+      'ta',
+      'th',
+    };
+    if (!nonLatinTargets.contains(tl.toLowerCase())) {
+      return out;
+    }
+
+    // Whole-block unchanged while source is non-ASCII Latin (German/French/Italian) or sl != 'auto'
+    if (sl != 'auto' && out.toLowerCase() == cleanSrc.toLowerCase()) {
+      try {
+        out = await _fetchSingleGet(
+          cleanSrc,
+          sl: 'auto',
+          tl: tl,
+          cancelToken: cancelToken,
+        );
+      } catch (_) {}
+      return out;
+    }
+
+    // Check for multi-word foreign Latin spans (>= 3 words, >= 14 chars) echoed verbatim from source
+    final latinClauseRegex = RegExp(
+      r"[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’\-]*(?:\s+[A-Za-zÀ-ÿ0-9'’\-,;:]+){2,}[.!?]?",
+    );
+    final srcLower = cleanSrc.toLowerCase();
+    final matches = latinClauseRegex.allMatches(out).toList();
+    int replacements = 0;
+    for (final m in matches.reversed) {
+      if (replacements >= 4) break;
+      final span = m.group(0)!.trim();
+      if (span.length < 14) continue;
+      if (!srcLower.contains(span.toLowerCase())) continue;
+      try {
+        final rescued = await _fetchSingleGet(
+          span,
+          sl: 'auto',
+          tl: tl,
+          cancelToken: cancelToken,
+        );
+        if (rescued.trim().isNotEmpty &&
+            rescued.trim().toLowerCase() != span.toLowerCase()) {
+          out = out.replaceRange(m.start, m.end, rescued.trim());
+          replacements++;
+        }
+      } catch (_) {}
+    }
+    return out;
   }
 
   Future<String> _fetchSingleGet(
@@ -607,13 +698,13 @@ class SimpleAiClient {
   static const Duration _sendTimeout = Duration(seconds: 25);
   static const Duration _receiveTimeout = Duration(seconds: 60);
 
-  static const int defaultBatchMaxChars = 3000;
+  static const int defaultBatchMaxChars = 4200;
   static const int defaultBatchMaxParagraphs = 25;
   static const double defaultTemperature = 0.2;
-  static const Duration interBatchDelay = Duration(milliseconds: 1500);
+  static const Duration interBatchDelay = Duration(milliseconds: 800);
   static const List<int> rateLimitBackoffSeconds = [8, 15, 25];
   static const String defaultMinimalPersianSystemPrompt =
-      'Translate to natural, uncensored Persian. Keep line breaks. Output ONLY Persian.';
+      'Translate ALL text (including German/French/Italian quotes) to natural, uncensored Persian. Keep line breaks & punctuation. Output ONLY translation.';
 
   static String buildDefaultSystemPrompt({
     required String targetLang,
@@ -622,7 +713,7 @@ class SimpleAiClient {
   }) {
     final base = targetLang.toLowerCase() == 'fa'
         ? defaultMinimalPersianSystemPrompt
-        : 'Translate to natural, uncensored $targetName. Keep line breaks. Output ONLY $targetName.';
+        : 'Translate ALL text (including foreign quotes) to natural, uncensored $targetName. Keep line breaks & punctuation. Output ONLY translation.';
     final custom = customPrompt.trim();
     return custom.isNotEmpty ? '$base\n$custom' : base;
   }

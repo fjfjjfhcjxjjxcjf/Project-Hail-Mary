@@ -24,17 +24,22 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val FILE_OPENER_CHANNEL = "com.holkimanyus/file_opener"
         private const val PDF_RENDERER_CHANNEL = "com.holkimanyus/pdf_renderer"
+        private const val BACKGROUND_KEEPALIVE_CHANNEL = "com.holkimanyus/background_keepalive"
     }
 
     private val pdfExecutor = Executors.newSingleThreadExecutor()
 
     override fun onDestroy() {
         pdfExecutor.shutdownNow()
+        try {
+            TranslationKeepAliveService.stop(applicationContext)
+        } catch (_: Throwable) {}
         super.onDestroy()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             FILE_OPENER_CHANNEL
@@ -121,115 +126,243 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             PDF_RENDERER_CHANNEL
         ).setMethodCallHandler { call, result ->
-            if (call.method != "renderPdfToImages") {
-                result.notImplemented()
-                return@setMethodCallHandler
-            }
-
-            val path = call.argument<String>("path")?.trim()
-            val maxPages = call.argument<Int>("maxPages") ?: 250
-            val maxEdgePx = call.argument<Int>("maxEdgePx") ?: 1650
-
-            if (path.isNullOrEmpty()) {
-                result.error("INVALID_ARGS", "Missing PDF path", null)
-                return@setMethodCallHandler
-            }
-
-            pdfExecutor.execute {
-                var pfd: ParcelFileDescriptor? = null
-                var renderer: PdfRenderer? = null
-                try {
-                    if (path.startsWith("content://")) {
-                        pfd = contentResolver.openFileDescriptor(Uri.parse(path), "r")
-                        if (pfd == null) {
-                            runOnUiThread {
-                                result.error("FILE_NOT_FOUND", "Cannot open PDF URI: $path", null)
-                            }
-                            return@execute
-                        }
-                    } else {
-                        val pdfFile = File(path)
-                        if (!pdfFile.exists()) {
-                            runOnUiThread {
-                                result.error("FILE_NOT_FOUND", "PDF file does not exist: $path", null)
-                            }
-                            return@execute
-                        }
-                        pfd = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
+            when (call.method) {
+                "renderPdfToImages" -> {
+                    val path = call.argument<String>("path")?.trim()
+                    val maxPages = call.argument<Int>("maxPages") ?: 250
+                    val maxEdgePx = call.argument<Int>("maxEdgePx") ?: 1650
+                    if (path.isNullOrEmpty()) {
+                        result.error("INVALID_ARGS", "Missing PDF path", null)
+                        return@setMethodCallHandler
                     }
-
-                    renderer = PdfRenderer(pfd)
-                    val total = min(renderer.pageCount, max(1, maxPages))
-                    val outDir = File(cacheDir, "manga_pdf_${System.currentTimeMillis()}").apply {
-                        mkdirs()
-                    }
-                    val outPaths = ArrayList<String>(total)
-
-                    for (i in 0 until total) {
-                        var page: PdfRenderer.Page? = null
-                        try {
-                            page = renderer.openPage(i)
-                            val pageLong = max(1, max(page.width, page.height))
-                            var scale = (maxEdgePx.toFloat() / pageLong.toFloat()).coerceIn(0.2f, 2.5f)
-                            val estPixels = (page.width * scale) * (page.height * scale)
-                            if (estPixels > 3800000f) {
-                                val factor = kotlin.math.sqrt(3800000f / estPixels)
-                                scale *= factor
-                            }
-                            var targetW = max(1, (page.width * scale).toInt())
-                            var targetH = max(1, (page.height * scale).toInt())
-
-                            val bitmap = try {
-                                Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-                            } catch (_: OutOfMemoryError) {
-                                System.gc()
-                                targetW = max(1, targetW / 2)
-                                targetH = max(1, targetH / 2)
-                                Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-                            }
-
-                            try {
-                                val canvas = Canvas(bitmap)
-                                canvas.drawColor(Color.WHITE)
-                                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-
-                                val outFile = File(outDir, String.format(Locale.US, "page_%03d.jpg", i + 1))
-                                FileOutputStream(outFile).use { fos ->
-                                    bitmap.compress(Bitmap.CompressFormat.JPEG, 92, fos)
-                                }
-                                outPaths.add(outFile.absolutePath)
-                            } finally {
-                                bitmap.recycle()
-                            }
-                        } catch (_: Throwable) {
-                            // Continue remaining pages if an individual PDF page is malformed
-                        } finally {
-                            try {
-                                page?.close()
-                            } catch (_: Throwable) {}
-                        }
-                    }
-
-                    if (outPaths.isEmpty()) {
-                        runOnUiThread {
-                            result.error("PDF_EMPTY", "PdfRenderer produced 0 pages", null)
-                        }
-                    } else {
-                        runOnUiThread { result.success(outPaths) }
-                    }
-                } catch (t: Throwable) {
-                    runOnUiThread {
-                        result.error("PDF_RENDER_ERROR", t.localizedMessage ?: t.toString(), null)
-                    }
-                } finally {
-                    try {
-                        renderer?.close()
-                    } catch (_: Throwable) {}
-                    try {
-                        pfd?.close()
-                    } catch (_: Throwable) {}
+                    handleRenderPdf(
+                        path = path,
+                        requestedIndices = null,
+                        maxPages = maxPages,
+                        maxEdgePx = maxEdgePx,
+                        skipBlankPages = false,
+                        result = result,
+                    )
                 }
+                "renderPdfPages" -> {
+                    val path = call.argument<String>("path")?.trim()
+                    val rawIndices = call.argument<List<Int>>("pageIndices")
+                    val maxEdgePx = call.argument<Int>("maxEdgePx") ?: 1450
+                    if (path.isNullOrEmpty() || rawIndices == null) {
+                        result.error("INVALID_ARGS", "Missing PDF path or pageIndices", null)
+                        return@setMethodCallHandler
+                    }
+                    handleRenderPdf(
+                        path = path,
+                        requestedIndices = rawIndices,
+                        maxPages = rawIndices.size,
+                        maxEdgePx = maxEdgePx,
+                        skipBlankPages = true,
+                        result = result,
+                    )
+                }
+                else -> result.notImplemented()
             }
         }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            BACKGROUND_KEEPALIVE_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "startOrUpdate" -> {
+                        val title = call.argument<String>("title") ?: "Holkimanyus • ترجمه در پس‌زمینه"
+                        val body = call.argument<String>("body") ?: "در حال ترجمه..."
+                        val progress = call.argument<Int>("progress") ?: 0
+                        TranslationKeepAliveService.startOrUpdate(
+                            applicationContext,
+                            title,
+                            body,
+                            progress,
+                        )
+                        result.success(true)
+                    }
+                    "stop" -> {
+                        TranslationKeepAliveService.stop(applicationContext)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (t: Throwable) {
+                result.success(false)
+            }
+        }
+    }
+
+    private fun handleRenderPdf(
+        path: String,
+        requestedIndices: List<Int>?,
+        maxPages: Int,
+        maxEdgePx: Int,
+        skipBlankPages: Boolean,
+        result: MethodChannel.Result,
+    ) {
+        pdfExecutor.execute {
+            var pfd: ParcelFileDescriptor? = null
+            var renderer: PdfRenderer? = null
+            try {
+                pfd = openPdfFileDescriptor(path)
+                if (pfd == null) {
+                    runOnUiThread {
+                        result.error("FILE_NOT_FOUND", "Cannot open PDF path: $path", null)
+                    }
+                    return@execute
+                }
+
+                renderer = PdfRenderer(pfd)
+                val outDir = File(cacheDir, "pdf_render_${System.currentTimeMillis()}").apply {
+                    mkdirs()
+                }
+
+                if (requestedIndices != null) {
+                    val outMap = HashMap<Int, String>()
+                    for (idx in requestedIndices) {
+                        if (idx < 0 || idx >= renderer.pageCount) continue
+                        val rendered = renderPageToJpegFile(
+                            renderer = renderer,
+                            pageIndex = idx,
+                            outDir = outDir,
+                            maxEdgePx = maxEdgePx,
+                            skipBlankPages = skipBlankPages,
+                        )
+                        if (rendered != null) {
+                            outMap[idx] = rendered
+                        }
+                    }
+                    runOnUiThread { result.success(outMap) }
+                    return@execute
+                }
+
+                val total = min(renderer.pageCount, max(1, maxPages))
+                val outPaths = ArrayList<String>(total)
+                for (i in 0 until total) {
+                    val rendered = renderPageToJpegFile(
+                        renderer = renderer,
+                        pageIndex = i,
+                        outDir = outDir,
+                        maxEdgePx = maxEdgePx,
+                        skipBlankPages = skipBlankPages,
+                    )
+                    if (rendered != null) {
+                        outPaths.add(rendered)
+                    }
+                }
+                if (outPaths.isEmpty()) {
+                    runOnUiThread {
+                        result.error("PDF_EMPTY", "PdfRenderer produced 0 pages", null)
+                    }
+                } else {
+                    runOnUiThread { result.success(outPaths) }
+                }
+            } catch (t: Throwable) {
+                runOnUiThread {
+                    result.error("PDF_RENDER_ERROR", t.localizedMessage ?: t.toString(), null)
+                }
+            } finally {
+                try {
+                    renderer?.close()
+                } catch (_: Throwable) {}
+                try {
+                    pfd?.close()
+                } catch (_: Throwable) {}
+            }
+        }
+    }
+
+    private fun openPdfFileDescriptor(path: String): ParcelFileDescriptor? {
+        if (path.startsWith("content://")) {
+            return contentResolver.openFileDescriptor(Uri.parse(path), "r")
+        }
+        val pdfFile = File(path)
+        if (!pdfFile.exists()) return null
+        return ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
+    private fun renderPageToJpegFile(
+        renderer: PdfRenderer,
+        pageIndex: Int,
+        outDir: File,
+        maxEdgePx: Int,
+        skipBlankPages: Boolean,
+    ): String? {
+        var page: PdfRenderer.Page? = null
+        try {
+            page = renderer.openPage(pageIndex)
+            val pageLong = max(1, max(page.width, page.height))
+            var scale = (maxEdgePx.toFloat() / pageLong.toFloat()).coerceIn(0.2f, 2.5f)
+            val estPixels = (page.width * scale) * (page.height * scale)
+            if (estPixels > 3800000f) {
+                val factor = kotlin.math.sqrt(3800000f / estPixels)
+                scale *= factor
+            }
+            var targetW = max(1, (page.width * scale).toInt())
+            var targetH = max(1, (page.height * scale).toInt())
+
+            val bitmap = try {
+                Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+            } catch (_: OutOfMemoryError) {
+                System.gc()
+                targetW = max(1, targetW / 2)
+                targetH = max(1, targetH / 2)
+                Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+            }
+
+            try {
+                val canvas = Canvas(bitmap)
+                canvas.drawColor(Color.WHITE)
+                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+
+                if (skipBlankPages && !bitmapHasVisibleContent(bitmap)) {
+                    return null
+                }
+
+                val outFile = File(outDir, String.format(Locale.US, "page_%03d.jpg", pageIndex + 1))
+                FileOutputStream(outFile).use { fos ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+                }
+                return outFile.absolutePath
+            } finally {
+                bitmap.recycle()
+            }
+        } catch (_: Throwable) {
+            return null
+        } finally {
+            try {
+                page?.close()
+            } catch (_: Throwable) {}
+        }
+    }
+
+    private fun bitmapHasVisibleContent(bitmap: Bitmap): Boolean {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w <= 4 || h <= 4) return false
+        val stepX = max(1, w / 28)
+        val stepY = max(1, h / 28)
+        var nonWhiteSamples = 0
+        var totalSamples = 0
+        var y = 0
+        while (y < h) {
+            var x = 0
+            while (x < w) {
+                val pixel = bitmap.getPixel(x, y)
+                val r = Color.red(pixel)
+                val g = Color.green(pixel)
+                val b = Color.blue(pixel)
+                totalSamples++
+                if (r < 240 || g < 240 || b < 240) {
+                    nonWhiteSamples++
+                }
+                x += stepX
+            }
+            y += stepY
+        }
+        return totalSamples > 0 && (nonWhiteSamples.toFloat() / totalSamples.toFloat()) >= 0.005f
     }
 }

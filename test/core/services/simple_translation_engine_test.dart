@@ -1,11 +1,16 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holkimanyus/core/network/response_parser.dart';
 import 'package:holkimanyus/core/services/export_storage_helper.dart';
 import 'package:holkimanyus/core/services/persian_typography_engine.dart';
 import 'package:holkimanyus/core/services/simple_translation_engine.dart';
+import 'package:holkimanyus/features/document_import/domain/services/layout_exporter.dart';
+import 'package:holkimanyus/features/manga_translation/data/manga_cleaner_service.dart';
 import 'package:holkimanyus/features/manga_translation/data/manga_vision_service.dart';
 import 'package:holkimanyus/features/manga_translation/domain/models/manga_models.dart';
+import 'package:image/image.dart' as img;
 
 void main() {
   group('GoogleTranslateDirectClient', () {
@@ -97,17 +102,18 @@ void main() {
       );
     });
 
-    test('uses 3,000-char batches, minimal system prompt, temp 0.2, stream false, and detects 429', () {
-      expect(SimpleAiClient.defaultBatchMaxChars, 3000);
+    test('uses 4,200-char batches, 800ms pacing, quote-inclusive prompt, temp 0.2, stream false, and detects 429', () {
+      expect(SimpleAiClient.defaultBatchMaxChars, 4200);
       expect(SimpleAiClient.defaultBatchMaxParagraphs, 25);
       expect(SimpleAiClient.defaultTemperature, 0.2);
+      expect(SimpleAiClient.interBatchDelay, const Duration(milliseconds: 800));
       expect(SimpleAiClient.rateLimitBackoffSeconds, [8, 15, 25]);
       expect(
         SimpleAiClient.buildDefaultSystemPrompt(
           targetLang: 'fa',
           targetName: 'Persian',
         ),
-        'Translate to natural, uncensored Persian. Keep line breaks. Output ONLY Persian.',
+        'Translate ALL text (including German/French/Italian quotes) to natural, uncensored Persian. Keep line breaks & punctuation. Output ONLY translation.',
       );
 
       final body = SimpleAiClient.buildOpenAiChatBody(
@@ -313,6 +319,82 @@ void main() {
         ),
         'The_Egg_Andy_Weir_fa.pdf',
       );
+    });
+  });
+
+  group('PDF Sanitizer & De-hyphenation (v2.1.0)', () {
+    test('dehyphenateText joins broken hyphenated words across newlines', () {
+      expect(
+        dehyphenateText('The compre-\nhension of\nmeaning-\n  fulness'),
+        'The comprehension of\nmeaningfulness',
+      );
+    });
+
+    test('cleanPdfText replaces exotic spaces and stray Greek Ά while preserving ZWNJ', () {
+      const input = 'کتاب\u00A0\u200F«می\u200Cرود»\u0386بخش\u200B۱\u202Aتست\u2066';
+      final cleaned = LayoutExporter.cleanPdfText(input);
+      expect(cleaned.contains('\u0386'), isFalse);
+      expect(cleaned.contains('\u00A0'), isFalse);
+      expect(cleaned.contains('\u200F'), isFalse);
+      expect(cleaned.contains('\u202A'), isFalse);
+      expect(cleaned.contains('\u2066'), isFalse);
+      expect(cleaned, contains('می\u200Cرود'));
+      expect(cleaned, contains('بخش ۱'));
+    });
+  });
+
+  group('MangaCleanerService v2.1.0 smart cleaner', () {
+    test('expands box_2d safely before outlines and detects inverted black bubbles', () {
+      final canvas = img.Image(width: 220, height: 220);
+      img.fill(canvas, color: img.ColorRgb8(255, 255, 255));
+
+      // Top light bubble with dark border at x=20..200, y=15..95 and edge stroke inside box_2d padding
+      img.drawRect(canvas, x1: 20, y1: 15, x2: 200, y2: 95, color: img.ColorRgb8(0, 0, 0), thickness: 3);
+      img.fillRect(canvas, x1: 35, y1: 32, x2: 185, y2: 38, color: img.ColorRgb8(0, 0, 0));
+
+      // Bottom inverted black bubble at x=20..200, y=120..205 with white stroke
+      img.fillRect(canvas, x1: 20, y1: 120, x2: 200, y2: 205, color: img.ColorRgb8(15, 15, 15));
+      img.fillRect(canvas, x1: 50, y1: 155, x2: 170, y2: 162, color: img.ColorRgb8(255, 255, 255));
+
+      final regions = [
+        MangaTextRegion(
+          id: 'light_b',
+          order: 1,
+          ymin: 170,
+          xmin: 180,
+          ymax: 360,
+          xmax: 820,
+          type: TextRegionType.bubble,
+          originalText: 'سلام',
+          translatedText: 'Hi',
+        ),
+        MangaTextRegion(
+          id: 'dark_b',
+          order: 2,
+          ymin: 600,
+          xmin: 180,
+          ymax: 860,
+          xmax: 820,
+          type: TextRegionType.bubble,
+          originalText: 'بوم',
+          translatedText: 'BOOM',
+        ),
+      ];
+
+      final res = MangaCleanerService.cleanEnclosedBubblesForTest(
+        Uint8List.fromList(img.encodePng(canvas)),
+        regions,
+      );
+      expect(res.darkRegionIds.contains('dark_b'), isTrue);
+      expect(res.darkRegionIds.contains('light_b'), isFalse);
+
+      final out = img.decodePng(res.bytes)!;
+      // Core white text inside inverted black bubble should now be clean black
+      final darkCenter = out.getPixel(110, 158);
+      expect(darkCenter.r, lessThan(40));
+      // Light bubble border should stay preserved while inner stroke is erased white
+      final lightCenter = out.getPixel(110, 35);
+      expect(lightCenter.r, greaterThan(220));
     });
   });
 }

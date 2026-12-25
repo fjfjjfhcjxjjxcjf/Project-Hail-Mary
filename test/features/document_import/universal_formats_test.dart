@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -9,6 +10,7 @@ import 'package:holkimanyus/features/document_import/data/parsers/pdf_layout_par
 import 'package:holkimanyus/features/document_import/data/parsers/subtitle_parser.dart';
 import 'package:holkimanyus/features/document_import/domain/entities/document_element.dart';
 import 'package:holkimanyus/features/document_import/domain/services/layout_exporter.dart';
+import 'package:holkimanyus/features/document_translation/data/translation_memory_service.dart';
 import 'package:holkimanyus/features/manga_translation/data/manga_loader_service.dart';
 import 'package:image/image.dart' as img;
 
@@ -195,12 +197,38 @@ Ready for launch?
       );
     });
 
-    test('ExtractedImage filters tiny icons/logos and preserves anchored book artwork', () {
+    test('ExtractedImage filters tiny icons/logos and preserves plates & large dimensions', () {
       expect(ExtractedImage.isJunkImage('book_cover.jpg', 4000), isTrue);
-      expect(ExtractedImage.isJunkImage('publisher_logo.png', 25000), isTrue);
+      expect(
+        ExtractedImage.isJunkImage(
+          'mandala_plate.png',
+          3200,
+          width: 600,
+          height: 800,
+        ),
+        isFalse,
+      );
+      expect(
+        ExtractedImage.isJunkImage(
+          'publisher_logo.png',
+          25000,
+          width: 500,
+          height: 500,
+        ),
+        isTrue,
+      );
       expect(ExtractedImage.isJunkImage('ex_libris.jpg', 18000), isTrue);
       expect(ExtractedImage.isJunkImage('fuente.png', 18000), isTrue);
       expect(ExtractedImage.isJunkImage('chapter_1_art.jpg', 12000), isFalse);
+
+      expect(
+        PdfLayoutParser.isTocOrIndexLine('Chapter 1 The Mandala . . . . xii'),
+        isTrue,
+      );
+      expect(
+        PdfLayoutParser.isTocOrIndexLine('Introduction   vii'),
+        isTrue,
+      );
 
       final imgBytes = Uint8List.fromList(List.filled(8192, 0xAB));
       final cover = ExtractedImage(
@@ -275,6 +303,50 @@ Ready for launch?
       final out = await client.translateParagraphs(const <String>[]);
       out.add('test');
       expect(out, ['test']);
+    });
+  });
+
+  group('TranslationMemoryService checkpoints', () {
+    test('saves, reloads, resumes index-aligned without duplicates, and deletes', () async {
+      final tempDir = await Directory.systemTemp.createTemp('hm_mem_test_');
+      addTearDown(() async {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
+      final service = TranslationMemoryService(
+        directoryProvider: () async => tempDir,
+      );
+      final cp = TranslationCheckpoint(
+        jobId: 'book_test_1',
+        sourceFilename: 'book.pdf',
+        totalBlocks: 3,
+        completedBlocks: 1,
+        sourceBlocks: const ['Block 1', 'Block 2', 'Block 3'],
+        translatedBlocks: const ['بلاک ۱', '', ''],
+        status: TranslationCheckpointStatus.pausedQuota,
+      );
+      await service.saveCheckpoint(cp);
+
+      final listed = await service.listCheckpoints(resumableOnly: true);
+      expect(listed.length, 1);
+      expect(listed.first.jobId, 'book_test_1');
+      expect(listed.first.completedBlocks, 1);
+      expect(listed.first.status, TranslationCheckpointStatus.pausedQuota);
+
+      // Simulate resuming block 2 strictly by index without duplicating block 1
+      listed.first.translatedBlocks[1] = 'بلاک ۲';
+      await service.saveCheckpoint(listed.first);
+
+      final reloaded = await service.loadCheckpoint('book_test_1');
+      expect(reloaded, isNotNull);
+      expect(reloaded!.totalBlocks, 3);
+      expect(reloaded.completedBlocks, 2);
+      expect(reloaded.translatedBlocks, ['بلاک ۱', 'بلاک ۲', '']);
+
+      await service.deleteCheckpoint('book_test_1');
+      expect(await service.loadCheckpoint('book_test_1'), isNull);
     });
   });
 }
