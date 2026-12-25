@@ -14,7 +14,8 @@ import 'package:share_plus/share_plus.dart';
 import '../../../../core/data/languages.dart';
 import '../../../../core/providers/nav_shell_provider.dart';
 import '../../../../core/services/export_storage_helper.dart';
-import '../../../../core/services/persian_typography_engine.dart';
+import '../../../../core/services/persian_typography_engine.dart'
+    show polishPersianTypography;
 import '../../../../core/services/simple_translation_engine.dart';
 import '../../../../core/services/workspace_prefs_provider.dart';
 import '../../../../core/widgets/language_picker.dart';
