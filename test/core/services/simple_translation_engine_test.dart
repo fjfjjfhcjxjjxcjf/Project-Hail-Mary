@@ -348,8 +348,8 @@ void main() {
     });
   });
 
-  group('MangaCleanerService v2.1.3 shape-exact flood-fill & double-check sweep', () {
-    test('flood-fills bubbles without rectangle fallback, erases orphan strokes & smudges, and preserves ink border', () {
+  group('MangaCleanerService v2.1.4 shape-exact flood-fill, 1px erosion & double-check sweep', () {
+    test('flood-fills bubbles with 1px erosion, erases edge words & subtle smudges, and preserves ink border', () {
       final canvas = img.Image(width: 240, height: 240);
       img.fill(canvas, color: img.ColorRgb8(255, 255, 255));
 
@@ -361,8 +361,10 @@ void main() {
       // Orphan Persian phrases sitting inside the same balloon outside tight box_2d
       img.fillRect(canvas, x1: 30, y1: 55, x2: 37, y2: 68, color: img.ColorRgb8(0, 0, 0));
       img.fillRect(canvas, x1: 95, y1: 93, x2: 145, y2: 98, color: img.ColorRgb8(0, 0, 0));
-      // Faint gray smudge inside interior (must be wiped by Pass 2 Double-Check Sweep)
-      img.fillRect(canvas, x1: 112, y1: 68, x2: 118, y2: 74, color: img.ColorRgb8(220, 220, 220));
+      // Edge word blob sitting 1-2px inside inner border (must be cleared by 1px erosion + component cleanup)
+      img.fillRect(canvas, x1: 60, y1: 18, x2: 72, y2: 21, color: img.ColorRgb8(0, 0, 0));
+      // Subtle faint gray smudge inside interior (|242 - 255| = 13 > 10, must be wiped by Pass 2)
+      img.fillRect(canvas, x1: 112, y1: 68, x2: 118, y2: 74, color: img.ColorRgb8(242, 242, 242));
 
       // Bottom inverted black bubble at x=20..220, y=130..220 with white stroke
       img.fillRect(canvas, x1: 20, y1: 130, x2: 220, y2: 220, color: img.ColorRgb8(15, 15, 15));
@@ -401,12 +403,13 @@ void main() {
       expect(res.darkRegionIds.contains('light_b'), isFalse);
 
       final out = img.decodePng(res.bytes)!;
-      // Core, orphan strokes & faint gray smudge inside light bubble must all be spotless bgColor
+      // Core, orphan strokes, 1-2px edge blob & subtle faint gray smudge must all be spotless bgColor
       expect(out.getPixel(110, 35).r, greaterThan(220));
       expect(out.getPixel(33, 60).r, greaterThan(220));
       expect(out.getPixel(120, 95).r, greaterThan(220));
+      expect(out.getPixel(65, 19).r, greaterThan(220));
       expect(out.getPixel(115, 70).r, greaterThan(250));
-      // Outer black border of light bubble must stay intact (2-3px safety erosion)
+      // Outer black border of light bubble must stay intact (1px safety erosion)
       expect(out.getPixel(20, 50).r, lessThan(30));
       // Inverted black bubble white stroke must be filled black while outer white page stays white
       expect(out.getPixel(120, 171).r, lessThan(40));
