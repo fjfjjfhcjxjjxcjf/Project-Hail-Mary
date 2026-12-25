@@ -256,9 +256,7 @@ class LayoutExporter {
       cleanBookTitle = effectiveRtl ? 'ترجمه کتاب' : 'Translation';
     }
 
-    var currentPage = document.pages[0];
     final coverImg = layout.coverImage;
-
     var currentPage = document.pages[0];
     var graphics = currentPage.graphics;
     double yOffset = topMargin;
@@ -1290,11 +1288,11 @@ class LayoutExporter {
   static String _buildOpf(
     String title,
     String author,
-    List<String> chapters, [
-    bool isRtl = false,
+    List<String> chapters,
+    bool isRtl, {
     String? coverHref,
     String? coverMime,
-  ]) {
+  }) {
     final buffer = StringBuffer();
     buffer.writeln('<?xml version="1.0" encoding="UTF-8"?>');
     buffer.writeln('<package xmlns="http://www.idpf.org/2007/opf" unique-identifier="id" version="3.0">');
