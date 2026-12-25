@@ -374,9 +374,9 @@ void main() {
         MangaTextRegion(
           id: 'light_b',
           order: 1,
-          ymin: 160,
+          ymin: 100,
           xmin: 210,
-          ymax: 360,
+          ymax: 380,
           xmax: 820,
           type: TextRegionType.bubble,
           originalText: 'سلام باشد',

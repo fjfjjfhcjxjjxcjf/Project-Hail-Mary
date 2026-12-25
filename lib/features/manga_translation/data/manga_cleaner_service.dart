@@ -709,11 +709,12 @@ class MangaCleanerService {
   }
 
   /// Pass 1: Direct Center-Seeded Flood-Fill (`|luma - bgLuma| <= 85`, capped at
-  /// `box_2d + 35%`), enclosed hole filling, and 2–3px interior safety erosion away
+  /// `box_2d + 35%`), enclosed hole filling, and 1px interior safety erosion away
   /// from dark ink outlines.
-  /// Pass 2: Double-Check Interior Verification Sweep strictly inside the eroded
-  /// interior mask forcing any pixel with `|luma - bgLuma| > 18` or color distance `> 25`
-  /// directly to pure `bgColor`.
+  /// Pass 2 & 2b: Double-Check Interior Verification Sweep forcing any pixel with
+  /// `|luma - bgLuma| > 10` or color distance `> 25` to `bgColor`, plus an interior
+  /// connected-component cleanup erasing small edge-word blobs (`< 15%` area) that
+  /// do not touch the outer border.
   static void _floodFillAndVerifyCleanBubble({
     required img.Image image,
     required int bx0,
