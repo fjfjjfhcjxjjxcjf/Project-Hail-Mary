@@ -459,7 +459,7 @@ void main() {
       final fitsSmall = MangaTypesetterService.allWordsFitOnSingleLine(
         text: 'Understood!',
         maxWidth: 90.0,
-        fontSize: 10.0,
+        fontSize: 6.0,
         fontWeight: FontWeight.w600,
         fontStyle: FontStyle.normal,
         lineHeight: 1.25,

@@ -774,8 +774,9 @@ class MangaCleanerService {
     final h = image.height;
     final bw = bx1 - bx0;
     final bh = by1 - by0;
-    final padX = math.max(8, (bw * 0.28).round());
-    final padY = math.max(8, (bh * 0.28).round());
+    final maxDimPad = (math.max(bw, bh) * 0.28).round();
+    final padX = math.max(16, maxDimPad);
+    final padY = math.max(16, maxDimPad);
 
     final sx0 = (bx0 - padX).clamp(0, w - 1);
     final sy0 = (by0 - padY).clamp(0, h - 1);
@@ -861,28 +862,32 @@ class MangaCleanerService {
       }
     }
 
-    // Check if contour is unbounded/open (e.g. touches search window perimeter too widely)
-    int perimeterCells = 0;
-    int perimeterTouched = 0;
+    // Check per-side & overall perimeter leakage so only genuinely open/unbounded
+    // contours (escaping on >= 3 sides cleanly) fall back to rounded mask, while
+    // closed balloons whose +28% window clips 1-2 interior edges still flood cleanly.
+    int topTouched = 0;
+    int bottomTouched = 0;
     for (int lx = 0; lx < sw; lx++) {
-      perimeterCells++;
-      if (bgVisited[lx] != 0) perimeterTouched++;
-      if (sh > 1) {
-        perimeterCells++;
-        if (bgVisited[(sh - 1) * sw + lx] != 0) perimeterTouched++;
-      }
+      if (bgVisited[lx] != 0) topTouched++;
+      if (bgVisited[(sh - 1) * sw + lx] != 0) bottomTouched++;
     }
-    for (int ly = 1; ly < sh - 1; ly++) {
-      perimeterCells++;
-      if (bgVisited[ly * sw] != 0) perimeterTouched++;
-      if (sw > 1) {
-        perimeterCells++;
-        if (bgVisited[ly * sw + (sw - 1)] != 0) perimeterTouched++;
-      }
+    int leftTouched = 0;
+    int rightTouched = 0;
+    for (int ly = 0; ly < sh; ly++) {
+      if (bgVisited[ly * sw] != 0) leftTouched++;
+      if (bgVisited[ly * sw + (sw - 1)] != 0) rightTouched++;
     }
+    int openSides = 0;
+    if (sw > 0 && topTouched / sw > 0.60) openSides++;
+    if (sw > 0 && bottomTouched / sw > 0.60) openSides++;
+    if (sh > 0 && leftTouched / sh > 0.60) openSides++;
+    if (sh > 0 && rightTouched / sh > 0.60) openSides++;
+    final perimeterCells = 2 * sw + 2 * sh;
+    final perimeterTouched =
+        topTouched + bottomTouched + leftTouched + rightTouched;
     final touchRatio =
         perimeterCells > 0 ? (perimeterTouched / perimeterCells) : 1.0;
-    if (touchRatio >= 0.45) {
+    if (openSides >= 3 || touchRatio >= 0.72) {
       // Unbounded / open region: abort flood-fill and fall back safely to rounded mask
       return false;
     }
