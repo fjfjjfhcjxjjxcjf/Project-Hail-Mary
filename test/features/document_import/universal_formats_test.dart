@@ -3,8 +3,10 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holkimanyus/core/services/export_storage_helper.dart';
+import 'package:holkimanyus/core/services/simple_translation_engine.dart';
 import 'package:holkimanyus/features/document_import/data/parsers/pdf_layout_parser.dart';
 import 'package:holkimanyus/features/document_import/data/parsers/subtitle_parser.dart';
+import 'package:holkimanyus/features/document_import/domain/entities/document_element.dart';
 import 'package:holkimanyus/features/manga_translation/data/manga_loader_service.dart';
 import 'package:image/image.dart' as img;
 
@@ -143,6 +145,38 @@ Ready for launch?
         ExportStorageHelper.sanitizeBaseTitle('Solo Leveling Ch.05 (z-lib.org).cbz'),
         'Solo_Leveling_Ch.05_fa',
       );
+    });
+  });
+
+  group('Unmodifiable list regression guards', () {
+    test('PageLayout elements and DocumentLayout pages remain modifiable', () {
+      final page = PageLayout(
+        pageNumber: 1,
+        elements: List<DocumentElement>.from(
+          [DocumentElement.textBlock(text: 'Hello')],
+          growable: true,
+        ),
+      );
+      page.elements[0] = DocumentElement.textBlock(text: 'سلام', orig: 'Hello');
+      expect((page.elements[0] as TextBlock).text, 'سلام');
+
+      final layout = DocumentLayout(
+        pages: List<PageLayout>.from([page], growable: true),
+      );
+      layout.pages.add(
+        PageLayout(
+          pageNumber: 2,
+          elements: <DocumentElement>[DocumentElement.textBlock(text: 'Page 2')],
+        ),
+      );
+      expect(layout.pages.length, 2);
+    });
+
+    test('GoogleTranslateDirectClient empty input returns growable list', () async {
+      final client = GoogleTranslateDirectClient();
+      final out = await client.translateParagraphs(const <String>[]);
+      out.add('test');
+      expect(out, ['test']);
     });
   });
 }

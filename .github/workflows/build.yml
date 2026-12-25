@@ -144,10 +144,9 @@ jobs:
           body: |
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
-            ### Universal Multi-Format Import & Export in v${{ steps.version.outputs.version }}
-            - **Manga & Comic Studio (Universal Import/Export):** Imports `.jpg`, `.jpeg`, `.png`, `.webp`, `.bmp`, `.gif`, `.cbz`, `.zip`, ZIP-backed `.cbr` (with clear Persian conversion guidance for proprietary RAR `.cbr`/`.rar`), and `.pdf` manga via Android `PdfRenderer` + pure-Dart JPEG stream extractor. Exports full-bleed `.pdf`, `.cbz`, `.zip`, PNG/JPG folder sequences, and single-page share into `Download/HailMary_Translations/` with SAF fallback.
-            - **Document & Subtitle Translation (Universal Import/Export):** Imports `.pdf`, `.epub`, `.docx`, `.txt`, `.md`, `.srt`, and `.vtt` (preserving subtitle timestamps 100% verbatim). Exports `.pdf` (RTL), `.epub`, `.docx`, `.html`, `.txt`, `.md`, `.srt`, and `.vtt` with sanitized `_fa.<ext>` filenames and Open/Share dialog.
-            - **Clean 3-Tab Architecture & 2 Engines:** Direct Google Translate Free (`<= 500` char chunks), universal `SimpleAiClient` (OpenAI-compatible + Gemini Native, exact Persian HTTP error messages), and real-time free model discovery across all supported providers.
+            ### Bug Fixes & Stability in v${{ steps.version.outputs.version }}
+            - **Fixed `Cannot modify an unmodifiable list` Crash in Document & Subtitle Translation:** Added `@Freezed(makeCollectionsUnmodifiable: false)` to `DocumentElement`, `PageLayout`, and `DocumentLayout`, backed chunk mutations with explicit growable `List<DocumentElement>.from(..., growable: true)` buffers (`_workingPageElements`), replaced all `const []` return/default sites that could be mutated, and included the exact first Dart `stackTrace` frame in the error banner.
+            - **Universal Multi-Format Import & Export:** Full `.jpg`/`.png`/`.webp`/`.bmp`/`.gif`/`.cbz`/`.zip`/`.cbr`/`.pdf` support in Manga Studio and `.pdf`/`.epub`/`.docx`/`.txt`/`.md`/`.srt`/`.vtt` + `.html` export in Docs.
             
             ### Files
             - APK: app-release.apk (Android application package)

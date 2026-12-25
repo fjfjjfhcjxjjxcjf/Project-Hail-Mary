@@ -39,7 +39,7 @@ class _LiveModelsFinderScreenState
   String? _errorMessage;
   String _searchQuery = '';
   _ModelModalityFilter _modalityFilter = _ModelModalityFilter.all;
-  List<LiveDiscoveredModel> _models = const [];
+  List<LiveDiscoveredModel> _models = <LiveDiscoveredModel>[];
   CancelToken? _cancelToken;
 
   @override
@@ -65,7 +65,7 @@ class _LiveModelsFinderScreenState
       _selectedProvider = next;
       _keyController.text = prefs.finderKeyFor(next);
       _urlController.text = prefs.finderUrlFor(next);
-      _models = const [];
+      _models = <LiveDiscoveredModel>[];
       _errorMessage = null;
       _searchQuery = '';
       _searchController.clear();
@@ -92,7 +92,7 @@ class _LiveModelsFinderScreenState
     setState(() {
       _loading = true;
       _errorMessage = null;
-      _models = const [];
+      _models = <LiveDiscoveredModel>[];
     });
 
     try {

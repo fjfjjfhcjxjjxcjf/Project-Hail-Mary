@@ -101,7 +101,7 @@ class SubtitleParser {
   static List<SubtitleCue> parseVtt(String raw) {
     final normalized =
         raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n').trim();
-    if (normalized.isEmpty) return const [];
+    if (normalized.isEmpty) return <SubtitleCue>[];
 
     final blocks = normalized.split(RegExp(r'\n\s*\n+'));
     final cues = <SubtitleCue>[];

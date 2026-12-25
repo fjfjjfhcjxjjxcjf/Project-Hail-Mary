@@ -119,7 +119,7 @@ CRITICAL RULES:
   /// or {"regions": [...]} objects, validating 0..1000 coordinates.
   static List<MangaTextRegion> parseVisionJsonResponse(String raw) {
     var cleaned = raw.trim();
-    if (cleaned.isEmpty) return [];
+    if (cleaned.isEmpty) return <MangaTextRegion>[];
 
     cleaned = cleaned
         .replaceAll(RegExp(r'<think>[\s\S]*?</think>', caseSensitive: false), '')
@@ -171,7 +171,7 @@ CRITICAL RULES:
       );
     }
 
-    List<dynamic> rawList = const [];
+    List<dynamic> rawList = <dynamic>[];
     if (decoded is Map) {
       final candidate = decoded['regions'] ??
           decoded['bubbles'] ??
@@ -184,7 +184,7 @@ CRITICAL RULES:
       rawList = decoded;
     }
 
-    if (rawList.isEmpty) return [];
+    if (rawList.isEmpty) return <MangaTextRegion>[];
 
     final parsed = <MangaTextRegion>[];
     for (int i = 0; i < rawList.length; i++) {

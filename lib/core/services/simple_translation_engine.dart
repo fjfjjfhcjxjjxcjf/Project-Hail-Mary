@@ -251,11 +251,11 @@ class GoogleTranslateDirectClient {
     void Function(int completedCount, int totalCount)? onProgress,
     CancelToken? cancelToken,
   }) async {
-    if (paragraphs.isEmpty) return const [];
+    if (paragraphs.isEmpty) return <String>[];
 
     final sl = _mapLanguageCode(sourceLang, isSource: true);
     final tl = _mapLanguageCode(targetLang, isSource: false);
-    final results = List<String>.filled(paragraphs.length, '');
+    final results = List<String>.filled(paragraphs.length, '', growable: true);
 
     // Build small groups whose joined length is strictly <= 500 chars
     final groups = <List<int>>[];
@@ -1041,7 +1041,7 @@ class SimpleAiClient {
         rawData = jsonDecode(rawData);
       }
 
-      List<dynamic> list = const [];
+      List<dynamic> list = <dynamic>[];
       if (rawData is List) {
         list = rawData;
       } else {

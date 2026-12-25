@@ -68,7 +68,7 @@ class _DocumentTranslationScreenState
   String? _fileName;
   String _fileExt = '';
   DocumentLayout? _originalLayout;
-  List<SubtitleCue> _subtitleCues = const [];
+  List<SubtitleCue> _subtitleCues = <SubtitleCue>[];
   int _rangeStart = 1;
   int _rangeEnd = 1;
 
@@ -80,7 +80,7 @@ class _DocumentTranslationScreenState
   int _completedChunks = 0;
   int _totalChunks = 0;
   int _resumeChunkIndex = 0;
-  final Set<int> _completedChunkIndices = {};
+  final Set<int> _completedChunkIndices = <int>{};
   String? _errorMessage;
   String? _statusText;
   int _elapsedSeconds = 0;
@@ -88,12 +88,13 @@ class _DocumentTranslationScreenState
   CancelToken? _cancelToken;
 
   // Working chunk state & live translated output
-  List<_TranslationChunk> _chunks = const [];
-  List<PageLayout> _workingPages = const [];
-  List<SubtitleCue> _workingSubtitleCues = const [];
+  List<_TranslationChunk> _chunks = <_TranslationChunk>[];
+  List<PageLayout> _workingPages = <PageLayout>[];
+  List<List<DocumentElement>> _workingPageElements = <List<DocumentElement>>[];
+  List<SubtitleCue> _workingSubtitleCues = <SubtitleCue>[];
   DocumentLayout? _translatedLayout;
-  final List<String> _livePreviewChunks = [];
-  final Map<int, String> _previewByChunkIndex = {};
+  final List<String> _livePreviewChunks = <String>[];
+  final Map<int, String> _previewByChunkIndex = <int, String>{};
 
   @override
   void dispose() {
@@ -255,7 +256,7 @@ class _DocumentTranslationScreenState
         fileName: file.name,
         ext: ext,
         layout: layout,
-        subtitleCues: const [],
+        subtitleCues: <SubtitleCue>[],
       );
     } catch (e) {
       if (!mounted) return;
@@ -278,11 +279,12 @@ class _DocumentTranslationScreenState
       _fileName = fileName;
       _fileExt = ext;
       _originalLayout = layout;
-      _subtitleCues = subtitleCues;
+      _subtitleCues = List<SubtitleCue>.from(subtitleCues, growable: true);
       _translatedLayout = null;
-      _workingPages = const [];
-      _workingSubtitleCues = const [];
-      _chunks = const [];
+      _workingPages = <PageLayout>[];
+      _workingPageElements = <List<DocumentElement>>[];
+      _workingSubtitleCues = <SubtitleCue>[];
+      _chunks = <_TranslationChunk>[];
       _livePreviewChunks.clear();
       _previewByChunkIndex.clear();
       _completedChunks = 0;
@@ -308,11 +310,12 @@ class _DocumentTranslationScreenState
       _fileName = null;
       _fileExt = '';
       _originalLayout = null;
-      _subtitleCues = const [];
+      _subtitleCues = <SubtitleCue>[];
       _translatedLayout = null;
-      _workingPages = const [];
-      _workingSubtitleCues = const [];
-      _chunks = const [];
+      _workingPages = <PageLayout>[];
+      _workingPageElements = <List<DocumentElement>>[];
+      _workingSubtitleCues = <SubtitleCue>[];
+      _chunks = <_TranslationChunk>[];
       _livePreviewChunks.clear();
       _previewByChunkIndex.clear();
       _translating = false;
@@ -406,11 +409,23 @@ class _DocumentTranslationScreenState
 
       final targetIsRtl =
           ['fa', 'ar', 'he', 'ur'].contains(prefs.docsTargetLang.toLowerCase());
+      final finalPages = <PageLayout>[
+        for (int i = 0; i < _workingPages.length; i++)
+          PageLayout(
+            pageNumber: _workingPages[i].pageNumber,
+            elements: List<DocumentElement>.from(
+              _workingPageElements[i],
+              growable: true,
+            ),
+            pageWidth: _workingPages[i].pageWidth,
+            pageHeight: _workingPages[i].pageHeight,
+          ),
+      ];
       setState(() {
         _translating = false;
         _progress = 1.0;
         _translatedLayout = DocumentLayout(
-          pages: _workingPages,
+          pages: finalPages,
           title: _originalLayout!.title,
           author: _originalLayout!.author,
           sourceFormat: _originalLayout!.sourceFormat,
@@ -418,7 +433,7 @@ class _DocumentTranslationScreenState
         );
         _statusText = 'ترجمه با موفقیت کامل شد! (${_totalChunks} بخش)';
       });
-    } on DioException catch (e) {
+    } on DioException catch (e, stackTrace) {
       if (e.type == DioExceptionType.cancel || token.isCancelled) {
         if (mounted) {
           setState(() {
@@ -433,14 +448,18 @@ class _DocumentTranslationScreenState
         e.response?.data,
         e.message,
       );
+      final firstFrame = _firstStackFrame(stackTrace);
+      debugPrint('[DocsTranslation] DioException: $readable\n$stackTrace');
       if (mounted) {
         setState(() {
           _translating = false;
-          _errorMessage = readable;
+          _errorMessage = firstFrame.isNotEmpty
+              ? '$readable\n($firstFrame)'
+              : readable;
           _statusText = 'ترجمه در بخش ${_resumeChunkIndex + 1} متوقف شد.';
         });
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
       if (token.isCancelled) {
         if (mounted) {
           setState(() {
@@ -450,10 +469,13 @@ class _DocumentTranslationScreenState
         }
         return;
       }
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      final firstFrame = _firstStackFrame(stackTrace);
+      debugPrint('[DocsTranslation] Exception: $msg\n$stackTrace');
       if (mounted) {
         setState(() {
           _translating = false;
-          _errorMessage = e.toString().replaceFirst('Exception: ', '');
+          _errorMessage = firstFrame.isNotEmpty ? '$msg\n($firstFrame)' : msg;
           _statusText = 'ترجمه در بخش ${_resumeChunkIndex + 1} متوقف شد.';
         });
       }
@@ -462,9 +484,24 @@ class _DocumentTranslationScreenState
     }
   }
 
+  static String _firstStackFrame(StackTrace stackTrace) {
+    final lines = stackTrace
+        .toString()
+        .split('\n')
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
+    if (lines.isEmpty) return '';
+    final appLine = lines.firstWhere(
+      (l) => l.contains('package:holkimanyus/'),
+      orElse: () => lines.first,
+    );
+    return appLine;
+  }
+
   /// Prepares ~800-char chunks cleanly from the chosen page range.
   List<_TranslationChunk> _prepareChunksFromRange() {
-    final pages = _originalLayout!.pages;
+    final pages = List<PageLayout>.from(_originalLayout!.pages, growable: true);
     final total = pages.length;
     final start =
         (int.tryParse(_startPageCtrl.text.trim()) ?? _rangeStart).clamp(1, total);
@@ -473,26 +510,31 @@ class _DocumentTranslationScreenState
     _rangeStart = start;
     _rangeEnd = end;
 
-    final selectedPages = pages.sublist(start - 1, end);
-    _workingPages = selectedPages
-        .map(
-          (p) => PageLayout(
-            pageNumber: p.pageNumber,
-            elements: List<DocumentElement>.from(p.elements),
-            pageWidth: p.pageWidth,
-            pageHeight: p.pageHeight,
-          ),
-        )
-        .toList();
+    final selectedPages =
+        List<PageLayout>.from(pages.sublist(start - 1, end), growable: true);
+    _workingPageElements = selectedPages
+        .map((p) => List<DocumentElement>.from(p.elements, growable: true))
+        .toList(growable: true);
+    _workingPages = <PageLayout>[
+      for (int i = 0; i < selectedPages.length; i++)
+        PageLayout(
+          pageNumber: selectedPages[i].pageNumber,
+          elements: _workingPageElements[i],
+          pageWidth: selectedPages[i].pageWidth,
+          pageHeight: selectedPages[i].pageHeight,
+        ),
+    ];
 
     if ((_fileExt == 'srt' || _fileExt == 'vtt') && _subtitleCues.isNotEmpty) {
       const cuesPerPage = 40;
       final startCue = (start - 1) * cuesPerVirtualPage(cuesPerPage);
       final endCue = math.min(end * cuesPerPage, _subtitleCues.length);
-      _workingSubtitleCues = _subtitleCues
-          .sublist(startCue.clamp(0, _subtitleCues.length), endCue)
-          .map((c) => c.copy())
-          .toList();
+      _workingSubtitleCues = List<SubtitleCue>.from(
+        _subtitleCues
+            .sublist(startCue.clamp(0, _subtitleCues.length), endCue)
+            .map((c) => c.copy()),
+        growable: true,
+      );
 
       // Pack subtitle cues into <= 800-char chunks while preserving 1-to-1 cue index mapping
       final chunks = <_TranslationChunk>[];
@@ -532,8 +574,8 @@ class _DocumentTranslationScreenState
     var curRefs = <_CueOrBlockRef>[];
     var curChars = 0;
 
-    for (int pi = 0; pi < _workingPages.length; pi++) {
-      final elems = _workingPages[pi].elements;
+    for (int pi = 0; pi < _workingPageElements.length; pi++) {
+      final elems = _workingPageElements[pi];
       for (int ei = 0; ei < elems.length; ei++) {
         final el = elems[ei];
         if (el is! TextBlock) continue;
@@ -782,7 +824,7 @@ class _DocumentTranslationScreenState
         } else {
           // Keep 100% of translated prose in the first slot and clear merged slots
           // so zero translated text is lost and zero untranslated English remains.
-          outputs = List<String>.filled(inputs.length, '');
+          outputs = List<String>.filled(inputs.length, '', growable: true);
           outputs[0] = polished;
         }
       }
@@ -829,10 +871,10 @@ class _DocumentTranslationScreenState
         _workingSubtitleCues[ref.srtIndex!].translatedText = translated;
       }
 
-      final page = _workingPages[ref.pageIndex];
-      final origEl = page.elements[ref.elementIndex];
+      final pageElems = _workingPageElements[ref.pageIndex];
+      final origEl = pageElems[ref.elementIndex];
       if (origEl is TextBlock) {
-        page.elements[ref.elementIndex] = DocumentElement.textBlock(
+        pageElems[ref.elementIndex] = DocumentElement.textBlock(
           text: translated,
           orig: origEl.orig ?? origEl.text,
           x: origEl.x,

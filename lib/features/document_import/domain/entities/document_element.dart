@@ -166,7 +166,7 @@ class Point {
 
 /// Represents a single element on a page with its position and properties.
 /// This is the core data model for layout-preserving translation.
-@freezed
+@Freezed(makeCollectionsUnmodifiable: false)
 class DocumentElement with _$DocumentElement {
   const DocumentElement._();
 
@@ -307,7 +307,7 @@ class TableCellPosition {
 // ═══════════════════════════════════════════════════════════════════
 
 /// Represents a page layout with all its elements and their positions.
-@freezed
+@Freezed(makeCollectionsUnmodifiable: false)
 class PageLayout with _$PageLayout {
   const PageLayout._();
   const factory PageLayout({
@@ -343,7 +343,7 @@ class PageLayout with _$PageLayout {
 
 /// Represents a full document layout containing multiple pages.
 /// This is the top-level representation (equivalent to Docling's DoclingDocument).
-@freezed
+@Freezed(makeCollectionsUnmodifiable: false)
 class DocumentLayout with _$DocumentLayout {
   const DocumentLayout._();
   const factory DocumentLayout({
