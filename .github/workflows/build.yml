@@ -145,7 +145,7 @@ jobs:
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
             ### Fix in v${{ steps.version.outputs.version }}
-            - **True Two-Pass Shape-Exact Balloon Cleaner (`manga_cleaner_service.dart`):** Expands the search window to `+40%` width and `+40%` height, uses a `|luma - bgLuma| > 95` border mask with 2px morphological closing (`radius = 1` with `radius = 2` fallback) to seal hairline ink gaps and capture split pockets around orphan Persian phrases (`آره.`, `باشه`, `نمیده.`, `اوه دوباره نه...`), fills 100% of enclosed interior holes in Pass 2, applies 2-pixel interior safety erosion to keep exact circle/oval/jagged ink borders intact, and enforces a `> 25%` perimeter safety guard so open/floating text falls back cleanly to a tight feathered rounded-rect around `box_2d`.
+            - **Zero Rectangle Fallback + Double-Check Interior Sweep (`manga_cleaner_service.dart`):** Removes the `> 25%` perimeter fallback so `bubble` and `narrationBox` regions never revert to rectangles; uses direct center-seeded BFS flood-fill (`|luma - bgLuma| > 85` wall threshold, `+35%` safe bounding cap, enclosed hole filling, and 2px 8-connected safety erosion), followed by Pass 2 Double-Check Interior Verification forcing any leftover speck/smudge (`|luma - bgLuma| > 18` or color distance `> 25`) strictly inside the eroded interior mask to pure `bgColor`. Feathered blending remains exclusively for `floating` / `sfx` artwork regions.
             
             ### Files
             - APK: app-release.apk (Android application package)

@@ -348,8 +348,8 @@ void main() {
     });
   });
 
-  group('MangaCleanerService v2.1.2 two-pass hole-filling flood cleaner', () {
-    test('seals hairline ink gaps, erases orphan strokes in +40% margin, and preserves borders', () {
+  group('MangaCleanerService v2.1.3 shape-exact flood-fill & double-check sweep', () {
+    test('flood-fills bubbles without rectangle fallback, erases orphan strokes & smudges, and preserves ink border', () {
       final canvas = img.Image(width: 240, height: 240);
       img.fill(canvas, color: img.ColorRgb8(255, 255, 255));
 
@@ -358,9 +358,11 @@ void main() {
       img.fillRect(canvas, x1: 120, y1: 15, x2: 121, y2: 17, color: img.ColorRgb8(255, 255, 255));
       // Interior protruding stroke crossing top of tight box_2d
       img.fillRect(canvas, x1: 48, y1: 32, x2: 190, y2: 38, color: img.ColorRgb8(0, 0, 0));
-      // Orphan Persian phrases sitting inside the same balloon at +35% outside tight box_2d
+      // Orphan Persian phrases sitting inside the same balloon outside tight box_2d
       img.fillRect(canvas, x1: 30, y1: 55, x2: 37, y2: 68, color: img.ColorRgb8(0, 0, 0));
       img.fillRect(canvas, x1: 95, y1: 93, x2: 145, y2: 98, color: img.ColorRgb8(0, 0, 0));
+      // Faint gray smudge inside interior (must be wiped by Pass 2 Double-Check Sweep)
+      img.fillRect(canvas, x1: 112, y1: 68, x2: 118, y2: 74, color: img.ColorRgb8(220, 220, 220));
 
       // Bottom inverted black bubble at x=20..220, y=130..220 with white stroke
       img.fillRect(canvas, x1: 20, y1: 130, x2: 220, y2: 220, color: img.ColorRgb8(15, 15, 15));
@@ -399,20 +401,21 @@ void main() {
       expect(res.darkRegionIds.contains('light_b'), isFalse);
 
       final out = img.decodePng(res.bytes)!;
-      // Core & orphan strokes (left & bottom inside +40%) must be completely erased white
+      // Core, orphan strokes & faint gray smudge inside light bubble must all be spotless bgColor
       expect(out.getPixel(110, 35).r, greaterThan(220));
       expect(out.getPixel(33, 60).r, greaterThan(220));
       expect(out.getPixel(120, 95).r, greaterThan(220));
-      // Outer black border of light bubble must stay intact (2px safety erosion)
+      expect(out.getPixel(115, 70).r, greaterThan(250));
+      // Outer black border of light bubble must stay intact (2-3px safety erosion)
       expect(out.getPixel(20, 50).r, lessThan(30));
       // Inverted black bubble white stroke must be filled black while outer white page stays white
       expect(out.getPixel(120, 171).r, lessThan(40));
       expect(out.getPixel(10, 171).r, greaterThan(220));
     });
 
-    test('open unbounded region falls back cleanly without leaking onto page artwork', () {
+    test('floating/artwork text skips bubble fill and respects +35% bounds', () {
       final canvas = img.Image(width: 200, height: 200);
-      // Off-white open background everywhere + artwork patch near outer corner (x=10..25, y=10..25)
+      // Off-white open background + colored artwork patch outside +35% cap
       img.fill(canvas, color: img.ColorRgb8(245, 245, 245));
       img.fillRect(canvas, x1: 10, y1: 10, x2: 25, y2: 25, color: img.ColorRgb8(40, 120, 200));
 
@@ -433,7 +436,7 @@ void main() {
         ],
       );
       final out = img.decodePng(res.bytes)!;
-      // Corner artwork outside fallback mask must remain completely untouched
+      // Artwork outside +35% cap must remain completely untouched
       expect(out.getPixel(15, 15).b, greaterThan(180));
     });
   });
