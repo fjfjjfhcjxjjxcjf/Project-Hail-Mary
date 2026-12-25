@@ -15,8 +15,8 @@ import 'package:share_plus/share_plus.dart';
 
 import '../entities/document_element.dart';
 import '../entities/document_content.dart';
-import '../../../translation/domain/entities/translation_job.dart';
-import '../../../translation/data/sources/translation_data_source.dart';
+import '../../../../core/services/persian_typography_engine.dart'
+    show polishPersianTypography;
 
 class LayoutExporter {
   static final Map<String, pw.Font> _fontCache = {};

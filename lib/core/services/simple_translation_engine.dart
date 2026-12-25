@@ -465,8 +465,8 @@ class GoogleTranslateDirectClient {
       throw Exception('گوگل ترنسلیت متن خالی برگرداند.');
     }
     if (targetCode != 'en' &&
-        cleanSrc.length >= 20 &&
-        RegExp(r'[a-zA-Z]{4,}').hasMatch(cleanSrc) &&
+        cleanSrc.length >= 12 &&
+        RegExp(r'[a-zA-Z]{3,}\s+[a-zA-Z]{3,}').hasMatch(cleanSrc) &&
         cleanOut.toLowerCase() == cleanSrc.toLowerCase()) {
       throw Exception(
         'گوگل ترنسلیت متن انگلیسی را ترجمه نکرد و همان متن اصلی را برگرداند (احتمال محدودیت موقت IP).',
@@ -541,6 +541,7 @@ class GoogleTranslateDirectClient {
       'Farsi': 'fa',
       'Arabic': 'ar',
       'Chinese': 'zh-CN',
+      'zh': 'zh-CN',
       'Japanese': 'ja',
       'Korean': 'ko',
       'Spanish': 'es',
@@ -652,6 +653,18 @@ class SimpleAiClient {
             err['detail']?.toString() ??
             err['status']?.toString() ??
             err.toString();
+        final meta = err['metadata'];
+        if (meta is Map && meta['raw'] != null) {
+          final rawDetail = meta['raw'].toString().trim();
+          if (rawDetail.isNotEmpty &&
+              serverMsg != null &&
+              !serverMsg.contains(rawDetail)) {
+            final clipped = rawDetail.length > 160
+                ? '${rawDetail.substring(0, 160)}...'
+                : rawDetail;
+            serverMsg = '$serverMsg ($clipped)';
+          }
+        }
       } else if (err is String && err.trim().isNotEmpty) {
         serverMsg = err.trim();
       }
@@ -705,6 +718,9 @@ class SimpleAiClient {
       }
     }
     final combined = '${id.toLowerCase()} ${name.toLowerCase()}';
+    if (combined.contains('gemma-3-1b')) {
+      return false;
+    }
     const keywords = [
       'vision',
       'vl',
@@ -984,8 +1000,8 @@ class SimpleAiClient {
       }
 
       // 4. Groq, Cerebras, Mistral, Cohere, NVIDIA, HuggingFace, Together, DeepSeek, Custom
-      final modelsUrl = '$cleanBase/models';
-      final response = await dio
+      var modelsUrl = '$cleanBase/models';
+      var response = await dio
           .get<dynamic>(
             modelsUrl,
             cancelToken: cancelToken,
@@ -995,7 +1011,27 @@ class SimpleAiClient {
           )
           .timeout(const Duration(seconds: 25));
 
-      final code = response.statusCode ?? 0;
+      var code = response.statusCode ?? 0;
+      if (code == 404 &&
+          provider == SimpleProviderType.cohere &&
+          cleanBase.toLowerCase().endsWith('/compatibility/v1')) {
+        final cohereBase = cleanBase.substring(
+          0,
+          cleanBase.length - '/compatibility/v1'.length,
+        );
+        modelsUrl = '$cohereBase/v1/models';
+        response = await dio
+            .get<dynamic>(
+              modelsUrl,
+              cancelToken: cancelToken,
+              options: Options(
+                headers: _buildOpenAiHeaders(provider, cleanBase, cleanKey),
+              ),
+            )
+            .timeout(const Duration(seconds: 25));
+        code = response.statusCode ?? 0;
+      }
+
       if (code < 200 || code >= 300) {
         throw Exception(extractHttpError(code, response.data));
       }
@@ -1047,13 +1083,24 @@ class SimpleAiClient {
           if (item['active'] == false) continue;
         }
 
+        if (item['endpoints'] is List) {
+          final endpoints = (item['endpoints'] as List)
+              .map((e) => e.toString().toLowerCase())
+              .toList();
+          if (endpoints.isNotEmpty && !endpoints.contains('chat')) {
+            continue;
+          }
+        }
+
         final lower = id.toLowerCase();
         final modelType = item['type']?.toString().toLowerCase() ?? '';
         if (modelType.contains('embed') ||
             modelType.contains('rerank') ||
             modelType.contains('audio') ||
+            modelType == 'image' ||
             lower.contains('whisper') ||
             lower.contains('tts') ||
+            lower.contains('orpheus') ||
             lower.contains('guard') ||
             lower.contains('embed') ||
             lower.contains('rerank') ||
@@ -1063,6 +1110,9 @@ class SimpleAiClient {
 
         final name = (item['display_name'] ?? item['name'] ?? id).toString().trim();
         final modalities = <String>[];
+        if (item['supports_vision'] == true) {
+          modalities.add('vision');
+        }
         for (final key in ['input_modalities', 'modalities', 'capabilities']) {
           final rawMods = item[key];
           if (rawMods is List) {

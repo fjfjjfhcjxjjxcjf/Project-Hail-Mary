@@ -76,6 +76,16 @@ class ResponseParser {
   /// - `choices[0].message.content` (OpenAI-compatible format)
   /// - `content` at top level (Claude / Anthropic)
   static String extractContent(Map<String, dynamic> body) {
+    // 0. Some OpenAI-compatible gateways return HTTP 200 with an error object
+    if (body['error'] != null) {
+      final errMsg = extractErrorMessage(body);
+      throw Exception(
+        (errMsg != null && errMsg.isNotEmpty)
+            ? errMsg
+            : body['error'].toString(),
+      );
+    }
+
     // 1. Google Gemini / Google AI Studio native format: candidates[0].content.parts[0].text
     final candidates = body['candidates'];
     if (candidates is List && candidates.isNotEmpty) {
@@ -98,7 +108,15 @@ class ResponseParser {
             }
           }
         }
+        final finishReason = firstCandidate['finishReason']?.toString();
+        if (finishReason != null && finishReason.isNotEmpty && finishReason != 'STOP') {
+          throw Exception('مدل Gemini خروجی را متوقف کرد ($finishReason).');
+        }
       }
+    }
+    final promptFeedback = body['promptFeedback'];
+    if (promptFeedback is Map && promptFeedback['blockReason'] != null) {
+      throw Exception('درخواست توسط فیلتر ایمنی مسدود شد (${promptFeedback['blockReason']}).');
     }
 
     // 2. OpenAI-compatible format: choices[0].message.content

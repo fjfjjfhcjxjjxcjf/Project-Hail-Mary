@@ -1,0 +1,181 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:holkimanyus/core/network/response_parser.dart';
+import 'package:holkimanyus/core/services/export_storage_helper.dart';
+import 'package:holkimanyus/core/services/simple_translation_engine.dart';
+import 'package:holkimanyus/features/manga_translation/data/manga_vision_service.dart';
+
+void main() {
+  group('GoogleTranslateDirectClient', () {
+    test('splitIntoBoundedChunks enforces <= 500 chars per chunk', () {
+      final longText = List.generate(
+        25,
+        (i) => 'Sentence number ${i + 1} has plenty of words to exceed five hundred characters.',
+      ).join(' ');
+      final chunks = GoogleTranslateDirectClient.splitIntoBoundedChunks(
+        longText,
+        GoogleTranslateDirectClient.maxCharsPerRequest,
+      );
+      expect(chunks.length, greaterThan(1));
+      for (final c in chunks) {
+        expect(c.length, lessThanOrEqualTo(500));
+        expect(c.trim(), isNotEmpty);
+      }
+    });
+  });
+
+  group('SimpleAiClient', () {
+    test('normalizeBaseUrl strips pasted endpoint suffixes and duplicate v1', () {
+      expect(
+        SimpleAiClient.normalizeBaseUrl(
+          SimpleProviderType.openrouter,
+          'https://openrouter.ai/api/v1/chat/completions/',
+        ),
+        'https://openrouter.ai/api/v1',
+      );
+      expect(
+        SimpleAiClient.normalizeBaseUrl(
+          SimpleProviderType.custom,
+          'https://my.proxy.dev/v1/v1/models',
+        ),
+        'https://my.proxy.dev/v1',
+      );
+    });
+
+    test('extractHttpError extracts exact JSON error.message in Persian', () {
+      final msg403 = SimpleAiClient.extractHttpError(403, {
+        'error': {'message': 'Key limit exceeded for this region'},
+      });
+      expect(msg403, contains('403'));
+      expect(msg403, contains('Key limit exceeded for this region'));
+
+      final msg429 = SimpleAiClient.extractHttpError(
+        429,
+        '{"error":{"message":"Provider returned error","metadata":{"raw":"Rate limit reached"}}}',
+      );
+      expect(msg429, contains('429'));
+      expect(msg429, contains('Provider returned error'));
+      expect(msg429, contains('Rate limit reached'));
+    });
+
+    test('detectVisionModel classifies vision vs text models accurately', () {
+      expect(
+        SimpleAiClient.detectVisionModel(
+          'google/gemma-3-27b-it:free',
+          'Gemma 3 27B',
+        ),
+        isTrue,
+      );
+      expect(
+        SimpleAiClient.detectVisionModel(
+          'gemini-2.5-flash',
+          'Gemini 2.5 Flash',
+        ),
+        isTrue,
+      );
+      expect(
+        SimpleAiClient.detectVisionModel(
+          'custom/my-model',
+          'Custom',
+          inputModalities: const ['text', 'image'],
+        ),
+        isTrue,
+      );
+      expect(
+        SimpleAiClient.detectVisionModel(
+          'meta-llama/llama-3.3-70b-instruct:free',
+          'Llama 3.3 70B',
+        ),
+        isFalse,
+      );
+      expect(
+        SimpleAiClient.detectVisionModel('gemma-3-1b-it', 'Gemma 3 1B'),
+        isFalse,
+      );
+    });
+  });
+
+  group('ResponseParser', () {
+    test('extractContent parses OpenAI, Gemini, and throws on error body', () {
+      expect(
+        ResponseParser.extractContent({
+          'choices': [
+            {
+              'message': {'content': 'سلام دنیا'},
+            },
+          ],
+        }),
+        'سلام دنیا',
+      );
+
+      expect(
+        ResponseParser.extractContent({
+          'candidates': [
+            {
+              'content': {
+                'parts': [
+                  {'text': 'پاسخ جمینای'},
+                ],
+              },
+            },
+          ],
+        }),
+        'پاسخ جمینای',
+      );
+
+      expect(
+        () => ResponseParser.extractContent({
+          'error': {'message': 'Upstream model overloaded'},
+        }),
+        throwsA(
+          predicate((e) => e.toString().contains('Upstream model overloaded')),
+        ),
+      );
+    });
+  });
+
+  group('MangaVisionService', () {
+    test('parseVisionJsonResponse handles valid JSON, empty regions, and invalid non-JSON', () {
+      final parsed = MangaVisionService.parseVisionJsonResponse('''
+```json
+{
+  "regions": [
+    {
+      "order": 1,
+      "box_2d": [100, 200, 300, 450],
+      "type": "bubble",
+      "original_text": "Hey!",
+      "persian_translation": "هی!"
+    }
+  ]
+}
+```
+''');
+      expect(parsed.length, 1);
+      expect(parsed.first.translatedText, 'هی!');
+
+      expect(
+        MangaVisionService.parseVisionJsonResponse('{"regions": []}'),
+        isEmpty,
+      );
+
+      expect(
+        () => MangaVisionService.parseVisionJsonResponse(
+          'Sorry, I cannot process this image.',
+        ),
+        throwsException,
+      );
+    });
+  });
+
+  group('ExportStorageHelper', () {
+    test('sanitizeExportFilename strips junk tags and appends _fa suffix', () {
+      expect(
+        ExportStorageHelper.sanitizeExportFilename(
+          'The Egg (Andy Weir) (z-library.sk, 1lib.sk).epub',
+          'pdf',
+        ),
+        'The_Egg_Andy_Weir_fa.pdf',
+      );
+    });
+  });
+}

@@ -212,7 +212,12 @@ class ExportStorageHelper {
       case 'json':
         return 'application/json';
       case 'txt':
+      case 'srt':
         return 'text/plain';
+      case 'png':
+        return 'image/png';
+      case 'cbz':
+        return 'application/x-cbz';
       default:
         return '*/*';
     }

@@ -134,8 +134,10 @@ CRITICAL RULES:
     }
 
     dynamic decoded;
+    var hadJsonStructure = false;
     try {
       decoded = jsonDecode(cleaned);
+      hadJsonStructure = true;
     } catch (_) {
       final firstBrace = cleaned.indexOf('{');
       final lastBrace = cleaned.lastIndexOf('}');
@@ -145,6 +147,7 @@ CRITICAL RULES:
       if (firstBrace != -1 && lastBrace > firstBrace) {
         try {
           decoded = jsonDecode(cleaned.substring(firstBrace, lastBrace + 1));
+          hadJsonStructure = true;
         } catch (e) {
           debugPrint('[MangaVision] Object slice JSON parse failed: $e');
         }
@@ -153,10 +156,19 @@ CRITICAL RULES:
         try {
           decoded =
               jsonDecode(cleaned.substring(firstBracket, lastBracket + 1));
+          hadJsonStructure = true;
         } catch (e) {
           debugPrint('[MangaVision] Array slice JSON parse failed: $e');
         }
       }
+    }
+
+    if (!hadJsonStructure) {
+      final preview =
+          cleaned.length > 220 ? '${cleaned.substring(0, 220)}...' : cleaned;
+      throw Exception(
+        'پاسخ مدل Vision در قالب JSON معتبر نبود: $preview',
+      );
     }
 
     List<dynamic> rawList = const [];

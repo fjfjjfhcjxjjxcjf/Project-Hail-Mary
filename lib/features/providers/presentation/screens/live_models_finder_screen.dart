@@ -421,10 +421,13 @@ class _LiveModelsFinderScreenState
   Widget _buildModelCard(LiveDiscoveredModel model) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final badgeBg = model.isVision
         ? colors.primary.withOpacity(0.16)
         : Colors.teal.withOpacity(0.16);
-    final badgeFg = model.isVision ? colors.primary : Colors.tealAccent.shade400;
+    final badgeFg = model.isVision
+        ? colors.primary
+        : (isDark ? Colors.tealAccent.shade200 : Colors.teal.shade800);
 
     return Card(
       child: Padding(

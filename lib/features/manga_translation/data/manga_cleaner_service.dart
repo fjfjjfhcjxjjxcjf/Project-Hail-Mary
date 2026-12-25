@@ -16,7 +16,6 @@ import '../domain/models/manga_models.dart';
 class MangaCleanerService {
   static const List<String> _geminiImageModels = [
     'gemini-2.5-flash-image',
-    'gemini-2.0-flash-exp-image-generation',
   ];
 
   static const String _inpaintPrompt =
@@ -59,15 +58,12 @@ class MangaCleanerService {
       return workingBytes;
     }
 
-    // Resolve dedicated key — if unavailable, skip remote call cleanly with strong outline
-    final geminiKey = _resolveGeminiKey(
-      inpaintApiKey,
-      visionProvider,
-      visionApiKey,
-    );
+    // Require a dedicated inpainting API key; if missing, apply clean local
+    // soft blend + strong text outline stroke without throwing HTTP 403.
     final hasDedicatedKey = inpaintApiKey.trim().isNotEmpty;
+    final geminiKey = hasDedicatedKey ? inpaintApiKey.trim() : '';
     final canRunRemote = switch (inpaintEngine) {
-      InpaintEngineType.geminiAuto => geminiKey.isNotEmpty,
+      InpaintEngineType.geminiAuto => hasDedicatedKey,
       InpaintEngineType.clipdrop => hasDedicatedKey,
       InpaintEngineType.stability => hasDedicatedKey,
       InpaintEngineType.custom =>
@@ -198,19 +194,6 @@ class MangaCleanerService {
     }
 
     return Uint8List.fromList(img.encodePng(decoded));
-  }
-
-  String _resolveGeminiKey(
-    String explicitKey,
-    SimpleProviderType? visionProvider,
-    String visionKey,
-  ) {
-    if (explicitKey.trim().isNotEmpty) return explicitKey.trim();
-    if (visionProvider == SimpleProviderType.gemini &&
-        visionKey.trim().isNotEmpty) {
-      return visionKey.trim();
-    }
-    return '';
   }
 
   Future<Uint8List?> _inpaintWithGemini({

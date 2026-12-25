@@ -21,9 +21,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.x'
+          flutter-version: '3.27.0'
           channel: 'stable'
 
       - name: Install dependencies
@@ -34,6 +40,9 @@ jobs:
 
       - name: Analyze
         run: flutter analyze --no-fatal-warnings --no-fatal-infos
+
+      - name: Run unit tests
+        run: flutter test
 
       - name: Build Debug APK
         run: flutter build apk --debug

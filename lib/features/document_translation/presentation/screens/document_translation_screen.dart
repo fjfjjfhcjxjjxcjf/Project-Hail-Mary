@@ -92,6 +92,7 @@ class _DocumentTranslationScreenState
   List<_SrtCue> _workingSrtCues = const [];
   DocumentLayout? _translatedLayout;
   final List<String> _livePreviewChunks = [];
+  final Map<int, String> _previewByChunkIndex = {};
 
   @override
   void dispose() {
@@ -272,6 +273,7 @@ class _DocumentTranslationScreenState
       _workingSrtCues = const [];
       _chunks = const [];
       _livePreviewChunks.clear();
+      _previewByChunkIndex.clear();
       _completedChunks = 0;
       _totalChunks = 0;
       _resumeChunkIndex = 0;
@@ -301,6 +303,7 @@ class _DocumentTranslationScreenState
       _workingSrtCues = const [];
       _chunks = const [];
       _livePreviewChunks.clear();
+      _previewByChunkIndex.clear();
       _translating = false;
       _progress = 0.0;
       _completedChunks = 0;
@@ -358,6 +361,7 @@ class _DocumentTranslationScreenState
       _totalChunks = prepared.length;
       _progress = 0.0;
       _livePreviewChunks.clear();
+      _previewByChunkIndex.clear();
       _translatedLayout = null;
       _elapsedSeconds = 0;
     }
@@ -512,7 +516,7 @@ class _DocumentTranslationScreenState
       return chunks;
     }
 
-    // Standard document blocks grouped into ~800-char chunks
+    // Document blocks grouped into ~800-char chunks (keep headings isolated)
     final chunks = <_TranslationChunk>[];
     var curRefs = <_CueOrBlockRef>[];
     var curChars = 0;
@@ -531,7 +535,11 @@ class _DocumentTranslationScreenState
           text: cleaned,
         );
 
-        if (cleaned.length > 800) {
+        final isHeading = el.label == DocItemLabel.title ||
+            el.label == DocItemLabel.sectionHeader ||
+            el.label == DocItemLabel.subtitle;
+
+        if (isHeading || cleaned.length > 800) {
           if (curRefs.isNotEmpty) {
             chunks.add(_TranslationChunk(refs: curRefs, isSrt: false));
             curRefs = <_CueOrBlockRef>[];
@@ -590,7 +598,12 @@ class _DocumentTranslationScreenState
         );
 
         if (token.isCancelled || !mounted) return;
-        _applyChunkOutputs(chunk, translatedParagraphs, prefs.docsTargetLang);
+        _applyChunkOutputs(
+          idx,
+          chunk,
+          translatedParagraphs,
+          prefs.docsTargetLang,
+        );
         _completedChunkIndices.add(idx);
         _completedChunks = _completedChunkIndices.length;
         int nextInc = 0;
@@ -764,7 +777,7 @@ class _DocumentTranslationScreenState
       }
 
       if (token.isCancelled || !mounted) return;
-      _applyChunkOutputs(chunk, outputs, targetLang);
+      _applyChunkOutputs(idx, chunk, outputs, targetLang);
       _completedChunkIndices.add(idx);
       _resumeChunkIndex = idx + 1;
       _completedChunks = _completedChunkIndices.length;
@@ -788,6 +801,7 @@ class _DocumentTranslationScreenState
   }
 
   void _applyChunkOutputs(
+    int chunkIndex,
     _TranslationChunk chunk,
     List<String> outputs,
     String targetLang,
@@ -829,7 +843,11 @@ class _DocumentTranslationScreenState
     }
 
     if (previewParts.isNotEmpty) {
-      _livePreviewChunks.add(previewParts.join('\n\n'));
+      _previewByChunkIndex[chunkIndex] = previewParts.join('\n\n');
+      final sortedKeys = _previewByChunkIndex.keys.toList()..sort();
+      _livePreviewChunks
+        ..clear()
+        ..addAll(sortedKeys.map((k) => _previewByChunkIndex[k]!));
     }
   }
 
@@ -1490,9 +1508,10 @@ class _DocumentTranslationScreenState
 
   Widget _buildActionAndProgressSection(ThemeData theme, ColorScheme colors) {
     final canResume = !_translating &&
-        _errorMessage != null &&
+        _translatedLayout == null &&
         _chunks.isNotEmpty &&
-        _resumeChunkIndex < _chunks.length;
+        _resumeChunkIndex < _chunks.length &&
+        (_errorMessage != null || _completedChunks > 0);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

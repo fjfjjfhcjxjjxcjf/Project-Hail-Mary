@@ -39,8 +39,8 @@ jobs:
       - name: Generate code
         run: dart run build_runner build --delete-conflicting-outputs
 
-      # - name: Run tests
-      #   run: flutter test --coverage || true
+      - name: Run tests
+        run: flutter test --coverage
         
       - name: Generate coverage report
         run: |
@@ -144,9 +144,11 @@ jobs:
           body: |
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
-            ### Fixes & Enhancements in v${{ steps.version.outputs.version }}
-            - **Standalone 5-Stage BYOK Manga & Comic AI Translation Studio:** Self-contained module under `lib/features/manga_translation/` with multi-image / CBZ / ZIP natural-order loader, Cloud Vision OCR + Persian translation + style extraction (Gemini Native Vision & OpenRouter/OpenAI multimodal), dual smart bubble cleaner + Cloud AI inpainting (Gemini Native Image Editing, ClipDrop LaMa, Stability AI, or graceful high-contrast outline fallback), full-resolution Flutter Canvas RTL Persian auto-typesetter with binary-search font fitting and rotation, and PNG / Full-Bleed Manga PDF / CBZ export.
-            - **Interactive Manga Viewer & Bubble Editor:** Swipeable gallery with pinch-to-zoom, press-and-hold original comparison, tap-any-bubble editing with instant `<100ms` re-rendering (no extra API call), live 5-stage progress tracker, CancelToken abort, and Manga Studio tab + Dashboard shortcut.
+            ### Clean-Slate Rebuild in v${{ steps.version.outputs.version }}
+            - **2 Focused Translation Engines:** Direct Google Translate Free (`translate.googleapis.com`, `<= 500` char chunks with 1-by-1 fallback) and universal `SimpleAiClient` (OpenAI-compatible `/chat/completions` + native Google Gemini `generateContent`, zero silent model swaps, zero retry cascades, exact Persian HTTP error messages).
+            - **Live Free Models Finder (`Providers` tab):** Real-time model discovery from OpenRouter, Google AI Studio, Groq, Cerebras, Mistral, Cohere, NVIDIA NIM, HuggingFace, Together AI, GitHub Models, DeepSeek, and Custom OpenAI endpoints with `📝 متن` / `👁 تصویر / مانگا` badges and instant **استفاده در اسناد** / **استفاده در مانگا** actions.
+            - **Simple Document & Subtitle Translation (`Docs` tab):** Inline Google/AI toggle, inline provider/key/model/prompt fields, `.pdf`/`.epub`/`.docx`/`.txt`/`.md`/`.srt` import with optional page range, live progress & Persian preview, working `CancelToken`, and RTL PDF / TXT / SRT export.
+            - **Universal Manga & Comic Studio (`Manga` tab):** Provider-agnostic Vision OCR & translation with dedicated Vision API Key & Model ID, optional AI Inpainting with graceful local bubble fill + outline fallback, and full-resolution Canvas RTL Persian typesetting.
             
             ### Files
             - APK: app-release.apk (Android application package)

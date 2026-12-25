@@ -25,6 +25,7 @@ class WorkspacePrefsState {
   final String docsCustomPrompt;
   final String docsSourceLang;
   final String docsTargetLang;
+  final Map<String, String> docsKeys;
 
   // Manga tab independent Vision & Inpaint config
   final SimpleProviderType mangaProvider;
@@ -51,6 +52,7 @@ class WorkspacePrefsState {
     this.docsCustomPrompt = '',
     this.docsSourceLang = 'auto',
     this.docsTargetLang = 'fa',
+    this.docsKeys = const {},
     this.mangaProvider = SimpleProviderType.openrouter,
     this.mangaBaseUrl = 'https://openrouter.ai/api/v1',
     this.mangaVisionApiKey = '',
@@ -74,6 +76,7 @@ class WorkspacePrefsState {
     String? docsCustomPrompt,
     String? docsSourceLang,
     String? docsTargetLang,
+    Map<String, String>? docsKeys,
     SimpleProviderType? mangaProvider,
     String? mangaBaseUrl,
     String? mangaVisionApiKey,
@@ -96,6 +99,7 @@ class WorkspacePrefsState {
       docsCustomPrompt: docsCustomPrompt ?? this.docsCustomPrompt,
       docsSourceLang: docsSourceLang ?? this.docsSourceLang,
       docsTargetLang: docsTargetLang ?? this.docsTargetLang,
+      docsKeys: docsKeys ?? this.docsKeys,
       mangaProvider: mangaProvider ?? this.mangaProvider,
       mangaBaseUrl: mangaBaseUrl ?? this.mangaBaseUrl,
       mangaVisionApiKey: mangaVisionApiKey ?? this.mangaVisionApiKey,
@@ -114,6 +118,7 @@ class WorkspacePrefsState {
     );
   }
 
+  String docsKeyFor(SimpleProviderType p) => docsKeys[p.name] ?? '';
   String finderKeyFor(SimpleProviderType p) => finderKeys[p.name] ?? '';
   String finderUrlFor(SimpleProviderType p) {
     final saved = finderUrls[p.name] ?? '';
@@ -141,6 +146,7 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
   static const _kMangaInpaintKey = 'v2_manga_inpaint_api_key';
   static const _kMangaInpaintEndpoint = 'v2_manga_inpaint_endpoint';
 
+  static const _kDocsKeyPrefix = 'v2_docs_key_';
   static const _kFinderLastProvider = 'v2_finder_last_provider';
   static const _kFinderKeyPrefix = 'v2_finder_key_';
   static const _kFinderUrlPrefix = 'v2_finder_url_';
@@ -173,13 +179,21 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
     final finderProv =
         SimpleProviderType.fromName(p.getString(_kFinderLastProvider));
 
+    final docsKeyMap = <String, String>{};
     final keys = <String, String>{};
     final urls = <String, String>{};
     for (final prov in SimpleProviderType.values) {
+      final dk = p.getString('$_kDocsKeyPrefix${prov.name}');
+      if (dk != null && dk.isNotEmpty) docsKeyMap[prov.name] = dk;
       final k = p.getString('$_kFinderKeyPrefix${prov.name}');
       if (k != null && k.isNotEmpty) keys[prov.name] = k;
       final u = p.getString('$_kFinderUrlPrefix${prov.name}');
       if (u != null && u.isNotEmpty) urls[prov.name] = u;
+    }
+    final activeDocsKey =
+        p.getString(_kDocsApiKey) ?? docsKeyMap[docsProv.name] ?? '';
+    if (activeDocsKey.isNotEmpty && !docsKeyMap.containsKey(docsProv.name)) {
+      docsKeyMap[docsProv.name] = activeDocsKey;
     }
 
     final dirName = p.getString(_kMangaDirection);
@@ -197,11 +211,12 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
       docsEngine: DocsEngineMode.fromString(p.getString(_kDocsEngine)),
       docsProvider: docsProv,
       docsBaseUrl: p.getString(_kDocsBaseUrl) ?? docsProv.defaultBaseUrl,
-      docsApiKey: p.getString(_kDocsApiKey) ?? '',
+      docsApiKey: activeDocsKey,
       docsModelId: p.getString(_kDocsModelId) ?? '',
       docsCustomPrompt: p.getString(_kDocsCustomPrompt) ?? '',
       docsSourceLang: p.getString(_kDocsSourceLang) ?? 'auto',
       docsTargetLang: p.getString(_kDocsTargetLang) ?? 'fa',
+      docsKeys: docsKeyMap,
       mangaProvider: mangaProv,
       mangaBaseUrl: p.getString(_kMangaBaseUrl) ?? mangaProv.defaultBaseUrl,
       mangaVisionApiKey: p.getString(_kMangaVisionKey) ?? '',
@@ -228,10 +243,9 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
     bool resetBaseUrl = true,
   }) async {
     final nextUrl = resetBaseUrl ? provider.defaultBaseUrl : state.docsBaseUrl;
+    final savedDocsKey = state.docsKeyFor(provider);
     final finderKey = state.finderKeyFor(provider);
-    final nextKey = state.docsApiKey.isEmpty && finderKey.isNotEmpty
-        ? finderKey
-        : state.docsApiKey;
+    final nextKey = savedDocsKey.isNotEmpty ? savedDocsKey : finderKey;
     state = state.copyWith(
       docsProvider: provider,
       docsBaseUrl: nextUrl,
@@ -250,9 +264,12 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
   }
 
   Future<void> setDocsApiKey(String key) async {
-    state = state.copyWith(docsApiKey: key);
+    final nextMap = Map<String, String>.from(state.docsKeys);
+    nextMap[state.docsProvider.name] = key;
+    state = state.copyWith(docsApiKey: key, docsKeys: nextMap);
     final p = await _ensurePrefs();
     await p.setString(_kDocsApiKey, key);
+    await p.setString('$_kDocsKeyPrefix${state.docsProvider.name}', key);
   }
 
   Future<void> setDocsModelId(String modelId) async {
@@ -340,7 +357,14 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
         : model.provider.defaultBaseUrl;
     final resolvedKey = model.apiKey.trim().isNotEmpty
         ? model.apiKey.trim()
-        : (state.docsProvider == model.provider ? state.docsApiKey : '');
+        : (state.docsKeyFor(model.provider).isNotEmpty
+            ? state.docsKeyFor(model.provider)
+            : (state.docsProvider == model.provider ? state.docsApiKey : ''));
+
+    final nextMap = Map<String, String>.from(state.docsKeys);
+    if (resolvedKey.isNotEmpty) {
+      nextMap[model.provider.name] = resolvedKey;
+    }
 
     state = state.copyWith(
       docsEngine: DocsEngineMode.aiApi,
@@ -348,6 +372,7 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
       docsBaseUrl: resolvedUrl,
       docsApiKey: resolvedKey,
       docsModelId: model.id,
+      docsKeys: nextMap,
     );
     final p = await _ensurePrefs();
     await p.setString(_kDocsEngine, DocsEngineMode.aiApi.name);
@@ -355,6 +380,9 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
     await p.setString(_kDocsBaseUrl, resolvedUrl);
     await p.setString(_kDocsApiKey, resolvedKey);
     await p.setString(_kDocsModelId, model.id);
+    if (resolvedKey.isNotEmpty) {
+      await p.setString('$_kDocsKeyPrefix${model.provider.name}', resolvedKey);
+    }
   }
 
   /// Instant button: "استفاده در مانگا"
