@@ -348,17 +348,19 @@ void main() {
     });
   });
 
-  group('MangaCleanerService v2.1.1 shape-exact flood-fill cleaner', () {
-    test('flood-fills closed light & inverted black bubbles, erases orphan strokes in +28% margin, and preserves borders', () {
+  group('MangaCleanerService v2.1.2 two-pass hole-filling flood cleaner', () {
+    test('seals hairline ink gaps, erases orphan strokes in +40% margin, and preserves borders', () {
       final canvas = img.Image(width: 240, height: 240);
       img.fill(canvas, color: img.ColorRgb8(255, 255, 255));
 
-      // Top light bubble with dark border at x=20..220, y=15..105
+      // Top light bubble with dark border at x=20..220, y=15..105 + a 2px hairline gap at (120, 15..17)
       img.drawRect(canvas, x1: 20, y1: 15, x2: 220, y2: 105, color: img.ColorRgb8(0, 0, 0), thickness: 3);
+      img.fillRect(canvas, x1: 120, y1: 15, x2: 121, y2: 17, color: img.ColorRgb8(255, 255, 255));
       // Interior protruding stroke crossing top of tight box_2d
       img.fillRect(canvas, x1: 48, y1: 32, x2: 190, y2: 38, color: img.ColorRgb8(0, 0, 0));
-      // Orphan Persian stroke/character sitting inside the bubble just to the left of tight box_2d
-      img.fillRect(canvas, x1: 32, y1: 55, x2: 37, y2: 68, color: img.ColorRgb8(0, 0, 0));
+      // Orphan Persian phrases sitting inside the same balloon at +35% outside tight box_2d
+      img.fillRect(canvas, x1: 30, y1: 55, x2: 37, y2: 68, color: img.ColorRgb8(0, 0, 0));
+      img.fillRect(canvas, x1: 95, y1: 93, x2: 145, y2: 98, color: img.ColorRgb8(0, 0, 0));
 
       // Bottom inverted black bubble at x=20..220, y=130..220 with white stroke
       img.fillRect(canvas, x1: 20, y1: 130, x2: 220, y2: 220, color: img.ColorRgb8(15, 15, 15));
@@ -373,7 +375,7 @@ void main() {
           ymax: 360,
           xmax: 820,
           type: TextRegionType.bubble,
-          originalText: 'سلام د',
+          originalText: 'سلام باشد',
           translatedText: 'Hi',
         ),
         MangaTextRegion(
@@ -397,10 +399,11 @@ void main() {
       expect(res.darkRegionIds.contains('light_b'), isFalse);
 
       final out = img.decodePng(res.bytes)!;
-      // Core & orphan strokes inside light bubble must be erased white
+      // Core & orphan strokes (left & bottom inside +40%) must be completely erased white
       expect(out.getPixel(110, 35).r, greaterThan(220));
-      expect(out.getPixel(34, 60).r, greaterThan(220));
-      // Outer black border of light bubble must stay intact
+      expect(out.getPixel(33, 60).r, greaterThan(220));
+      expect(out.getPixel(120, 95).r, greaterThan(220));
+      // Outer black border of light bubble must stay intact (2px safety erosion)
       expect(out.getPixel(20, 50).r, lessThan(30));
       // Inverted black bubble white stroke must be filled black while outer white page stays white
       expect(out.getPixel(120, 171).r, lessThan(40));

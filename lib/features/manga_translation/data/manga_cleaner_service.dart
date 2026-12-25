@@ -715,8 +715,8 @@ class MangaCleanerService {
         darkRegionIds.add(region.id);
       }
 
-      // 2. Try Shape-Exact Seeded Flood-Fill inside a +28% expanded search window
-      // (catches orphan Persian characters/punctuation just outside tight box_2d).
+      // 2. Try Shape-Exact Two-Pass Seeded Flood-Fill inside a +40% expanded window
+      // (catches orphan Persian words just outside tight box_2d inside the same balloon).
       final didFloodClean = _tryFloodFillCleanBubble(
         image: decoded,
         bx0: bx0,
@@ -729,7 +729,7 @@ class MangaCleanerService {
         bgLuma: bgLuma,
       );
 
-      // 3. Safe fallback ONLY if contour is open/unbounded so we never leak onto artwork
+      // 3. Safety Guard fallback: open/floating contour -> tight feathered rounded-rect around box_2d
       if (!didFloodClean) {
         _cleanWithPaddedRoundedFallback(
           image: decoded,
@@ -753,12 +753,70 @@ class MangaCleanerService {
     );
   }
 
-  /// Runs a 2-pass BFS flood-fill inside `[bx0,by0,bx1,by1]` expanded by +28%:
-  /// - Pass 1 (Inward BFS from bgColor seeds): finds exact balloon interior stopping at
-  ///   hard ink walls (`|luma - bgLuma| > 110`). Checks perimeter leakage to detect open contours.
-  /// - Pass 2 (Exterior BFS + Enclosed Hole Absorption + 2px Interior Erosion):
-  ///   absorbs all interior text pixels & orphan letters trapped inside the closed balloon
-  ///   while preserving a clean 2px buffer next to the black ink outline.
+  /// Binary morphological closing (`dilate(radius)` then `erode(radius)`) on [mask]
+  /// to seal small 1–4px hairline pinholes in comic/manga balloon outlines without
+  /// bloating wall thickness.
+  static Uint8List _morphologicalClose(
+    Uint8List mask,
+    int sw,
+    int sh,
+    int radius,
+  ) {
+    if (radius <= 0) return mask;
+    final total = sw * sh;
+    final dilated = Uint8List(total);
+    for (int ly = 0; ly < sh; ly++) {
+      final y0 = math.max(0, ly - radius);
+      final y1 = math.min(sh - 1, ly + radius);
+      final row = ly * sw;
+      for (int lx = 0; lx < sw; lx++) {
+        final x0 = math.max(0, lx - radius);
+        final x1 = math.min(sw - 1, lx + radius);
+        int hit = 0;
+        for (int ny = y0; ny <= y1 && hit == 0; ny++) {
+          final nRow = ny * sw;
+          for (int nx = x0; nx <= x1; nx++) {
+            if (mask[nRow + nx] != 0) {
+              hit = 1;
+              break;
+            }
+          }
+        }
+        dilated[row + lx] = hit;
+      }
+    }
+
+    final closed = Uint8List(total);
+    for (int ly = 0; ly < sh; ly++) {
+      final y0 = math.max(0, ly - radius);
+      final y1 = math.min(sh - 1, ly + radius);
+      final row = ly * sw;
+      for (int lx = 0; lx < sw; lx++) {
+        final x0 = math.max(0, lx - radius);
+        final x1 = math.min(sw - 1, lx + radius);
+        int allSet = 1;
+        for (int ny = y0; ny <= y1 && allSet == 1; ny++) {
+          final nRow = ny * sw;
+          for (int nx = x0; nx <= x1; nx++) {
+            if (dilated[nRow + nx] == 0) {
+              allSet = 0;
+              break;
+            }
+          }
+        }
+        closed[row + lx] = allSet;
+      }
+    }
+    return closed;
+  }
+
+  /// True Shape-Exact Two-Pass Balloon Cleaner inside `+40%` width / `+40%` height:
+  /// - Builds a contrast border mask (`|luma - bgLuma| > 95`) and seals small ink gaps via
+  ///   2px morphological close (`radius=1`, escalating once to `radius=2` if perimeter leaks >25%).
+  /// - Pass 1 (BFS Flood-Fill): captures entire closed balloon interior around text/orphan words.
+  /// - Safety Guard: if perimeter leakage still exceeds >25%, returns `false` so caller uses tight fallback.
+  /// - Pass 2 (Hole-Fill + 2px Interior Safety Erosion): absorbs 100% of enclosed letters,
+  ///   dots, and orphan Persian words while preserving the exact crisp black manga ink border.
   static bool _tryFloodFillCleanBubble({
     required img.Image image,
     required int bx0,
@@ -774,9 +832,8 @@ class MangaCleanerService {
     final h = image.height;
     final bw = bx1 - bx0;
     final bh = by1 - by0;
-    final maxDimPad = (math.max(bw, bh) * 0.28).round();
-    final padX = math.max(16, maxDimPad);
-    final padY = math.max(16, maxDimPad);
+    final padX = math.max(24, (bw * 0.40).round());
+    final padY = math.max(24, (bh * 0.40).round());
 
     final sx0 = (bx0 - padX).clamp(0, w - 1);
     final sy0 = (by0 - padY).clamp(0, h - 1);
@@ -787,121 +844,149 @@ class MangaCleanerService {
     final total = sw * sh;
     if (total <= 0) return false;
 
-    bool matchesBackground(int ix, int iy) {
-      final px = image.getPixel(ix, iy);
-      final r = px.r.round();
-      final g = px.g.round();
-      final b = px.b.round();
-      final luma = 0.299 * r + 0.587 * g + 0.114 * b;
-      if ((luma - bgLuma).abs() > 110.0) return false;
-      final maxChDelta = math.max(
-        (r - bgR).abs(),
-        math.max((g - bgG).abs(), (b - bgB).abs()),
-      );
-      return maxChDelta <= 95;
-    }
-
-    final bgVisited = Uint8List(total);
-    final queue = List<int>.filled(total, 0, growable: false);
-    int qHead = 0;
-    int qTail = 0;
-
-    void trySeed(int ix, int iy) {
-      if (ix < sx0 || ix >= sx1 || iy < sy0 || iy >= sy1) return;
-      final idx = (iy - sy0) * sw + (ix - sx0);
-      if (bgVisited[idx] != 0) return;
-      if (!matchesBackground(ix, iy)) return;
-      bgVisited[idx] = 1;
-      queue[qTail++] = idx;
-    }
-
-    // Seed on a 7x7 grid + perimeter ring inside box_2d so split halves are connected
-    for (int gy = 0; gy <= 6; gy++) {
-      final sy = (by0 + ((bh - 1) * gy / 6.0)).round().clamp(by0, by1 - 1);
-      for (int gx = 0; gx <= 6; gx++) {
-        final sx = (bx0 + ((bw - 1) * gx / 6.0)).round().clamp(bx0, bx1 - 1);
-        trySeed(sx, sy);
-      }
-    }
-    if (qTail == 0) return false;
-
-    while (qHead < qTail) {
-      final idx = queue[qHead++];
-      final lx = idx % sw;
-      final ly = idx ~/ sw;
-      final ix = sx0 + lx;
-      final iy = sy0 + ly;
-
-      if (lx > 0) {
-        final n = idx - 1;
-        if (bgVisited[n] == 0 && matchesBackground(ix - 1, iy)) {
-          bgVisited[n] = 1;
-          queue[qTail++] = n;
-        }
-      }
-      if (lx + 1 < sw) {
-        final n = idx + 1;
-        if (bgVisited[n] == 0 && matchesBackground(ix + 1, iy)) {
-          bgVisited[n] = 1;
-          queue[qTail++] = n;
-        }
-      }
-      if (ly > 0) {
-        final n = idx - sw;
-        if (bgVisited[n] == 0 && matchesBackground(ix, iy - 1)) {
-          bgVisited[n] = 1;
-          queue[qTail++] = n;
-        }
-      }
-      if (ly + 1 < sh) {
-        final n = idx + sw;
-        if (bgVisited[n] == 0 && matchesBackground(ix, iy + 1)) {
-          bgVisited[n] = 1;
-          queue[qTail++] = n;
-        }
-      }
-    }
-
-    // Check per-side & overall perimeter leakage so only genuinely open/unbounded
-    // contours (escaping on >= 3 sides cleanly) fall back to rounded mask, while
-    // closed balloons whose +28% window clips 1-2 interior edges still flood cleanly.
-    int topTouched = 0;
-    int bottomTouched = 0;
-    for (int lx = 0; lx < sw; lx++) {
-      if (bgVisited[lx] != 0) topTouched++;
-      if (bgVisited[(sh - 1) * sw + lx] != 0) bottomTouched++;
-    }
-    int leftTouched = 0;
-    int rightTouched = 0;
+    // Binary border mask of pixels strongly contrasting with bgLuma (|luma - bgLuma| > 95)
+    // or distinct colored artwork boundaries.
+    final rawContrastMask = Uint8List(total);
     for (int ly = 0; ly < sh; ly++) {
-      if (bgVisited[ly * sw] != 0) leftTouched++;
-      if (bgVisited[ly * sw + (sw - 1)] != 0) rightTouched++;
+      final iy = sy0 + ly;
+      final row = ly * sw;
+      for (int lx = 0; lx < sw; lx++) {
+        final px = image.getPixel(sx0 + lx, iy);
+        final r = px.r.round();
+        final g = px.g.round();
+        final b = px.b.round();
+        final luma = 0.299 * r + 0.587 * g + 0.114 * b;
+        final maxChDelta = math.max(
+          (r - bgR).abs(),
+          math.max((g - bgG).abs(), (b - bgB).abs()),
+        );
+        if ((luma - bgLuma).abs() > 95.0 || maxChDelta > 90) {
+          rawContrastMask[row + lx] = 1;
+        }
+      }
     }
-    int openSides = 0;
-    if (sw > 0 && topTouched / sw > 0.60) openSides++;
-    if (sw > 0 && bottomTouched / sw > 0.60) openSides++;
-    if (sh > 0 && leftTouched / sh > 0.60) openSides++;
-    if (sh > 0 && rightTouched / sh > 0.60) openSides++;
-    final perimeterCells = 2 * sw + 2 * sh;
-    final perimeterTouched =
-        topTouched + bottomTouched + leftTouched + rightTouched;
-    final touchRatio =
-        perimeterCells > 0 ? (perimeterTouched / perimeterCells) : 1.0;
-    if (openSides >= 3 || touchRatio >= 0.72) {
-      // Unbounded / open region: abort flood-fill and fall back safely to rounded mask
+
+    final queue = List<int>.filled(total, 0, growable: false);
+    Uint8List? boundedBgVisited;
+
+    // Pass 1: try morphological close radius 1 (2px gap bridge), then radius 2 if needed.
+    for (final closeRadius in const [1, 2]) {
+      final borderMask =
+          _morphologicalClose(rawContrastMask, sw, sh, closeRadius);
+      final bgVisited = Uint8List(total);
+      int qHead = 0;
+      int qTail = 0;
+
+      void trySeed(int ix, int iy) {
+        if (ix < sx0 || ix >= sx1 || iy < sy0 || iy >= sy1) return;
+        final idx = (iy - sy0) * sw + (ix - sx0);
+        if (bgVisited[idx] != 0 ||
+            borderMask[idx] != 0 ||
+            rawContrastMask[idx] != 0) {
+          return;
+        }
+        bgVisited[idx] = 1;
+        queue[qTail++] = idx;
+      }
+
+      // Multi-seed across core box_2d and a slightly widened 9x9 interior grid so
+      // thin dense text lines inside a balloon cannot isolate adjacent interior pockets.
+      final seedMinX = math.max(sx0, bx0 - math.max(4, bw ~/ 8));
+      final seedMaxX = math.min(sx1 - 1, bx1 - 1 + math.max(4, bw ~/ 8));
+      final seedMinY = math.max(sy0, by0 - math.max(4, bh ~/ 8));
+      final seedMaxY = math.min(sy1 - 1, by1 - 1 + math.max(4, bh ~/ 8));
+      for (int gy = 0; gy <= 8; gy++) {
+        final sy = (seedMinY + ((seedMaxY - seedMinY) * gy / 8.0))
+            .round()
+            .clamp(seedMinY, seedMaxY);
+        for (int gx = 0; gx <= 8; gx++) {
+          final sx = (seedMinX + ((seedMaxX - seedMinX) * gx / 8.0))
+              .round()
+              .clamp(seedMinX, seedMaxX);
+          trySeed(sx, sy);
+        }
+      }
+      if (qTail == 0) continue;
+
+      while (qHead < qTail) {
+        final idx = queue[qHead++];
+        final lx = idx % sw;
+        final ly = idx ~/ sw;
+
+        if (lx > 0) {
+          final n = idx - 1;
+          if (bgVisited[n] == 0 && borderMask[n] == 0) {
+            bgVisited[n] = 1;
+            queue[qTail++] = n;
+          }
+        }
+        if (lx + 1 < sw) {
+          final n = idx + 1;
+          if (bgVisited[n] == 0 && borderMask[n] == 0) {
+            bgVisited[n] = 1;
+            queue[qTail++] = n;
+          }
+        }
+        if (ly > 0) {
+          final n = idx - sw;
+          if (bgVisited[n] == 0 && borderMask[n] == 0) {
+            bgVisited[n] = 1;
+            queue[qTail++] = n;
+          }
+        }
+        if (ly + 1 < sh) {
+          final n = idx + sw;
+          if (bgVisited[n] == 0 && borderMask[n] == 0) {
+            bgVisited[n] = 1;
+            queue[qTail++] = n;
+          }
+        }
+      }
+
+      // Check Safety Guard: if flood-fill hits >25% of the search window perimeter,
+      // treat as open/unbounded (or leaked on radius 1 -> escalate to radius 2).
+      int perimeterCells = 0;
+      int perimeterTouched = 0;
+      for (int lx = 0; lx < sw; lx++) {
+        perimeterCells++;
+        if (bgVisited[lx] != 0) perimeterTouched++;
+        if (sh > 1) {
+          perimeterCells++;
+          if (bgVisited[(sh - 1) * sw + lx] != 0) perimeterTouched++;
+        }
+      }
+      for (int ly = 1; ly < sh - 1; ly++) {
+        perimeterCells++;
+        if (bgVisited[ly * sw] != 0) perimeterTouched++;
+        if (sw > 1) {
+          perimeterCells++;
+          if (bgVisited[ly * sw + (sw - 1)] != 0) perimeterTouched++;
+        }
+      }
+      final touchRatio =
+          perimeterCells > 0 ? (perimeterTouched / perimeterCells) : 1.0;
+
+      if (touchRatio <= 0.25) {
+        boundedBgVisited = bgVisited;
+        break;
+      }
+    }
+
+    if (boundedBgVisited == null) {
+      // Unbounded / floating contour over artwork: abort and use tight fallback
       return false;
     }
 
-    // Pass 2: Mark exterior non-bubble space from the search window perimeter so any
-    // non-bg pixels trapped inside the bgVisited moat (letters, dots, orphan text)
-    // are absorbed cleanly while outer balloon outlines remain untouched.
+    // Pass 2: Mark exterior space from the search window's outer borders so EVERY
+    // enclosed hole inside the balloon mask (Persian letters, dots, punctuation, and
+    // orphan words surrounded by balloon interior) gets absorbed and wiped completely.
     final extVisited = Uint8List(total);
-    qHead = 0;
-    qTail = 0;
+    int qHead = 0;
+    int qTail = 0;
 
     void tryExtSeed(int lx, int ly) {
       final idx = ly * sw + lx;
-      if (bgVisited[idx] != 0 || extVisited[idx] != 0) return;
+      if (boundedBgVisited![idx] != 0 || extVisited[idx] != 0) return;
       extVisited[idx] = 1;
       queue[qTail++] = idx;
     }
@@ -922,78 +1007,75 @@ class MangaCleanerService {
 
       if (lx > 0) {
         final n = idx - 1;
-        if (bgVisited[n] == 0 && extVisited[n] == 0) {
+        if (boundedBgVisited[n] == 0 && extVisited[n] == 0) {
           extVisited[n] = 1;
           queue[qTail++] = n;
         }
       }
       if (lx + 1 < sw) {
         final n = idx + 1;
-        if (bgVisited[n] == 0 && extVisited[n] == 0) {
+        if (boundedBgVisited[n] == 0 && extVisited[n] == 0) {
           extVisited[n] = 1;
           queue[qTail++] = n;
         }
       }
       if (ly > 0) {
         final n = idx - sw;
-        if (bgVisited[n] == 0 && extVisited[n] == 0) {
+        if (boundedBgVisited[n] == 0 && extVisited[n] == 0) {
           extVisited[n] = 1;
           queue[qTail++] = n;
         }
       }
       if (ly + 1 < sh) {
         final n = idx + sw;
-        if (bgVisited[n] == 0 && extVisited[n] == 0) {
+        if (boundedBgVisited[n] == 0 && extVisited[n] == 0) {
           extVisited[n] = 1;
           queue[qTail++] = n;
         }
       }
     }
 
-    // Combine interior background + enclosed holes (letters/orphan strokes inside bubble)
-    var mask = Uint8List(total);
+    // Union interior background + all enclosed interior holes
+    final mask = Uint8List(total);
     int maskCount = 0;
     for (int i = 0; i < total; i++) {
-      if (bgVisited[i] != 0 || extVisited[i] == 0) {
+      if (boundedBgVisited[i] != 0 || extVisited[i] == 0) {
         mask[i] = 1;
         maskCount++;
       }
     }
     if (maskCount < 16) return false;
 
-    // Also include core box_2d text strokes that might touch edge if enclosed cleanly
-    // BEFORE applying exact 2-pixel interior safety erosion to preserve the ink wall.
-    var prevMask = mask;
+    // 2-pixel interior safety erosion to preserve the exact crisp black manga ink border
+    var erodedMask = mask;
     for (int pass = 0; pass < 2; pass++) {
-      final eroded = Uint8List(total);
+      final nextEroded = Uint8List(total);
       for (int ly = 1; ly < sh - 1; ly++) {
         final row = ly * sw;
         for (int lx = 1; lx < sw - 1; lx++) {
           final idx = row + lx;
-          if (prevMask[idx] == 1 &&
-              prevMask[idx - 1] == 1 &&
-              prevMask[idx + 1] == 1 &&
-              prevMask[idx - sw] == 1 &&
-              prevMask[idx + sw] == 1) {
-            eroded[idx] = 1;
+          if (erodedMask[idx] == 1 &&
+              erodedMask[idx - 1] == 1 &&
+              erodedMask[idx + 1] == 1 &&
+              erodedMask[idx - sw] == 1 &&
+              erodedMask[idx + sw] == 1) {
+            nextEroded[idx] = 1;
           }
         }
       }
-      prevMask = eroded;
+      erodedMask = nextEroded;
     }
 
-    // Keep core detected box_2d interior wiped when pixels are inside eroded region
     int painted = 0;
     for (int ly = 0; ly < sh; ly++) {
       final iy = sy0 + ly;
       final row = ly * sw;
       for (int lx = 0; lx < sw; lx++) {
         final idx = row + lx;
-        if (prevMask[idx] == 1) {
+        if (erodedMask[idx] == 1) {
           image.setPixelRgba(sx0 + lx, iy, bgR, bgG, bgB, 255);
           painted++;
         } else if (mask[idx] == 1) {
-          // 1px soft blend on eroded interior rim for anti-aliased smoothness
           final ix = sx0 + lx;
           final orig = image.getPixel(ix, iy);
           final origLuma = 0.299 * orig.r + 0.587 * orig.g + 0.114 * orig.b;
