@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 /// Persian Typography Engine - auto-corrects Persian/Farsi text issues.
 class PersianTypographyEngine {
   PersianTypographyEngine._();
@@ -31,7 +33,6 @@ class PersianTypographyEngine {
 
   /// Fix half-spaces (zero-width non-joiner) in Persian text.
   static String _fixHalfSpaces(String text) {
-    // Common prefixes that need half-space before the word
     final prefixes = [
       'می',
       'نمی',
@@ -55,30 +56,20 @@ class PersianTypographyEngine {
     ];
 
     for (final prefix in prefixes) {
-      // Add half-space between word and prefix when missing
       final pattern = RegExp('($prefix)(\\s)([آ-ی])');
       text = text.replaceAllMapped(pattern, (m) {
         return '${m.group(1)}\u200C${m.group(3)}';
       });
     }
 
-    // Remove extra spaces around existing half-spaces
     text = text.replaceAll(RegExp(r'\s\u200C'), '\u200C');
     text = text.replaceAll(RegExp(r'\u200C\s'), '\u200C');
-
     return text;
   }
 
   /// Fix Persian punctuation marks.
   static String _fixPunctuation(String text) {
-    // Replace Arabic comma with Persian comma
-    text = text.replaceAll(
-      '\u060C',
-      '\u060C',
-    ); // Arabic comma (keep as-is, same glyph)
-    // Ensure proper Persian question mark
     text = text.replaceAll('?', '\u061F'); // ? -> ؟
-    // Fix semicolon
     text = text.replaceAll(';', '\u061B'); // ; -> ؛
     return text;
   }
@@ -103,14 +94,12 @@ class PersianTypographyEngine {
 
   /// Fix quotation marks to Persian style.
   static String _fixQuotationMarks(String text) {
-    text = text.replaceAll('"', '\u00AB'); // " -> «
-    text = text.replaceAll('"', '\u00BB'); // " -> »
+    text = text.replaceAll('"', '\u00AB');
     return text;
   }
 
   /// Normalize Kashida (tatweel) usage.
   static String _fixKashida(String text) {
-    // Remove excessive kashida
     text = text.replaceAll(RegExp(r'\u0640{2,}'), '\u0640');
     return text;
   }
@@ -129,3 +118,118 @@ class PersianTypographyEngine {
 }
 
 enum TextDirection { rtl, ltr }
+
+/// Polish Persian typography according to publishing standards:
+/// - Replaces English straight/curly quotes with Persian guillemets «...»
+/// - Converts English question marks (?) to Persian (؟) and semicolons (;) to (؛)
+/// - Converts commas to Persian commas (،) in Persian text contexts
+/// - Inserts ZWNJ (\u200C) for می/نمی, plural ها, تر/ترین, and past participle enclitics
+/// - Converts Western digits (0-9) to Persian digits (۰-۹)
+String polishPersianTypography(String text) {
+  if (text.isEmpty) return text;
+  final bool hasPersian = RegExp(
+    r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]',
+  ).hasMatch(text);
+  if (!hasPersian) return text;
+
+  const zwnj = '\u200C';
+  var t = text;
+
+  // Normalize Arabic Kaf/Yeh to standard Persian
+  t = t.replaceAll('\u0643', '\u06A9').replaceAll('\u064A', '\u06CC');
+
+  // 1. Replace quotes with Persian guillemets «...»
+  t = t.replaceAllMapped(
+    RegExp(r'["“]([^"”\r\n]{1,300})["”]'),
+    (m) => '«${m.group(1)}»',
+  );
+
+  // 2. Question mark & semicolon to Persian
+  t = t.replaceAll('?', '؟');
+  t = t.replaceAll(';', '؛');
+
+  // 3. Ellipsis
+  t = t.replaceAll(RegExp(r'\.{3,}'), '…');
+
+  // 4. Persian commas around Persian letters
+  t = t.replaceAllMapped(
+    RegExp(r'([\u0600-\u06FF])\s*,\s*'),
+    (m) => '${m.group(1)}، ',
+  );
+  t = t.replaceAllMapped(
+    RegExp(r',\s*([\u0600-\u06FF])'),
+    (m) => '، ${m.group(1)}',
+  );
+
+  // 5. Half-spaces (ZWNJ) for verb prefixes: می / نمی
+  t = t.replaceAllMapped(
+    RegExp(r'(^|\s)(می|نمی)\s+([\u0600-\u06FF])'),
+    (m) => '${m.group(1)}${m.group(2)}$zwnj${m.group(3)}',
+  );
+
+  // 6. Half-spaces (ZWNJ) for plural 'ها'
+  t = t.replaceAllMapped(
+    RegExp(
+      r'([\u0600-\u06FF])\s+(ها|های|هایی|هایم|هایت|هایش|هایمان|هایتان|هایشان)(\s|[.,!؟؛«»…\-–]|$)',
+    ),
+    (m) => '${m.group(1)}$zwnj${m.group(2)}${m.group(3)}',
+  );
+
+  // 7. Half-spaces (ZWNJ) for comparatives: تر / ترین
+  t = t.replaceAllMapped(
+    RegExp(r'([\u0600-\u06FF])\s+(تر|ترین|تری)(\s|[.,!؟؛«»…\-–]|$)'),
+    (m) => '${m.group(1)}$zwnj${m.group(2)}${m.group(3)}',
+  );
+
+  // 8. Half-spaces (ZWNJ) for past participles ending with 'ه' + auxiliary verbs
+  t = t.replaceAllMapped(
+    RegExp(r'([\u0600-\u06FF]ه)\s+(ام|ای|است|ایم|اید|اند)(\s|[.,!؟؛«»…\-–]|$)'),
+    (m) => '${m.group(1)}$zwnj${m.group(2)}${m.group(3)}',
+  );
+  t = t.replaceAllMapped(
+    RegExp(r'([\u0600-\u06FF]ه)(ام|ای|است|ایم|اید|اند)(\s|[.,!؟؛«»…\-–]|$)'),
+    (m) => '${m.group(1)}$zwnj${m.group(2)}${m.group(3)}',
+  );
+
+  // 9. Clean improper spacing before/after punctuation
+  t = t.replaceAllMapped(RegExp(r'\s+([،؛.؟!…»])'), (m) => m.group(1)!);
+  t = t.replaceAllMapped(RegExp(r'([«])\s+'), (m) => m.group(1)!);
+  t = t.replaceAllMapped(
+    RegExp(r'([،؛؟!…»])(?=[\u0600-\u06FF])'),
+    (m) => '${m.group(1)} ',
+  );
+
+  // 10. Clean leftover segment markers
+  t = t.replaceAll(
+    RegExp(r'<{2,}\d*>{0,}|>{2,}|\[\[\d+\]\]|\[SEG[_\-\s]*\d+\]'),
+    '',
+  );
+
+  // 11. Strip digital converter/piracy watermarks
+  t = t.replaceAll(
+    RegExp(
+      r'\b(ePub\s*(base)?\s*r\d+(\.\d+)?|Titivillus|تیتیویلوس|z-?library|1lib(\.\w+)?|(?:generated\s+by\s+|created\s+with\s+)?calibre\s+\d+(?:\.\d+)*|Editor\s*digital|Digital\s*editor|ویرایشگر\s*دیجیتال)\b',
+      caseSensitive: false,
+    ),
+    '',
+  );
+
+  // 12. Convert Western digits (0-9) to Persian digits (۰-۹) in Persian text
+  const westernDigits = '0123456789';
+  const persianDigits = '۰۱۲۳۴۵۶۷۸۹';
+  for (int i = 0; i < 10; i++) {
+    t = t.replaceAll(westernDigits[i], persianDigits[i]);
+  }
+
+  return t.trim();
+}
+
+/// Safely decode raw HTTP error body (Map, String, List<int>, Uint8List) into UTF-8 text.
+String decodeRawBodyText(dynamic data) {
+  if (data == null) return '';
+  if (data is String) return data;
+  if (data is List<int>) {
+    return utf8.decode(data, allowMalformed: true);
+  }
+  return data.toString();
+}

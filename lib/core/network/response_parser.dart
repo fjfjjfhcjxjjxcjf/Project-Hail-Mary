@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../services/persian_typography_engine.dart';
 
 /// Defensive helpers for parsing API responses that may arrive as
 /// `Map<String, dynamic>`, `Map<dynamic, dynamic>`, `String` (JSON), or
@@ -34,6 +35,15 @@ class ResponseParser {
         return asMap(decoded);
       } catch (_) {
         return null; // plain-text error (HTML, "401 Unauthorized", etc.)
+      }
+    }
+    if (data is List<int>) {
+      final decodedText = decodeRawBodyText(data).trim();
+      if (decodedText.isEmpty) return null;
+      try {
+        return asMap(jsonDecode(decodedText));
+      } catch (_) {
+        return null;
       }
     }
     if (data is List) {
@@ -144,7 +154,10 @@ class ResponseParser {
   /// Returns `null` if no error message is found.
   static String? extractErrorMessage(dynamic data) {
     final map = asMap(data);
-    if (map == null) return null;
+    if (map == null) {
+      final raw = decodeRawBodyText(data).trim();
+      return raw.isNotEmpty ? raw : null;
+    }
 
     // Standard OpenAI-style error
     final error = map['error'];

@@ -17,7 +17,7 @@ class DashboardScreen extends ConsumerWidget {
     final activeCount = activeProviders.length;
 
     void switchToTranslateAndNavigate(String path) {
-      ref.read(navigationIndexProvider.notifier).setState(1);
+      ref.read(navigationIndexProvider.notifier).setState(0);
       // Navigate within Translate tab
       Future.microtask(() {
         if (Navigator.of(context).canPop()) {
@@ -109,7 +109,7 @@ class DashboardScreen extends ConsumerWidget {
                               icon: Icons.auto_fix_high_rounded,
                               onTap: () => ref
                                   .read(navigationIndexProvider.notifier)
-                                  .setState(4),
+                                  .setState(1),
                             ),
                           ),
                         ],

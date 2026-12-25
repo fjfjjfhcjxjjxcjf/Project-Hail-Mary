@@ -1,9 +1,20 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-/// Holds the current navigation shell so screens inside any branch can
-/// switch tabs directly instead of using context.push() which fails across
-/// branch boundaries.
+/// Shared bottom-navigation tab index across the 3 main screens:
+/// 0 = Docs (اسناد), 1 = Manga (مانگا), 2 = Live Free Models (مدل‌های رایگان)
+class NavigationIndexNotifier extends StateNotifier<int> {
+  NavigationIndexNotifier() : super(0);
+
+  void setState(int index) => state = index;
+}
+
+final navigationIndexProvider =
+    StateNotifierProvider<NavigationIndexNotifier, int>((ref) {
+  return NavigationIndexNotifier();
+});
+
+/// Holds the current GoRouter shell if mounted.
 class NavShellNotifier extends StateNotifier<StatefulNavigationShell?> {
   NavShellNotifier() : super(null);
   void set(StatefulNavigationShell shell) => state = shell;
@@ -14,23 +25,14 @@ final navShellProvider =
   (ref) => NavShellNotifier(),
 );
 
-/// Helper to switch the bottom-nav branch and optionally navigate to a path
-/// within the target branch.
 void goToBranch(
   WidgetRef ref, {
   required int index,
   String? path,
 }) {
+  ref.read(navigationIndexProvider.notifier).setState(index);
   final shell = ref.read(navShellProvider);
-  if (shell == null) return;
-  shell.goBranch(index, initialLocation: path != null);
-  if (path != null) {
-    // Navigate within the target branch after switching
-    // Use a small delay so the branch switch takes effect first
-    Future.microtask(() {
-      final currentShell = ref.read(navShellProvider);
-      currentShell?.goBranch(index, initialLocation: false);
-      // Re-use the root context's go method via GoRouter directly
-    });
+  if (shell != null) {
+    shell.goBranch(index, initialLocation: path != null);
   }
 }

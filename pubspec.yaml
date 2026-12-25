@@ -1,7 +1,7 @@
 name: holkimanyus
 description: AI-powered document translator - translate books, documents and files into natural languages while preserving formatting.
 publish_to: 'none'
-version: 1.0.28+10028
+version: 2.0.0+20000
 
 environment:
   sdk: ^3.5.0
@@ -18,6 +18,7 @@ dependencies:
   json_annotation: ^4.9.0
   hive: ^2.2.3
   hive_flutter: ^1.1.0
+  shared_preferences: ^2.3.3
   path_provider: ^2.1.5
   share_plus: ^10.0.0
   permission_handler: ^11.3.1

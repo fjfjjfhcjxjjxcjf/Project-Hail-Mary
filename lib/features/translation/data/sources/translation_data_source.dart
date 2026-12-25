@@ -13,174 +13,11 @@ import '../../../../core/errors/error_handler.dart';
 import '../../../../core/network/ai_http_helper.dart';
 import '../../../../core/network/response_parser.dart';
 import '../../../../core/debug/debug_log.dart';
+import '../../../../core/services/persian_typography_engine.dart';
 import '../services/glossary_service.dart';
 
-/// Polish Persian typography according to publishing standards:
-/// - Replaces English straight/curly quotes with Persian guillemets «...»
-/// - Converts English question marks (?) to Persian (؟)
-/// - Converts English semicolons (;) to Persian (؛)
-/// - Converts ASCII ellipses (...) to unicode ellipsis (…)
-/// - Converts commas to Persian commas (،) in Persian text contexts
-/// - Inserts zero-width non-joiner (\u200C) for mi/nemi verb prefixes, plural ha,
-///   comparatives (tar/tarin), and past participle verbal suffixes (he + am/i/ast...)
-/// - Cleans improper spacing around Persian punctuation marks
-String polishPersianTypography(String text) {
-  if (text.isEmpty) return text;
-  // If text contains no RTL/Persian characters, return as-is
-  final bool hasPersian = RegExp(
-    r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]',
-  ).hasMatch(text);
-  if (!hasPersian) return text;
-
-  const zwnj = '\u200C';
-  var t = text;
-
-  // 1. Replace quotes with Persian guillemets «...»
-  t = t.replaceAllMapped(
-    RegExp(r'["“]([^"”\r\n]{1,300})["”]'),
-    (m) => '«${m.group(1)}»',
-  );
-
-  // 2. Question mark to Persian
-  t = t.replaceAll('?', '؟');
-
-  // 3. Semicolon to Persian
-  t = t.replaceAll(';', '؛');
-
-  // 4. Ellipsis
-  t = t.replaceAll(RegExp(r'\.{3,}'), '…');
-
-  // 5. Persian commas around Persian letters
-  t = t.replaceAllMapped(
-    RegExp(r'([\u0600-\u06FF])\s*,\s*'),
-    (m) => '${m.group(1)}، ',
-  );
-  t = t.replaceAllMapped(
-    RegExp(r',\s*([\u0600-\u06FF])'),
-    (m) => '، ${m.group(1)}',
-  );
-
-  // 6. Half-spaces (ZWNJ) for verb prefixes: می / نمی
-  t = t.replaceAllMapped(
-    RegExp(r'(^|\s)(می|نمی)\s+([\u0600-\u06FF])'),
-    (m) => '${m.group(1)}${m.group(2)}$zwnj${m.group(3)}',
-  );
-
-  // 7. Half-spaces (ZWNJ) for plural 'ها'
-  t = t.replaceAllMapped(
-    RegExp(r'([\u0600-\u06FF])\s+(ها|های|هایی|هایم|هایت|هایش|هایمان|هایتان|هایشان)(\s|[.,!؟؛«»…\-–]|$)'),
-    (m) => '${m.group(1)}$zwnj${m.group(2)}${m.group(3)}',
-  );
-
-  // 8. Half-spaces (ZWNJ) for comparatives: تر / ترین
-  t = t.replaceAllMapped(
-    RegExp(r'([\u0600-\u06FF])\s+(تر|ترین|تری)(\s|[.,!؟؛«»…\-–]|$)'),
-    (m) => '${m.group(1)}$zwnj${m.group(2)}${m.group(3)}',
-  );
-
-  // 9. Half-spaces (ZWNJ) for past participles ending with 'ه' + auxiliary verbs (ام, ای, است, ایم, اید, اند)
-  t = t.replaceAllMapped(
-    RegExp(r'([\u0600-\u06FF]ه)\s+(ام|ای|است|ایم|اید|اند)(\s|[.,!؟؛«»…\-–]|$)'),
-    (m) => '${m.group(1)}$zwnj${m.group(2)}${m.group(3)}',
-  );
-  // Universal attached perfect participle enclitics without space (e.g. کردهام -> کرده‌ام, دیدهایم -> دیده‌ایم)
-  t = t.replaceAllMapped(
-    RegExp(r'([\u0600-\u06FF]ه)(ام|ای|است|ایم|اید|اند)(\s|[.,!؟؛«»…\-–]|$)'),
-    (m) => '${m.group(1)}$zwnj${m.group(2)}${m.group(3)}',
-  );
-
-  // 10. Clean improper spacing before/after punctuation
-  t = t.replaceAllMapped(RegExp(r'\s+([،؛.؟!…»])'), (m) => m.group(1)!);
-  t = t.replaceAllMapped(RegExp(r'([«])\s+'), (m) => m.group(1)!);
-  t = t.replaceAllMapped(
-    RegExp(r'([،؛؟!…»])(?=[\u0600-\u06FF])'),
-    (m) => '${m.group(1)} ',
-  );
-
-  // 11. Mandatory cleanup for leftover segment markers and rogue brackets
-  t = t.replaceAll(
-    RegExp(r'<{2,}\d*>{0,}|>{2,}|\[\[\d+\]\]|\[SEG[_\-\s]*\d+\]'),
-    '',
-  );
-
-  // 12. Fix rogue digit 1 in dialogue clauses (e.g. «بله» 1 گفتم -> «بله» — گفتم)
-  t = t.replaceAllMapped(
-    RegExp(r'([»\.\!\؟])\s+1\s+'),
-    (m) => '${m.group(1)} — ',
-  );
-  t = t.replaceAllMapped(
-    RegExp(r'(\s+)1(\s+)(?=(?:گفت|پرسید|پاسخ|جواب|افزود))'),
-    (m) => '${m.group(1)}—${m.group(2)}',
-  );
-
-  // 14. Strip digital converter/piracy watermarks (never strip real story dates)
-  t = t.replaceAll(
-    RegExp(
-      r'\b(ePub\s*(base)?\s*r\d+(\.\d+)?|Titivillus|تیتیویلوس|z-?library|1lib(\.\w+)?|(?:generated\s+by\s+|created\s+with\s+)?calibre\s+\d+(?:\.\d+)*|Editor\s*digital|Digital\s*editor|ویرایشگر\s*دیجیتال)\b',
-      caseSensitive: false,
-    ),
-    '',
-  );
-
-  // 15. Spanish mid-sentence dialogue dashes & attribution normalizer
-  // Convert Spanish mid-sentence interruption dashes:
-  // e.g. — نه یکی و نه دیگری - گفتم - تو تناسخ خواهی شد -> — گفتم: «نه یکی و نه دیگری تو تناسخ خواهی شد»
-  t = t.replaceAllMapped(
-    RegExp(
-      r'^[—\-]\s*(.+?)\s*[—\-]\s*(گفتم|گفتی|گفت|پرسیدم|پرسیدی|پرسید|پاسخ دادم|پاسخ داد|جواب دادم|جواب داد|اضافه کردم|لکنت کردی|با لکنت گفتی|با لکنت پرسیدی|تاتار گفتی|تپاندی|اصرار کردی|توضیح دادم)[—\-\s]+(.+)$',
-    ),
-    (m) {
-      var v = m.group(2)!;
-      if (v == 'تاتار گفتی' || v == 'تپاندی' || v == 'لکنت کردی') v = 'با لکنت گفتی';
-      return '— $v: «${m.group(1)} ${m.group(3)}»';
-    },
-  );
-
-  // Trailing dialogue dashes:
-  // e.g. — تو از کجا میآیی؟ — گفتی -> — گفتی: «تو از کجا میآیی؟»
-  t = t.replaceAllMapped(
-    RegExp(
-      r'^[—\-]?\s*«?([^»\n]+?)»?\s*[—\-,،]\s*(گفتم|گفتی|گفت|پرسیدم|پرسیدی|پرسید|پاسخ دادم|پاسخ داد|جواب دادم|جواب داد|اضافه کردم|لکنت کردی|با لکنت گفتی|با لکنت پرسیدی|تاتار گفتی|تپاندی|اصرار کردی)[\.\s]*$',
-    ),
-    (m) {
-      var v = m.group(2)!;
-      if (v == 'تاتار گفتی' || v == 'تپاندی' || v == 'لکنت کردی') v = 'با لکنت گفتی';
-      return '— $v: «${m.group(1)}»';
-    },
-  );
-
-  // Inverted dialogue: «یک تخم کیهانی.» پاسخ دادم. «اکنون وقت آن است...»
-  t = t.replaceAllMapped(
-    RegExp(
-      r'^(—\s*)?«([^»]+)»\s*(گفتم|گفتی|گفت|پرسیدم|پرسیدی|پرسید|پاسخ دادم|پاسخ داد|جواب دادم|جواب داد|اضافه کردم|زمزمه کردم|نالیدم)[\.\،\:]\s*«([^»]+)»',
-    ),
-    (m) => '— ${m.group(3)}: «${m.group(2)} ${m.group(4)}»',
-  );
-
-  // Single trailing quotes: «صبر کن، چه؟» پرسیدی. -> — پرسیدی: «صبر کن، چه؟»
-  t = t.replaceAllMapped(
-    RegExp(
-      r'^(—\s*)?«([^»]+)»\s*(گفتم|گفتی|گفت|پرسیدم|پرسیدی|پرسید|پاسخ دادم|پاسخ داد|جواب دادم|جواب داد|اضافه کردم|زمزمه کردم|نالیدم)[\.\،\:]?\s*$',
-    ),
-    (m) => '— ${m.group(3)}: «${m.group(2)}»',
-  );
-
-  // 16. Fix awkward literal translation calques in dialogues
-  t = t.replaceAll('تاتار گفتی', 'با لکنت گفتی');
-  t = t.replaceAll('کتک خوردی', 'با بهت و درماندگی');
-  t = t.replaceAll('تپاندی', 'با لکنت گفتی');
-  t = t.replaceAll('لکنت کردی', 'با لکنت گفتی');
-  t = t.replaceAll('اصرار برنیک لینکون', 'آبراهام لینکلن');
-
-  // 17. Convert Western digits (0-9) to Persian digits (۰-۹) in Persian text
-  const westernDigits = '0123456789';
-  const persianDigits = '۰۱۲۳۴۵۶۷۸۹';
-  for (int i = 0; i < 10; i++) {
-    t = t.replaceAll(westernDigits[i], persianDigits[i]);
-  }
-
-  return t.trim();
-}
+export '../../../../core/services/persian_typography_engine.dart'
+    show polishPersianTypography;
 
 /// Master literary Persian translation prompt (concise high-speed publishing standard)
 const String kMasterLiteraryPersianPrompt = '''
@@ -760,23 +597,12 @@ class TranslationDataSourceImpl implements TranslationDataSource {
       providerCustomPrompt: '',
     );
 
-    final cleanBaseUrl = AiHttpHelper.normalizeBaseUrl(provider);
-    final isOpenRouter = provider.type == ProviderType.openrouter ||
-        cleanBaseUrl.contains('openrouter.ai');
     final initialModel = provider.selectedModel.trim().isNotEmpty
         ? provider.selectedModel.trim()
         : provider.name;
 
-    // Build ordered candidate models: selected model first, then fast non-reasoning
-    // OpenRouter free fallbacks if the primary model times out or returns 429/502/503.
+    // Strictly use the selected model — no silent model swapping.
     final candidateModels = <String>[initialModel];
-    if (!isBackupRetry && isOpenRouter) {
-      for (final m in kOpenRouterFastFallbackModels) {
-        if (!candidateModels.contains(m)) {
-          candidateModels.add(m);
-        }
-      }
-    }
 
     Object? lastAiError;
     for (int attemptIdx = 0; attemptIdx < candidateModels.length; attemptIdx++) {

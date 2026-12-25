@@ -3,7 +3,7 @@ import 'package:dio/dio.dart';
 import '../../features/translation/domain/entities/ai_provider.dart';
 import 'response_parser.dart';
 
-/// Shared provider base URLs matching ProviderManagementScreen and ProviderDataSource.
+/// Shared provider base URLs matching ProviderDataSource.
 const Map<ProviderType, String> kSharedProviderBaseUrls = {
   ProviderType.openai: 'https://api.openai.com/v1',
   ProviderType.gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
@@ -17,13 +17,6 @@ const Map<ProviderType, String> kSharedProviderBaseUrls = {
   ProviderType.libreTranslate: 'https://libretranslate.com',
   ProviderType.custom: 'https://openrouter.ai/api/v1',
 };
-
-/// Fast non-reasoning free models on OpenRouter used when openrouter/free stalls or fails.
-const List<String> kOpenRouterFastFallbackModels = [
-  'google/gemma-3-27b-it:free',
-  'meta-llama/llama-3.3-70b-instruct:free',
-  'deepseek/deepseek-chat-v3-0324:free',
-];
 
 /// Unified HTTP helper shared between ProviderDataSource (Test Key) and
 /// TranslationDataSource (Document/Batch Translation) so endpoint resolution,
@@ -92,12 +85,7 @@ class AiHttpHelper {
   static String resolvePostUrl(AiProvider provider) {
     final cleanBase = normalizeBaseUrl(provider);
     if (isGoogleNative(provider, cleanBase)) {
-      var model = provider.selectedModel.trim().isNotEmpty
-          ? provider.selectedModel.trim()
-          : 'gemini-2.5-flash';
-      if (model.contains('gemini-3.8')) {
-        model = 'gemini-2.5-flash';
-      }
+      final model = provider.selectedModel.trim();
       final cleanModel = model.startsWith('models/')
           ? model.substring('models/'.length)
           : model;
@@ -152,7 +140,6 @@ class AiHttpHelper {
         ],
         'generationConfig': {
           'temperature': temperature,
-          'thinkingConfig': {'thinkingBudget': 0},
         },
       };
     }
@@ -169,12 +156,7 @@ class AiHttpHelper {
       };
     }
 
-    var effectiveModel = provider.selectedModel.trim();
-    if (effectiveModel.isEmpty && isGoogleEndpoint(provider, cleanBase)) {
-      effectiveModel = 'gemini-2.5-flash';
-    } else if (effectiveModel.contains('gemini-3.8')) {
-      effectiveModel = 'gemini-2.5-flash';
-    }
+    final effectiveModel = provider.selectedModel.trim();
 
     return {
       'model': effectiveModel,

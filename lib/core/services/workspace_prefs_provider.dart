@@ -1,0 +1,384 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../features/manga_translation/domain/models/manga_models.dart';
+import 'simple_translation_engine.dart';
+
+/// Translation engine choice on the Document & Subtitle Translation screen.
+enum DocsEngineMode {
+  googleFree,
+  aiApi;
+
+  static DocsEngineMode fromString(String? raw) {
+    return raw == 'aiApi' ? DocsEngineMode.aiApi : DocsEngineMode.googleFree;
+  }
+}
+
+/// SharedPreferences-backed workspace state connecting Providers Finder, Docs, and Manga Studio.
+class WorkspacePrefsState {
+  // Docs tab inline config
+  final DocsEngineMode docsEngine;
+  final SimpleProviderType docsProvider;
+  final String docsBaseUrl;
+  final String docsApiKey;
+  final String docsModelId;
+  final String docsCustomPrompt;
+  final String docsSourceLang;
+  final String docsTargetLang;
+
+  // Manga tab independent Vision & Inpaint config
+  final SimpleProviderType mangaProvider;
+  final String mangaBaseUrl;
+  final String mangaVisionApiKey;
+  final String mangaVisionModelId;
+  final ReadingDirection mangaReadingDirection;
+  final bool mangaEnableAiInpainting;
+  final InpaintEngineType mangaInpaintEngine;
+  final String mangaInpaintApiKey;
+  final String mangaInpaintEndpoint;
+
+  // Finder tab per-provider saved credentials
+  final SimpleProviderType finderSelectedProvider;
+  final Map<String, String> finderKeys;
+  final Map<String, String> finderUrls;
+
+  const WorkspacePrefsState({
+    this.docsEngine = DocsEngineMode.googleFree,
+    this.docsProvider = SimpleProviderType.openrouter,
+    this.docsBaseUrl = 'https://openrouter.ai/api/v1',
+    this.docsApiKey = '',
+    this.docsModelId = '',
+    this.docsCustomPrompt = '',
+    this.docsSourceLang = 'auto',
+    this.docsTargetLang = 'fa',
+    this.mangaProvider = SimpleProviderType.openrouter,
+    this.mangaBaseUrl = 'https://openrouter.ai/api/v1',
+    this.mangaVisionApiKey = '',
+    this.mangaVisionModelId = '',
+    this.mangaReadingDirection = ReadingDirection.mangaRtl,
+    this.mangaEnableAiInpainting = false,
+    this.mangaInpaintEngine = InpaintEngineType.geminiAuto,
+    this.mangaInpaintApiKey = '',
+    this.mangaInpaintEndpoint = '',
+    this.finderSelectedProvider = SimpleProviderType.openrouter,
+    this.finderKeys = const {},
+    this.finderUrls = const {},
+  });
+
+  WorkspacePrefsState copyWith({
+    DocsEngineMode? docsEngine,
+    SimpleProviderType? docsProvider,
+    String? docsBaseUrl,
+    String? docsApiKey,
+    String? docsModelId,
+    String? docsCustomPrompt,
+    String? docsSourceLang,
+    String? docsTargetLang,
+    SimpleProviderType? mangaProvider,
+    String? mangaBaseUrl,
+    String? mangaVisionApiKey,
+    String? mangaVisionModelId,
+    ReadingDirection? mangaReadingDirection,
+    bool? mangaEnableAiInpainting,
+    InpaintEngineType? mangaInpaintEngine,
+    String? mangaInpaintApiKey,
+    String? mangaInpaintEndpoint,
+    SimpleProviderType? finderSelectedProvider,
+    Map<String, String>? finderKeys,
+    Map<String, String>? finderUrls,
+  }) {
+    return WorkspacePrefsState(
+      docsEngine: docsEngine ?? this.docsEngine,
+      docsProvider: docsProvider ?? this.docsProvider,
+      docsBaseUrl: docsBaseUrl ?? this.docsBaseUrl,
+      docsApiKey: docsApiKey ?? this.docsApiKey,
+      docsModelId: docsModelId ?? this.docsModelId,
+      docsCustomPrompt: docsCustomPrompt ?? this.docsCustomPrompt,
+      docsSourceLang: docsSourceLang ?? this.docsSourceLang,
+      docsTargetLang: docsTargetLang ?? this.docsTargetLang,
+      mangaProvider: mangaProvider ?? this.mangaProvider,
+      mangaBaseUrl: mangaBaseUrl ?? this.mangaBaseUrl,
+      mangaVisionApiKey: mangaVisionApiKey ?? this.mangaVisionApiKey,
+      mangaVisionModelId: mangaVisionModelId ?? this.mangaVisionModelId,
+      mangaReadingDirection:
+          mangaReadingDirection ?? this.mangaReadingDirection,
+      mangaEnableAiInpainting:
+          mangaEnableAiInpainting ?? this.mangaEnableAiInpainting,
+      mangaInpaintEngine: mangaInpaintEngine ?? this.mangaInpaintEngine,
+      mangaInpaintApiKey: mangaInpaintApiKey ?? this.mangaInpaintApiKey,
+      mangaInpaintEndpoint: mangaInpaintEndpoint ?? this.mangaInpaintEndpoint,
+      finderSelectedProvider:
+          finderSelectedProvider ?? this.finderSelectedProvider,
+      finderKeys: finderKeys ?? this.finderKeys,
+      finderUrls: finderUrls ?? this.finderUrls,
+    );
+  }
+
+  String finderKeyFor(SimpleProviderType p) => finderKeys[p.name] ?? '';
+  String finderUrlFor(SimpleProviderType p) {
+    final saved = finderUrls[p.name] ?? '';
+    return saved.isNotEmpty ? saved : p.defaultBaseUrl;
+  }
+}
+
+class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
+  static const _kDocsEngine = 'v2_docs_engine';
+  static const _kDocsProvider = 'v2_docs_provider';
+  static const _kDocsBaseUrl = 'v2_docs_base_url';
+  static const _kDocsApiKey = 'v2_docs_api_key';
+  static const _kDocsModelId = 'v2_docs_model_id';
+  static const _kDocsCustomPrompt = 'v2_docs_custom_prompt';
+  static const _kDocsSourceLang = 'v2_docs_source_lang';
+  static const _kDocsTargetLang = 'v2_docs_target_lang';
+
+  static const _kMangaProvider = 'v2_manga_provider';
+  static const _kMangaBaseUrl = 'v2_manga_base_url';
+  static const _kMangaVisionKey = 'v2_manga_vision_api_key';
+  static const _kMangaVisionModel = 'v2_manga_vision_model_id';
+  static const _kMangaDirection = 'v2_manga_reading_direction';
+  static const _kMangaEnableInpaint = 'v2_manga_enable_ai_inpaint';
+  static const _kMangaInpaintEngine = 'v2_manga_inpaint_engine';
+  static const _kMangaInpaintKey = 'v2_manga_inpaint_api_key';
+  static const _kMangaInpaintEndpoint = 'v2_manga_inpaint_endpoint';
+
+  static const _kFinderLastProvider = 'v2_finder_last_provider';
+  static const _kFinderKeyPrefix = 'v2_finder_key_';
+  static const _kFinderUrlPrefix = 'v2_finder_url_';
+
+  SharedPreferences? _prefs;
+
+  WorkspacePrefsNotifier([SharedPreferences? initialPrefs])
+      : _prefs = initialPrefs,
+        super(const WorkspacePrefsState()) {
+    if (_prefs != null) {
+      _loadFromPrefs(_prefs!);
+    } else {
+      _initAsync();
+    }
+  }
+
+  Future<void> _initAsync() async {
+    final prefs = await SharedPreferences.getInstance();
+    _prefs = prefs;
+    _loadFromPrefs(prefs);
+  }
+
+  Future<SharedPreferences> _ensurePrefs() async {
+    return _prefs ??= await SharedPreferences.getInstance();
+  }
+
+  void _loadFromPrefs(SharedPreferences p) {
+    final docsProv = SimpleProviderType.fromName(p.getString(_kDocsProvider));
+    final mangaProv = SimpleProviderType.fromName(p.getString(_kMangaProvider));
+    final finderProv =
+        SimpleProviderType.fromName(p.getString(_kFinderLastProvider));
+
+    final keys = <String, String>{};
+    final urls = <String, String>{};
+    for (final prov in SimpleProviderType.values) {
+      final k = p.getString('$_kFinderKeyPrefix${prov.name}');
+      if (k != null && k.isNotEmpty) keys[prov.name] = k;
+      final u = p.getString('$_kFinderUrlPrefix${prov.name}');
+      if (u != null && u.isNotEmpty) urls[prov.name] = u;
+    }
+
+    final dirName = p.getString(_kMangaDirection);
+    final dir = dirName == ReadingDirection.comicLtr.name
+        ? ReadingDirection.comicLtr
+        : ReadingDirection.mangaRtl;
+
+    final inpName = p.getString(_kMangaInpaintEngine);
+    final inpEngine = InpaintEngineType.values.firstWhere(
+      (e) => e.name == inpName,
+      orElse: () => InpaintEngineType.geminiAuto,
+    );
+
+    state = WorkspacePrefsState(
+      docsEngine: DocsEngineMode.fromString(p.getString(_kDocsEngine)),
+      docsProvider: docsProv,
+      docsBaseUrl: p.getString(_kDocsBaseUrl) ?? docsProv.defaultBaseUrl,
+      docsApiKey: p.getString(_kDocsApiKey) ?? '',
+      docsModelId: p.getString(_kDocsModelId) ?? '',
+      docsCustomPrompt: p.getString(_kDocsCustomPrompt) ?? '',
+      docsSourceLang: p.getString(_kDocsSourceLang) ?? 'auto',
+      docsTargetLang: p.getString(_kDocsTargetLang) ?? 'fa',
+      mangaProvider: mangaProv,
+      mangaBaseUrl: p.getString(_kMangaBaseUrl) ?? mangaProv.defaultBaseUrl,
+      mangaVisionApiKey: p.getString(_kMangaVisionKey) ?? '',
+      mangaVisionModelId: p.getString(_kMangaVisionModel) ?? '',
+      mangaReadingDirection: dir,
+      mangaEnableAiInpainting: p.getBool(_kMangaEnableInpaint) ?? false,
+      mangaInpaintEngine: inpEngine,
+      mangaInpaintApiKey: p.getString(_kMangaInpaintKey) ?? '',
+      mangaInpaintEndpoint: p.getString(_kMangaInpaintEndpoint) ?? '',
+      finderSelectedProvider: finderProv,
+      finderKeys: keys,
+      finderUrls: urls,
+    );
+  }
+
+  Future<void> setDocsEngine(DocsEngineMode mode) async {
+    state = state.copyWith(docsEngine: mode);
+    final p = await _ensurePrefs();
+    await p.setString(_kDocsEngine, mode.name);
+  }
+
+  Future<void> setDocsProvider(
+    SimpleProviderType provider, {
+    bool resetBaseUrl = true,
+  }) async {
+    final nextUrl = resetBaseUrl ? provider.defaultBaseUrl : state.docsBaseUrl;
+    final finderKey = state.finderKeyFor(provider);
+    final nextKey = state.docsApiKey.isEmpty && finderKey.isNotEmpty
+        ? finderKey
+        : state.docsApiKey;
+    state = state.copyWith(
+      docsProvider: provider,
+      docsBaseUrl: nextUrl,
+      docsApiKey: nextKey,
+    );
+    final p = await _ensurePrefs();
+    await p.setString(_kDocsProvider, provider.name);
+    await p.setString(_kDocsBaseUrl, nextUrl);
+    await p.setString(_kDocsApiKey, nextKey);
+  }
+
+  Future<void> setDocsBaseUrl(String url) async {
+    state = state.copyWith(docsBaseUrl: url);
+    final p = await _ensurePrefs();
+    await p.setString(_kDocsBaseUrl, url);
+  }
+
+  Future<void> setDocsApiKey(String key) async {
+    state = state.copyWith(docsApiKey: key);
+    final p = await _ensurePrefs();
+    await p.setString(_kDocsApiKey, key);
+  }
+
+  Future<void> setDocsModelId(String modelId) async {
+    state = state.copyWith(docsModelId: modelId);
+    final p = await _ensurePrefs();
+    await p.setString(_kDocsModelId, modelId);
+  }
+
+  Future<void> setDocsCustomPrompt(String prompt) async {
+    state = state.copyWith(docsCustomPrompt: prompt);
+    final p = await _ensurePrefs();
+    await p.setString(_kDocsCustomPrompt, prompt);
+  }
+
+  Future<void> setDocsLanguages(String source, String target) async {
+    state = state.copyWith(docsSourceLang: source, docsTargetLang: target);
+    final p = await _ensurePrefs();
+    await p.setString(_kDocsSourceLang, source);
+    await p.setString(_kDocsTargetLang, target);
+  }
+
+  Future<void> saveMangaSettings({
+    SimpleProviderType? provider,
+    String? baseUrl,
+    String? visionApiKey,
+    String? visionModelId,
+    ReadingDirection? readingDirection,
+    bool? enableAiInpainting,
+    InpaintEngineType? inpaintEngine,
+    String? inpaintApiKey,
+    String? inpaintEndpoint,
+  }) async {
+    state = state.copyWith(
+      mangaProvider: provider,
+      mangaBaseUrl: baseUrl,
+      mangaVisionApiKey: visionApiKey,
+      mangaVisionModelId: visionModelId,
+      mangaReadingDirection: readingDirection,
+      mangaEnableAiInpainting: enableAiInpainting,
+      mangaInpaintEngine: inpaintEngine,
+      mangaInpaintApiKey: inpaintApiKey,
+      mangaInpaintEndpoint: inpaintEndpoint,
+    );
+    final p = await _ensurePrefs();
+    await p.setString(_kMangaProvider, state.mangaProvider.name);
+    await p.setString(_kMangaBaseUrl, state.mangaBaseUrl);
+    await p.setString(_kMangaVisionKey, state.mangaVisionApiKey);
+    await p.setString(_kMangaVisionModel, state.mangaVisionModelId);
+    await p.setString(_kMangaDirection, state.mangaReadingDirection.name);
+    await p.setBool(_kMangaEnableInpaint, state.mangaEnableAiInpainting);
+    await p.setString(_kMangaInpaintEngine, state.mangaInpaintEngine.name);
+    await p.setString(_kMangaInpaintKey, state.mangaInpaintApiKey);
+    await p.setString(_kMangaInpaintEndpoint, state.mangaInpaintEndpoint);
+  }
+
+  Future<void> setFinderConfig({
+    required SimpleProviderType provider,
+    String? apiKey,
+    String? baseUrl,
+  }) async {
+    final nextKeys = Map<String, String>.from(state.finderKeys);
+    final nextUrls = Map<String, String>.from(state.finderUrls);
+    if (apiKey != null) nextKeys[provider.name] = apiKey;
+    if (baseUrl != null) nextUrls[provider.name] = baseUrl;
+
+    state = state.copyWith(
+      finderSelectedProvider: provider,
+      finderKeys: nextKeys,
+      finderUrls: nextUrls,
+    );
+    final p = await _ensurePrefs();
+    await p.setString(_kFinderLastProvider, provider.name);
+    if (apiKey != null) {
+      await p.setString('$_kFinderKeyPrefix${provider.name}', apiKey);
+    }
+    if (baseUrl != null) {
+      await p.setString('$_kFinderUrlPrefix${provider.name}', baseUrl);
+    }
+  }
+
+  /// Instant button: "استفاده در اسناد"
+  Future<void> applyModelToDocs(LiveDiscoveredModel model) async {
+    final resolvedUrl = model.baseUrl.trim().isNotEmpty
+        ? model.baseUrl.trim()
+        : model.provider.defaultBaseUrl;
+    final resolvedKey = model.apiKey.trim().isNotEmpty
+        ? model.apiKey.trim()
+        : (state.docsProvider == model.provider ? state.docsApiKey : '');
+
+    state = state.copyWith(
+      docsEngine: DocsEngineMode.aiApi,
+      docsProvider: model.provider,
+      docsBaseUrl: resolvedUrl,
+      docsApiKey: resolvedKey,
+      docsModelId: model.id,
+    );
+    final p = await _ensurePrefs();
+    await p.setString(_kDocsEngine, DocsEngineMode.aiApi.name);
+    await p.setString(_kDocsProvider, model.provider.name);
+    await p.setString(_kDocsBaseUrl, resolvedUrl);
+    await p.setString(_kDocsApiKey, resolvedKey);
+    await p.setString(_kDocsModelId, model.id);
+  }
+
+  /// Instant button: "استفاده در مانگا"
+  Future<void> applyModelToManga(LiveDiscoveredModel model) async {
+    final resolvedUrl = model.baseUrl.trim().isNotEmpty
+        ? model.baseUrl.trim()
+        : model.provider.defaultBaseUrl;
+    final resolvedKey = model.apiKey.trim().isNotEmpty
+        ? model.apiKey.trim()
+        : (state.mangaProvider == model.provider ? state.mangaVisionApiKey : '');
+
+    await saveMangaSettings(
+      provider: model.provider,
+      baseUrl: resolvedUrl,
+      visionApiKey: resolvedKey,
+      visionModelId: model.id,
+    );
+  }
+}
+
+final sharedPreferencesProvider = Provider<SharedPreferences?>((ref) => null);
+
+final workspacePrefsProvider =
+    StateNotifierProvider<WorkspacePrefsNotifier, WorkspacePrefsState>((ref) {
+  final prefs = ref.watch(sharedPreferencesProvider);
+  return WorkspacePrefsNotifier(prefs);
+});

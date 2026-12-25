@@ -245,54 +245,9 @@ class ProvidersNotifier extends StateNotifier<ProviderRegistry> {
         models.removeWhere((m) => m.contains('gemini-3.8'));
 
         var selectedModel = p.selectedModel;
-        if (selectedModel == 'google/gemini-2.0-flash-exp:free') {
-          selectedModel = p.type == ProviderType.openrouter
-              ? 'openrouter/free'
-              : (models.isNotEmpty ? models.first : '');
-        }
-        if (selectedModel.contains('gemini-3.8')) {
-          selectedModel = 'gemini-2.5-flash';
-        }
-
-        // For Gemini / Google AI Studio, ensure modern models are present
-        if (p.type == ProviderType.gemini || p.type == ProviderType.googleAI) {
-          const freshGemini = [
-            'gemini-2.5-flash',
-            'gemini-2.0-flash',
-            'gemini-1.5-flash',
-            'gemini-1.5-pro',
-          ];
-          for (final gm in freshGemini.reversed) {
-            if (!models.contains(gm)) {
-              models.insert(0, gm);
-            }
-          }
-        }
-
-        // For OpenRouter, ensure working fast instruct free models are present in the list
-        if (p.type == ProviderType.openrouter) {
-          const freshFreeModels = [
-            'google/gemma-3-27b-it:free',
-            'meta-llama/llama-3.3-70b-instruct:free',
-            'qwen/qwen-2.5-72b-instruct:free',
-            'deepseek/deepseek-chat-v3-0324:free',
-            'openrouter/free',
-            'mistralai/mistral-small-3.1-24b-instruct:free',
-          ];
-          for (final fm in freshFreeModels.reversed) {
-            if (!models.contains(fm)) {
-              models.insert(0, fm);
-            }
-          }
-        }
-
-        if (selectedModel.isEmpty && models.isNotEmpty) {
-          selectedModel = models.first;
-        }
-
-        // If selectedModel is a custom model entered by user, preserve it in models list
-        if (selectedModel.isNotEmpty && !models.contains(selectedModel)) {
-          models.add(selectedModel);
+        if (selectedModel == 'google/gemini-2.0-flash-exp:free' ||
+            selectedModel.contains('gemini-3.8')) {
+          selectedModel = '';
         }
 
         final fixed = p.copyWith(

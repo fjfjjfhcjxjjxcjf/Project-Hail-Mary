@@ -3,106 +3,98 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'core/storage/local_storage_service.dart';
-import 'core/providers/storage_provider.dart';
-import 'features/settings/presentation/providers/theme_provider.dart';
-import 'features/providers/presentation/screens/provider_management_screen.dart';
-import 'features/settings/presentation/screens/settings_screen.dart';
-import 'features/onboarding/presentation/screens/onboarding_screen.dart';
-import 'features/dashboard/presentation/screens/dashboard_screen.dart';
-import 'features/document_translation/presentation/screens/document_translation_screen.dart';
-import 'features/text_translation/presentation/screens/text_translation_screen.dart';
-import 'features/manga_translation/presentation/screens/manga_studio_screen.dart';
-import 'features/settings/presentation/providers/settings_provider.dart';
-import 'features/settings/domain/entities/app_settings.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-/// Main Application Widget
+import 'core/providers/nav_shell_provider.dart';
+import 'core/providers/storage_provider.dart';
+import 'core/services/workspace_prefs_provider.dart';
+import 'core/storage/local_storage_service.dart';
+import 'core/theme/app_theme.dart';
+import 'features/document_translation/presentation/screens/document_translation_screen.dart';
+import 'features/manga_translation/presentation/screens/manga_studio_screen.dart';
+import 'features/providers/presentation/screens/live_models_finder_screen.dart';
+import 'features/settings/domain/entities/app_settings.dart';
+import 'features/settings/presentation/providers/settings_provider.dart';
+import 'features/settings/presentation/screens/settings_screen.dart';
+
+export 'core/providers/nav_shell_provider.dart' show navigationIndexProvider;
+
+/// Clean-slate v2.0.0 Application Widget with 3 focused tabs:
+/// 1. اسناد (Docs)
+/// 2. مانگا (Manga)
+/// 3. مدل‌های رایگان (Providers)
 class DocLingoApp extends ConsumerWidget {
   const DocLingoApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final themeMode = ref.watch(themeModeProvider);
-    final isDark = themeMode == AppThemeMode.dark ||
-        (themeMode == AppThemeMode.system &&
-            MediaQuery.of(context).platformBrightness == Brightness.dark);
+    final appThemeMode = ref.watch(
+      settingsProvider.select((s) => s.themeMode),
+    );
+    final ThemeMode materialThemeMode = switch (appThemeMode) {
+      AppThemeMode.light => ThemeMode.light,
+      AppThemeMode.dark => ThemeMode.dark,
+      AppThemeMode.system => ThemeMode.system,
+    };
 
     return MaterialApp(
       title: 'Holkimanyus',
       debugShowCheckedModeBanner: false,
-      // Custom error widget — never show a gray blank screen
       builder: (context, child) {
         if (child == null) return const SizedBox.shrink();
         return ErrorBoundaryWrapper(child: child);
       },
-      theme: _getTheme(isDark, true),
-      darkTheme: _getTheme(true, false),
-      themeMode: themeMode == AppThemeMode.system
-          ? null
-          : (isDark ? ThemeMode.dark : ThemeMode.light),
+      theme: _buildLightTheme(),
+      darkTheme: _buildDarkTheme(),
+      themeMode: materialThemeMode,
       initialRoute: '/',
       routes: {
-        '/': (context) => const _OnboardingGate(),
+        '/': (context) => const _MainNavigation(),
         '/home': (context) => const _MainNavigation(),
         '/document': (context) => const DocumentTranslationScreen(),
-        '/text': (context) => const TextTranslationScreen(),
         '/manga': (context) => const MangaStudioScreen(),
         '/manga-studio': (context) => const MangaStudioScreen(),
-        '/providers': (context) => const ProviderManagementScreen(),
+        '/providers': (context) => const LiveModelsFinderScreen(),
         '/settings': (context) => const SettingsScreen(),
       },
     );
   }
 
-  ThemeData _getTheme(bool isDark, bool isLight) {
-    final base = ThemeData(
+  ThemeData _buildLightTheme() {
+    return ThemeData(
       useMaterial3: true,
-      brightness: isDark ? Brightness.dark : Brightness.light,
+      brightness: Brightness.light,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF6366F1),
-        brightness: isDark ? Brightness.dark : Brightness.light,
+        seedColor: AppTheme.accent,
+        brightness: Brightness.light,
       ),
-      textTheme: GoogleFonts.interTextTheme(
-        isDark ? const TextTheme() : const TextTheme(),
-      ),
-      appBarTheme: const AppBarTheme(
-        centerTitle: true,
-        elevation: 0,
-      ),
+      textTheme: GoogleFonts.interTextTheme(ThemeData.light().textTheme),
+      appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0),
       cardTheme: CardThemeData(
-        elevation: 2,
+        elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: Colors.grey.shade300),
         ),
+        margin: EdgeInsets.zero,
       ),
       inputDecorationTheme: InputDecorationTheme(
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
         filled: true,
       ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        indicatorShape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
-      ),
     );
-    return base;
+  }
+
+  ThemeData _buildDarkTheme() {
+    return AppTheme.theme.copyWith(
+      textTheme: GoogleFonts.interTextTheme(ThemeData.dark().textTheme),
+    );
   }
 }
 
-/// Wraps the entire app in an error boundary so unhandled exceptions
-/// render a recovery UI instead of a dead gray Flutter error screen.
+/// Error boundary wrapper so unhandled runtime exceptions render a clean recovery UI.
 class ErrorBoundaryWrapper extends StatefulWidget {
   final Widget child;
   const ErrorBoundaryWrapper({super.key, required this.child});
@@ -113,34 +105,20 @@ class ErrorBoundaryWrapper extends StatefulWidget {
 
 class _ErrorBoundaryWrapperState extends State<ErrorBoundaryWrapper> {
   Object? _error;
-  StackTrace? _stack;
 
   @override
   void initState() {
     super.initState();
-    // Install an uncaught error handler in the zone so async errors
-    // surface as a recovery UI instead of a gray blank screen.
-    _installErrorHandler();
-  }
-
-  void _installErrorHandler() {
     FlutterError.onError = (errorDetails) {
       if (mounted) {
-        setState(() {
-          _error = errorDetails.exception;
-          _stack = errorDetails.stack;
-        });
+        setState(() => _error = errorDetails.exception);
       } else {
         debugPrint('[ErrorBoundary] Unhandled FlutterError: ${errorDetails.exception}');
       }
     };
-    // Catch uncaught async errors
     PlatformDispatcher.instance.onError = (error, stack) {
       if (mounted) {
-        setState(() {
-          _error = error;
-          _stack = stack;
-        });
+        setState(() => _error = error);
       }
       return true;
     };
@@ -149,42 +127,37 @@ class _ErrorBoundaryWrapperState extends State<ErrorBoundaryWrapper> {
   @override
   Widget build(BuildContext context) {
     if (_error != null) {
+      final raw = _error.toString();
+      final clipped = raw.length > 300 ? raw.substring(0, 300) : raw;
       return Scaffold(
-        backgroundColor: const Color(0xFF0B0D13),
+        backgroundColor: AppTheme.background,
         body: Center(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.error_outline, color: Colors.orange, size: 72),
+                const Icon(Icons.error_outline, color: Colors.orange, size: 68),
                 const SizedBox(height: 16),
                 const Text(
-                  'Something went wrong',
-                  style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
-                  textAlign: TextAlign.center,
+                  'خطایی در برنامه رخ داد',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  _error!.toString().substring(0, _error!.toString().length.clamp(0, 300)),
-                  style: const TextStyle(color: Colors.grey, fontSize: 13),
+                  clipped,
+                  style: const TextStyle(color: Colors.grey, fontSize: 12.5),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 24),
-                ElevatedButton.icon(
-                  onPressed: () => setState(() { _error = null; _stack = null; }),
+                const SizedBox(height: 22),
+                FilledButton.icon(
+                  onPressed: () => setState(() => _error = null),
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Retry'),
-                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF6366F1)),
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: () {
-                    // Pop back to root and restart the app route
-                    Navigator.of(context).popUntil((route) => route.isFirst);
-                    Navigator.of(context).pushReplacementNamed('/');
-                  },
-                  child: const Text('Restart App'),
+                  label: const Text('تلاش مجدد'),
                 ),
               ],
             ),
@@ -196,156 +169,19 @@ class _ErrorBoundaryWrapperState extends State<ErrorBoundaryWrapper> {
   }
 }
 
-/// Gate that checks if onboarding has been completed via Settings.
-/// If complete, navigates directly to main app; otherwise shows onboarding.
-class _OnboardingGate extends ConsumerStatefulWidget {
-  const _OnboardingGate();
-
-  @override
-  ConsumerState<_OnboardingGate> createState() => _OnboardingGateState();
-}
-
-class _OnboardingGateState extends ConsumerState<_OnboardingGate> {
-  bool _navigating = false;
-  bool _errorState = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _checkOnboarding();
-  }
-
-  Future<void> _checkOnboarding() async {
-    try {
-      final settings = ref.read(settingsProvider);
-      if (settings.onboardingCompleted && mounted) {
-        setState(() => _navigating = true);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _navigating && !_errorState) {
-            Navigator.of(context).pushReplacementNamed('/home');
-          }
-        });
-      }
-    } catch (e) {
-      debugPrint('[OnboardingGate] Error reading settings: $e — attempting reset');
-      try {
-        await ref.read(settingsProvider.notifier).reset();
-        if (mounted) {
-          setState(() => _errorState = false);
-        }
-      } catch (_) {
-        if (mounted) setState(() => _errorState = true);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_errorState) {
-      return Scaffold(
-        backgroundColor: const Color(0xFF0B0D13),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.error_outline, color: Colors.orange, size: 64),
-                const SizedBox(height: 16),
-                const Text(
-                  'Settings corrupted — resetting',
-                  style: TextStyle(color: Colors.white, fontSize: 16),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 24),
-                ElevatedButton(
-                  onPressed: () async {
-                    try {
-                      await ref.read(settingsProvider.notifier).reset();
-                    } catch (_) {}
-                    if (mounted) {
-                      Navigator.of(context).pushReplacementNamed('/home');
-                    }
-                  },
-                  child: const Text('Continue to App'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    try {
-      final settings = ref.read(settingsProvider);
-      if (settings.onboardingCompleted) {
-        if (!_navigating) {
-          setState(() => _navigating = true);
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && _navigating) {
-              Navigator.of(context).pushReplacementNamed('/home');
-            }
-          });
-        }
-        return Scaffold(
-          backgroundColor: const Color(0xFF0B0D13),
-          body: const Center(
-            child: CircularProgressIndicator(color: Color(0xFF6366F1)),
-          ),
-        );
-      }
-      return const OnboardingScreen();
-    } catch (e) {
-      debugPrint('[OnboardingGate] Build-time error: $e');
-      return Scaffold(
-        backgroundColor: const Color(0xFF0B0D13),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.error_outline, color: Colors.orange, size: 64),
-                const SizedBox(height: 16),
-                const Text(
-                  'Settings corrupted — resetting',
-                  style: TextStyle(color: Colors.white, fontSize: 16),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  e.toString().substring(0, e.toString().length.clamp(0, 200)),
-                  style: const TextStyle(color: Colors.grey, fontSize: 12),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 24),
-                ElevatedButton(
-                  onPressed: () async {
-                    try {
-                      await ref.read(settingsProvider.notifier).reset();
-                    } catch (_) {}
-                    if (mounted) {
-                      Navigator.of(context).pushReplacementNamed('/home');
-                    }
-                  },
-                  child: const Text('Continue to App'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-  }
-}
-
-/// Main navigation with bottom bar — 4 tabs: Dashboard, Translate, Providers, Settings
+/// Clean 3-tab Bottom Navigation: Docs | Manga | Providers
 class _MainNavigation extends ConsumerWidget {
   const _MainNavigation();
 
+  static const List<Widget> _screens = [
+    DocumentTranslationScreen(),
+    MangaStudioScreen(),
+    LiveModelsFinderScreen(),
+  ];
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final currentIndex = ref.watch(navigationIndexProvider);
+    final currentIndex = ref.watch(navigationIndexProvider).clamp(0, 2);
 
     return Scaffold(
       body: IndexedStack(
@@ -359,54 +195,24 @@ class _MainNavigation extends ConsumerWidget {
         },
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard),
-            label: 'Dashboard',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.book_outlined),
-            selectedIcon: Icon(Icons.book),
-            label: 'Translate',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.api_outlined),
-            selectedIcon: Icon(Icons.api),
-            label: 'Providers',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: 'Settings',
+            icon: Icon(Icons.description_outlined),
+            selectedIcon: Icon(Icons.description),
+            label: 'اسناد (Docs)',
           ),
           NavigationDestination(
             icon: Icon(Icons.auto_stories_outlined),
             selectedIcon: Icon(Icons.auto_stories),
-            label: 'Manga',
+            label: 'مانگا (Manga)',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.auto_awesome_outlined),
+            selectedIcon: Icon(Icons.auto_awesome),
+            label: 'مدل‌های رایگان',
           ),
         ],
       ),
     );
   }
-
-  static final List<Widget> _screens = [
-    const DashboardScreen(),
-    const DocumentTranslationScreen(),
-    const ProviderManagementScreen(),
-    const SettingsScreen(),
-    const MangaStudioScreen(),
-  ];
-}
-
-/// Simple navigation index provider
-final navigationIndexProvider =
-    StateNotifierProvider<_NavigationIndexNotifier, int>((ref) {
-      return _NavigationIndexNotifier();
-    });
-
-class _NavigationIndexNotifier extends StateNotifier<int> {
-  _NavigationIndexNotifier() : super(0);
-
-  void setState(int index) => state = index;
 }
 
 void main() async {
@@ -417,7 +223,14 @@ void main() async {
   try {
     await storage.init();
   } catch (e) {
-    debugPrint('[main] Hive init failed — continuing with empty storage: $e');
+    debugPrint('[main] Hive init failed — continuing with defaults: $e');
+  }
+
+  SharedPreferences? prefs;
+  try {
+    prefs = await SharedPreferences.getInstance();
+  } catch (e) {
+    debugPrint('[main] SharedPreferences init failed: $e');
   }
 
   runZonedGuarded(
@@ -426,6 +239,7 @@ void main() async {
         ProviderScope(
           overrides: [
             localStorageServiceProvider.overrideWithValue(storage),
+            sharedPreferencesProvider.overrideWithValue(prefs),
           ],
           child: const DocLingoApp(),
         ),

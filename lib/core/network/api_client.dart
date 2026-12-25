@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:dio_smart_retry/dio_smart_retry.dart';
 import 'package:logger/logger.dart';
 
 import '../debug/debug_log.dart';
@@ -38,19 +37,6 @@ class ApiClient {
         requestBody: false,
         responseBody: false,
         logPrint: _logger.d,
-      ),
-      RetryInterceptor(
-        dio: _dio,
-        retries: 3,
-        retryDelays: const [
-          Duration(seconds: 1),
-          Duration(seconds: 3),
-          Duration(seconds: 5),
-        ],
-        logPrint: (msg) {
-          dlog('RETRY', msg);
-          _logger.d(msg);
-        },
       ),
     ]);
   }

@@ -7,11 +7,12 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
-import '../../translation/domain/entities/ai_provider.dart';
+import '../../../core/services/simple_translation_engine.dart';
 import '../domain/models/manga_models.dart';
 
-/// Stage 3: Dual Smart Bubble Cleaner (Path A) + Cloud AI Artwork Regeneration /
-/// Inpainting for floating text & SFX over characters/hair/faces (Path B).
+/// Stage 3: Dual Smart Bubble Cleaner (Path A) + Optional Cloud AI Artwork Inpainting (Path B).
+/// If AI Inpainting is off or no dedicated inpainting key is configured, performs
+/// clean local bubble fill + subtle soft blend + strong text outline stroke without failing.
 class MangaCleanerService {
   static const List<String> _geminiImageModels = [
     'gemini-2.5-flash-image',
@@ -24,8 +25,6 @@ class MangaCleanerService {
       'screentones, and line art to match the surrounding artwork. '
       'Preserve the exact dimensions, art style, and colors. Do not add any new text.';
 
-  /// Cleans all enclosed bubbles locally and runs optional Cloud AI inpainting
-  /// on `floating` and `sfx` regions.
   Future<Uint8List> cleanPage({
     required Uint8List originalBytes,
     required List<MangaTextRegion> regions,
@@ -33,7 +32,8 @@ class MangaCleanerService {
     required InpaintEngineType inpaintEngine,
     String inpaintApiKey = '',
     String inpaintEndpoint = '',
-    AiProvider? activeVisionProvider,
+    SimpleProviderType? visionProvider,
+    String visionApiKey = '',
     void Function(String status)? onStatus,
     CancelToken? cancelToken,
   }) async {
@@ -41,7 +41,7 @@ class MangaCleanerService {
 
     // Path A: Instant local median-sampled bubble & narration box cleaning
     onStatus?.call('کلین هوشمند بالن‌های گفتگو و کادرهای راوی...');
-    var workingBytes = await compute(
+    final workingBytes = await compute(
       _cleanEnclosedBubblesIsolate,
       _CleanTask(bytes: originalBytes, regions: regions),
     );
@@ -51,7 +51,7 @@ class MangaCleanerService {
       return workingBytes;
     }
 
-    // If AI Inpainting is disabled, flag artwork regions for high-contrast outline
+    // If AI Inpainting is OFF, apply clean local soft blend + strong outline stroke
     if (!enableAiInpainting) {
       for (final r in artRegions) {
         r.needsStrongOutline = true;
@@ -59,11 +59,37 @@ class MangaCleanerService {
       return workingBytes;
     }
 
-    // Path B: Cloud AI Artwork Regeneration / Inpainting for floating & SFX
+    // Resolve dedicated key — if unavailable, skip remote call cleanly with strong outline
+    final geminiKey = _resolveGeminiKey(
+      inpaintApiKey,
+      visionProvider,
+      visionApiKey,
+    );
+    final hasDedicatedKey = inpaintApiKey.trim().isNotEmpty;
+    final canRunRemote = switch (inpaintEngine) {
+      InpaintEngineType.geminiAuto => geminiKey.isNotEmpty,
+      InpaintEngineType.clipdrop => hasDedicatedKey,
+      InpaintEngineType.stability => hasDedicatedKey,
+      InpaintEngineType.custom =>
+        hasDedicatedKey && inpaintEndpoint.trim().isNotEmpty,
+    };
+
+    if (!canRunRemote) {
+      for (final r in artRegions) {
+        r.needsStrongOutline = true;
+      }
+      onStatus?.call(
+        'کلید بازسازی تصویر تنظیم نشده؛ حاشیه پرکنتراست محلی اعمال شد.',
+      );
+      return workingBytes;
+    }
+
     final decoded = img.decodeImage(workingBytes);
     if (decoded == null) return workingBytes;
 
     int inpaintedCount = 0;
+    String? lastInpaintError;
+
     for (int i = 0; i < artRegions.length; i++) {
       if (cancelToken?.isCancelled == true) {
         throw Exception('عملیات لغو شد.');
@@ -91,8 +117,7 @@ class MangaCleanerService {
 
       Uint8List? regeneratedBytes;
       try {
-        if (inpaintEngine == InpaintEngineType.clipdrop &&
-            inpaintApiKey.trim().isNotEmpty) {
+        if (inpaintEngine == InpaintEngineType.clipdrop) {
           final maskPng = _buildBinaryMaskPng(cropSpec);
           regeneratedBytes = await _inpaintWithClipDrop(
             apiKey: inpaintApiKey.trim(),
@@ -101,8 +126,7 @@ class MangaCleanerService {
             endpoint: inpaintEndpoint.trim(),
             cancelToken: cancelToken,
           );
-        } else if (inpaintEngine == InpaintEngineType.stability &&
-            inpaintApiKey.trim().isNotEmpty) {
+        } else if (inpaintEngine == InpaintEngineType.stability) {
           final maskPng = _buildBinaryMaskPng(cropSpec);
           regeneratedBytes = await _inpaintWithStability(
             apiKey: inpaintApiKey.trim(),
@@ -111,9 +135,7 @@ class MangaCleanerService {
             endpoint: inpaintEndpoint.trim(),
             cancelToken: cancelToken,
           );
-        } else if (inpaintEngine == InpaintEngineType.custom &&
-            inpaintApiKey.trim().isNotEmpty &&
-            inpaintEndpoint.trim().isNotEmpty) {
+        } else if (inpaintEngine == InpaintEngineType.custom) {
           final maskPng = _buildBinaryMaskPng(cropSpec);
           regeneratedBytes = await _inpaintWithCustomMultipart(
             apiKey: inpaintApiKey.trim(),
@@ -123,22 +145,24 @@ class MangaCleanerService {
             cancelToken: cancelToken,
           );
         } else {
-          // Primary zero-extra-setup engine: Gemini Native Image Editing using user's Gemini key
-          final geminiKey = _resolveGeminiKey(inpaintApiKey, activeVisionProvider);
-          if (geminiKey.isNotEmpty) {
-            regeneratedBytes = await _inpaintWithGemini(
-              apiKey: geminiKey,
-              patchPng: patchPng,
-              cancelToken: cancelToken,
-              onStatus: onStatus,
-            );
-          }
+          regeneratedBytes = await _inpaintWithGemini(
+            apiKey: geminiKey,
+            patchPng: patchPng,
+            cancelToken: cancelToken,
+            onStatus: onStatus,
+          );
         }
       } on DioException catch (e) {
         if (e.type == DioExceptionType.cancel) rethrow;
-        debugPrint('[MangaCleaner] Inpaint failed for ${region.id}: ${e.message}');
+        lastInpaintError = SimpleAiClient.extractHttpError(
+          e.response?.statusCode,
+          e.response?.data,
+          e.message,
+        );
+        debugPrint('[MangaCleaner] Inpaint Dio error: $lastInpaintError');
       } catch (e) {
-        debugPrint('[MangaCleaner] Inpaint error for ${region.id}: $e');
+        lastInpaintError = e.toString().replaceFirst('Exception: ', '');
+        debugPrint('[MangaCleaner] Inpaint error for ${region.id}: $lastInpaintError');
       }
 
       if (regeneratedBytes != null && regeneratedBytes.isNotEmpty) {
@@ -159,7 +183,6 @@ class MangaCleanerService {
         }
       }
 
-      // Graceful fallback: subtle localized blend + strong high-contrast outline
       _applySubtleSoftBlend(decoded, cropSpec);
       region.needsStrongOutline = true;
     }
@@ -168,22 +191,26 @@ class MangaCleanerService {
       onStatus?.call(
         'بازسازی AI تکمیل شد ($inpaintedCount از ${artRegions.length} ناحیه).',
       );
-    } else {
+    } else if (lastInpaintError != null) {
       onStatus?.call(
-        'کلید بازسازی تصویر در دسترس نبود؛ حالت حاشیه پرکنتراست برای متن‌های روی تصویر فعال شد.',
+        'بازسازی ابری انجام نشد ($lastInpaintError)؛ حالت حاشیه پرکنتراست اعمال شد.',
       );
     }
 
     return Uint8List.fromList(img.encodePng(decoded));
   }
 
-  String _resolveGeminiKey(String explicitKey, AiProvider? provider) {
+  String _resolveGeminiKey(
+    String explicitKey,
+    SimpleProviderType? visionProvider,
+    String visionKey,
+  ) {
     if (explicitKey.trim().isNotEmpty) return explicitKey.trim();
-    if (provider == null) return '';
-    final isGoogle = provider.type == ProviderType.gemini ||
-        provider.type == ProviderType.googleAI ||
-        provider.baseUrl.contains('generativelanguage.googleapis.com');
-    return isGoogle ? provider.apiKey.trim() : '';
+    if (visionProvider == SimpleProviderType.gemini &&
+        visionKey.trim().isNotEmpty) {
+      return visionKey.trim();
+    }
+    return '';
   }
 
   Future<Uint8List?> _inpaintWithGemini({
@@ -198,63 +225,69 @@ class MangaCleanerService {
         connectTimeout: const Duration(seconds: 12),
         sendTimeout: const Duration(seconds: 20),
         receiveTimeout: const Duration(seconds: 35),
+        validateStatus: (status) => status != null && status < 600,
         headers: const {'Content-Type': 'application/json'},
       ),
     );
     try {
+      String? lastErr;
       for (final model in _geminiImageModels) {
         if (cancelToken?.isCancelled == true) return null;
-        try {
-          onStatus?.call('Gemini Image Inpaint ($model)...');
-          final url =
-              'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey';
-          final response = await dio
-              .post<dynamic>(
-                url,
-                cancelToken: cancelToken,
-                data: {
-                  'contents': [
-                    {
-                      'parts': [
-                        {'text': _inpaintPrompt},
-                        {
-                          'inlineData': {
-                            'mimeType': 'image/png',
-                            'data': b64,
-                          },
+        onStatus?.call('Gemini Image Inpaint ($model)...');
+        final url =
+            'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey';
+        final response = await dio
+            .post<dynamic>(
+              url,
+              cancelToken: cancelToken,
+              data: {
+                'contents': [
+                  {
+                    'parts': [
+                      {'text': _inpaintPrompt},
+                      {
+                        'inlineData': {
+                          'mimeType': 'image/png',
+                          'data': b64,
                         },
-                      ],
-                    },
-                  ],
-                  'generationConfig': {
-                    'responseModalities': ['IMAGE', 'TEXT'],
-                    'temperature': 0.2,
+                      },
+                    ],
                   },
+                ],
+                'generationConfig': {
+                  'responseModalities': ['IMAGE', 'TEXT'],
+                  'temperature': 0.2,
                 },
-              )
-              .timeout(const Duration(seconds: 38));
+              },
+            )
+            .timeout(const Duration(seconds: 38));
 
-          final data = response.data;
-          if (data is Map) {
-            final candidates = data['candidates'];
-            if (candidates is List && candidates.isNotEmpty) {
-              final parts = candidates[0]?['content']?['parts'];
-              if (parts is List) {
-                for (final part in parts) {
-                  if (part is Map) {
-                    final inline = part['inlineData'] ?? part['inline_data'];
-                    if (inline is Map && inline['data'] != null) {
-                      return base64Decode(inline['data'].toString());
-                    }
+        final code = response.statusCode ?? 0;
+        if (code < 200 || code >= 300) {
+          lastErr = SimpleAiClient.extractHttpError(code, response.data);
+          continue;
+        }
+
+        final data = response.data;
+        if (data is Map) {
+          final candidates = data['candidates'];
+          if (candidates is List && candidates.isNotEmpty) {
+            final parts = candidates[0]?['content']?['parts'];
+            if (parts is List) {
+              for (final part in parts) {
+                if (part is Map) {
+                  final inline = part['inlineData'] ?? part['inline_data'];
+                  if (inline is Map && inline['data'] != null) {
+                    return base64Decode(inline['data'].toString());
                   }
                 }
               }
             }
           }
-        } on DioException catch (e) {
-          if (e.type == DioExceptionType.cancel) rethrow;
-          debugPrint('[MangaCleaner] Gemini model $model failed: ${e.message}');
         }
+      }
+      if (lastErr != null) {
+        throw Exception(lastErr);
       }
     } finally {
       dio.close();
@@ -269,15 +302,15 @@ class MangaCleanerService {
     required String endpoint,
     CancelToken? cancelToken,
   }) async {
-    final url = endpoint.isNotEmpty
-        ? endpoint
-        : 'https://clipdrop-api.co/cleanup/v1';
+    final url =
+        endpoint.isNotEmpty ? endpoint : 'https://clipdrop-api.co/cleanup/v1';
     final dio = Dio(
       BaseOptions(
         connectTimeout: const Duration(seconds: 12),
         sendTimeout: const Duration(seconds: 20),
         receiveTimeout: const Duration(seconds: 30),
         responseType: ResponseType.bytes,
+        validateStatus: (status) => status != null && status < 600,
         headers: {'x-api-key': apiKey},
       ),
     );
@@ -290,6 +323,10 @@ class MangaCleanerService {
       final res = await dio
           .post<List<int>>(url, data: form, cancelToken: cancelToken)
           .timeout(const Duration(seconds: 32));
+      final code = res.statusCode ?? 0;
+      if (code < 200 || code >= 300) {
+        throw Exception(SimpleAiClient.extractHttpError(code, res.data));
+      }
       if (res.data != null && res.data!.isNotEmpty) {
         return Uint8List.fromList(res.data!);
       }
@@ -315,6 +352,7 @@ class MangaCleanerService {
         sendTimeout: const Duration(seconds: 20),
         receiveTimeout: const Duration(seconds: 35),
         responseType: ResponseType.bytes,
+        validateStatus: (status) => status != null && status < 600,
         headers: {
           'Authorization': 'Bearer $apiKey',
           'Accept': 'image/*',
@@ -331,6 +369,10 @@ class MangaCleanerService {
       final res = await dio
           .post<List<int>>(url, data: form, cancelToken: cancelToken)
           .timeout(const Duration(seconds: 38));
+      final code = res.statusCode ?? 0;
+      if (code < 200 || code >= 300) {
+        throw Exception(SimpleAiClient.extractHttpError(code, res.data));
+      }
       if (res.data != null && res.data!.isNotEmpty) {
         return Uint8List.fromList(res.data!);
       }
@@ -353,6 +395,7 @@ class MangaCleanerService {
         sendTimeout: const Duration(seconds: 20),
         receiveTimeout: const Duration(seconds: 35),
         responseType: ResponseType.bytes,
+        validateStatus: (status) => status != null && status < 600,
         headers: {
           'Authorization': 'Bearer $apiKey',
           'x-api-key': apiKey,
@@ -368,6 +411,10 @@ class MangaCleanerService {
       final res = await dio
           .post<List<int>>(endpoint, data: form, cancelToken: cancelToken)
           .timeout(const Duration(seconds: 38));
+      final code = res.statusCode ?? 0;
+      if (code < 200 || code >= 300) {
+        throw Exception(SimpleAiClient.extractHttpError(code, res.data));
+      }
       if (res.data != null && res.data!.isNotEmpty) {
         return Uint8List.fromList(res.data!);
       }
@@ -424,7 +471,6 @@ class MangaCleanerService {
     return Uint8List.fromList(img.encodePng(mask));
   }
 
-  /// Soft-feathered alpha blend back onto the full-resolution canvas (no hard seams).
   void _compositeWithFeatheredMask(
     img.Image base,
     img.Image patch,
@@ -450,8 +496,6 @@ class MangaCleanerService {
     }
   }
 
-  /// Non-destructive subtle blend fallback when cloud inpainting is unavailable.
-  /// Preserves underlying character line art so Persian text with a bold stroke stays legible.
   void _applySubtleSoftBlend(img.Image base, _CropSpec crop) {
     final cx = (crop.maskLeft + crop.maskRight) / 2.0;
     final cy = (crop.maskTop + crop.maskBottom) / 2.0;
@@ -464,7 +508,6 @@ class MangaCleanerService {
         final ny = (py - cy) / ry;
         final dist = math.sqrt(nx * nx + ny * ny);
         if (dist >= 1.0) continue;
-        // Very light haze (max 0.22 opacity) so artwork shows clearly beneath bold outlined text
         final alpha = (1.0 - dist) * 0.22;
         final p = base.getPixel(crop.x + px, crop.y + py);
         final r = (p.r * (1.0 - alpha) + 255 * alpha).round().clamp(0, 255);
@@ -475,7 +518,6 @@ class MangaCleanerService {
     }
   }
 
-  /// Runs Path A (instant local median border-sampled cleaner) inside a background isolate.
   static Uint8List _cleanEnclosedBubblesIsolate(_CleanTask task) {
     final decoded = img.decodeImage(task.bytes);
     if (decoded == null) return task.bytes;
@@ -494,7 +536,6 @@ class MangaCleanerService {
       final bh = y1 - y0;
       if (bw < 6 || bh < 6) continue;
 
-      // Inset slightly so black speech-bubble outlines remain crisp & untouched
       final insetX = math.max(1, (bw * 0.04).round());
       final insetY = math.max(1, (bh * 0.04).round());
       final ix0 = (x0 + insetX).clamp(0, w - 1);
@@ -502,7 +543,6 @@ class MangaCleanerService {
       final ix1 = (x1 - insetX).clamp(ix0 + 1, w);
       final iy1 = (y1 - insetY).clamp(iy0 + 1, h);
 
-      // Sample inner perimeter pixels to compute exact median bubble fill color
       final rs = <int>[];
       final gs = <int>[];
       final bs = <int>[];
@@ -557,7 +597,6 @@ class MangaCleanerService {
               alpha = ((1.0 - dist) / featherEdge).clamp(0.0, 1.0);
             }
           } else {
-            // Soft inset rounded-rect border feather for narration boxes
             final dx = math.min(px - ix0, ix1 - 1 - px);
             final dy = math.min(py - iy0, iy1 - 1 - py);
             final minEdge = math.min(dx, dy).toDouble();
