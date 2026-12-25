@@ -257,11 +257,135 @@ class LayoutExporter {
     }
 
     var currentPage = document.pages[0];
+    final coverImg = layout.coverImage;
+
+    var currentPage = document.pages[0];
     var graphics = currentPage.graphics;
     double yOffset = topMargin;
 
-    // Optional AI foreword page
+    // Resolve Cover & Inline Image Anchors without sending images to AI or touching text order.
+    ExtractedImage? resolvedCover = (coverImg != null &&
+            !ExtractedImage.isJunkImage(coverImg.name, coverImg.bytes.length))
+        ? coverImg
+        : null;
+    final inlineByAnchor = <int, List<ExtractedImage>>{};
+
+    if (layout.extractedImages.isNotEmpty) {
+      for (final img in layout.extractedImages) {
+        if (ExtractedImage.isJunkImage(img.name, img.bytes.length)) continue;
+        if (img.isCover) {
+          resolvedCover ??= img;
+          continue;
+        }
+        inlineByAnchor.putIfAbsent(img.afterBlockIndex, () => []).add(img);
+      }
+    } else {
+      // Fallback for callers that embedded ImageBlocks inside page.elements without extractedImages
+      int scanTextIdx = 0;
+      for (int pi = 0; pi < layout.pages.length; pi++) {
+        final p = layout.pages[pi];
+        final hasPageTexts = p.elements.any(
+          (e) => e is TextBlock && e.text.trim().isNotEmpty,
+        );
+        for (final el in p.elements) {
+          if (el is TextBlock && el.text.trim().isNotEmpty) {
+            scanTextIdx++;
+          } else if (el is ImageBlock &&
+              el.imageBytes.isNotEmpty &&
+              !ExtractedImage.isJunkImage(el.altText, el.imageBytes.length)) {
+            final isCov = resolvedCover == null &&
+                (el.selfRef == '#/cover' ||
+                    el.altText.toLowerCase().contains('cover') ||
+                    (pi == 0 && !hasPageTexts));
+            if (isCov) {
+              resolvedCover = ExtractedImage(
+                bytes: el.imageBytes,
+                isCover: true,
+                afterBlockIndex: -1,
+                mimeType: el.mimeType,
+                name: el.altText,
+              );
+            } else {
+              inlineByAnchor
+                  .putIfAbsent(scanTextIdx - 1, () => [])
+                  .add(
+                    ExtractedImage(
+                      bytes: el.imageBytes,
+                      isCover: false,
+                      afterBlockIndex: scanTextIdx - 1,
+                      mimeType: el.mimeType,
+                      name: el.altText,
+                    ),
+                  );
+            }
+          }
+        }
+      }
+    }
+
+    bool drawAnchoredImageSafely(
+      Uint8List imgBytes, {
+      required bool isCoverPage,
+    }) {
+      try {
+        final pdfImg = PdfBitmap(imgBytes);
+        final naturalW = pdfImg.width.toDouble();
+        final naturalH = pdfImg.height.toDouble();
+        if (naturalW <= 0 || naturalH <= 0) return false;
+
+        if (isCoverPage) {
+          // Fit centered on Page 1 preserving exact aspect ratio with zero text overlap
+          const double coverPad = 14.0;
+          final maxW = pageWidth - coverPad * 2;
+          final maxH = pageHeight - coverPad * 2;
+          final scale = math.min(maxW / naturalW, maxH / naturalH);
+          final drawW = naturalW * scale;
+          final drawH = naturalH * scale;
+          final drawX = (pageWidth - drawW) / 2.0;
+          final drawY = (pageHeight - drawH) / 2.0;
+          graphics.drawImage(pdfImg, Rect.fromLTWH(drawX, drawY, drawW, drawH));
+          return true;
+        }
+
+        final availH = pageHeight - topMargin - bottomMargin;
+        final maxH = availH * 0.72;
+        final maxScale = math.min(contentWidth / naturalW, maxH / naturalH);
+        final scale = (naturalW > contentWidth || naturalH > maxH)
+            ? maxScale
+            : math.min(maxScale, 1.0);
+        final drawW = naturalW * scale;
+        final drawH = naturalH * scale;
+
+        if ((pageHeight - bottomMargin) - yOffset < drawH + 14.0) {
+          currentPage = document.pages.add();
+          graphics = currentPage.graphics;
+          yOffset = topMargin;
+        }
+        final drawX = leftMargin + (contentWidth - drawW) / 2.0;
+        yOffset += 4.0;
+        graphics.drawImage(pdfImg, Rect.fromLTWH(drawX, yOffset, drawW, drawH));
+        yOffset += drawH + 10.0;
+        return true;
+      } catch (e) {
+        dev.log('Corrupt/unsupported image skipped during PDF export: $e');
+        return false;
+      }
+    }
+
+    // 1. Cover Page (Page 1): dedicated spotless cover image, then start Title & Story on Page 2
+    bool hasCoverPage = false;
+    if (resolvedCover != null &&
+        drawAnchoredImageSafely(resolvedCover.bytes, isCoverPage: true)) {
+      hasCoverPage = true;
+      currentPage = document.pages.add();
+      graphics = currentPage.graphics;
+      yOffset = topMargin;
+    }
+
+    // 2. Optional AI foreword page
+    bool hasForeword = false;
     if (aiForeword != null && aiForeword.trim().isNotEmpty) {
+      hasForeword = true;
       final forewordRtl = _containsRtl(aiForeword);
       final fTitle = forewordRtl ? 'پیشگفتار' : 'Foreword';
       graphics.drawString(
@@ -304,7 +428,7 @@ class LayoutExporter {
       yOffset = topMargin;
     }
 
-    // Minimalist Page 1 Title + Author + ONE thin divider ONLY on Page 1
+    // 3. Minimalist Book Title + Author + ONE thin divider ONLY on the title page (Page 1 or Page 2 after Cover)
     final titleRtl = _containsRtl(cleanBookTitle);
     final tFont = titleRtl ? page1TitleFont : latinPage1TitleFont;
     final tFormat = PdfStringFormat(
@@ -353,6 +477,7 @@ class LayoutExporter {
 
     int totalInputBlocks = 0;
     int totalRenderedBlocks = 0;
+    int globalBlockIndex = 0;
     final recentRenderedParagraphs = <String>[
       cleanBookTitle.replaceAll(RegExp(r'\s+'), ' ').trim(),
     ];
@@ -364,7 +489,16 @@ class LayoutExporter {
       pageHeight - topMargin - bottomMargin,
     );
 
-    // Strictly iterate pages 0..N-1 and elements 0..M-1 in exact top-to-bottom reading order
+    // Draw any pre-story non-cover inline images anchored before block 0
+    final preStoryKeys = inlineByAnchor.keys.where((k) => k < 0).toList()..sort();
+    for (final k in preStoryKeys) {
+      for (final preImg in inlineByAnchor[k]!) {
+        drawAnchoredImageSafely(preImg.bytes, isCoverPage: false);
+      }
+    }
+
+    // 4. Strictly iterate pages 0..N-1 and TextBlocks 0..M-1 in exact top-to-bottom reading order,
+    // re-inserting inline images right after their anchored paragraph index.
     for (int pageIdx = 0; pageIdx < layout.pages.length; pageIdx++) {
       onProgress?.call(pageIdx + 1, layout.pages.length);
       if (pageIdx > 0) {
@@ -372,230 +506,195 @@ class LayoutExporter {
       }
       final page = layout.pages[pageIdx];
 
-      final hasText = page.elements.any(
-        (e) => e is TextBlock && e.text.trim().isNotEmpty,
-      );
-      final imageBlocks = page.elements
-          .whereType<ImageBlock>()
-          .where((e) => e.imageBytes.isNotEmpty)
-          .toList();
-      if (!hasText && imageBlocks.isEmpty) continue;
-
-      final isImageOnlyPage = imageBlocks.isNotEmpty && !hasText;
-      if (isImageOnlyPage && yOffset > topMargin + 40.0) {
-        currentPage = document.pages.add();
-        graphics = currentPage.graphics;
-        yOffset = topMargin;
-      }
-
       for (final el in page.elements) {
-        if (el is ImageBlock && el.imageBytes.isNotEmpty) {
-          try {
-            final img = PdfBitmap(el.imageBytes);
-            final naturalW = img.width.toDouble();
-            final naturalH = img.height.toDouble();
-            if (naturalW > 0 && naturalH > 0) {
-              final availH = pageHeight - topMargin - bottomMargin;
-              final maxHeight = isImageOnlyPage ? availH * 0.85 : availH * 0.55;
-              final maxScale = math.min(contentWidth / naturalW, maxHeight / naturalH);
-              final scale = (naturalW > contentWidth || naturalH > maxHeight)
-                  ? maxScale
-                  : (isImageOnlyPage ? maxScale : math.min(maxScale, 1.0));
-              final drawW = naturalW * scale;
-              final drawH = naturalH * scale;
-              const imgPad = 8.0;
+        if (el is! TextBlock) continue;
+        final currentBlockIndex = globalBlockIndex;
+        final anchoredAfterThis = inlineByAnchor[currentBlockIndex];
+        globalBlockIndex++;
 
-              if ((pageHeight - bottomMargin) - yOffset < drawH + imgPad * 2) {
+        final rawText = el.text;
+        if (rawText.trim().isNotEmpty) {
+          String displayText = rawText
+              .replaceAll(_footnoteRegex, '')
+              .replaceAllMapped(_markdownHeaderRegex, (m) => m[1] ?? '')
+              .replaceAllMapped(_markdownBoldRegex, (m) => m[1] ?? '')
+              .replaceAllMapped(_markdownItalicRegex, (m) => m[1] ?? '')
+              .replaceAll('\r', '')
+              .trim();
+
+          displayText = displayText.replaceAllMapped(
+            RegExp(r'\b([B-HJ-Z])\s+([a-z]{1,})\b'),
+            (m) => '${m[1]}${m[2]}',
+          );
+          displayText = displayText.replaceAllMapped(
+            RegExp(r'\b([A-Z]{2,})\s+s\b'),
+            (m) => '${m[1]}s',
+          );
+          displayText = polishPersianTypography(displayText);
+
+          if (displayText.isNotEmpty &&
+              !_junkReleaseRegex.hasMatch(displayText) &&
+              !_punctuationOnlyRegex.hasMatch(displayText)) {
+            totalInputBlocks++;
+
+            final subParagraphs = splitDialogueParagraphs(displayText);
+            if (subParagraphs.isNotEmpty) {
+              final bool useChapterHeadingStyle =
+                  subParagraphs.length == 1 && isExplicitChapterHeading(subParagraphs.first);
+
+              bool drewAnyForBlock = false;
+              for (final subPara in subParagraphs) {
+                if (_isRecentDuplicate(subPara, recentRenderedParagraphs)) {
+                  continue;
+                }
+
+                final bool blockIsRtl = _containsRtl(subPara);
+                final PdfFont blockFont = blockIsRtl
+                    ? (useChapterHeadingStyle ? chapterHeadingFont : bodyFontRegular)
+                    : (useChapterHeadingStyle ? latinChapterHeadingFont : latinBodyFont);
+                final double blockBottomGap =
+                    useChapterHeadingStyle ? (paragraphSpacing + 3.0) : paragraphSpacing;
+
+                final textFormat = PdfStringFormat(
+                  alignment: blockIsRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
+                  textDirection: blockIsRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
+                  lineSpacing: useChapterHeadingStyle ? 4.0 : 6.6,
+                  paragraphIndent: 0.0,
+                  wordWrap: PdfWordWrapType.word,
+                );
+
+                PdfLayoutResult? drawChunk(String chunkText) {
+                  final textEl = PdfTextElement(
+                    text: chunkText,
+                    font: blockFont,
+                    brush: darkInkBrush,
+                    format: textFormat,
+                  );
+                  var res = textEl.draw(
+                    page: currentPage,
+                    bounds: Rect.fromLTWH(
+                      leftMargin,
+                      yOffset,
+                      contentWidth,
+                      math.max(20.0, pageHeight - bottomMargin - yOffset),
+                    ),
+                    format: PdfLayoutFormat(
+                      layoutType: PdfLayoutType.paginate,
+                      breakType: PdfLayoutBreakType.fitPage,
+                      paginateBounds: pageContentBounds,
+                    ),
+                  );
+                  if (res == null) {
+                    currentPage = document.pages.add();
+                    graphics = currentPage.graphics;
+                    yOffset = topMargin;
+                    res = textEl.draw(
+                      page: currentPage,
+                      bounds: Rect.fromLTWH(
+                        leftMargin,
+                        yOffset,
+                        contentWidth,
+                        pageHeight - bottomMargin - yOffset,
+                      ),
+                      format: PdfLayoutFormat(
+                        layoutType: PdfLayoutType.paginate,
+                        breakType: PdfLayoutBreakType.fitPage,
+                        paginateBounds: pageContentBounds,
+                      ),
+                    );
+                  }
+                  if (res != null) {
+                    currentPage = res.page;
+                    graphics = currentPage.graphics;
+                    yOffset = res.bounds.bottom + blockBottomGap;
+                  }
+                  return res;
+                }
+
+                if ((pageHeight - bottomMargin) - yOffset < (useChapterHeadingStyle ? 44.0 : 28.0)) {
+                  currentPage = document.pages.add();
+                  graphics = currentPage.graphics;
+                  yOffset = topMargin;
+                }
+
+                final primaryResult = drawChunk(subPara);
+                if (primaryResult != null) {
+                  drewAnyForBlock = true;
+                  _recordRecentBlock(subPara, recentRenderedParagraphs);
+                } else {
+                  final safeChunks = _splitLongParagraphForPdf(subPara, 900);
+                  bool drewSub = false;
+                  for (final subChunk in safeChunks) {
+                    if (drawChunk(subChunk) != null) {
+                      drewSub = true;
+                    }
+                  }
+                  if (drewSub) {
+                    drewAnyForBlock = true;
+                    _recordRecentBlock(subPara, recentRenderedParagraphs);
+                  }
+                }
+              }
+
+              if (drewAnyForBlock) {
+                totalRenderedBlocks++;
+              }
+            }
+
+            // Render footnotes concisely at end of block if present
+            for (final match in _footnoteRegex.allMatches(rawText)) {
+              final footnoteText = '${match.group(1)}: ${match.group(2)}';
+              final fnIsRtl = _containsRtl(footnoteText);
+              final footnoteFont = fnIsRtl
+                  ? PdfTrueTypeFont(arabicFontData, 8.5)
+                  : PdfTrueTypeFont(loraFontData, 8.5);
+              if (yOffset + 15 > pageHeight - bottomMargin) {
                 currentPage = document.pages.add();
                 graphics = currentPage.graphics;
                 yOffset = topMargin;
               }
-              final drawX = leftMargin + (contentWidth - drawW) / 2.0;
-              yOffset += imgPad;
-              graphics.drawImage(img, Rect.fromLTWH(drawX, yOffset, drawW, drawH));
-              yOffset += drawH + imgPad;
-            }
-          } catch (e) {
-            dev.log('Failed to render ImageBlock in A5 PDF export: $e');
-          }
-          continue;
-        }
-
-        if (el is! TextBlock) continue;
-        final rawText = el.text;
-        if (rawText.trim().isEmpty) continue;
-
-        String displayText = rawText
-            .replaceAll(_footnoteRegex, '')
-            .replaceAllMapped(_markdownHeaderRegex, (m) => m[1] ?? '')
-            .replaceAllMapped(_markdownBoldRegex, (m) => m[1] ?? '')
-            .replaceAllMapped(_markdownItalicRegex, (m) => m[1] ?? '')
-            .replaceAll('\r', '')
-            .trim();
-
-        displayText = displayText.replaceAllMapped(
-          RegExp(r'\b([B-HJ-Z])\s+([a-z]{1,})\b'),
-          (m) => '${m[1]}${m[2]}',
-        );
-        displayText = displayText.replaceAllMapped(
-          RegExp(r'\b([A-Z]{2,})\s+s\b'),
-          (m) => '${m[1]}s',
-        );
-        displayText = polishPersianTypography(displayText);
-
-        if (displayText.isEmpty ||
-            _junkReleaseRegex.hasMatch(displayText) ||
-            _punctuationOnlyRegex.hasMatch(displayText)) {
-          continue;
-        }
-
-        totalInputBlocks++;
-
-        // Split any collapsed multi-dialogue or multi-line block cleanly
-        final subParagraphs = splitDialogueParagraphs(displayText);
-        if (subParagraphs.isEmpty) continue;
-
-        final bool useChapterHeadingStyle =
-            subParagraphs.length == 1 && isExplicitChapterHeading(subParagraphs.first);
-
-        bool drewAnyForBlock = false;
-        for (final subPara in subParagraphs) {
-          if (_isRecentDuplicate(subPara, recentRenderedParagraphs)) {
-            continue;
-          }
-
-          final bool blockIsRtl = _containsRtl(subPara);
-          final PdfFont blockFont = blockIsRtl
-              ? (useChapterHeadingStyle ? chapterHeadingFont : bodyFontRegular)
-              : (useChapterHeadingStyle ? latinChapterHeadingFont : latinBodyFont);
-          final double blockBottomGap =
-              useChapterHeadingStyle ? (paragraphSpacing + 3.0) : paragraphSpacing;
-
-          final textFormat = PdfStringFormat(
-            alignment: blockIsRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
-            textDirection: blockIsRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
-            lineSpacing: useChapterHeadingStyle ? 4.0 : 6.6,
-            paragraphIndent: 0.0,
-            wordWrap: PdfWordWrapType.word,
-          );
-
-          PdfLayoutResult? drawChunk(String chunkText) {
-            final textEl = PdfTextElement(
-              text: chunkText,
-              font: blockFont,
-              brush: darkInkBrush,
-              format: textFormat,
-            );
-            var res = textEl.draw(
-              page: currentPage,
-              bounds: Rect.fromLTWH(
-                leftMargin,
-                yOffset,
-                contentWidth,
-                math.max(20.0, pageHeight - bottomMargin - yOffset),
-              ),
-              format: PdfLayoutFormat(
-                layoutType: PdfLayoutType.paginate,
-                breakType: PdfLayoutBreakType.fitPage,
-                paginateBounds: pageContentBounds,
-              ),
-            );
-            if (res == null) {
-              currentPage = document.pages.add();
-              graphics = currentPage.graphics;
-              yOffset = topMargin;
-              res = textEl.draw(
-                page: currentPage,
+              graphics.drawString(
+                footnoteText,
+                footnoteFont,
+                brush: footerBrush,
                 bounds: Rect.fromLTWH(
-                  leftMargin,
+                  leftMargin + 8,
                   yOffset,
-                  contentWidth,
-                  pageHeight - bottomMargin - yOffset,
+                  contentWidth - 8,
+                  pageHeight - yOffset - bottomMargin,
                 ),
-                format: PdfLayoutFormat(
-                  layoutType: PdfLayoutType.paginate,
-                  breakType: PdfLayoutBreakType.fitPage,
-                  paginateBounds: pageContentBounds,
+                format: PdfStringFormat(
+                  alignment: fnIsRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
+                  textDirection: fnIsRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
                 ),
               );
-            }
-            if (res != null) {
-              currentPage = res.page;
-              graphics = currentPage.graphics;
-              yOffset = res.bounds.bottom + blockBottomGap;
-            }
-            return res;
-          }
-
-          if ((pageHeight - bottomMargin) - yOffset < (useChapterHeadingStyle ? 44.0 : 28.0)) {
-            currentPage = document.pages.add();
-            graphics = currentPage.graphics;
-            yOffset = topMargin;
-          }
-
-          final primaryResult = drawChunk(subPara);
-          if (primaryResult != null) {
-            drewAnyForBlock = true;
-            _recordRecentBlock(subPara, recentRenderedParagraphs);
-          } else {
-            final safeChunks = _splitLongParagraphForPdf(subPara, 900);
-            bool drewSub = false;
-            for (final subChunk in safeChunks) {
-              if (drawChunk(subChunk) != null) {
-                drewSub = true;
-              }
-            }
-            if (drewSub) {
-              drewAnyForBlock = true;
-              _recordRecentBlock(subPara, recentRenderedParagraphs);
+              yOffset += 15.0;
             }
           }
         }
 
-        if (drewAnyForBlock) {
-          totalRenderedBlocks++;
-        }
-
-        // Render footnotes concisely at end of block if present
-        for (final match in _footnoteRegex.allMatches(rawText)) {
-          final footnoteText = '${match.group(1)}: ${match.group(2)}';
-          final fnIsRtl = _containsRtl(footnoteText);
-          final footnoteFont = fnIsRtl
-              ? PdfTrueTypeFont(arabicFontData, 8.5)
-              : PdfTrueTypeFont(loraFontData, 8.5);
-          if (yOffset + 15 > pageHeight - bottomMargin) {
-            currentPage = document.pages.add();
-            graphics = currentPage.graphics;
-            yOffset = topMargin;
+        // Re-insert any inline images anchored immediately after this paragraph
+        if (anchoredAfterThis != null) {
+          for (final inlineImg in anchoredAfterThis) {
+            drawAnchoredImageSafely(inlineImg.bytes, isCoverPage: false);
           }
-          graphics.drawString(
-            footnoteText,
-            footnoteFont,
-            brush: footerBrush,
-            bounds: Rect.fromLTWH(
-              leftMargin + 8,
-              yOffset,
-              contentWidth - 8,
-              pageHeight - yOffset - bottomMargin,
-            ),
-            format: PdfStringFormat(
-              alignment: fnIsRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
-              textDirection: fnIsRtl ? PdfTextDirection.rightToLeft : PdfTextDirection.leftToRight,
-            ),
-          );
-          yOffset += 15.0;
         }
       }
+    }
 
-      if (isImageOnlyPage && pageIdx + 1 < layout.pages.length) {
-        currentPage = document.pages.add();
-        graphics = currentPage.graphics;
-        yOffset = topMargin;
+    // Flush any remaining inline images anchored beyond the last text block index
+    final trailingKeys = inlineByAnchor.keys
+        .where((k) => k >= globalBlockIndex)
+        .toList()
+      ..sort();
+    for (final k in trailingKeys) {
+      for (final img in inlineByAnchor[k]!) {
+        drawAnchoredImageSafely(img.bytes, isCoverPage: false);
       }
     }
 
     dev.log(
-      'A5 PDF Export parity audit: inputBlocks=$totalInputBlocks renderedBlocks=$totalRenderedBlocks',
+      'A5 PDF Export parity audit: inputBlocks=$totalInputBlocks renderedBlocks=$totalRenderedBlocks cover=$hasCoverPage inlineImages=${inlineByAnchor.values.fold<int>(0, (s, l) => s + l.length)}',
       name: 'LayoutExporter',
     );
     assert(totalRenderedBlocks <= totalInputBlocks);
@@ -604,9 +703,10 @@ class LayoutExporter {
       document.pages.add();
     }
 
-    // Post-processing: minimalist running header (pages 2+ ONLY, subtle 8pt, no line)
-    // and centered 9pt ASCII page number footer on every page.
+    // Post-processing: minimalist running header (pages after title page ONLY, subtle 8pt, no line)
+    // and centered 9pt ASCII page numbers on text pages (never overlapping Page 1 Cover).
     final int totalPages = document.pages.count;
+    final int titlePageIdx = (hasCoverPage ? 1 : 0) + (hasForeword ? 1 : 0);
     String headerDisplayText = cleanBookTitle;
     if (headerDisplayText.length > 48) {
       headerDisplayText = '${headerDisplayText.substring(0, 48)}...';
@@ -617,10 +717,12 @@ class LayoutExporter {
       if (i > 0 && i % 10 == 0) {
         await Future<void>.delayed(Duration.zero);
       }
+      if (hasCoverPage && i == 0) continue; // Keep Cover spotless
+
       final page = document.pages[i];
       final pg = page.graphics;
 
-      if (i > 0) {
+      if (i > titlePageIdx) {
         pg.drawString(
           headerDisplayText,
           headerIsRtl ? headerFont : latinHeaderFont,
@@ -633,7 +735,7 @@ class LayoutExporter {
         );
       }
 
-      final String pageNumText = formatPdfPageNumber(i + 1);
+      final String pageNumText = formatPdfPageNumber(hasCoverPage ? i : (i + 1));
       pg.drawString(
         pageNumText,
         footerFont,
@@ -923,8 +1025,61 @@ class LayoutExporter {
     final allText = layout.allTextBlocks.map((b) => b.text).join(' ');
     final bool isRtlBook = layout.defaultDirection == 'rtl' || _containsRtl(allText);
 
-    // Build non-empty chapter XHTML files with 1-based numbering and CSS
+    // Optional Cover Page & Anchor-based inline images if not already inside pages
+    String? epubCoverHref;
+    String? epubCoverMime;
+    final epubCover = layout.coverImage;
     final chapters = <String>[];
+
+    if (epubCover != null &&
+        !ExtractedImage.isJunkImage(epubCover.name, epubCover.bytes.length)) {
+      epubCoverMime = _detectImageMimeType(epubCover.bytes);
+      final coverExt = epubCoverMime == 'image/png' ? 'png' : 'jpg';
+      epubCoverHref = 'images/cover.$coverExt';
+      archive.add(
+        ArchiveFile(
+          'OEBPS/$epubCoverHref',
+          epubCover.bytes.length,
+          epubCover.bytes,
+        ),
+      );
+      final hasExplicitCoverPage = layout.pages.isNotEmpty &&
+          layout.pages.first.elements.any(
+            (e) => e is ImageBlock && e.selfRef == '#/cover',
+          );
+      if (!hasExplicitCoverPage) {
+        final coverHtml = '''<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head><title>Cover</title><style>body{margin:0;text-align:center;}img{max-width:100%;max-height:100vh;height:auto;}</style></head>
+<body><div><img src="$epubCoverHref" alt="Cover" /></div></body>
+</html>''';
+        final coverXhtmlBytes = utf8.encode(coverHtml);
+        archive.add(ArchiveFile(
+          'OEBPS/cover.xhtml',
+          coverXhtmlBytes.length,
+          coverXhtmlBytes,
+        ));
+        chapters.add('cover.xhtml');
+      }
+    }
+
+    // Group non-cover extractedImages by anchor if pages don't already contain inline ImageBlocks
+    final hasAnyPageImageBlock = layout.pages.any(
+      (p) => p.elements.any((e) => e is ImageBlock && e.imageBytes.isNotEmpty),
+    );
+    final epubInlineByAnchor = <int, List<ExtractedImage>>{};
+    if (!hasAnyPageImageBlock && layout.extractedImages.isNotEmpty) {
+      for (final img in layout.extractedImages) {
+        if (img.isCover || ExtractedImage.isJunkImage(img.name, img.bytes.length)) {
+          continue;
+        }
+        epubInlineByAnchor.putIfAbsent(img.afterBlockIndex, () => []).add(img);
+      }
+    }
+
+    // Build non-empty chapter XHTML files with 1-based numbering and CSS
+    int globalEpubTextIdx = 0;
     for (int pi = 0; pi < layout.pages.length; pi++) {
       final page = layout.pages[pi];
       final hasContent = page.elements.any(
@@ -933,8 +1088,49 @@ class LayoutExporter {
             (e is ImageBlock && e.imageBytes.isNotEmpty),
       );
       if (!hasContent && layout.pages.length > 1) continue;
+
+      final List<DocumentElement> effectiveElems;
+      if (epubInlineByAnchor.isEmpty) {
+        effectiveElems = page.elements;
+      } else {
+        effectiveElems = <DocumentElement>[];
+        if (pi == 0 && epubInlineByAnchor[-1] != null) {
+          for (final preImg in epubInlineByAnchor[-1]!) {
+            effectiveElems.add(
+              DocumentElement.imageBlock(
+                imageBytes: preImg.bytes,
+                mimeType: preImg.mimeType,
+                altText: preImg.name,
+              ),
+            );
+          }
+        }
+        for (final el in page.elements) {
+          effectiveElems.add(el);
+          if (el is TextBlock) {
+            final imgs = epubInlineByAnchor[globalEpubTextIdx];
+            if (imgs != null) {
+              for (final im in imgs) {
+                effectiveElems.add(
+                  DocumentElement.imageBlock(
+                    imageBytes: im.bytes,
+                    mimeType: im.mimeType,
+                    altText: im.name,
+                  ),
+                );
+              }
+            }
+            globalEpubTextIdx++;
+          }
+        }
+      }
+
       final pageNum = chapters.length + 1;
-      final pageHtml = _buildPageXhtml(layout.title, page, pageNum);
+      final pageHtml = _buildPageXhtml(
+        layout.title,
+        page.copyWith(elements: effectiveElems),
+        pageNum,
+      );
       final pageBytes = utf8.encode(pageHtml);
       final fileName = 'chapter_$pageNum.xhtml';
       archive.add(ArchiveFile('OEBPS/$fileName', pageBytes.length, pageBytes));
@@ -959,7 +1155,14 @@ class LayoutExporter {
     archive.add(ArchiveFile('OEBPS/nav.xhtml', navBytes.length, navBytes));
 
     // OEBPS/content.opf
-    final opfContent = _buildOpf(layout.title, layout.author, chapters, isRtlBook);
+    final opfContent = _buildOpf(
+      layout.title,
+      layout.author,
+      chapters,
+      isRtlBook,
+      coverHref: epubCoverHref,
+      coverMime: epubCoverMime,
+    );
     archive.add(ArchiveFile('OEBPS/content.opf', utf8.encode(opfContent).length, utf8.encode(opfContent)));
 
     // OEBPS/toc.ncx (backward compatibility for EPUB 2 readers)
@@ -1084,7 +1287,14 @@ class LayoutExporter {
     return buffer.toString();
   }
 
-  static String _buildOpf(String title, String author, List<String> chapters, [bool isRtl = false]) {
+  static String _buildOpf(
+    String title,
+    String author,
+    List<String> chapters, [
+    bool isRtl = false,
+    String? coverHref,
+    String? coverMime,
+  ]) {
     final buffer = StringBuffer();
     buffer.writeln('<?xml version="1.0" encoding="UTF-8"?>');
     buffer.writeln('<package xmlns="http://www.idpf.org/2007/opf" unique-identifier="id" version="3.0">');
@@ -1093,12 +1303,18 @@ class LayoutExporter {
     if (author.isNotEmpty) {
       buffer.writeln('    <dc:creator>${_xmlEscape(author)}</dc:creator>');
     }
+    if (coverHref != null) {
+      buffer.writeln('    <meta name="cover" content="cover-image"/>');
+    }
     buffer.writeln('    <dc:language>${isRtl ? "fa" : "en"}</dc:language>');
     buffer.writeln('    <dc:identifier id="id">holkimanyus-${DateTime.now().millisecondsSinceEpoch}</dc:identifier>');
     buffer.writeln('  </metadata>');
     buffer.writeln('  <manifest>');
     buffer.writeln('    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>');
     buffer.writeln('    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>');
+    if (coverHref != null && coverMime != null) {
+      buffer.writeln('    <item id="cover-image" href="$coverHref" media-type="$coverMime" properties="cover-image"/>');
+    }
     for (int i = 0; i < chapters.length; i++) {
       buffer.writeln('    <item id="chap$i" href="${chapters[i]}" media-type="application/xhtml+xml"/>');
     }

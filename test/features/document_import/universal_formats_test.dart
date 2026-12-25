@@ -194,6 +194,43 @@ Ready for launch?
         isFalse,
       );
     });
+
+    test('ExtractedImage filters tiny icons/logos and preserves anchored book artwork', () {
+      expect(ExtractedImage.isJunkImage('book_cover.jpg', 4000), isTrue);
+      expect(ExtractedImage.isJunkImage('publisher_logo.png', 25000), isTrue);
+      expect(ExtractedImage.isJunkImage('ex_libris.jpg', 18000), isTrue);
+      expect(ExtractedImage.isJunkImage('fuente.png', 18000), isTrue);
+      expect(ExtractedImage.isJunkImage('chapter_1_art.jpg', 12000), isFalse);
+
+      final imgBytes = Uint8List.fromList(List.filled(8192, 0xAB));
+      final cover = ExtractedImage(
+        bytes: imgBytes,
+        isCover: true,
+        afterBlockIndex: -1,
+        mimeType: 'image/jpeg',
+        name: 'cover.jpg',
+      );
+      final inline = ExtractedImage(
+        bytes: imgBytes,
+        isCover: false,
+        afterBlockIndex: 3,
+        mimeType: 'image/png',
+        name: 'illustration.png',
+      );
+      final layout = DocumentLayout(
+        pages: <PageLayout>[
+          PageLayout(
+            pageNumber: 1,
+            elements: <DocumentElement>[
+              DocumentElement.textBlock(text: 'پاراگراف اول'),
+            ],
+          ),
+        ],
+        extractedImages: <ExtractedImage>[cover, inline],
+      );
+      expect(layout.coverImage?.name, 'cover.jpg');
+      expect(layout.extractedImages.last.afterBlockIndex, 3);
+    });
   });
 
   group('ExportStorageHelper universal extensions', () {

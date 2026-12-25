@@ -69,9 +69,10 @@ class EpubLayoutParser implements LayoutParser {
         ? opfFile.name.substring(0, opfFile.name.lastIndexOf('/') + 1)
         : '';
 
-    // Extract title & author from metadata if present
+    // Extract title, author, & OPF cover metadata if present
     String detectedTitle = _extractTitle(filePath);
     String detectedAuthor = '';
+    String opfCoverId = '';
     final metadata = opfDoc.findAllElements('metadata').firstOrNull;
     if (metadata != null) {
       for (final child in metadata.childElements) {
@@ -80,21 +81,35 @@ class EpubLayoutParser implements LayoutParser {
           detectedTitle = child.innerText.trim();
         } else if (local == 'creator' && child.innerText.trim().isNotEmpty) {
           detectedAuthor = child.innerText.trim();
+        } else if (local == 'meta' &&
+            (child.getAttribute('name')?.toLowerCase() == 'cover')) {
+          final c = child.getAttribute('content') ?? '';
+          if (c.isNotEmpty) opfCoverId = c;
         }
       }
     }
 
-    // 1. Map manifest id -> href and media-type
+    // 1. Map manifest id -> href, media-type, and explicit EPUB cover href
     final idToHref = <String, String>{};
     final manifestHrefs = <String>[];
+    String? opfCoverHref;
     final manifest = opfDoc.findAllElements('manifest').firstOrNull;
     if (manifest != null) {
       for (final item in manifest.findAllElements('item')) {
         final id = item.getAttribute('id') ?? '';
         final href = item.getAttribute('href') ?? '';
         final mediaType = item.getAttribute('media-type') ?? '';
+        final props = (item.getAttribute('properties') ?? '').toLowerCase();
         if (id.isNotEmpty && href.isNotEmpty) {
           idToHref[id] = href;
+        }
+        if (opfCoverHref == null && mediaType.startsWith('image/')) {
+          if (props.contains('cover-image') ||
+              (opfCoverId.isNotEmpty && id == opfCoverId) ||
+              id.toLowerCase() == 'cover' ||
+              id.toLowerCase() == 'cover-image') {
+            opfCoverHref = Uri.decodeComponent(href.split('#').first);
+          }
         }
         if (mediaType.contains('html') || mediaType.contains('xhtml')) {
           manifestHrefs.add(href);
@@ -160,9 +175,28 @@ class EpubLayoutParser implements LayoutParser {
     }
 
     final pages = <PageLayout>[];
+    final extractedImages = <ExtractedImage>[];
+    int globalTextBlockCount = 0;
+    bool coverAdded = false;
     int pageNum = 1;
     String? prevTitle;
     int prevBlockCount = 0;
+
+    Uint8List? opfCoverBytes;
+    if (opfCoverHref != null && opfCoverHref.isNotEmpty) {
+      final fullCoverPath = opfDir.isNotEmpty ? '$opfDir$opfCoverHref' : opfCoverHref;
+      final coverBasename = opfCoverHref.split('/').last;
+      final candidate = imageFiles[fullCoverPath] ??
+          imageFiles[fullCoverPath.toLowerCase()] ??
+          imageFiles[opfCoverHref] ??
+          imageFiles[opfCoverHref.toLowerCase()] ??
+          imageFiles[coverBasename] ??
+          imageFiles[coverBasename.toLowerCase()];
+      if (candidate != null &&
+          !ExtractedImage.isJunkImage(coverBasename, candidate.length)) {
+        opfCoverBytes = candidate;
+      }
+    }
 
     for (final contentFile in spineFiles) {
       try {
@@ -252,6 +286,40 @@ class EpubLayoutParser implements LayoutParser {
             }
           }
 
+          // Anchor images strictly in post-header DOM reading order
+          final coverKey = (opfCoverHref ?? '').split('/').last.toLowerCase();
+          for (final el in elements) {
+            if (el is TextBlock && el.text.trim().isNotEmpty) {
+              globalTextBlockCount++;
+            } else if (el is ImageBlock && el.imageBytes.isNotEmpty) {
+              final altName = el.altText.replaceFirst('Image: ', '').trim();
+              if (ExtractedImage.isJunkImage(altName, el.imageBytes.length)) {
+                continue;
+              }
+              final isExplicitCover = !coverAdded &&
+                  ((coverKey.isNotEmpty &&
+                          altName.toLowerCase() == coverKey) ||
+                      (pages.isEmpty &&
+                          globalTextBlockCount == 0 &&
+                          (lowerPath.contains('cover') ||
+                              el.imageBytes.length >= 15360)) ||
+                      lowerPath.contains('cover'));
+              if (isExplicitCover) {
+                coverAdded = true;
+              }
+              extractedImages.add(
+                ExtractedImage(
+                  bytes: el.imageBytes,
+                  isCover: isExplicitCover,
+                  afterBlockIndex:
+                      isExplicitCover ? -1 : (globalTextBlockCount - 1),
+                  mimeType: el.mimeType,
+                  name: altName,
+                ),
+              );
+            }
+          }
+
           pages.add(
             PageLayout(
               pageNumber: pageNum++,
@@ -269,11 +337,52 @@ class EpubLayoutParser implements LayoutParser {
       }
     }
 
+    // If OPF declared a valid cover image not already embedded in any spine XHTML, prepend Page 1 Cover
+    if (opfCoverBytes != null && !coverAdded) {
+      final coverName = (opfCoverHref ?? 'cover.jpg').split('/').last;
+      extractedImages.insert(
+        0,
+        ExtractedImage(
+          bytes: opfCoverBytes,
+          isCover: true,
+          afterBlockIndex: -1,
+          mimeType: _getMimeType(coverName.toLowerCase()),
+          name: coverName,
+        ),
+      );
+      pages.insert(
+        0,
+        PageLayout(
+          pageNumber: 1,
+          elements: <DocumentElement>[
+            DocumentElement.imageBlock(
+              imageBytes: opfCoverBytes,
+              x: 0,
+              y: 0,
+              width: 400,
+              height: 600,
+              mimeType: _getMimeType(coverName.toLowerCase()),
+              altText: 'Cover',
+              label: DocItemLabel.picture,
+              selfRef: '#/cover',
+              readingOrder: -1,
+            ),
+          ],
+          pageWidth: 612,
+          pageHeight: 800,
+        ),
+      );
+      for (int p = 0; p < pages.length; p++) {
+        pages[p] = pages[p].copyWith(pageNumber: p + 1);
+      }
+    }
+
     return DocumentLayout(
       pages: pages,
       title: detectedTitle,
       author: detectedAuthor,
       sourceFormat: 'epub',
+      extractedImages: extractedImages,
     );
   }
 
@@ -453,12 +562,7 @@ class EpubLayoutParser implements LayoutParser {
   }
 
   bool _isDecorativeImage(String filename, int byteLength) {
-    if (byteLength < 3500) return true;
-    final lower = filename.toLowerCase();
-    return RegExp(
-      r'(fuente|logo|ex_libris|watermark|bullet|separator|divider|dot|dropcap|icon|sigil)',
-      caseSensitive: false,
-    ).hasMatch(lower);
+    return ExtractedImage.isJunkImage(filename, byteLength);
   }
 
   void _extractImage(

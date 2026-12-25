@@ -429,6 +429,41 @@ class _DocumentTranslationScreenState
             pageHeight: _workingPages[i].pageHeight,
           ),
       ];
+      final origPages = _originalLayout!.pages;
+      final totalOrigPages = origPages.length;
+      final slicedExtractedImages = <ExtractedImage>[];
+      if (_rangeStart == 1 && _rangeEnd == totalOrigPages) {
+        slicedExtractedImages.addAll(_originalLayout!.extractedImages);
+      } else {
+        int skippedPrefixBlocks = 0;
+        for (int p = 0; p < (_rangeStart - 1).clamp(0, totalOrigPages); p++) {
+          skippedPrefixBlocks +=
+              origPages[p].elements.whereType<TextBlock>().length;
+        }
+        int selectedBlockCount = 0;
+        for (final fp in finalPages) {
+          selectedBlockCount += fp.elements.whereType<TextBlock>().length;
+        }
+        for (final img in _originalLayout!.extractedImages) {
+          if (img.isCover) {
+            if (_rangeStart == 1) slicedExtractedImages.add(img);
+            continue;
+          }
+          final shifted = img.afterBlockIndex - skippedPrefixBlocks;
+          if (shifted >= -1 && shifted < selectedBlockCount) {
+            slicedExtractedImages.add(
+              ExtractedImage(
+                bytes: img.bytes,
+                isCover: false,
+                afterBlockIndex: shifted,
+                mimeType: img.mimeType,
+                name: img.name,
+              ),
+            );
+          }
+        }
+      }
+
       setState(() {
         _translating = false;
         _progress = 1.0;
@@ -438,6 +473,7 @@ class _DocumentTranslationScreenState
           author: _originalLayout!.author,
           sourceFormat: _originalLayout!.sourceFormat,
           defaultDirection: targetIsRtl ? 'rtl' : 'ltr',
+          extractedImages: slicedExtractedImages,
         );
         _statusText = 'ترجمه با موفقیت کامل شد! ($_totalChunks درخواست)';
       });

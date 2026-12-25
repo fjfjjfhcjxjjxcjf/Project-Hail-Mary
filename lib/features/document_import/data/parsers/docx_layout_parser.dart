@@ -62,6 +62,8 @@ class DocxLayoutParser implements LayoutParser {
     }
 
     final pages = <PageLayout>[];
+    final extractedImages = <ExtractedImage>[];
+    int globalTextBlockCount = 0;
     var elements = <DocumentElement>[];
     double currentY = 0;
 
@@ -77,9 +79,16 @@ class DocxLayoutParser implements LayoutParser {
 
       for (final run in paragraph.findAllElements('w:r')) {
         for (final drawing in run.findAllElements('a:blip')) {
-          final embed = drawing.getAttribute('r:embed');
+          final embed = drawing.getAttribute('r:embed') ??
+              drawing.getAttribute('embed');
           if (embed != null && embed.isNotEmpty) {
             paragraphImages.add((rId: embed, run: run));
+          }
+        }
+        for (final vmlImg in run.findAllElements('v:imagedata')) {
+          final rId = vmlImg.getAttribute('r:id') ?? vmlImg.getAttribute('id');
+          if (rId != null && rId.isNotEmpty) {
+            paragraphImages.add((rId: rId, run: run));
           }
         }
 
@@ -136,7 +145,7 @@ class DocxLayoutParser implements LayoutParser {
               ? DocItemLabel.sectionHeader
               : DocItemLabel.text;
 
-          elements.add(
+            elements.add(
             DocumentElement.textBlock(
               text: text,
               x: jc == 'center' ? 100 : 0,
@@ -152,6 +161,7 @@ class DocxLayoutParser implements LayoutParser {
               readingOrder: _readingOrder++,
             ),
           );
+          globalTextBlockCount++;
           currentY += 24;
         }
       }
@@ -159,6 +169,12 @@ class DocxLayoutParser implements LayoutParser {
       for (final imgRef in paragraphImages) {
         final mediaPath = relsMap[imgRef.rId];
         if (mediaPath != null && mediaFiles.containsKey(mediaPath)) {
+          final imgBytes = mediaFiles[mediaPath]!;
+          final fileName = mediaPath.split('/').last;
+          if (ExtractedImage.isJunkImage(fileName, imgBytes.length)) {
+            continue;
+          }
+
           double imgWidth = 400;
           double imgHeight = 300;
           try {
@@ -178,17 +194,32 @@ class DocxLayoutParser implements LayoutParser {
               ? 'image/png'
               : (lowerMedia.endsWith('.gif') ? 'image/gif' : 'image/jpeg');
 
+          final isCoverImg = extractedImages.isEmpty &&
+              (globalTextBlockCount == 0 || lowerMedia.contains('cover'));
+
+          extractedImages.add(
+            ExtractedImage(
+              bytes: imgBytes,
+              isCover: isCoverImg,
+              afterBlockIndex: isCoverImg ? -1 : (globalTextBlockCount - 1),
+              mimeType: mimeType,
+              name: fileName,
+            ),
+          );
+
           elements.add(
             DocumentElement.imageBlock(
-              imageBytes: mediaFiles[mediaPath]!,
+              imageBytes: imgBytes,
               x: 0,
               y: currentY,
               width: imgWidth,
               height: imgHeight,
               mimeType: mimeType,
-              altText: mediaPath.split('/').last,
+              altText: fileName,
               label: DocItemLabel.picture,
-              selfRef: '#/images/${elements.whereType<ImageBlock>().length}',
+              selfRef: isCoverImg
+                  ? '#/cover'
+                  : '#/images/${elements.whereType<ImageBlock>().length}',
               readingOrder: _readingOrder++,
             ),
           );
@@ -277,6 +308,7 @@ class DocxLayoutParser implements LayoutParser {
       title: _extractTitle(filePath),
       sourceFormat: 'docx',
       totalPages: pages.length,
+      extractedImages: extractedImages,
     );
   }
 

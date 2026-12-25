@@ -1,7 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 
+import '../../../manga_translation/data/manga_loader_service.dart';
 import '../../domain/entities/document_element.dart';
 import '../../domain/entities/layout_parser.dart';
 
@@ -188,6 +192,7 @@ class PdfLayoutParser implements LayoutParser {
 
       final title = document.documentInformation?.title ?? '';
       final author = document.documentInformation?.author ?? '';
+      final extractedImages = _extractRasterImagesWithAnchors(bytes, pages);
 
       return DocumentLayout(
         pages: pages,
@@ -195,12 +200,182 @@ class PdfLayoutParser implements LayoutParser {
         author: author,
         sourceFormat: 'pdf',
         totalPages: pages.length,
+        extractedImages: extractedImages,
       );
     } catch (e) {
       throw Exception('PDF extraction failed: $e');
     } finally {
       document?.dispose();
     }
+  }
+
+  /// Extracts embedded raster images from PDF bytes (>= 5 KB), anchoring each image
+  /// to the PDF page/block index where it appears without sending image bytes to AI.
+  static List<ExtractedImage> _extractRasterImagesWithAnchors(
+    Uint8List pdfBytes,
+    List<PageLayout> pages,
+  ) {
+    final anchored = <ExtractedImage>[];
+    try {
+      // Precompute cumulative TextBlock end index per page
+      final pageEndBlock = <int>[];
+      int runningBlocks = 0;
+      for (final p in pages) {
+        runningBlocks += p.elements.whereType<TextBlock>().length;
+        pageEndBlock.add(runningBlocks - 1);
+      }
+
+      // Map top-level PDF objects (id -> byte range + ascii header) for page XObject linking
+      final rawText = latin1.decode(pdfBytes, allowInvalid: true);
+      final objRegex = RegExp(r'(\d+)\s+\d+\s+obj\b');
+      final objMatches = objRegex.allMatches(rawText).toList();
+      final objRanges = <int, (int start, int end, String header)>{};
+      final pageObjectIds = <int>[];
+
+      for (int idx = 0; idx < objMatches.length; idx++) {
+        final m = objMatches[idx];
+        final id = int.tryParse(m.group(1)!);
+        if (id == null) continue;
+        final start = m.start;
+        final end = idx + 1 < objMatches.length
+            ? objMatches[idx + 1].start
+            : pdfBytes.length;
+        final headerEnd = math.min(end, start + 2048);
+        final header = rawText.substring(start, headerEnd);
+        objRanges[id] = (start, end, header);
+        if (RegExp(r'/Type\s*/Page\b(?!s)').hasMatch(header)) {
+          pageObjectIds.add(id);
+        }
+      }
+
+      bool mappedViaPages = false;
+      if (pageObjectIds.length == pages.length && pages.isNotEmpty) {
+        final usedImageObjIds = <int>{};
+        for (int pIdx = 0; pIdx < pageObjectIds.length; pIdx++) {
+          final pageInfo = objRanges[pageObjectIds[pIdx]];
+          if (pageInfo == null) continue;
+          var pageDict = pageInfo.$3;
+
+          // Resolve optional indirect /Resources dict
+          final resRef = RegExp(r'/Resources\s+(\d+)\s+\d+\s+R').firstMatch(pageDict);
+          if (resRef != null) {
+            final resId = int.tryParse(resRef.group(1)!);
+            if (resId != null && objRanges.containsKey(resId)) {
+              pageDict = '$pageDict\n${objRanges[resId]!.$3}';
+            }
+          }
+          // Resolve optional indirect /XObject dict
+          final xObjDictRef = RegExp(r'/XObject\s+(\d+)\s+\d+\s+R').firstMatch(pageDict);
+          String xObjSource = pageDict;
+          if (xObjDictRef != null) {
+            final xObjId = int.tryParse(xObjDictRef.group(1)!);
+            if (xObjId != null && objRanges.containsKey(xObjId)) {
+              xObjSource = objRanges[xObjId]!.$3;
+            }
+          }
+          final xObjSection =
+              RegExp(r'/XObject\s*<<([\s\S]*?)>>').firstMatch(xObjSource)?.group(1) ??
+                  xObjSource;
+
+          for (final ref in RegExp(r'/\S+\s+(\d+)\s+\d+\s+R').allMatches(xObjSection)) {
+            final imgObjId = int.tryParse(ref.group(1)!);
+            if (imgObjId == null || usedImageObjIds.contains(imgObjId)) continue;
+            final imgRange = objRanges[imgObjId];
+            if (imgRange == null || !RegExp(r'/Subtype\s*/Image\b').hasMatch(imgRange.$3)) {
+              continue;
+            }
+            usedImageObjIds.add(imgObjId);
+
+            final objSlice = Uint8List.fromList(pdfBytes.sublist(imgRange.$1, imgRange.$2));
+            final imgs = MangaLoaderService.extractEmbeddedImagesFromPdfBytes(objSlice);
+            for (final imgBytes in imgs) {
+              if (ExtractedImage.isJunkImage('', imgBytes.length)) continue;
+              final textCountOnPage = pages[pIdx].elements.whereType<TextBlock>().length;
+              final isCover = anchored.isEmpty && pIdx == 0 && textCountOnPage <= 2;
+              final anchor = isCover ? -1 : pageEndBlock[pIdx];
+              anchored.add(
+                ExtractedImage(
+                  bytes: imgBytes,
+                  isCover: isCover,
+                  afterBlockIndex: anchor,
+                  mimeType: 'image/jpeg',
+                  name: isCover ? 'pdf_cover.jpg' : 'pdf_page_${pIdx + 1}.jpg',
+                ),
+              );
+              pages[pIdx] = pages[pIdx].copyWith(
+                elements: <DocumentElement>[
+                  if (isCover)
+                    DocumentElement.imageBlock(
+                      imageBytes: imgBytes,
+                      mimeType: 'image/jpeg',
+                      altText: 'Cover',
+                      selfRef: '#/cover',
+                      readingOrder: -1,
+                    ),
+                  ...pages[pIdx].elements,
+                  if (!isCover)
+                    DocumentElement.imageBlock(
+                      imageBytes: imgBytes,
+                      mimeType: 'image/jpeg',
+                      altText: 'Image p${pIdx + 1}',
+                      selfRef: '#/p${pIdx + 1}/img${anchored.length}',
+                    ),
+                ],
+              );
+              mappedViaPages = true;
+            }
+          }
+        }
+      }
+
+      // Fallback when PDF uses compressed /ObjStm pages: scan embedded images >= 5 KB directly
+      if (!mappedViaPages && pages.isNotEmpty) {
+        final rawImages = MangaLoaderService.extractEmbeddedImagesFromPdfBytes(pdfBytes);
+        for (int idx = 0; idx < rawImages.length; idx++) {
+          final imgBytes = rawImages[idx];
+          if (ExtractedImage.isJunkImage('', imgBytes.length)) continue;
+          final pageZeroTexts = pages.first.elements.whereType<TextBlock>().length;
+          final isCover = anchored.isEmpty && pageZeroTexts <= 2;
+          final targetPageIdx = isCover
+              ? 0
+              : (idx * pages.length ~/ math.max(1, rawImages.length))
+                  .clamp(0, pages.length - 1);
+          final anchor = isCover ? -1 : pageEndBlock[targetPageIdx];
+          anchored.add(
+            ExtractedImage(
+              bytes: imgBytes,
+              isCover: isCover,
+              afterBlockIndex: anchor,
+              mimeType: 'image/jpeg',
+              name: isCover ? 'pdf_cover.jpg' : 'pdf_img_${idx + 1}.jpg',
+            ),
+          );
+          pages[targetPageIdx] = pages[targetPageIdx].copyWith(
+            elements: <DocumentElement>[
+              if (isCover)
+                DocumentElement.imageBlock(
+                  imageBytes: imgBytes,
+                  mimeType: 'image/jpeg',
+                  altText: 'Cover',
+                  selfRef: '#/cover',
+                  readingOrder: -1,
+                ),
+              ...pages[targetPageIdx].elements,
+              if (!isCover)
+                DocumentElement.imageBlock(
+                  imageBytes: imgBytes,
+                  mimeType: 'image/jpeg',
+                  altText: 'Image ${idx + 1}',
+                  selfRef: '#/p${targetPageIdx + 1}/img${idx + 1}',
+                ),
+            ],
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('[PdfLayoutParser] Non-fatal raster image extraction skip: $e');
+    }
+    return anchored;
   }
 
   static String _extractTitleFromPath(String filePath) {

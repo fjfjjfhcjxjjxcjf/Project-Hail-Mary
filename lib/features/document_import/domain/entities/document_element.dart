@@ -341,6 +341,37 @@ class PageLayout with _$PageLayout {
   int get elementCount => elements.length;
 }
 
+/// Represents an extracted cover or inline image anchored to a specific paragraph index.
+class ExtractedImage {
+  final Uint8List bytes;
+  final bool isCover;
+
+  /// Zero-based global [TextBlock] index after which this image appeared (`-1` before first block / cover).
+  final int afterBlockIndex;
+  final String mimeType;
+  final String name;
+
+  const ExtractedImage({
+    required this.bytes,
+    this.isCover = false,
+    this.afterBlockIndex = -1,
+    this.mimeType = 'image/jpeg',
+    this.name = '',
+  });
+
+  static final RegExp _junkImageNameRegex = RegExp(
+    r'(fuente|logo|ex_libris|exlibris|watermark|bullet|separator|divider|dot|dropcap|icon|sigil)',
+    caseSensitive: false,
+  );
+
+  /// Filters out tiny icons/watermarks (< 5 KB) and common publisher logos.
+  static bool isJunkImage(String name, int byteLength) {
+    if (byteLength < 5120) return true;
+    if (name.trim().isEmpty) return false;
+    return _junkImageNameRegex.hasMatch(name.toLowerCase());
+  }
+}
+
 /// Represents a full document layout containing multiple pages.
 /// This is the top-level representation (equivalent to Docling's DoclingDocument).
 @Freezed(makeCollectionsUnmodifiable: false)
@@ -353,7 +384,16 @@ class DocumentLayout with _$DocumentLayout {
     @Default('ltr') String defaultDirection,
     @Default(0) int totalPages,
     @Default('') String sourceFormat,
+    @Default(<ExtractedImage>[]) List<ExtractedImage> extractedImages,
   }) = _DocumentLayout;
+
+  /// Returns the primary cover image if present.
+  ExtractedImage? get coverImage {
+    for (final img in extractedImages) {
+      if (img.isCover && img.bytes.length >= 5120) return img;
+    }
+    return null;
+  }
 
   /// Get all text blocks across all pages.
   List<TextBlock> get allTextBlocks =>
