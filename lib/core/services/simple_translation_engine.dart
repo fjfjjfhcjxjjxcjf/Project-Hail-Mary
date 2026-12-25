@@ -656,9 +656,7 @@ class SimpleAiClient {
         final meta = err['metadata'];
         if (meta is Map && meta['raw'] != null) {
           final rawDetail = meta['raw'].toString().trim();
-          if (rawDetail.isNotEmpty &&
-              serverMsg != null &&
-              !serverMsg.contains(rawDetail)) {
+          if (rawDetail.isNotEmpty && !serverMsg.contains(rawDetail)) {
             final clipped = rawDetail.length > 160
                 ? '${rawDetail.substring(0, 160)}...'
                 : rawDetail;

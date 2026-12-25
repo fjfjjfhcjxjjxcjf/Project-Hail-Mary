@@ -7,9 +7,10 @@ import 'package:holkimanyus/features/document_import/domain/entities/document_el
 import 'package:holkimanyus/features/document_import/domain/services/layout_exporter.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('LayoutExporter PDF export', () {
-    testWidgets('exportPdfBytes generates valid nonzero PDF bytes',
-        (WidgetTester tester) async {
+    test('exportPdfBytes generates valid nonzero PDF bytes', () async {
       final pages = <PageLayout>[
         PageLayout(
           pageNumber: 1,
@@ -73,8 +74,7 @@ void main() {
           reason: 'PDF should contain PDF structure operators');
     });
 
-    testWidgets('exportPdfBytes with RTL text generates valid PDF',
-        (WidgetTester tester) async {
+    test('exportPdfBytes with RTL text generates valid PDF', () async {
       final pages = <PageLayout>[
         PageLayout(
           pageNumber: 1,
