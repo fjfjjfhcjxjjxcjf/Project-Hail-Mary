@@ -835,10 +835,10 @@ class MangaCleanerService {
     final padX = math.max(24, (bw * 0.40).round());
     final padY = math.max(24, (bh * 0.40).round());
 
-    final sx0 = (bx0 - padX).clamp(0, w - 1);
-    final sy0 = (by0 - padY).clamp(0, h - 1);
-    final sx1 = (bx1 + padX).clamp(sx0 + 1, w);
-    final sy1 = (by1 + padY).clamp(sy0 + 1, h);
+    final int sx0 = (bx0 - padX).clamp(0, w - 1).toInt();
+    final int sy0 = (by0 - padY).clamp(0, h - 1).toInt();
+    final int sx1 = (bx1 + padX).clamp(sx0 + 1, w).toInt();
+    final int sy1 = (by1 + padY).clamp(sy0 + 1, h).toInt();
     final sw = sx1 - sx0;
     final sh = sy1 - sy0;
     final total = sw * sh;
@@ -891,18 +891,20 @@ class MangaCleanerService {
 
       // Multi-seed across core box_2d and a slightly widened 9x9 interior grid so
       // thin dense text lines inside a balloon cannot isolate adjacent interior pockets.
-      final seedMinX = math.max(sx0, bx0 - math.max(4, bw ~/ 8));
-      final seedMaxX = math.min(sx1 - 1, bx1 - 1 + math.max(4, bw ~/ 8));
-      final seedMinY = math.max(sy0, by0 - math.max(4, bh ~/ 8));
-      final seedMaxY = math.min(sy1 - 1, by1 - 1 + math.max(4, bh ~/ 8));
+      final int seedMinX = math.max(sx0, bx0 - math.max(4, bw ~/ 8));
+      final int seedMaxX = math.min(sx1 - 1, bx1 - 1 + math.max(4, bw ~/ 8));
+      final int seedMinY = math.max(sy0, by0 - math.max(4, bh ~/ 8));
+      final int seedMaxY = math.min(sy1 - 1, by1 - 1 + math.max(4, bh ~/ 8));
       for (int gy = 0; gy <= 8; gy++) {
-        final sy = (seedMinY + ((seedMaxY - seedMinY) * gy / 8.0))
+        final int sy = (seedMinY + ((seedMaxY - seedMinY) * gy / 8.0))
             .round()
-            .clamp(seedMinY, seedMaxY);
+            .clamp(seedMinY, seedMaxY)
+            .toInt();
         for (int gx = 0; gx <= 8; gx++) {
-          final sx = (seedMinX + ((seedMaxX - seedMinX) * gx / 8.0))
+          final int sx = (seedMinX + ((seedMaxX - seedMinX) * gx / 8.0))
               .round()
-              .clamp(seedMinX, seedMaxX);
+              .clamp(seedMinX, seedMaxX)
+              .toInt();
           trySeed(sx, sy);
         }
       }
