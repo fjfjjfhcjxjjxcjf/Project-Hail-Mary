@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/painting.dart';
@@ -451,7 +452,7 @@ void main() {
         lineHeight: 1.25,
         fontFamily: 'NotoSans',
         fallbackFamilies: const ['Lora'],
-        textDirection: TextDirection.ltr,
+        textDirection: ui.TextDirection.ltr,
       );
       expect(tooWide, isFalse);
 
@@ -464,7 +465,7 @@ void main() {
         lineHeight: 1.25,
         fontFamily: 'NotoSans',
         fallbackFamilies: const ['Lora'],
-        textDirection: TextDirection.ltr,
+        textDirection: ui.TextDirection.ltr,
       );
       expect(fitsSmall, isTrue);
     });
