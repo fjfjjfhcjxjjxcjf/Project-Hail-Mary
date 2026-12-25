@@ -17,6 +17,7 @@ import '../../../settings/presentation/screens/settings_screen.dart';
 import '../../data/manga_cleaner_service.dart';
 import '../../data/manga_export_service.dart';
 import '../../data/manga_loader_service.dart';
+import '../../data/manga_memory_service.dart';
 import '../../data/manga_typesetter_service.dart';
 import '../../data/manga_vision_service.dart';
 import '../../domain/models/manga_models.dart';
@@ -43,11 +44,14 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
   final _cleaner = MangaCleanerService();
   final _typesetter = MangaTypesetterService();
   final _exporter = MangaExportService();
+  final _memoryService = MangaMemoryService();
   final _pageController = PageController();
 
   String _chapterTitle = 'manga_chapter';
   List<MangaPageItem> _pages = [];
   int _currentPageIndex = 0;
+  MangaCheckpoint? _activeCheckpoint;
+  List<MangaCheckpoint> _savedCheckpoints = [];
 
   bool _loadingFiles = false;
   bool _runningPipeline = false;
@@ -60,10 +64,86 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
   CancelToken? _cancelToken;
 
   @override
+  void initState() {
+    super.initState();
+    _refreshSavedCheckpoints();
+  }
+
+  @override
   void dispose() {
     _cancelToken?.cancel('Screen disposed');
     _pageController.dispose();
     super.dispose();
+  }
+
+  Future<void> _refreshSavedCheckpoints() async {
+    try {
+      final list = await _memoryService.listCheckpoints(resumableOnly: true);
+      if (!mounted) return;
+      setState(() {
+        _savedCheckpoints = List<MangaCheckpoint>.from(list, growable: true);
+      });
+    } catch (e) {
+      debugPrint('[MangaStudio] Failed to load checkpoints: $e');
+    }
+  }
+
+  Future<void> _resumeFromCheckpoint(MangaCheckpoint cp) async {
+    if (_runningPipeline) return;
+    setState(() {
+      _loadingFiles = true;
+      _statusLine = 'در حال بازیابی ${cp.sourceFilename} از حافظه مانگا...';
+    });
+    try {
+      final loadedPages = await _memoryService.loadCheckpointPages(cp);
+      if (!mounted) return;
+      if (loadedPages.isEmpty) {
+        await _memoryService.deleteCheckpoint(cp.chapterId);
+        await _refreshSavedCheckpoints();
+        setState(() {
+          _loadingFiles = false;
+          _statusLine = 'فایل‌های حافظه مانگا ناقص بود و پاک شد.';
+        });
+        return;
+      }
+
+      final firstPending = loadedPages.indexWhere(
+        (p) => p.status != MangaPageStatus.done || p.renderedBytes == null,
+      );
+      final jumpIdx = firstPending >= 0 ? firstPending : 0;
+
+      setState(() {
+        _chapterTitle = cp.sourceFilename;
+        _pages = List<MangaPageItem>.from(loadedPages, growable: true);
+        _activeCheckpoint = cp;
+        _currentPageIndex = jumpIdx;
+        _processedCount = loadedPages
+            .where((p) => p.status == MangaPageStatus.done)
+            .length;
+        _loadingFiles = false;
+        _statusLine =
+            'فصل بازیابی شد (${cp.completedPages} از ${cp.totalPages} صفحه تکمیل شده).';
+      });
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(jumpIdx);
+      }
+
+      await _startPipeline(resume: true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingFiles = false;
+        _statusLine = 'خطا در بازیابی حافظه مانگا: $e';
+      });
+    }
+  }
+
+  Future<void> _deleteSavedCheckpoint(String chapterId) async {
+    if (_activeCheckpoint?.chapterId == chapterId) {
+      _activeCheckpoint = null;
+    }
+    await _memoryService.deleteCheckpoint(chapterId);
+    await _refreshSavedCheckpoints();
   }
 
   Future<void> _importPages() async {
@@ -87,6 +167,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
       setState(() {
         _chapterTitle = loaded.chapterTitle;
         _pages = loaded.pages;
+        _activeCheckpoint = null;
         _currentPageIndex = 0;
         _processedCount = 0;
         _activeStage = '';
@@ -130,7 +211,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
     }
   }
 
-  Future<void> _startPipeline() async {
+  Future<void> _startPipeline({bool resume = false}) async {
     if (_pages.isEmpty || _runningPipeline) return;
     var prefs = ref.read(workspacePrefsProvider);
     var provider = prefs.mangaProvider;
@@ -170,23 +251,76 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
     final targetLanguage = prefs.mangaTargetLanguage;
     final customPrompt = prefs.mangaCustomPrompt;
 
+    // Reset done state only when user explicitly starts fresh (not resuming)
+    if (!resume) {
+      for (final p in _pages) {
+        p.status = MangaPageStatus.pending;
+        p.errorMessage = null;
+        p.regions = <MangaTextRegion>[];
+        p.cleanedBytes = null;
+        p.renderedBytes = null;
+      }
+      _activeCheckpoint = null;
+    }
+
+    // Create or update persistent Manga Memory checkpoint so zero done pages are lost
+    if (_activeCheckpoint == null) {
+      final chapterId =
+          MangaMemoryService.buildChapterId(_chapterTitle, _pages.length);
+      final initialRecords =
+          await _memoryService.initializeChapterAssets(chapterId, _pages);
+      _activeCheckpoint = MangaCheckpoint(
+        chapterId: chapterId,
+        sourceFilename: _chapterTitle,
+        totalPages: _pages.length,
+        completedPages: _pages
+            .where((p) => p.status == MangaPageStatus.done)
+            .length,
+        pageStates: initialRecords,
+        sourceLanguage: sourceLanguage,
+        targetLanguage: targetLanguage,
+        readingDirection: prefs.mangaReadingDirection.name,
+        provider: provider.name,
+        modelId: modelId,
+        status: MangaCheckpointStatus.inProgress,
+      );
+      await _memoryService.saveCheckpoint(_activeCheckpoint!);
+      await _refreshSavedCheckpoints();
+    } else {
+      _activeCheckpoint!.status = MangaCheckpointStatus.inProgress;
+      _activeCheckpoint!.lastError = '';
+      await _memoryService.saveCheckpoint(_activeCheckpoint!);
+    }
+
     _cancelToken?.cancel('Restarted');
     final token = CancelToken();
     _cancelToken = token;
 
+    final initialDoneCount =
+        _pages.where((p) => p.status == MangaPageStatus.done).length;
     setState(() {
       _runningPipeline = true;
       _isCancelled = false;
-      _processedCount = 0;
+      _processedCount = initialDoneCount;
       _activeStage = MangaPageStatus.detecting;
-      _statusLine =
-          'شروع پردازش با ${provider.displayName} ($modelId)...';
+      _statusLine = resume && initialDoneCount > 0
+          ? 'ادامه پردازش از صفحه ${initialDoneCount + 1}/${_pages.length}...'
+          : 'شروع پردازش با ${provider.displayName} ($modelId)...';
     });
+
+    bool pausedByQuota = false;
 
     try {
       for (int i = 0; i < _pages.length; i++) {
         if (_isCancelled || token.isCancelled || !mounted) break;
         final page = _pages[i];
+
+        // Skip already-completed pages restored from Manga Memory (zero wasted tokens!)
+        if (page.status == MangaPageStatus.done &&
+            page.renderedBytes != null &&
+            page.renderedBytes!.isNotEmpty) {
+          continue;
+        }
 
         try {
           setState(() {
@@ -266,41 +400,103 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
           );
           page.renderedBytes = rendered;
           page.status = MangaPageStatus.done;
-          _processedCount++;
+          _processedCount =
+              _pages.where((p) => p.status == MangaPageStatus.done).length;
+
+          // Auto-save immediately after EVERY completed page
+          if (_activeCheckpoint != null) {
+            await _memoryService.saveCompletedPageAndCheckpoint(
+              checkpoint: _activeCheckpoint!,
+              page: page,
+            );
+            await _refreshSavedCheckpoints();
+          }
 
           if (mounted) setState(() {});
-        } on DioException catch (e) {
-          if (e.type == DioExceptionType.cancel || token.isCancelled) break;
-          final readable = SimpleAiClient.extractHttpError(
-            e.response?.statusCode,
-            e.response?.data,
-            e.message,
-          );
-          page.status = MangaPageStatus.error;
-          page.errorMessage = readable;
-          _processedCount++;
-          if (mounted) {
-            setState(() => _statusLine = 'خطا در صفحه ${i + 1}: $readable');
-          }
         } catch (e) {
-          if (_isCancelled || token.isCancelled) break;
-          final readable = e.toString().replaceFirst('Exception: ', '');
+          if (_isCancelled ||
+              token.isCancelled ||
+              (e is DioException && e.type == DioExceptionType.cancel)) {
+            break;
+          }
+
+          if (SimpleAiClient.isRateLimitError(e)) {
+            pausedByQuota = true;
+            page.status = MangaPageStatus.pending;
+            if (_activeCheckpoint != null) {
+              _activeCheckpoint!.status = MangaCheckpointStatus.pausedQuota;
+              _activeCheckpoint!.recountCompleted();
+              final completedPages = _activeCheckpoint!.completedPages;
+              final totalPages = _activeCheckpoint!.totalPages;
+              final quotaMsg =
+                  '⏳ سهمیه رایگان تمام شد — پیشرفت ($completedPages از $totalPages صفحه) در حافظه مانگا ذخیره شد. فردا می‌توانید از صفحه ${completedPages + 1} ادامه دهید.';
+              _activeCheckpoint!.lastError = quotaMsg;
+              await _memoryService.saveCheckpoint(_activeCheckpoint!);
+              await _refreshSavedCheckpoints();
+              page.errorMessage = quotaMsg;
+              if (mounted) {
+                setState(() {
+                  _processedCount = completedPages;
+                  _statusLine = quotaMsg;
+                });
+              }
+            } else {
+              final quotaMsg =
+                  '⏳ سهمیه رایگان تمام شد — پیشرفت ($_processedCount از ${_pages.length} صفحه) در حافظه مانگا ذخیره شد. فردا می‌توانید از صفحه ${_processedCount + 1} ادامه دهید.';
+              page.errorMessage = quotaMsg;
+              if (mounted) setState(() => _statusLine = quotaMsg);
+            }
+            break;
+          }
+
+          final readable = e is DioException
+              ? SimpleAiClient.extractHttpError(
+                  e.response?.statusCode,
+                  e.response?.data,
+                  e.message,
+                )
+              : e.toString().replaceFirst('Exception: ', '');
           page.status = MangaPageStatus.error;
           page.errorMessage = readable;
-          _processedCount++;
+          if (_activeCheckpoint != null) {
+            _activeCheckpoint!.status = MangaCheckpointStatus.error;
+            _activeCheckpoint!.lastError = readable;
+            await _memoryService.saveCheckpoint(_activeCheckpoint!);
+            await _refreshSavedCheckpoints();
+          }
           if (mounted) {
             setState(() => _statusLine = 'خطا در صفحه ${i + 1}: $readable');
           }
         }
       }
 
+      if (!pausedByQuota && _activeCheckpoint != null) {
+        if (_isCancelled || token.isCancelled) {
+          _activeCheckpoint!.status = MangaCheckpointStatus.paused;
+          await _memoryService.saveCheckpoint(_activeCheckpoint!);
+        } else {
+          final allDone = _pages.every((p) => p.status == MangaPageStatus.done);
+          _activeCheckpoint!.status = allDone
+              ? MangaCheckpointStatus.completed
+              : MangaCheckpointStatus.error;
+          await _memoryService.saveCheckpoint(_activeCheckpoint!);
+        }
+        await _refreshSavedCheckpoints();
+      }
+
       if (mounted) {
         setState(() {
           _runningPipeline = false;
-          _activeStage = _isCancelled ? '' : MangaPageStatus.done;
-          _statusLine = _isCancelled
-              ? 'پردازش متوقف شد (Cancelled).'
-              : 'پایان پردازش $_processedCount از ${_pages.length} صفحه.';
+          _activeStage = pausedByQuota
+              ? MangaPageStatus.pending
+              : (_isCancelled ? '' : MangaPageStatus.done);
+          if (!pausedByQuota) {
+            _processedCount =
+                _pages.where((p) => p.status == MangaPageStatus.done).length;
+            _statusLine = _isCancelled
+                ? 'پردازش متوقف شد — پیشرفت در حافظه ذخیره شد.'
+                : 'پایان پردازش $_processedCount از ${_pages.length} صفحه.';
+          }
         });
       }
     } finally {
@@ -1249,6 +1445,8 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
       body: Column(
         children: [
           _buildTopControlsBar(prefs),
+          if (!_runningPipeline && _savedCheckpoints.isNotEmpty)
+            _buildMangaMemoryCard(),
           if (_runningPipeline || _statusLine.isNotEmpty)
             _buildPipelineTracker(),
           Expanded(
@@ -1259,6 +1457,110 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                     : _buildViewerArea(activePage!),
           ),
           if (_pages.isNotEmpty) _buildBottomActionBar(activePage!),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMangaMemoryCard() {
+    final colors = Theme.of(context).colorScheme;
+    final cp = _savedCheckpoints.first;
+    final isQuota = cp.status == MangaCheckpointStatus.pausedQuota;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: isQuota
+            ? Colors.orange.withOpacity(0.14)
+            : colors.primaryContainer.withOpacity(0.32),
+        border: Border(
+          bottom: BorderSide(
+            color: isQuota
+                ? Colors.orange.withOpacity(0.45)
+                : colors.primary.withOpacity(0.35),
+          ),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.history_rounded,
+                size: 16,
+                color: isQuota ? Colors.orange.shade800 : colors.primary,
+              ),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text(
+                  'ادامه ترجمه مانگا از حافظه',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                ),
+              ),
+              Text(
+                '${cp.completedPages} از ${cp.totalPages} صفحه',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: isQuota ? Colors.orange.shade800 : colors.primary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      cp.sourceFilename,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: LinearProgressIndicator(
+                        value: cp.progress,
+                        minHeight: 4,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.tonal(
+                onPressed:
+                    _loadingFiles ? null : () => _resumeFromCheckpoint(cp),
+                style: FilledButton.styleFrom(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: const Text('▶ ادامه', style: TextStyle(fontSize: 11.5)),
+              ),
+              const SizedBox(width: 4),
+              OutlinedButton(
+                onPressed: _loadingFiles
+                    ? null
+                    : () => _deleteSavedCheckpoint(cp.chapterId),
+                style: OutlinedButton.styleFrom(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: const Text('🗑 حذف', style: TextStyle(fontSize: 11.5)),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -1668,7 +1970,9 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: _runningPipeline ? null : _startPipeline,
+                  onPressed: _runningPipeline
+                      ? null
+                      : () => _startPipeline(resume: false),
                   icon: const Icon(Icons.play_arrow_rounded, size: 19),
                   label: Text(
                     _runningPipeline ? 'در حال پردازش...' : 'شروع ترجمه مانگا',
@@ -1676,6 +1980,19 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                   ),
                 ),
               ),
+              if (!_runningPipeline &&
+                  _pages.any((p) => p.status == MangaPageStatus.done) &&
+                  _pages.any((p) => p.status != MangaPageStatus.done)) ...[
+                const SizedBox(width: 6),
+                FilledButton.tonalIcon(
+                  onPressed: () => _startPipeline(resume: true),
+                  icon: const Icon(Icons.fast_forward_rounded, size: 18),
+                  label: Text(
+                    'ادامه (${_pages.where((p) => p.status == MangaPageStatus.done).length}/${_pages.length})',
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                ),
+              ],
               const SizedBox(width: 8),
               PopupMenuButton<String>(
                 enabled: !_exporting && !_runningPipeline,

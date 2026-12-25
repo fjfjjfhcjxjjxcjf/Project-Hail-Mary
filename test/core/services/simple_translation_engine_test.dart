@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holkimanyus/core/network/response_parser.dart';
 import 'package:holkimanyus/core/services/export_storage_helper.dart';
@@ -8,6 +10,8 @@ import 'package:holkimanyus/core/services/persian_typography_engine.dart';
 import 'package:holkimanyus/core/services/simple_translation_engine.dart';
 import 'package:holkimanyus/features/document_import/domain/services/layout_exporter.dart';
 import 'package:holkimanyus/features/manga_translation/data/manga_cleaner_service.dart';
+import 'package:holkimanyus/features/manga_translation/data/manga_memory_service.dart';
+import 'package:holkimanyus/features/manga_translation/data/manga_typesetter_service.dart';
 import 'package:holkimanyus/features/manga_translation/data/manga_vision_service.dart';
 import 'package:holkimanyus/features/manga_translation/domain/models/manga_models.dart';
 import 'package:image/image.dart' as img;
@@ -343,37 +347,40 @@ void main() {
     });
   });
 
-  group('MangaCleanerService v2.1.0 smart cleaner', () {
-    test('expands box_2d safely before outlines and detects inverted black bubbles', () {
-      final canvas = img.Image(width: 220, height: 220);
+  group('MangaCleanerService v2.1.1 shape-exact flood-fill cleaner', () {
+    test('flood-fills closed light & inverted black bubbles, erases orphan strokes in +28% margin, and preserves borders', () {
+      final canvas = img.Image(width: 240, height: 240);
       img.fill(canvas, color: img.ColorRgb8(255, 255, 255));
 
-      // Top light bubble with dark border at x=20..200, y=15..95 and edge stroke inside box_2d padding
-      img.drawRect(canvas, x1: 20, y1: 15, x2: 200, y2: 95, color: img.ColorRgb8(0, 0, 0), thickness: 3);
-      img.fillRect(canvas, x1: 35, y1: 32, x2: 185, y2: 38, color: img.ColorRgb8(0, 0, 0));
+      // Top light bubble with dark border at x=20..220, y=15..105
+      img.drawRect(canvas, x1: 20, y1: 15, x2: 220, y2: 105, color: img.ColorRgb8(0, 0, 0), thickness: 3);
+      // Interior protruding stroke crossing top of tight box_2d
+      img.fillRect(canvas, x1: 48, y1: 32, x2: 190, y2: 38, color: img.ColorRgb8(0, 0, 0));
+      // Orphan Persian stroke/character sitting inside the bubble just to the left of tight box_2d
+      img.fillRect(canvas, x1: 32, y1: 55, x2: 37, y2: 68, color: img.ColorRgb8(0, 0, 0));
 
-      // Bottom inverted black bubble at x=20..200, y=120..205 with white stroke
-      img.fillRect(canvas, x1: 20, y1: 120, x2: 200, y2: 205, color: img.ColorRgb8(15, 15, 15));
-      img.fillRect(canvas, x1: 50, y1: 155, x2: 170, y2: 162, color: img.ColorRgb8(255, 255, 255));
+      // Bottom inverted black bubble at x=20..220, y=130..220 with white stroke
+      img.fillRect(canvas, x1: 20, y1: 130, x2: 220, y2: 220, color: img.ColorRgb8(15, 15, 15));
+      img.fillRect(canvas, x1: 55, y1: 168, x2: 185, y2: 175, color: img.ColorRgb8(255, 255, 255));
 
       final regions = [
         MangaTextRegion(
           id: 'light_b',
           order: 1,
-          ymin: 170,
-          xmin: 180,
+          ymin: 160,
+          xmin: 210,
           ymax: 360,
           xmax: 820,
           type: TextRegionType.bubble,
-          originalText: 'سلام',
+          originalText: 'سلام د',
           translatedText: 'Hi',
         ),
         MangaTextRegion(
           id: 'dark_b',
           order: 2,
-          ymin: 600,
+          ymin: 620,
           xmin: 180,
-          ymax: 860,
+          ymax: 850,
           xmax: 820,
           type: TextRegionType.bubble,
           originalText: 'بوم',
@@ -389,14 +396,132 @@ void main() {
       expect(res.darkRegionIds.contains('light_b'), isFalse);
 
       final out = img.decodePng(res.bytes)!;
-      // Core white text inside inverted black bubble should now be clean black
-      final darkCenter = out.getPixel(110, 158);
-      expect(darkCenter.r, lessThan(40));
-      // Light bubble border should stay preserved while protruding inner stroke is erased white
-      final lightCenter = out.getPixel(110, 35);
-      expect(lightCenter.r, greaterThan(220));
-      final lightBorder = out.getPixel(20, 50);
-      expect(lightBorder.r, lessThan(30));
+      // Core & orphan strokes inside light bubble must be erased white
+      expect(out.getPixel(110, 35).r, greaterThan(220));
+      expect(out.getPixel(34, 60).r, greaterThan(220));
+      // Outer black border of light bubble must stay intact
+      expect(out.getPixel(20, 50).r, lessThan(30));
+      // Inverted black bubble white stroke must be filled black while outer white page stays white
+      expect(out.getPixel(120, 171).r, lessThan(40));
+      expect(out.getPixel(10, 171).r, greaterThan(220));
+    });
+
+    test('open unbounded region falls back cleanly without leaking onto page artwork', () {
+      final canvas = img.Image(width: 200, height: 200);
+      // Off-white open background everywhere + artwork patch near outer corner (x=10..25, y=10..25)
+      img.fill(canvas, color: img.ColorRgb8(245, 245, 245));
+      img.fillRect(canvas, x1: 10, y1: 10, x2: 25, y2: 25, color: img.ColorRgb8(40, 120, 200));
+
+      final res = MangaCleanerService.cleanEnclosedBubblesForTest(
+        Uint8List.fromList(img.encodePng(canvas)),
+        [
+          MangaTextRegion(
+            id: 'open_b',
+            order: 1,
+            ymin: 350,
+            xmin: 350,
+            ymax: 650,
+            xmax: 650,
+            type: TextRegionType.bubble,
+            originalText: 'test',
+            translatedText: 'test',
+          ),
+        ],
+      );
+      final out = img.decodePng(res.bytes)!;
+      // Corner artwork outside fallback mask must remain completely untouched
+      expect(out.getPixel(15, 15).b, greaterThan(180));
+    });
+  });
+
+  group('MangaTypesetterService & MangaMemoryService (v2.1.1)', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+
+    test('allWordsFitOnSingleLine prevents mid-word splits for narrow boxes', () {
+      expect(
+        MangaTypesetterService.extractWholeWords('Understood! Okay?'),
+        ['Understood!', 'Okay?'],
+      );
+      final tooWide = MangaTypesetterService.allWordsFitOnSingleLine(
+        text: 'Understood!',
+        maxWidth: 42.0,
+        fontSize: 24.0,
+        fontWeight: FontWeight.w600,
+        fontStyle: FontStyle.normal,
+        lineHeight: 1.25,
+        fontFamily: 'NotoSans',
+        fallbackFamilies: const ['Lora'],
+        textDirection: TextDirection.ltr,
+      );
+      expect(tooWide, isFalse);
+
+      final fitsSmall = MangaTypesetterService.allWordsFitOnSingleLine(
+        text: 'Understood!',
+        maxWidth: 90.0,
+        fontSize: 10.0,
+        fontWeight: FontWeight.w600,
+        fontStyle: FontStyle.normal,
+        lineHeight: 1.25,
+        fontFamily: 'NotoSans',
+        fallbackFamilies: const ['Lora'],
+        textDirection: TextDirection.ltr,
+      );
+      expect(fitsSmall, isTrue);
+    });
+
+    test('MangaMemoryService saves page PNGs, resumes without repeating done pages, and deletes', () async {
+      final tempDir = await Directory.systemTemp.createTemp('hm_manga_mem_');
+      addTearDown(() async {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
+      final mem = MangaMemoryService(directoryProvider: () async => tempDir);
+      final p0Orig = Uint8List.fromList([1, 2, 3, 4, 5]);
+      final p1Orig = Uint8List.fromList([6, 7, 8, 9, 10]);
+      final p0Rendered = Uint8List.fromList([11, 12, 13, 14]);
+      final pages = [
+        MangaPageItem(pageIndex: 0, filename: 'p01.png', originalBytes: p0Orig),
+        MangaPageItem(pageIndex: 1, filename: 'p02.png', originalBytes: p1Orig),
+      ];
+
+      final chapId = MangaMemoryService.buildChapterId('Real_Ch105', 2);
+      final records = await mem.initializeChapterAssets(chapId, pages);
+      final cp = MangaCheckpoint(
+        chapterId: chapId,
+        sourceFilename: 'Real_Ch105',
+        totalPages: 2,
+        completedPages: 0,
+        pageStates: records,
+        provider: 'gemini',
+        modelId: 'gemini-3.5-flash-lite',
+      );
+      await mem.saveCheckpoint(cp);
+
+      // Page 0 completes; page 1 later hits 429 quota
+      pages[0].status = MangaPageStatus.done;
+      pages[0].renderedBytes = p0Rendered;
+      await mem.saveCompletedPageAndCheckpoint(checkpoint: cp, page: pages[0]);
+
+      cp.status = MangaCheckpointStatus.pausedQuota;
+      await mem.saveCheckpoint(cp);
+
+      final listed = await mem.listCheckpoints(resumableOnly: true);
+      expect(listed.length, 1);
+      expect(listed.first.completedPages, 1);
+      expect(listed.first.totalPages, 2);
+      expect(listed.first.status, MangaCheckpointStatus.pausedQuota);
+
+      final restored = await mem.loadCheckpointPages(listed.first);
+      expect(restored.length, 2);
+      expect(restored[0].status, MangaPageStatus.done);
+      expect(restored[0].renderedBytes, p0Rendered);
+      expect(restored[1].status, MangaPageStatus.pending);
+      expect(restored[1].originalBytes, p1Orig);
+
+      await mem.deleteCheckpoint(chapId);
+      expect(await mem.loadCheckpoint(chapId), isNull);
     });
   });
 }

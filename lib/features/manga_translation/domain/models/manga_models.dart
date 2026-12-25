@@ -406,6 +406,9 @@ class MangaTextRegion {
       textColorHex: _normalizeHex(json['text_color']?.toString(), '#000000'),
       strokeColorHex: _normalizeHex(json['stroke_color']?.toString(), '#FFFFFF', allowEmpty: true),
       bgColorHex: _normalizeHex(json['bg_color']?.toString(), '#FFFFFF'),
+      fontScaleOverride: _toDouble(json['font_scale'], 1.0).clamp(0.4, 3.0),
+      needsStrongOutline: _toBool(json['needs_strong_outline']),
+      isInvertedDarkBubble: _toBool(json['is_inverted_dark_bubble']),
     );
   }
 
@@ -424,6 +427,8 @@ class MangaTextRegion {
         'stroke_color': strokeColorHex,
         'bg_color': bgColorHex,
         'font_scale': fontScaleOverride,
+        'needs_strong_outline': needsStrongOutline,
+        'is_inverted_dark_bubble': isInvertedDarkBubble,
       };
 
   static double _toDouble(dynamic v, double fallback) {

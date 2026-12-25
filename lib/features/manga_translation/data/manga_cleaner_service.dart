@@ -622,6 +622,10 @@ class MangaCleanerService {
     return desiredPad;
   }
 
+  /// Applies shape-exact flood-fill interior cleaning inside closed `bubble`
+  /// and `narrationBox` contours (+28% search window, 2px interior safety erosion,
+  /// orphan character absorption, inverted dark bubble detection, and safe rounded fallback
+  /// if a balloon contour is open/unbounded).
   static ({Uint8List bytes, Set<String> darkRegionIds})
       cleanEnclosedBubblesIsolate(_CleanTask task) {
     final decoded = img.decodeImage(task.bytes);
@@ -652,8 +656,8 @@ class MangaCleanerService {
       final bh = by1 - by0;
       if (bw < 4 || bh < 4) continue;
 
-      // 1. Sample flat interior & perimeter background pixels to distinguish white,
-      // cream, gray, and inverted black bubbles accurately despite text strokes.
+      // 1. Sample flat interior & perimeter background pixels inside box_2d
+      // (excluding dark/contrasting ink strokes) to find true bgColor & luma.
       final flatR = <int>[];
       final flatG = <int>[];
       final flatB = <int>[];
@@ -711,109 +715,35 @@ class MangaCleanerService {
         darkRegionIds.add(region.id);
       }
 
-      // 2. Expand box_2d by +14% horizontal & +16% vertical padding,
-      // clamped safely before crossing speech-bubble outlines or light gutters.
-      final desiredPadX = math.max(3, (bw * 0.14).round());
-      final desiredPadY = math.max(3, (bh * 0.16).round());
-
-      final padLeft = _clampPaddingToOutline(
+      // 2. Try Shape-Exact Seeded Flood-Fill inside a +28% expanded search window
+      // (catches orphan Persian characters/punctuation just outside tight box_2d).
+      final didFloodClean = _tryFloodFillCleanBubble(
         image: decoded,
         bx0: bx0,
         by0: by0,
         bx1: bx1,
         by1: by1,
-        desiredPad: desiredPadX,
-        dirX: -1,
-        dirY: 0,
+        bgR: bgR,
+        bgG: bgG,
+        bgB: bgB,
         bgLuma: bgLuma,
-        isInvertedDark: isInvertedDark,
-      );
-      final padRight = _clampPaddingToOutline(
-        image: decoded,
-        bx0: bx0,
-        by0: by0,
-        bx1: bx1,
-        by1: by1,
-        desiredPad: desiredPadX,
-        dirX: 1,
-        dirY: 0,
-        bgLuma: bgLuma,
-        isInvertedDark: isInvertedDark,
-      );
-      final padTop = _clampPaddingToOutline(
-        image: decoded,
-        bx0: bx0,
-        by0: by0,
-        bx1: bx1,
-        by1: by1,
-        desiredPad: desiredPadY,
-        dirX: 0,
-        dirY: -1,
-        bgLuma: bgLuma,
-        isInvertedDark: isInvertedDark,
-      );
-      final padBottom = _clampPaddingToOutline(
-        image: decoded,
-        bx0: bx0,
-        by0: by0,
-        bx1: bx1,
-        by1: by1,
-        desiredPad: desiredPadY,
-        dirX: 0,
-        dirY: 1,
-        bgLuma: bgLuma,
-        isInvertedDark: isInvertedDark,
       );
 
-      final ex0 = (bx0 - padLeft).clamp(0, w - 1);
-      final ey0 = (by0 - padTop).clamp(0, h - 1);
-      final ex1 = (bx1 + padRight).clamp(ex0 + 1, w);
-      final ey1 = (by1 + padBottom).clamp(ey0 + 1, h);
-
-      // 3. Smoothly feathered rounded-rect / rounded-oval SDF fill wiping 100%
-      // of original ascenders, descenders, and dots inside box_2d cleanly.
-      final pw = (ex1 - ex0).toDouble();
-      final ph = (ey1 - ey0).toDouble();
-      final halfW = pw / 2.0;
-      final halfH = ph / 2.0;
-      final cx = ex0 + halfW;
-      final cy = ey0 + halfH;
-      final isOval = region.type == TextRegionType.bubble;
-      final cornerRad = (math.min(pw, ph) * (isOval ? 0.26 : 0.10))
-          .clamp(1.0, math.min(halfW, halfH));
-      final featherPx = math.max(2.5, math.min(pw, ph) * (isOval ? 0.08 : 0.05));
-
-      for (int py = ey0; py < ey1; py++) {
-        for (int px = ex0; px < ex1; px++) {
-          final qx = (px + 0.5 - cx).abs() - (halfW - cornerRad);
-          final qy = (py + 0.5 - cy).abs() - (halfH - cornerRad);
-          final distOutside =
-              math.sqrt(math.pow(math.max(qx, 0.0), 2) +
-                      math.pow(math.max(qy, 0.0), 2)) +
-                  math.min(math.max(qx, qy), 0.0) -
-                  cornerRad;
-
-          final inCoreTextBox =
-              px >= bx0 && px < bx1 && py >= by0 && py < by1;
-          if (!inCoreTextBox && distOutside > 0.0) continue;
-
-          final double alpha = (inCoreTextBox || distOutside <= -featherPx)
-              ? 1.0
-              : ((-distOutside) / featherPx).clamp(0.0, 1.0);
-
-          if (alpha >= 0.99) {
-            decoded.setPixelRgba(px, py, bgR, bgG, bgB, 255);
-          } else if (alpha > 0.01) {
-            final orig = decoded.getPixel(px, py);
-            final r =
-                (orig.r * (1.0 - alpha) + bgR * alpha).round().clamp(0, 255);
-            final g =
-                (orig.g * (1.0 - alpha) + bgG * alpha).round().clamp(0, 255);
-            final b =
-                (orig.b * (1.0 - alpha) + bgB * alpha).round().clamp(0, 255);
-            decoded.setPixelRgba(px, py, r, g, b, 255);
-          }
-        }
+      // 3. Safe fallback ONLY if contour is open/unbounded so we never leak onto artwork
+      if (!didFloodClean) {
+        _cleanWithPaddedRoundedFallback(
+          image: decoded,
+          region: region,
+          bx0: bx0,
+          by0: by0,
+          bx1: bx1,
+          by1: by1,
+          bgR: bgR,
+          bgG: bgG,
+          bgB: bgB,
+          bgLuma: bgLuma,
+          isInvertedDark: isInvertedDark,
+        );
       }
     }
 
@@ -821,6 +751,375 @@ class MangaCleanerService {
       bytes: Uint8List.fromList(img.encodePng(decoded)),
       darkRegionIds: darkRegionIds,
     );
+  }
+
+  /// Runs a 2-pass BFS flood-fill inside `[bx0,by0,bx1,by1]` expanded by +28%:
+  /// - Pass 1 (Inward BFS from bgColor seeds): finds exact balloon interior stopping at
+  ///   hard ink walls (`|luma - bgLuma| > 110`). Checks perimeter leakage to detect open contours.
+  /// - Pass 2 (Exterior BFS + Enclosed Hole Absorption + 2px Interior Erosion):
+  ///   absorbs all interior text pixels & orphan letters trapped inside the closed balloon
+  ///   while preserving a clean 2px buffer next to the black ink outline.
+  static bool _tryFloodFillCleanBubble({
+    required img.Image image,
+    required int bx0,
+    required int by0,
+    required int bx1,
+    required int by1,
+    required int bgR,
+    required int bgG,
+    required int bgB,
+    required double bgLuma,
+  }) {
+    final w = image.width;
+    final h = image.height;
+    final bw = bx1 - bx0;
+    final bh = by1 - by0;
+    final padX = math.max(8, (bw * 0.28).round());
+    final padY = math.max(8, (bh * 0.28).round());
+
+    final sx0 = (bx0 - padX).clamp(0, w - 1);
+    final sy0 = (by0 - padY).clamp(0, h - 1);
+    final sx1 = (bx1 + padX).clamp(sx0 + 1, w);
+    final sy1 = (by1 + padY).clamp(sy0 + 1, h);
+    final sw = sx1 - sx0;
+    final sh = sy1 - sy0;
+    final total = sw * sh;
+    if (total <= 0) return false;
+
+    bool matchesBackground(int ix, int iy) {
+      final px = image.getPixel(ix, iy);
+      final r = px.r.round();
+      final g = px.g.round();
+      final b = px.b.round();
+      final luma = 0.299 * r + 0.587 * g + 0.114 * b;
+      if ((luma - bgLuma).abs() > 110.0) return false;
+      final maxChDelta = math.max(
+        (r - bgR).abs(),
+        math.max((g - bgG).abs(), (b - bgB).abs()),
+      );
+      return maxChDelta <= 95;
+    }
+
+    final bgVisited = Uint8List(total);
+    final queue = List<int>.filled(total, 0, growable: false);
+    int qHead = 0;
+    int qTail = 0;
+
+    void trySeed(int ix, int iy) {
+      if (ix < sx0 || ix >= sx1 || iy < sy0 || iy >= sy1) return;
+      final idx = (iy - sy0) * sw + (ix - sx0);
+      if (bgVisited[idx] != 0) return;
+      if (!matchesBackground(ix, iy)) return;
+      bgVisited[idx] = 1;
+      queue[qTail++] = idx;
+    }
+
+    // Seed on a 7x7 grid + perimeter ring inside box_2d so split halves are connected
+    for (int gy = 0; gy <= 6; gy++) {
+      final sy = (by0 + ((bh - 1) * gy / 6.0)).round().clamp(by0, by1 - 1);
+      for (int gx = 0; gx <= 6; gx++) {
+        final sx = (bx0 + ((bw - 1) * gx / 6.0)).round().clamp(bx0, bx1 - 1);
+        trySeed(sx, sy);
+      }
+    }
+    if (qTail == 0) return false;
+
+    while (qHead < qTail) {
+      final idx = queue[qHead++];
+      final lx = idx % sw;
+      final ly = idx ~/ sw;
+      final ix = sx0 + lx;
+      final iy = sy0 + ly;
+
+      if (lx > 0) {
+        final n = idx - 1;
+        if (bgVisited[n] == 0 && matchesBackground(ix - 1, iy)) {
+          bgVisited[n] = 1;
+          queue[qTail++] = n;
+        }
+      }
+      if (lx + 1 < sw) {
+        final n = idx + 1;
+        if (bgVisited[n] == 0 && matchesBackground(ix + 1, iy)) {
+          bgVisited[n] = 1;
+          queue[qTail++] = n;
+        }
+      }
+      if (ly > 0) {
+        final n = idx - sw;
+        if (bgVisited[n] == 0 && matchesBackground(ix, iy - 1)) {
+          bgVisited[n] = 1;
+          queue[qTail++] = n;
+        }
+      }
+      if (ly + 1 < sh) {
+        final n = idx + sw;
+        if (bgVisited[n] == 0 && matchesBackground(ix, iy + 1)) {
+          bgVisited[n] = 1;
+          queue[qTail++] = n;
+        }
+      }
+    }
+
+    // Check if contour is unbounded/open (e.g. touches search window perimeter too widely)
+    int perimeterCells = 0;
+    int perimeterTouched = 0;
+    for (int lx = 0; lx < sw; lx++) {
+      perimeterCells++;
+      if (bgVisited[lx] != 0) perimeterTouched++;
+      if (sh > 1) {
+        perimeterCells++;
+        if (bgVisited[(sh - 1) * sw + lx] != 0) perimeterTouched++;
+      }
+    }
+    for (int ly = 1; ly < sh - 1; ly++) {
+      perimeterCells++;
+      if (bgVisited[ly * sw] != 0) perimeterTouched++;
+      if (sw > 1) {
+        perimeterCells++;
+        if (bgVisited[ly * sw + (sw - 1)] != 0) perimeterTouched++;
+      }
+    }
+    final touchRatio =
+        perimeterCells > 0 ? (perimeterTouched / perimeterCells) : 1.0;
+    if (touchRatio >= 0.45) {
+      // Unbounded / open region: abort flood-fill and fall back safely to rounded mask
+      return false;
+    }
+
+    // Pass 2: Mark exterior non-bubble space from the search window perimeter so any
+    // non-bg pixels trapped inside the bgVisited moat (letters, dots, orphan text)
+    // are absorbed cleanly while outer balloon outlines remain untouched.
+    final extVisited = Uint8List(total);
+    qHead = 0;
+    qTail = 0;
+
+    void tryExtSeed(int lx, int ly) {
+      final idx = ly * sw + lx;
+      if (bgVisited[idx] != 0 || extVisited[idx] != 0) return;
+      extVisited[idx] = 1;
+      queue[qTail++] = idx;
+    }
+
+    for (int lx = 0; lx < sw; lx++) {
+      tryExtSeed(lx, 0);
+      if (sh > 1) tryExtSeed(lx, sh - 1);
+    }
+    for (int ly = 1; ly < sh - 1; ly++) {
+      tryExtSeed(0, ly);
+      if (sw > 1) tryExtSeed(sw - 1, ly);
+    }
+
+    while (qHead < qTail) {
+      final idx = queue[qHead++];
+      final lx = idx % sw;
+      final ly = idx ~/ sw;
+
+      if (lx > 0) {
+        final n = idx - 1;
+        if (bgVisited[n] == 0 && extVisited[n] == 0) {
+          extVisited[n] = 1;
+          queue[qTail++] = n;
+        }
+      }
+      if (lx + 1 < sw) {
+        final n = idx + 1;
+        if (bgVisited[n] == 0 && extVisited[n] == 0) {
+          extVisited[n] = 1;
+          queue[qTail++] = n;
+        }
+      }
+      if (ly > 0) {
+        final n = idx - sw;
+        if (bgVisited[n] == 0 && extVisited[n] == 0) {
+          extVisited[n] = 1;
+          queue[qTail++] = n;
+        }
+      }
+      if (ly + 1 < sh) {
+        final n = idx + sw;
+        if (bgVisited[n] == 0 && extVisited[n] == 0) {
+          extVisited[n] = 1;
+          queue[qTail++] = n;
+        }
+      }
+    }
+
+    // Combine interior background + enclosed holes (letters/orphan strokes inside bubble)
+    var mask = Uint8List(total);
+    int maskCount = 0;
+    for (int i = 0; i < total; i++) {
+      if (bgVisited[i] != 0 || extVisited[i] == 0) {
+        mask[i] = 1;
+        maskCount++;
+      }
+    }
+    if (maskCount < 16) return false;
+
+    // Also include core box_2d text strokes that might touch edge if enclosed cleanly
+    // BEFORE applying exact 2-pixel interior safety erosion to preserve the ink wall.
+    var prevMask = mask;
+    for (int pass = 0; pass < 2; pass++) {
+      final eroded = Uint8List(total);
+      for (int ly = 1; ly < sh - 1; ly++) {
+        final row = ly * sw;
+        for (int lx = 1; lx < sw - 1; lx++) {
+          final idx = row + lx;
+          if (prevMask[idx] == 1 &&
+              prevMask[idx - 1] == 1 &&
+              prevMask[idx + 1] == 1 &&
+              prevMask[idx - sw] == 1 &&
+              prevMask[idx + sw] == 1) {
+            eroded[idx] = 1;
+          }
+        }
+      }
+      prevMask = eroded;
+    }
+
+    // Keep core detected box_2d interior wiped when pixels are inside eroded region
+    int painted = 0;
+    for (int ly = 0; ly < sh; ly++) {
+      final iy = sy0 + ly;
+      final row = ly * sw;
+      for (int lx = 0; lx < sw; lx++) {
+        final idx = row + lx;
+        if (prevMask[idx] == 1) {
+          image.setPixelRgba(sx0 + lx, iy, bgR, bgG, bgB, 255);
+          painted++;
+        } else if (mask[idx] == 1) {
+          // 1px soft blend on eroded interior rim for anti-aliased smoothness
+          final ix = sx0 + lx;
+          final orig = image.getPixel(ix, iy);
+          final origLuma = 0.299 * orig.r + 0.587 * orig.g + 0.114 * orig.b;
+          if ((origLuma - bgLuma).abs() <= 65.0) {
+            final r = ((orig.r + bgR) * 0.5).round().clamp(0, 255);
+            final g = ((orig.g + bgG) * 0.5).round().clamp(0, 255);
+            final b = ((orig.b + bgB) * 0.5).round().clamp(0, 255);
+            image.setPixelRgba(ix, iy, r, g, b, 255);
+          }
+        }
+      }
+    }
+    return painted >= 8;
+  }
+
+  static void _cleanWithPaddedRoundedFallback({
+    required img.Image image,
+    required MangaTextRegion region,
+    required int bx0,
+    required int by0,
+    required int bx1,
+    required int by1,
+    required int bgR,
+    required int bgG,
+    required int bgB,
+    required double bgLuma,
+    required bool isInvertedDark,
+  }) {
+    final w = image.width;
+    final h = image.height;
+    final bw = bx1 - bx0;
+    final bh = by1 - by0;
+    final desiredPadX = math.max(3, (bw * 0.14).round());
+    final desiredPadY = math.max(3, (bh * 0.16).round());
+
+    final padLeft = _clampPaddingToOutline(
+      image: image,
+      bx0: bx0,
+      by0: by0,
+      bx1: bx1,
+      by1: by1,
+      desiredPad: desiredPadX,
+      dirX: -1,
+      dirY: 0,
+      bgLuma: bgLuma,
+      isInvertedDark: isInvertedDark,
+    );
+    final padRight = _clampPaddingToOutline(
+      image: image,
+      bx0: bx0,
+      by0: by0,
+      bx1: bx1,
+      by1: by1,
+      desiredPad: desiredPadX,
+      dirX: 1,
+      dirY: 0,
+      bgLuma: bgLuma,
+      isInvertedDark: isInvertedDark,
+    );
+    final padTop = _clampPaddingToOutline(
+      image: image,
+      bx0: bx0,
+      by0: by0,
+      bx1: bx1,
+      by1: by1,
+      desiredPad: desiredPadY,
+      dirX: 0,
+      dirY: -1,
+      bgLuma: bgLuma,
+      isInvertedDark: isInvertedDark,
+    );
+    final padBottom = _clampPaddingToOutline(
+      image: image,
+      bx0: bx0,
+      by0: by0,
+      bx1: bx1,
+      by1: by1,
+      desiredPad: desiredPadY,
+      dirX: 0,
+      dirY: 1,
+      bgLuma: bgLuma,
+      isInvertedDark: isInvertedDark,
+    );
+
+    final ex0 = (bx0 - padLeft).clamp(0, w - 1);
+    final ey0 = (by0 - padTop).clamp(0, h - 1);
+    final ex1 = (bx1 + padRight).clamp(ex0 + 1, w);
+    final ey1 = (by1 + padBottom).clamp(ey0 + 1, h);
+
+    final pw = (ex1 - ex0).toDouble();
+    final ph = (ey1 - ey0).toDouble();
+    final halfW = pw / 2.0;
+    final halfH = ph / 2.0;
+    final cx = ex0 + halfW;
+    final cy = ey0 + halfH;
+    final isOval = region.type == TextRegionType.bubble;
+    final cornerRad = (math.min(pw, ph) * (isOval ? 0.26 : 0.10))
+        .clamp(1.0, math.min(halfW, halfH));
+    final featherPx = math.max(2.5, math.min(pw, ph) * (isOval ? 0.08 : 0.05));
+
+    for (int py = ey0; py < ey1; py++) {
+      for (int px = ex0; px < ex1; px++) {
+        final qx = (px + 0.5 - cx).abs() - (halfW - cornerRad);
+        final qy = (py + 0.5 - cy).abs() - (halfH - cornerRad);
+        final distOutside =
+            math.sqrt(math.pow(math.max(qx, 0.0), 2) +
+                    math.pow(math.max(qy, 0.0), 2)) +
+                math.min(math.max(qx, qy), 0.0) -
+                cornerRad;
+
+        final inCoreTextBox = px >= bx0 && px < bx1 && py >= by0 && py < by1;
+        if (!inCoreTextBox && distOutside > 0.0) continue;
+
+        final double alpha = (inCoreTextBox || distOutside <= -featherPx)
+            ? 1.0
+            : ((-distOutside) / featherPx).clamp(0.0, 1.0);
+
+        if (alpha >= 0.99) {
+          image.setPixelRgba(px, py, bgR, bgG, bgB, 255);
+        } else if (alpha > 0.01) {
+          final orig = image.getPixel(px, py);
+          final r =
+              (orig.r * (1.0 - alpha) + bgR * alpha).round().clamp(0, 255);
+          final g =
+              (orig.g * (1.0 - alpha) + bgG * alpha).round().clamp(0, 255);
+          final b =
+              (orig.b * (1.0 - alpha) + bgB * alpha).round().clamp(0, 255);
+          image.setPixelRgba(px, py, r, g, b, 255);
+        }
+      }
+    }
   }
 }
 

@@ -72,7 +72,8 @@ class MangaTypesetterService {
             );
 
       // Binary search for the largest font size that fits cleanly inside the bubble/box
-      final double baseMin = 10.0;
+      // WITHOUT breaking any single word mid-word across lines (`Unders/tood`).
+      final double baseMin = 5.5;
       final double baseMax = math.max(
         14.0,
         math.min(
@@ -93,8 +94,22 @@ class MangaTypesetterService {
         fallbackFamilies: fallbackFamilies,
         textDirection: textDirection,
       );
-      final double finalFontSize = (fittedSize * region.fontScaleOverride)
-          .clamp(8.0, baseMax * 1.8);
+      double finalFontSize = (fittedSize * region.fontScaleOverride)
+          .clamp(baseMin, baseMax * 1.8);
+      while (finalFontSize > 5.0 &&
+          !allWordsFitOnSingleLine(
+            text: text,
+            maxWidth: maxWidth,
+            fontSize: finalFontSize,
+            fontWeight: fontWeight,
+            fontStyle: fontStyle,
+            lineHeight: lineHeight,
+            fontFamily: primaryFontFamily,
+            fallbackFamilies: fallbackFamilies,
+            textDirection: textDirection,
+          )) {
+        finalFontSize = math.max(5.0, finalFontSize - 0.5);
+      }
 
       final cx = rect.center.dx;
       final cy = rect.center.dy;
@@ -197,7 +212,57 @@ class MangaTypesetterService {
     return luminance > 0.55 ? const Color(0xFF000000) : const Color(0xFFFFFFFF);
   }
 
-  /// Binary search for the largest font size fitting within [maxWidth] x [maxHeight].
+  /// Ensures no single space-delimited Latin/Persian word exceeds [maxWidth],
+  /// preventing Flutter TextPainter from breaking words mid-word (`Unders\ntood`).
+  static bool allWordsFitOnSingleLine({
+    required String text,
+    required double maxWidth,
+    required double fontSize,
+    required FontWeight fontWeight,
+    required FontStyle fontStyle,
+    required double lineHeight,
+    required String fontFamily,
+    required List<String> fallbackFamilies,
+    required TextDirection textDirection,
+  }) {
+    final words = extractWholeWords(text);
+    for (final w in words) {
+      final wp = TextPainter(
+        text: TextSpan(
+          text: w,
+          style: TextStyle(
+            fontFamily: fontFamily,
+            fontFamilyFallback: fallbackFamilies,
+            fontSize: fontSize,
+            fontWeight: fontWeight,
+            fontStyle: fontStyle,
+            height: lineHeight,
+          ),
+        ),
+        textDirection: textDirection,
+        maxLines: 1,
+      )..layout(maxWidth: double.infinity);
+      if (wp.width > maxWidth + 0.5) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Extracts individual words that must never be split mid-word across lines.
+  static List<String> extractWholeWords(String text) {
+    return text
+        .split(RegExp(r'\s+'))
+        .map((w) => w.trim())
+        .where((w) =>
+            w.isNotEmpty &&
+            w.length >= 2 &&
+            RegExp(r'[A-Za-z\u0600-\u06FF]').hasMatch(w))
+        .toList();
+  }
+
+  /// Binary search for the largest font size fitting within [maxWidth] x [maxHeight]
+  /// with zero mid-word wrapping.
   double _binarySearchFontSize({
     required String text,
     required double maxWidth,
@@ -215,8 +280,8 @@ class MangaTypesetterService {
     double hi = maxSize;
     double best = minSize;
 
-    for (int iter = 0; iter < 12; iter++) {
-      final mid = (lo + hi) / 2.0;
+    for (int iter = 0; iter < 14; iter++) {
+      final mid = ((lo + hi) / 2.0 * 2.0).floor() / 2.0; // 0.5pt precision
       final tp = TextPainter(
         text: TextSpan(
           text: text,
@@ -233,7 +298,19 @@ class MangaTypesetterService {
         textAlign: TextAlign.center,
       )..layout(maxWidth: maxWidth);
 
-      final fits = tp.height <= maxHeight && tp.width <= maxWidth + 0.5;
+      final fits = tp.height <= maxHeight &&
+          tp.width <= maxWidth + 0.5 &&
+          allWordsFitOnSingleLine(
+            text: text,
+            maxWidth: maxWidth,
+            fontSize: mid,
+            fontWeight: fontWeight,
+            fontStyle: fontStyle,
+            lineHeight: lineHeight,
+            fontFamily: fontFamily,
+            fallbackFamilies: fallbackFamilies,
+            textDirection: textDirection,
+          );
       if (fits) {
         best = mid;
         lo = mid + 0.5;
