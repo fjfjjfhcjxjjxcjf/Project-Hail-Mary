@@ -145,9 +145,9 @@ jobs:
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
             ### Improvements in v${{ steps.version.outputs.version }}
-            - **Shared Text Polish Across All 8 Exports (`v2.4.0`):** Strips AI `---`/`___`/`_` artifacts and overused em-dashes (`—`), enforces natural Persian punctuation and Ezafe (`همه ای`→`همه‌ی`, `درباره ای`→`درباره‌ی`, `اندیشه ای`→`اندیشه‌ی`), adds `>60%` untranslated English single-retry recovery, and cleans SRT/VTT cue text without altering timestamps.
-            - **PDF ZWNJ (`\u200C`) Vertical-Wall Fix:** Strips visible contour glyphs and advance width from `U+200C`/`U+200D` in bundled TTF fonts and at runtime in `LayoutExporter`, eliminating vertical bars inside words like `می‌خواهد` and `چهره‌ی`.
-            - **Universal Chapter Breaks & Strict RTL Across Rich Formats:** Adds blank separator pages, 26% chapter-opening drops, `keepWithNext`, suppressed opening/blank headers, and localized Persian page numbers in PDF; XHTML chapter splitting (`page-break-before: always`) in EPUB; OOXML page breaks (`<w:br w:type="page"/>`/`<w:pageBreakBefore/>`), `<w:bidi/>`, and justified alignment in DOCX; and strict RTL print layout across HTML, Markdown, and TXT.
+            - **Strict RTL PDF Alignment (`v2.4.1`):** Replaces heuristic line-length justification with exact visual line wrapping, RTL-anchored right alignment for short standalone lines, list items, and paragraph last lines, clean edge-to-edge justification for multi-line Persian body prose, directional LTR run isolation for embedded English/Latin phrases (e.g. *The Last Messiah*, *Peter Wessel Zapffe*), centered cover/title metadata, and full suppression of fallback running headers (`ترجمه کتاب`).
+            - **No Blank Separator Pages:** Uses direct page breaks between chapters with a ~23% opening-page top drop, centered heading, divider rule, and body text immediately below (Endymion book style).
+            - **Complete Zero-Width Control Glyph Sanitization (`\u200C`):** Clears visible contour outlines and advance widths on zero-width/directional control characters (`U+200B..U+200F`, `U+202A..U+202E`, `U+2060`, `U+2066..U+2069`, `U+FEFF`) across all bundled serif and Arabic TTF fonts.
             
             ### Files
             - APK: app-release.apk (Android application package)

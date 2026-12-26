@@ -550,13 +550,21 @@ Ready for launch?
         ],
       );
 
-      // 1. PDF: Title + Chapter 1 page + 1 blank separator page + Chapter 2 page => >= 3 pages
+      // 1. PDF: Title + Chapter 1 page + Page Break directly to Chapter 2 page (NO blank separator page!)
       final pdfBytes = await LayoutExporter.exportPdfBytes(
         layout: layout,
         direction: 'rtl',
       );
       final parsedPdf = PdfDocument(inputBytes: pdfBytes);
-      expect(parsedPdf.pages.count, greaterThanOrEqualTo(3));
+      expect(parsedPdf.pages.count, 2);
+      final extractor = PdfTextExtractor(parsedPdf);
+      for (int p = 0; p < parsedPdf.pages.count; p++) {
+        expect(
+          extractor.extractText(startPageIndex: p, endPageIndex: p).trim(),
+          isNotEmpty,
+          reason: 'Page ${p + 1} must not be blank',
+        );
+      }
       parsedPdf.dispose();
 
       // 2. EPUB: separate XHTML files per chapter + strict RTL + page-break-before
@@ -628,6 +636,123 @@ Ready for launch?
       expect(vttOut, startsWith('WEBVTT\n\n'));
       expect(vttOut, contains('00:00:01.500 --> 00:00:04.200'));
       expect(vttOut, isNot(contains('---')));
+    });
+
+    test('v2.4.1 strict RTL PDF alignment, mixed Latin isolation, header suppression, and zero blank pages', () async {
+      final layout = DocumentLayout(
+        defaultDirection: 'rtl',
+        title: '',
+        author: '',
+        pages: [
+          PageLayout(
+            pageNumber: 1,
+            elements: [
+              DocumentElement.textBlock(
+                text: 'مسیحای آخر',
+                label: DocItemLabel.title,
+              ),
+              DocumentElement.textBlock(
+                text: 'Peter Wessel Zapffe (1904-1990)',
+                label: DocItemLabel.subtitle,
+              ),
+              DocumentElement.textBlock(
+                text: 'جستاری فلسفی درباره معنای هستی انسان و آگاهی',
+                label: DocItemLabel.subtitle,
+              ),
+              DocumentElement.textBlock(
+                text: 'I',
+                label: DocItemLabel.sectionHeader,
+              ),
+              DocumentElement.textBlock(
+                text: '«آگاهی بار سنگینی است.»',
+              ),
+              DocumentElement.textBlock(
+                text: 'انسان در میان موجودات جهان تنها جانداری است که می‌پرسد.',
+              ),
+              DocumentElement.textBlock(
+                text:
+                    'می‌خواهد چهره‌ی درمانده‌ی انسان در رساله‌ی The Last Messiah اثر اندیشمندانه‌ی او بازتاب یابد و کسی در این جهان بی‌کران از پرسش بنیادین حیات نگریزد.',
+              ),
+              DocumentElement.textBlock(
+                text: '۱. نخستین مکانیزم دفاعی در برابر آگاهی، انزواست.',
+                label: DocItemLabel.listItem,
+              ),
+              DocumentElement.textBlock(
+                text: 'Peter Wessel Zapffe',
+              ),
+              DocumentElement.textBlock(
+                text: 'فصل دوم: سازوکارهای رهایی',
+                label: DocItemLabel.sectionHeader,
+              ),
+              DocumentElement.textBlock(
+                text: 'در پایان فصل دوم، انسان با چهره‌ی آرام می‌اندیشد.',
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final pdfBytes = await LayoutExporter.exportPdfBytes(
+        layout: layout,
+        direction: 'rtl',
+      );
+      final parsedPdf = PdfDocument(inputBytes: pdfBytes);
+      expect(parsedPdf.pages.count, 2);
+
+      final extractor = PdfTextExtractor(parsedPdf);
+      final allText = extractor.extractText();
+      expect(allText, isNot(contains('ترجمه کتاب')));
+      expect(allText, contains('The Last Messiah'));
+      expect(allText, contains('Peter Wessel Zapffe'));
+
+      for (int p = 0; p < parsedPdf.pages.count; p++) {
+        final pageText = extractor.extractText(startPageIndex: p, endPageIndex: p).trim();
+        expect(pageText, isNotEmpty, reason: 'Page ${p + 1} must not be blank');
+
+        final rawLines = extractor.extractTextLines(startPageIndex: p, endPageIndex: p);
+        final rows = <List<TextLine>>[];
+        for (final tl in rawLines) {
+          if (tl.text.trim().isEmpty || tl.bounds.top > 545.0) continue;
+          final existing = rows.cast<List<TextLine>?>().firstWhere(
+            (r) => (r!.first.bounds.top - tl.bounds.top).abs() <= 6.0,
+            orElse: () => null,
+          );
+          if (existing != null) {
+            existing.add(tl);
+          } else {
+            rows.add([tl]);
+          }
+        }
+        rows.sort((a, b) => a.first.bounds.top.compareTo(b.first.bounds.top));
+        expect(rows, isNotEmpty);
+
+        // Page 1 rows before body prose: 4 centered rows (title, subtitle author, subtitle tagline, 'I').
+        // Page 2 row 0: centered chapter heading 'فصل دوم: ...'. All remaining rows are RTL body prose.
+        final int centeredPrefixRows = p == 0 ? 4 : 1;
+        expect(rows.length, greaterThan(centeredPrefixRows));
+        for (int ri = 0; ri < rows.length; ri++) {
+          final row = rows[ri];
+          row.sort((a, b) => a.bounds.left.compareTo(b.bounds.left));
+          final minLeft = row.first.bounds.left;
+          final maxRight = row.map((e) => e.bounds.right).reduce((a, b) => a > b ? a : b);
+          final joined = row.map((e) => e.text).join(' ').trim();
+          if (ri < centeredPrefixRows) {
+            final midX = (minLeft + maxRight) / 2.0;
+            expect(
+              midX,
+              inInclusiveRange(145.0, 275.0),
+              reason: 'Centered row #$ri "$joined" on page ${p + 1} shifted off-center (midX=$midX)',
+            );
+          } else {
+            expect(
+              maxRight,
+              greaterThanOrEqualTo(335.0),
+              reason: 'RTL body row #$ri "$joined" on page ${p + 1} drifted left (left=$minLeft, right=$maxRight)',
+            );
+          }
+        }
+      }
+      parsedPdf.dispose();
     });
   });
 }
