@@ -637,8 +637,9 @@ class MangaCleanerService {
         darkRegionIds.add(region.id);
       }
 
-      // Shape-Exact Flood-Fill + Distance Cap (+35%) + Hole Fill + 2-3px Erosion +
-      // Double-Check Interior Verification Sweep. NEVER falls back to a rectangle.
+      // Shape-Exact Flood-Fill + Expanded Distance Cap (+65%) + Hole Fill +
+      // Full Bubble Mask Paint & Double-Check Interior Verification Sweep.
+      // NEVER falls back to a rectangle.
       _floodFillAndVerifyCleanBubble(
         image: decoded,
         bx0: bx0,
@@ -709,12 +710,13 @@ class MangaCleanerService {
   }
 
   /// Pass 1: Direct Center-Seeded Flood-Fill (`|luma - bgLuma| <= 85`, capped at
-  /// `box_2d + 35%`), enclosed hole filling, and 1px interior safety erosion away
-  /// from dark ink outlines.
-  /// Pass 2 & 2b: Double-Check Interior Verification Sweep forcing any pixel with
-  /// `|luma - bgLuma| > 10` or color distance `> 25` to `bgColor`, plus an interior
-  /// connected-component cleanup erasing small edge-word blobs (`< 15%` area) that
-  /// do not touch the outer border.
+  /// `box_2d + 65%` clamped to image bounds), enclosed hole filling, and direct
+  /// painting of the entire filled + hole-closed bubble mask (`bgColor`) onto
+  /// the image buffer so edge words and partially boxed bubbles are 100% cleared
+  /// while preserving outer ink outlines (`balloonMask == 0`).
+  /// Pass 2: Double-Check Interior Verification Sweep across the exact same
+  /// `balloonMask` guaranteeing zero pixels with `|luma - bgLuma| > 10` or
+  /// color distance `> 25` remain inside the cleaned bubble interior.
   static void _floodFillAndVerifyCleanBubble({
     required img.Image image,
     required int bx0,
@@ -730,8 +732,8 @@ class MangaCleanerService {
     final h = image.height;
     final bw = bx1 - bx0;
     final bh = by1 - by0;
-    final padX = math.max(12, (bw * 0.35).round());
-    final padY = math.max(12, (bh * 0.35).round());
+    final padX = math.max(24, (bw * 0.65).round());
+    final padY = math.max(24, (bh * 0.65).round());
 
     final int sx0 = (bx0 - padX).clamp(0, w - 1).toInt();
     final int sy0 = (by0 - padY).clamp(0, h - 1).toInt();
@@ -796,16 +798,16 @@ class MangaCleanerService {
       }
     }
     if (qTail == 0) {
-      // Dense text edge case: scan box_2d for any matching background pixel seed
-      for (int sy = by0; sy < by1 && qTail < 8; sy += 2) {
-        for (int sx = bx0; sx < bx1 && qTail < 8; sx += 2) {
+      // Dense text edge case: scan every pixel inside box_2d for matching background seeds
+      for (int sy = by0; sy < by1 && qTail < 64; sy++) {
+        for (int sx = bx0; sx < bx1 && qTail < 64; sx++) {
           trySeed(sx, sy);
         }
       }
     }
     if (qTail == 0) return;
 
-    // Direct 4-connected BFS flood-fill stopping at dark ink borders or +35% cap
+    // Direct 4-connected BFS flood-fill stopping at dark ink borders or +65% cap
     while (qHead < qTail) {
       final idx = queue[qHead++];
       final lx = idx % sw;
@@ -918,54 +920,29 @@ class MangaCleanerService {
     }
     if (maskCount < 16) return;
 
-    // 1px 8-connected interior safety erosion away from in-bounds ink/exterior walls:
-    // protects crisp black manga outlines while letting Pass 2 reach edge words.
-    var erodedMask = balloonMask;
-    for (int pass = 0; pass < 1; pass++) {
-      final nextEroded = Uint8List(total);
-      for (int ly = 0; ly < sh; ly++) {
-        final y0 = math.max(0, ly - 1);
-        final y1 = math.min(sh - 1, ly + 1);
-        final row = ly * sw;
-        for (int lx = 0; lx < sw; lx++) {
-          if (erodedMask[row + lx] == 0) continue;
-          final x0 = math.max(0, lx - 1);
-          final x1 = math.min(sw - 1, lx + 1);
-          bool keep = true;
-          for (int ny = y0; ny <= y1 && keep; ny++) {
-            final nRow = ny * sw;
-            for (int nx = x0; nx <= x1; nx++) {
-              if (erodedMask[nRow + nx] == 0) {
-                keep = false;
-                break;
-              }
-            }
-          }
-          if (keep) nextEroded[row + lx] = 1;
-        }
-      }
-      erodedMask = nextEroded;
-    }
-
-    // Pass 1 Paint: fill 1px-eroded interior shape mask cleanly with bgColor
+    // Pass 1 Paint: paint the ENTIRE filled + hole-closed bubble mask (`bgColor`)
+    // directly onto the image buffer before returning. Dark outer ink outlines
+    // already have `balloonMask == 0` (via `extVisited == 1`), so preserving
+    // crisp bubble borders never requires eroding away the 1px interior ring
+    // where edge words sit.
     for (int ly = 0; ly < sh; ly++) {
       final iy = sy0 + ly;
       final row = ly * sw;
       for (int lx = 0; lx < sw; lx++) {
-        if (erodedMask[row + lx] == 1) {
+        if (balloonMask[row + lx] == 1) {
           image.setPixelRgba(sx0 + lx, iy, bgR, bgG, bgB, 255);
         }
       }
     }
 
-    // Pass 2 — Double-Check Interior Verification Sweep strictly inside the exact
-    // same eroded interior mask: overwrite any pixel with |luma - bgLuma| > 10 or
-    // RGB distance > 25 directly with pure bgColor (zero leftover specks/smudges).
+    // Pass 2 — Double-Check Interior Verification Sweep across the entire
+    // filled + hole-closed `balloonMask`: ensure zero pixels with
+    // `|luma - bgLuma| > 10` or RGB distance > 25 remain anywhere inside.
     for (int ly = 0; ly < sh; ly++) {
       final iy = sy0 + ly;
       final row = ly * sw;
       for (int lx = 0; lx < sw; lx++) {
-        if (erodedMask[row + lx] != 1) continue;
+        if (balloonMask[row + lx] != 1) continue;
         final ix = sx0 + lx;
         final px = image.getPixel(ix, iy);
         final r = px.r.round();
@@ -978,92 +955,6 @@ class MangaCleanerService {
         final colorDist = math.sqrt(dr * dr + dg * dg + db * db);
         if ((pixelLuma - bgLuma).abs() > 10.0 || colorDist > 25.0) {
           image.setPixelRgba(ix, iy, bgR, bgG, bgB, 255);
-        }
-      }
-    }
-
-    // Pass 2b — Connected-Component Cleanup across the interior balloon mask:
-    // any small dark speck or leftover edge-word blob inside the bubble mask whose
-    // area is < 15% of the bubble and does NOT touch the outer border is wiped clean.
-    // compVisited states: 0 = unvisited, 1 = visited interior blob, 2 = outer-border connected.
-    final compVisited = Uint8List(total);
-    final compPixels = <int>[];
-    final maxBlobArea = (maskCount * 0.15).floor();
-    for (int startIdx = 0; startIdx < total; startIdx++) {
-      if (balloonMask[startIdx] != 1 || compVisited[startIdx] != 0) continue;
-      final slx = startIdx % sw;
-      final sly = startIdx ~/ sw;
-      final spx = image.getPixel(sx0 + slx, sy0 + sly);
-      final sr = spx.r.round();
-      final sg = spx.g.round();
-      final sb = spx.b.round();
-      final sLuma = 0.299 * sr + 0.587 * sg + 0.114 * sb;
-      final sdr = sr - bgR;
-      final sdg = sg - bgG;
-      final sdb = sb - bgB;
-      final sDist = math.sqrt(sdr * sdr + sdg * sdg + sdb * sdb);
-      if ((sLuma - bgLuma).abs() <= 10.0 && sDist <= 25.0) continue;
-
-      int qHead = 0;
-      int qTail = 0;
-      compVisited[startIdx] = 1;
-      queue[qTail++] = startIdx;
-      compPixels.clear();
-      bool touchesOuterBorder = false;
-
-      while (qHead < qTail) {
-        final cur = queue[qHead++];
-        compPixels.add(cur);
-        final cx = cur % sw;
-        final cy = cur ~/ sw;
-
-        if (cx == 0 || cx == sw - 1 || cy == 0 || cy == sh - 1) {
-          touchesOuterBorder = true;
-        }
-
-        final ny0 = math.max(0, cy - 1);
-        final ny1 = math.min(sh - 1, cy + 1);
-        final nx0 = math.max(0, cx - 1);
-        final nx1 = math.min(sw - 1, cx + 1);
-        for (int ny = ny0; ny <= ny1; ny++) {
-          final nRow = ny * sw;
-          for (int nx = nx0; nx <= nx1; nx++) {
-            if (nx == cx && ny == cy) continue;
-            final nIdx = nRow + nx;
-            if (extVisited[nIdx] == 1 || compVisited[nIdx] == 2) {
-              touchesOuterBorder = true;
-              continue;
-            }
-            if (compVisited[nIdx] == 1) continue;
-
-            final npx = image.getPixel(sx0 + nx, sy0 + ny);
-            final nr = npx.r.round();
-            final ng = npx.g.round();
-            final nb = npx.b.round();
-            final nLuma = 0.299 * nr + 0.587 * ng + 0.114 * nb;
-            final ndr = nr - bgR;
-            final ndg = ng - bgG;
-            final ndb = nb - bgB;
-            final nDist = math.sqrt(ndr * ndr + ndg * ndg + ndb * ndb);
-            if ((nLuma - bgLuma).abs() > 10.0 || nDist > 25.0) {
-              compVisited[nIdx] = 1;
-              queue[qTail++] = nIdx;
-            }
-          }
-        }
-      }
-
-      if (touchesOuterBorder) {
-        for (final pIdx in compPixels) {
-          compVisited[pIdx] = 2;
-        }
-      } else if (compPixels.length < maxBlobArea) {
-        for (final pIdx in compPixels) {
-          if (balloonMask[pIdx] == 1) {
-            final pxX = sx0 + (pIdx % sw);
-            final pxY = sy0 + (pIdx ~/ sw);
-            image.setPixelRgba(pxX, pxY, bgR, bgG, bgB, 255);
-          }
         }
       }
     }

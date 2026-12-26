@@ -145,7 +145,7 @@ jobs:
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
             ### Fix in v${{ steps.version.outputs.version }}
-            - **Manga Bubble Edge Polish (`manga_cleaner_service.dart`):** Reduces interior safety erosion from 2px down to `1px` to protect outer ink borders while letting cleaning reach edge words, tightens the Pass 2 Double-Check interior verification threshold from `18` down to `10` (`|pixelLuma - bgLuma| > 10`), and adds an interior connected-component cleanup pass that unconditionally wipes any leftover dark speck or edge-word blob (`< 15%` of bubble area and not touching the outer border) with `bgColor`.
+            - **Manga Bubble Cleaner Root-Cause Fix (`manga_cleaner_service.dart`):** Expands the BFS flood-fill search cap around Vision `box_2d` from `+35%` to `+65%` in every direction (clamped to image bounds) so tight/partial Vision boxes reach 100% of closed speech bubble interiors, removes the 1px erosion shrink & dead `touchesOuterBorder` component guard, and paints the entire filled + hole-closed `balloonMask` (`bgColor`) directly onto the image buffer before returning to the typesetter and preview.
             
             ### Files
             - APK: app-release.apk (Android application package)

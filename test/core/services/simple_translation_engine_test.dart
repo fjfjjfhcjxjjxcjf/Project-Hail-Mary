@@ -348,8 +348,8 @@ void main() {
     });
   });
 
-  group('MangaCleanerService v2.1.4 shape-exact flood-fill, 1px erosion & double-check sweep', () {
-    test('flood-fills bubbles with 1px erosion, erases edge words & subtle smudges, and preserves ink border', () {
+  group('MangaCleanerService v2.1.5 +65% flood-fill & full balloonMask painting', () {
+    test('flood-fills bubbles, paints full hole-closed mask including 1px edge words, and preserves ink border', () {
       final canvas = img.Image(width: 240, height: 240);
       img.fill(canvas, color: img.ColorRgb8(255, 255, 255));
 
@@ -361,7 +361,7 @@ void main() {
       // Orphan Persian phrases sitting inside the same balloon outside tight box_2d
       img.fillRect(canvas, x1: 30, y1: 55, x2: 37, y2: 68, color: img.ColorRgb8(0, 0, 0));
       img.fillRect(canvas, x1: 95, y1: 93, x2: 145, y2: 98, color: img.ColorRgb8(0, 0, 0));
-      // Edge word blob sitting 1-2px inside inner border (must be cleared by 1px erosion + component cleanup)
+      // Edge word blob sitting 1-2px inside inner border (must be cleared by full balloonMask paint)
       img.fillRect(canvas, x1: 60, y1: 19, x2: 72, y2: 22, color: img.ColorRgb8(0, 0, 0));
       // Subtle faint gray smudge inside interior (|242 - 255| = 13 > 10, must be wiped by Pass 2)
       img.fillRect(canvas, x1: 112, y1: 68, x2: 118, y2: 74, color: img.ColorRgb8(242, 242, 242));
@@ -407,18 +407,60 @@ void main() {
       expect(out.getPixel(110, 35).r, greaterThan(220));
       expect(out.getPixel(33, 60).r, greaterThan(220));
       expect(out.getPixel(120, 95).r, greaterThan(220));
-      expect(out.getPixel(65, 19).r, greaterThan(220));
+      expect(out.getPixel(65, 19).r, greaterThan(250));
+      expect(out.getPixel(65, 18).r, greaterThan(250));
       expect(out.getPixel(115, 70).r, greaterThan(250));
-      // Outer black border of light bubble must stay intact (1px safety erosion)
+      // Outer black border of light bubble must stay intact
       expect(out.getPixel(20, 50).r, lessThan(30));
       // Inverted black bubble white stroke must be filled black while outer white page stays white
       expect(out.getPixel(120, 171).r, lessThan(40));
       expect(out.getPixel(10, 171).r, greaterThan(220));
     });
 
-    test('floating/artwork text skips bubble fill and respects +35% bounds', () {
+    test('reaches 100% of closed bubble interior when Vision box_2d only covers ~60% of text (+65% cap)', () {
+      final canvas = img.Image(width: 260, height: 260);
+      img.fill(canvas, color: img.ColorRgb8(255, 255, 255));
+      // Closed bubble spanning x=25..220, y=25..220 (fits inside +65% of tight box_2d)
+      img.drawRect(canvas, x1: 25, y1: 25, x2: 220, y2: 220, color: img.ColorRgb8(0, 0, 0), thickness: 3);
+      // Core text inside tight box_2d
+      img.fillRect(canvas, x1: 65, y1: 65, x2: 150, y2: 115, color: img.ColorRgb8(0, 0, 0));
+      // Leftover bottom word (outside +35% cap=192, well inside +65% cap=224)
+      img.fillRect(canvas, x1: 90, y1: 196, x2: 150, y2: 210, color: img.ColorRgb8(0, 0, 0));
+      // Leftover right-edge word (outside +35% cap=192, well inside +65% cap=224)
+      img.fillRect(canvas, x1: 196, y1: 80, x2: 212, y2: 110, color: img.ColorRgb8(0, 0, 0));
+      // Edge word 2px from top inner border (must be painted by direct full balloonMask paint)
+      img.fillRect(canvas, x1: 85, y1: 29, x2: 115, y2: 33, color: img.ColorRgb8(0, 0, 0));
+
+      final res = MangaCleanerService.cleanEnclosedBubblesForTest(
+        Uint8List.fromList(img.encodePng(canvas)),
+        [
+          MangaTextRegion(
+            id: 'half_boxed',
+            order: 1,
+            // Tight box covering only upper-left portion (px: 52..156 x 52..156)
+            ymin: 200,
+            xmin: 200,
+            ymax: 600,
+            xmax: 600,
+            type: TextRegionType.bubble,
+            originalText: 'text',
+            translatedText: 'text',
+          ),
+        ],
+      );
+      final out = img.decodePng(res.bytes)!;
+      // Leftover words outside tight box_2d (and outside old +35% cap) + edge word must all be cleared
+      expect(out.getPixel(120, 203).r, greaterThan(250));
+      expect(out.getPixel(204, 95).r, greaterThan(250));
+      expect(out.getPixel(100, 31).r, greaterThan(250));
+      // Outer bubble border stays intact
+      expect(out.getPixel(25, 120).r, lessThan(30));
+      expect(out.getPixel(220, 120).r, lessThan(30));
+    });
+
+    test('floating/artwork text skips bubble fill and respects +65% bounds', () {
       final canvas = img.Image(width: 200, height: 200);
-      // Off-white open background + colored artwork patch outside +35% cap
+      // Off-white open background + colored artwork patch outside +65% cap
       img.fill(canvas, color: img.ColorRgb8(245, 245, 245));
       img.fillRect(canvas, x1: 10, y1: 10, x2: 25, y2: 25, color: img.ColorRgb8(40, 120, 200));
 
@@ -439,7 +481,7 @@ void main() {
         ],
       );
       final out = img.decodePng(res.bytes)!;
-      // Artwork outside +35% cap must remain completely untouched
+      // Artwork outside +65% cap must remain completely untouched
       expect(out.getPixel(15, 15).b, greaterThan(180));
     });
   });
