@@ -769,5 +769,119 @@ Ready for launch?
       expect(passedChapterOneHeading, isTrue);
       parsedPdf.dispose();
     });
+
+    test('v2.4.2 eliminates raw [[FOOTNOTE]] leaks across all formats and preserves Persian heading glyphs in Vazirmatn-Bold', () async {
+      // Verify static Vazirmatn-Bold TTF has zero missing glyphs and clean zero-width sanitization
+      final boldBytes = (await rootBundle.load('assets/fonts/Vazirmatn-Bold.ttf'))
+          .buffer
+          .asUint8List();
+      final sanitizedBold = LayoutExporter.sanitizeTtfZeroWidthGlyphs(boldBytes);
+      expect(sanitizedBold.length, greaterThan(50000));
+      expect(
+        LayoutExporter.sanitizePdfHeadingText('مِیزْبانانِ شـید'),
+        'میزبانان شید',
+      );
+
+      final layout = DocumentLayout(
+        defaultDirection: 'rtl',
+        title: 'باد در میان نی‌زارها',
+        author: 'ویلیام باتلر ییتس',
+        pages: [
+          PageLayout(
+            pageNumber: 1,
+            elements: [
+              DocumentElement.textBlock(
+                text: 'حق نشر محفوظ است [[FOOTNOTE: copyright]]',
+                label: DocItemLabel.subtitle,
+              ),
+              DocumentElement.textBlock(
+                text: 'مِیزْبانانِ شـید',
+                label: DocItemLabel.sectionHeader,
+              ),
+              DocumentElement.textBlock(
+                text:
+                    'میزبانان شید [[FOOTNOTE: The Sidhe — ارواح اساطیری ایرلند]] بر فراز تپه‌ها می‌تازند و صدای آواهای کهن به گوش می‌رسد. [FOOTNOTE: ۲ - نام یکی از قصیده‌های نخستین مجموعه.]',
+              ),
+              DocumentElement.textBlock(
+                text: 'عاشق برای از دست دادن عشق سوگوار می‌کند',
+                label: DocItemLabel.sectionHeader,
+              ),
+              DocumentElement.textBlock(
+                text: 'در اندوه دوری، دل بی‌قرار می‌ماند.',
+              ),
+              DocumentElement.textBlock(
+                text: 'آواهای جاودان',
+                label: DocItemLabel.sectionHeader,
+              ),
+              DocumentElement.textBlock(
+                text: 'آوای جاودان در شب طنین می‌اندازد.',
+              ),
+            ],
+          ),
+        ],
+      );
+
+      // 1. PDF check: no raw FOOTNOTE strings, inline superscripts & bottom notes rendered,
+      // and Vazirmatn-Bold embeds isolated ن (U+FEE5) & ی (U+FBFC) without dropping letters.
+      final pdfBytes = await LayoutExporter.exportPdfBytes(
+        layout: layout,
+        direction: 'rtl',
+      );
+      final parsedPdf = PdfDocument(inputBytes: pdfBytes);
+      final extractor = PdfTextExtractor(parsedPdf);
+      final extractedAll = extractor.extractText();
+      expect(extractedAll.toUpperCase(), isNot(contains('FOOTNOTE')));
+      expect(extractedAll, isNot(contains('[[')));
+      expect(extractedAll, isNot(contains(']]')));
+      expect(extractedAll, contains('¹'));
+      expect(extractedAll, contains('²'));
+      expect(extractedAll, contains('³'));
+      expect(extractedAll, contains('The Sidhe'));
+      // Verify Page 1 has isolated ن (U+FEE5 in میزبانان) & chapter 2 keeps isolated ی (U+FBFC in برای) + ن (U+FEE5 in دادن)
+      final p0Text = extractor.extractText(startPageIndex: 0, endPageIndex: 0);
+      expect(p0Text, contains('\uFEE5')); // isolated ن in میزبانان (must NEVER become میزبانا)
+      final p1Text = extractor.extractText(startPageIndex: 1, endPageIndex: 1);
+      expect(p1Text, contains('\uFBFC')); // isolated ی in برای (must NEVER become برا)
+      expect(p1Text, contains('\uFEE5')); // isolated ن in دادن (must NEVER become داد)
+      parsedPdf.dispose();
+
+      // 2. Non-PDF exports (EPUB, DOCX, HTML, MD, TXT) must never leak raw [[FOOTNOTE / ]]
+      final epubBytes = await LayoutExporter.exportEpubBytes(layout: layout);
+      final epubZip = ZipDecoder().decodeBytes(epubBytes);
+      for (final f in epubZip) {
+        if (f.name.endsWith('.xhtml')) {
+          final xhtml = utf8.decode(f.content as List<int>);
+          expect(xhtml.toUpperCase(), isNot(contains('FOOTNOTE')));
+          expect(xhtml, isNot(contains('[[')));
+          expect(xhtml, isNot(contains(']]')));
+        }
+      }
+      final epubChap1 = utf8.decode(
+        epubZip.firstWhere((f) => f.name == 'OEBPS/chapter_1.xhtml').content as List<int>,
+      );
+      expect(epubChap1, contains('<sup><a id="fnref-1" href="#fn-1">'));
+
+      final docxBytes = await LayoutExporter.exportDocxBytes(layout: layout, direction: 'rtl');
+      final docxZip = ZipDecoder().decodeBytes(docxBytes);
+      final docXml = utf8.decode(
+        docxZip.firstWhere((f) => f.name == 'word/document.xml').content as List<int>,
+      );
+      expect(docXml.toUpperCase(), isNot(contains('FOOTNOTE')));
+      expect(docXml, isNot(contains('[[')));
+      expect(docXml, contains('<w:vertAlign w:val="superscript"/>'));
+
+      final html = LayoutExporter.toHtml(layout);
+      expect(html.toUpperCase(), isNot(contains('FOOTNOTE')));
+      expect(html, contains('<sup><a id="fnref-1" href="#fn-1">'));
+      expect(html, contains('The Sidhe'));
+
+      final md = LayoutExporter.toMarkdown(layout);
+      expect(md.toUpperCase(), isNot(contains('FOOTNOTE')));
+      expect(md, contains('[۲]'));
+
+      final txt = LayoutExporter.toPlainText(layout, direction: 'rtl');
+      expect(txt.toUpperCase(), isNot(contains('FOOTNOTE')));
+      expect(txt, contains('The Sidhe'));
+    });
   });
 }

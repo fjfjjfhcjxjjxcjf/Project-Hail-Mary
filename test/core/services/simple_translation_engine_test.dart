@@ -129,6 +129,10 @@ void main() {
         SimpleAiClient.defaultMinimalPersianSystemPrompt,
         contains('em-dashes'),
       );
+      expect(
+        SimpleAiClient.defaultMinimalPersianSystemPrompt,
+        contains('ONLY emit [[FOOTNOTE:'),
+      );
 
       final body = SimpleAiClient.buildOpenAiChatBody(
         model: 'test-model',

@@ -18,8 +18,127 @@ import '../../../../core/services/persian_typography_engine.dart'
 
 class LayoutExporter {
   static final RegExp _footnoteRegex = RegExp(
-    r'\[FOOTNOTE:\s*(.*?)\s*-\s*(.*?)\]',
+    r'\[\[\s*FOOTNOTE\s*(?::|：|\-|–|—)?\s*([\s\S]{1,800}?)\s*\]\]'
+    r'|\[\s*FOOTNOTE\s*(?::|：|\-|–|—)?\s*([^\]\[]{1,800}?)\s*\]'
+    r'|\]\]\s*FOOTNOTE\s*(?::|：|\-|–|—)?\s*([\s\S]{1,800}?)\s*\[\['
+    r'|\]\s*FOOTNOTE\s*(?::|：|\-|–|—)?\s*([^\]\[]{1,800}?)\s*\[',
+    caseSensitive: false,
   );
+  static final RegExp _malformedFootnoteRegex = RegExp(
+    r'(?:\[\[?\s*FOOTNOTE\b[^\n\]]*\]?\]?|\]?\]?\s*FOOTNOTE\b[^\n\[]*\[?\[?)',
+    caseSensitive: false,
+  );
+  static final RegExp _inlineFootnoteTokenRegex = RegExp(
+    r'\uFFF0FNPH_([A-J]+)\uFFF1',
+  );
+  static final RegExp _superscriptRunRegex = RegExp(
+    r'[\u00B2\u00B3\u00B9\u2070\u2074-\u2079]+',
+  );
+
+  /// Strips tatweel (`ـ`) and optional Arabic tashkeel diacritics (`ً ٌ ٍ َ ُ ِ ّ ْ`)
+  /// strictly on PDF heading strings before shaping so Persian bold heading glyphs
+  /// render completely intact while preserving precomposed `آ`, ZWNJ (`\u200C`), and RTL order.
+  static String sanitizePdfHeadingText(String input) {
+    if (input.isEmpty) return input;
+    return input
+        .replaceAll(RegExp(r'[\u0640\u064B-\u0652\u0670]'), '')
+        .replaceAll(RegExp(r'[ \t]{2,}'), ' ')
+        .trim();
+  }
+
+  /// Converts a positive integer into Unicode superscript digits (`¹`, `²`, `³`, `⁴`, ...).
+  static String toSuperscriptDigits(int n) {
+    const supDigits = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+    final s = '$n';
+    final buf = StringBuffer();
+    for (int i = 0; i < s.length; i++) {
+      final d = int.tryParse(s[i]);
+      buf.write(d != null ? supDigits[d] : s[i]);
+    }
+    return buf.toString();
+  }
+
+  static String _encodeFnMarker(int n) {
+    final letters = '$n'
+        .codeUnits
+        .map((c) => String.fromCharCode(65 + (c - 48)))
+        .join();
+    return '\uFFF0FNPH_$letters\uFFF1';
+  }
+
+  static int? _decodeFnMarker(String alphaId) {
+    final digits = StringBuffer();
+    for (int i = 0; i < alphaId.length; i++) {
+      final code = alphaId.codeUnitAt(i) - 65;
+      if (code < 0 || code > 9) return null;
+      digits.write(code);
+    }
+    return int.tryParse(digits.toString());
+  }
+
+  /// Parses all `[[FOOTNOTE: ...]]` and `[FOOTNOTE: ...]` tags (including RTL-inverted or
+  /// unnumbered glosses), returning cleaned body text with inline markers plus ordered notes.
+  static ({String body, List<({int index, String note})> notes}) _extractFootnotes(
+    String input, {
+    required int startingIndex,
+    String Function(int index)? inlineMarkerBuilder,
+  }) {
+    final notes = <({int index, String note})>[];
+    int nextIdx = startingIndex;
+
+    var replaced = input.replaceAllMapped(_footnoteRegex, (m) {
+      final rawInner =
+          (m.group(1) ?? m.group(2) ?? m.group(3) ?? m.group(4) ?? '').trim();
+      final numbered = RegExp(
+        r'^(?:(\d{1,3}|[۰-۹]{1,3}|[*†‡])\s*(?:-|\.|–|—|:|：)\s*)(.+)$',
+        dotAll: true,
+      ).firstMatch(rawInner);
+      final cleanedBody = (numbered != null ? numbered.group(2)! : rawInner)
+          .replaceAll(_malformedFootnoteRegex, '')
+          .trim();
+      if (cleanedBody.isEmpty) return '';
+      final currentNum = nextIdx++;
+      notes.add((index: currentNum, note: cleanedBody));
+      return inlineMarkerBuilder != null
+          ? inlineMarkerBuilder(currentNum)
+          : toSuperscriptDigits(currentNum);
+    });
+
+    // Clean any malformed/unclosed literal FOOTNOTE wrapper so raw syntax never leaks
+    replaced = replaced
+        .replaceAll(_malformedFootnoteRegex, '')
+        .replaceAllMapped(
+          RegExp(r'[ \t]+([\u00B2\u00B3\u00B9\u2070\u2074-\u2079]+)'),
+          (m) => m.group(1)!,
+        )
+        .replaceAllMapped(
+          RegExp(r'[ \t]+(\uFFF0FNPH_[A-J]+\uFFF1)'),
+          (m) => m.group(1)!,
+        );
+    return (body: replaced, notes: notes);
+  }
+
+  static String _renderHtmlInlineFootnotes(
+    String xmlEscapedText, {
+    required bool rtl,
+  }) {
+    return xmlEscapedText.replaceAllMapped(_inlineFootnoteTokenRegex, (m) {
+      final numVal = _decodeFnMarker(m.group(1)!) ?? 1;
+      final label = rtl ? formatPdfPageNumber(numVal, rtl: true) : '$numVal';
+      return '<sup><a id="fnref-$numVal" href="#fn-$numVal">[$label]</a></sup>';
+    });
+  }
+
+  static String _renderPlainInlineFootnotes(
+    String text, {
+    required bool rtl,
+  }) {
+    return text.replaceAllMapped(_inlineFootnoteTokenRegex, (m) {
+      final numVal = _decodeFnMarker(m.group(1)!) ?? 1;
+      final label = rtl ? formatPdfPageNumber(numVal, rtl: true) : '$numVal';
+      return '[$label]';
+    });
+  }
   static final RegExp _imagePlaceholderRegex = RegExp(
     r'\[\[\s*IMAGE[_\-\s]*([0-9۰-۹٠-٩]+)\s*\]\]',
     caseSensitive: false,
@@ -255,17 +374,16 @@ class LayoutExporter {
     final allText = layout.allTextBlocks.map((b) => b.text).join(' ');
     final effectiveRtl = isRtl || _containsRtl(allText);
 
-    // Load literary Naskh (Persian body), Sans Bold (Persian chapter headings),
-    // Lora (Latin body/page numbers), and PlayfairDisplay Bold (Roman numerals/Latin titles).
+    // Load literary Naskh (Persian body), static flat Vazirmatn-Bold (Persian headings — 0 nested
+    // compounds so Syncfusion subsetting never drops isolated ن/ی glyphs), Lora (Latin + superscripts),
+    // and PlayfairDisplay Bold (Roman numerals/Latin titles).
     // Every font passes through sanitizeTtfZeroWidthGlyphs so U+200C (ZWNJ) / U+200D never render a vertical bar.
     final naskhBodyData = await _loadSanitizedFontBytesWithFallback(
       'assets/fonts/NotoNaskhArabic-Regular.ttf',
       'assets/fonts/NotoSansArabic-Regular.ttf',
     );
-    final sansRegularData =
-        await _loadSanitizedFontBytes('assets/fonts/NotoSansArabic-Regular.ttf');
-    final sansBoldData = await _loadSanitizedFontBytesWithFallback(
-      'assets/fonts/NotoSansArabic-Bold.ttf',
+    final headingBoldData = await _loadSanitizedFontBytesWithFallback(
+      'assets/fonts/Vazirmatn-Bold.ttf',
       'assets/fonts/NotoSansArabic-Regular.ttf',
     );
     final loraFontData =
@@ -306,11 +424,8 @@ class LayoutExporter {
 
     // Reuse single loaded PdfTrueTypeFont instances across ALL pages.
     final bodyFontRegular = PdfTrueTypeFont(naskhBodyData, 10.2);
-    final chapterHeadingBoldPureRtl = PdfTrueTypeFont(sansBoldData, 14.0);
-    final chapterHeadingBoldMixedRtl =
-        PdfTrueTypeFont(sansRegularData, 14.0, style: PdfFontStyle.bold);
-    final page1TitleFont =
-        PdfTrueTypeFont(sansRegularData, 16.0, style: PdfFontStyle.bold);
+    final chapterHeadingBold = PdfTrueTypeFont(headingBoldData, 14.0);
+    final page1TitleFont = PdfTrueTypeFont(headingBoldData, 16.0);
     final authorSubFont = PdfTrueTypeFont(naskhBodyData, 9.5);
     final headerFont = PdfTrueTypeFont(naskhBodyData, 7.8);
     final captionFontRtl =
@@ -319,6 +434,7 @@ class LayoutExporter {
     final footerFontRtl = PdfTrueTypeFont(naskhBodyData, 9.0);
 
     final latinBodyFont = PdfTrueTypeFont(loraFontData, 10.2);
+    final superscriptFont = PdfTrueTypeFont(loraFontData, 9.5);
     final latinChapterHeadingFont = PdfTrueTypeFont(playfairBoldData, 14.0);
     final romanHeadingFont = PdfTrueTypeFont(playfairBoldData, 16.0);
     final latinPage1TitleFont = PdfTrueTypeFont(playfairBoldData, 16.0);
@@ -328,12 +444,6 @@ class LayoutExporter {
         PdfTrueTypeFont(loraFontData, 8.5, style: PdfFontStyle.italic);
     final footnoteFontLtr = PdfTrueTypeFont(loraFontData, 8.0);
     final footerFont = PdfTrueTypeFont(loraFontData, 9.0);
-
-    PdfFont selectRtlHeadingFont(String text) {
-      return RegExp(r'[A-Za-z0-9\(\)\[\]]').hasMatch(text)
-          ? chapterHeadingBoldMixedRtl
-          : chapterHeadingBoldPureRtl;
-    }
 
     // Clean book title for Title Page and interior running headers (NEVER emit generic 'ترجمه کتاب')
     String cleanBookTitle = cleanPdfText(
@@ -361,9 +471,12 @@ class LayoutExporter {
       for (final b in firstBlocks) {
         final rawT = b.text
             .replaceAll(_footnoteRegex, '')
+            .replaceAll(_malformedFootnoteRegex, '')
             .replaceAll(_imagePlaceholderRegex, '')
             .trim();
-        final t = cleanPdfText(cleanExportText(rawT, isRtl: true));
+        final t = sanitizePdfHeadingText(
+          cleanPdfText(cleanExportText(rawT, isRtl: true)),
+        );
         final words = t.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
         if (b.label == DocItemLabel.title &&
             t.isNotEmpty &&
@@ -376,6 +489,9 @@ class LayoutExporter {
           break;
         }
       }
+    }
+    if (_containsRtl(cleanBookTitle)) {
+      cleanBookTitle = sanitizePdfHeadingText(cleanBookTitle);
     }
     final bool hasRealTitle = cleanBookTitle.isNotEmpty &&
         cleanBookTitle != 'ترجمه کتاب' &&
@@ -520,8 +636,7 @@ class LayoutExporter {
 
     final pageFootnotes = <PdfPage, List<String>>{};
 
-    double calcFootnotesReserve(PdfPage page) {
-      final list = pageFootnotes[page];
+    double calcFootnotesReserveForList(List<String>? list) {
       if (list == null || list.isEmpty) return 0.0;
       double total = 10.0; // separator gap + 0.5pt line
       for (final fn in list) {
@@ -542,6 +657,15 @@ class LayoutExporter {
         total += m.height + 2.5;
       }
       return total + 4.0;
+    }
+
+    double calcFootnotesReserve(PdfPage page) =>
+        calcFootnotesReserveForList(pageFootnotes[page]);
+
+    double calcFootnotesReserveWithPending(PdfPage page, List<String> additions) {
+      if (additions.isEmpty) return calcFootnotesReserve(page);
+      final combined = <String>[...?pageFootnotes[page], ...additions];
+      return calcFootnotesReserveForList(combined);
     }
 
     double currentEffectiveBottom() =>
@@ -785,6 +909,7 @@ class LayoutExporter {
     int totalRenderedBlocks = 0;
     int globalBlockIndex = 0;
     int renderedChapterCount = 0;
+    int pdfFootnoteCounter = 1;
     bool storyStarted = false;
     final chapterOpeningPageIndices = <int>{};
     final placedMarkerKeys = <int>{};
@@ -840,7 +965,8 @@ class LayoutExporter {
       for (final seg in segments) {
         if (seg.gapBefore) total += sp;
         final segText = seg.isLtr ? seg.atoms.join(' ') : seg.atoms.first;
-        total += measureAtomWidth(font, segText, isLtr: seg.isLtr);
+        final segFont = seg.isSuperscript ? superscriptFont : font;
+        total += measureAtomWidth(segFont, segText, isLtr: seg.isLtr);
       }
       return total;
     }
@@ -933,17 +1059,23 @@ class LayoutExporter {
       required PdfBrush brush,
       required bool justified,
       required bool centered,
+      List<String> pendingLineFootnotes = const [],
     }) {
       final double lineH = singleLineHeightFor(font);
       final double lineAdvance = lineH + bodyLineSpacing;
-      if (currentEffectiveBottom() - yOffset < lineH + 2.0) {
+      final double projectedBottom = pageHeight -
+          bottomMargin -
+          calcFootnotesReserveWithPending(currentPage, pendingLineFootnotes);
+      if (projectedBottom - yOffset < lineH + 2.0) {
         currentPage = document.pages.add();
         graphics = currentPage.graphics;
         yOffset = topMargin;
       }
 
-      final bool hasLatin = RegExp(r'[A-Za-z]').hasMatch(lineText);
-      if (!justified && !hasLatin) {
+      final bool hasSpecialInlineSpan = RegExp(
+        r'[A-Za-z\u00B2\u00B3\u00B9\u2070\u2074-\u2079]',
+      ).hasMatch(lineText);
+      if (!justified && !hasSpecialInlineSpan) {
         graphics.drawString(
           lineText,
           font,
@@ -955,6 +1087,11 @@ class LayoutExporter {
           ),
         );
         yOffset += lineAdvance;
+        if (pendingLineFootnotes.isNotEmpty) {
+          pageFootnotes
+              .putIfAbsent(currentPage, () => [])
+              .addAll(pendingLineFootnotes);
+        }
         return;
       }
 
@@ -966,12 +1103,15 @@ class LayoutExporter {
       double glyphsWidth = 0.0;
       final segWidths = <double>[];
       final segTexts = <String>[];
+      final segFonts = <PdfFont>[];
       for (final seg in segments) {
         if (seg.gapBefore) gapCount++;
         final segText = seg.isLtr ? seg.atoms.join(' ') : seg.atoms.first;
-        final w = measureAtomWidth(font, segText, isLtr: seg.isLtr);
+        final segFont = seg.isSuperscript ? superscriptFont : font;
+        final w = measureAtomWidth(segFont, segText, isLtr: seg.isLtr);
         segTexts.add(segText);
         segWidths.add(w);
+        segFonts.add(segFont);
         glyphsWidth += w;
       }
 
@@ -993,13 +1133,14 @@ class LayoutExporter {
         final seg = segments[si];
         final w = segWidths[si];
         final segText = segTexts[si];
+        final segFont = segFonts[si];
         if (seg.gapBefore) {
           cursorRight -= effectiveGap;
         }
         if (!seg.isLtr) {
           graphics.drawString(
             segText,
-            font,
+            segFont,
             brush: brush,
             bounds: Rect.fromLTWH(
               cursorRight - w - 3.0,
@@ -1013,14 +1154,15 @@ class LayoutExporter {
             ),
           );
         } else {
-          // Cohesive embedded English/Latin run: rendered LTR inside its exact RTL horizontal slot
+          // Cohesive embedded English/Latin or superscript run inside its exact RTL slot
+          final double drawY = seg.isSuperscript ? math.max(0.0, yOffset - 0.5) : yOffset;
           graphics.drawString(
             segText,
-            font,
-            brush: brush,
+            segFont,
+            brush: seg.isSuperscript ? footerBrush : brush,
             bounds: Rect.fromLTWH(
               cursorRight - w,
-              yOffset,
+              drawY,
               w + 3.0,
               lineH + 4.0,
             ),
@@ -1034,6 +1176,11 @@ class LayoutExporter {
       }
 
       yOffset += lineAdvance;
+      if (pendingLineFootnotes.isNotEmpty) {
+        pageFootnotes
+            .putIfAbsent(currentPage, () => [])
+            .addAll(pendingLineFootnotes);
+      }
     }
 
     final Rect pageContentBounds = Rect.fromLTWH(
@@ -1048,8 +1195,52 @@ class LayoutExporter {
       required DocItemLabel elLabel,
       required int pageIdx,
     }) {
-      String displayText = segmentRaw
-          .replaceAll(_footnoteRegex, '')
+      final fnExtract = _extractFootnotes(
+        segmentRaw,
+        startingIndex: pdfFootnoteCounter,
+        inlineMarkerBuilder: toSuperscriptDigits,
+      );
+      pdfFootnoteCounter += fnExtract.notes.length;
+      final pendingNotes = <({String sup, String formattedNote})>[
+        for (final n in fnExtract.notes)
+          () {
+            var noteBody = cleanExportText(
+              n.note,
+              isRtl: effectiveRtl || _containsRtl(n.note),
+            );
+            noteBody = cleanPdfText(noteBody);
+            final labelStr = effectiveRtl
+                ? formatPdfPageNumber(n.index, rtl: true)
+                : '${n.index}';
+            return (
+              sup: toSuperscriptDigits(n.index),
+              formattedNote: '$labelStr. $noteBody',
+            );
+          }(),
+      ];
+
+      List<String> takeNotesForLine(String line, {bool flushAllRemaining = false}) {
+        if (pendingNotes.isEmpty) return const [];
+        if (flushAllRemaining) {
+          final all = pendingNotes.map((e) => e.formattedNote).toList();
+          pendingNotes.clear();
+          return all;
+        }
+        final matchedSups =
+            _superscriptRunRegex.allMatches(line).map((m) => m.group(0)!).toSet();
+        if (matchedSups.isEmpty) return const [];
+        final picked = <String>[];
+        pendingNotes.removeWhere((item) {
+          if (matchedSups.contains(item.sup)) {
+            picked.add(item.formattedNote);
+            return true;
+          }
+          return false;
+        });
+        return picked;
+      }
+
+      String displayText = fnExtract.body
           .replaceAll(_imagePlaceholderRegex, '')
           .replaceAllMapped(_markdownHeaderRegex, (m) => m[1] ?? '')
           .replaceAllMapped(_markdownBoldRegex, (m) => m[1] ?? '')
@@ -1069,11 +1260,20 @@ class LayoutExporter {
         displayText,
         isRtl: effectiveRtl || _containsRtl(displayText),
       );
-      displayText = cleanPdfText(displayText);
+      displayText = cleanPdfText(displayText).replaceAllMapped(
+        RegExp(r'[ \t]+([\u00B2\u00B3\u00B9\u2070\u2074-\u2079]+)'),
+        (m) => m.group(1)!,
+      );
 
       if (displayText.isEmpty ||
           _junkReleaseRegex.hasMatch(displayText) ||
           _punctuationOnlyRegex.hasMatch(displayText)) {
+        if (pendingNotes.isNotEmpty) {
+          pageFootnotes
+              .putIfAbsent(currentPage, () => [])
+              .addAll(pendingNotes.map((e) => e.formattedNote));
+          pendingNotes.clear();
+        }
         return false;
       }
 
@@ -1086,8 +1286,9 @@ class LayoutExporter {
           isUniversalSectionHeading(subParagraphs.first, label: elLabel);
 
       bool drewAnyForSegment = false;
-      for (final rawSubPara in subParagraphs) {
-        final subPara = cleanPdfText(rawSubPara).trim();
+      for (int spIdx = 0; spIdx < subParagraphs.length; spIdx++) {
+        final bool isFinalSubPara = spIdx == subParagraphs.length - 1;
+        var subPara = cleanPdfText(subParagraphs[spIdx]).trim();
         if (subPara.isEmpty) continue;
         if (subPara == 'ترجمه کتاب' || subPara == 'Translation') {
           continue;
@@ -1120,11 +1321,19 @@ class LayoutExporter {
                     subPara.length <= 85 &&
                     !RegExp(r'[.؟!…]\s*$').hasMatch(subPara)));
 
+        if (useChapterHeadingStyle ||
+            (isShortMetadata &&
+                (elLabel == DocItemLabel.title ||
+                    elLabel == DocItemLabel.subtitle))) {
+          subPara = sanitizePdfHeadingText(subPara);
+          if (subPara.isEmpty) continue;
+        }
+
         final PdfFont blockFont = isSingleLineRoman
             ? romanHeadingFont
             : (hasRtlChars
                 ? (useChapterHeadingStyle
-                    ? selectRtlHeadingFont(subPara)
+                    ? chapterHeadingBold
                     : (elLabel == DocItemLabel.title
                         ? page1TitleFont
                         : (elLabel == DocItemLabel.subtitle
@@ -1179,14 +1388,34 @@ class LayoutExporter {
             }
           }
 
-          graphics.drawString(
-            subPara,
-            blockFont,
-            brush: darkInkBrush,
-            bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, drawH),
-            format: hFmt,
-          );
-          yOffset += drawH + 6.0;
+          final headingNotes = takeNotesForLine(subPara, flushAllRemaining: true);
+          if (hasRtlChars &&
+              RegExp(r'[A-Za-z\u00B2\u00B3\u00B9\u2070\u2074-\u2079]').hasMatch(subPara)) {
+            final savedY = yOffset;
+            drawSingleRtlOrMixedLine(
+              subPara,
+              font: blockFont,
+              brush: darkInkBrush,
+              justified: false,
+              centered: true,
+              pendingLineFootnotes: headingNotes,
+            );
+            yOffset = math.max(yOffset - bodyLineSpacing, savedY + drawH) + 6.0;
+          } else {
+            graphics.drawString(
+              subPara,
+              blockFont,
+              brush: darkInkBrush,
+              bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, drawH),
+              format: hFmt,
+            );
+            yOffset += drawH + 6.0;
+            if (headingNotes.isNotEmpty) {
+              pageFootnotes
+                  .putIfAbsent(currentPage, () => [])
+                  .addAll(headingNotes);
+            }
+          }
           final sepW = isSingleLineRoman
               ? math.min(96.0, contentWidth * 0.30)
               : math.min(136.0, contentWidth * 0.44);
@@ -1219,7 +1448,12 @@ class LayoutExporter {
               graphics = currentPage.graphics;
               yOffset = topMargin;
             }
-            for (final line in metaLines) {
+            for (int mi = 0; mi < metaLines.length; mi++) {
+              final line = metaLines[mi];
+              final lineNotes = takeNotesForLine(
+                line,
+                flushAllRemaining: isFinalSubPara && mi == metaLines.length - 1,
+              );
               if (hasRtlChars) {
                 drawSingleRtlOrMixedLine(
                   line,
@@ -1227,10 +1461,14 @@ class LayoutExporter {
                   brush: metaBrush,
                   justified: false,
                   centered: true,
+                  pendingLineFootnotes: lineNotes,
                 );
               } else {
                 final lineH = singleLineHeightFor(blockFont);
-                if (currentEffectiveBottom() - yOffset < lineH + 2.0) {
+                final projBot = pageHeight -
+                    bottomMargin -
+                    calcFootnotesReserveWithPending(currentPage, lineNotes);
+                if (projBot - yOffset < lineH + 2.0) {
                   currentPage = document.pages.add();
                   graphics = currentPage.graphics;
                   yOffset = topMargin;
@@ -1251,6 +1489,11 @@ class LayoutExporter {
                   ),
                 );
                 yOffset += lineH + bodyLineSpacing;
+                if (lineNotes.isNotEmpty) {
+                  pageFootnotes
+                      .putIfAbsent(currentPage, () => [])
+                      .addAll(lineNotes);
+                }
               }
             }
             yOffset += 4.0;
@@ -1277,12 +1520,17 @@ class LayoutExporter {
               final bool canJustify = visualLines.length >= 2 && !isListItem;
               for (int li = 0; li < visualLines.length; li++) {
                 final bool isLastVisualLine = li == visualLines.length - 1;
+                final lineNotes = takeNotesForLine(
+                  visualLines[li],
+                  flushAllRemaining: isFinalSubPara && isLastVisualLine,
+                );
                 drawSingleRtlOrMixedLine(
                   visualLines[li],
                   font: blockFont,
                   brush: darkInkBrush,
                   justified: canJustify && !isLastVisualLine,
                   centered: false,
+                  pendingLineFootnotes: lineNotes,
                 );
               }
               yOffset += math.max(0.0, paragraphSpacing - bodyLineSpacing);
@@ -1299,8 +1547,16 @@ class LayoutExporter {
               rtlWrap: false,
             );
             final double lineH = singleLineHeightFor(blockFont);
-            for (final line in latinLines) {
-              if (currentEffectiveBottom() - yOffset < lineH + 2.0) {
+            for (int li = 0; li < latinLines.length; li++) {
+              final line = latinLines[li];
+              final lineNotes = takeNotesForLine(
+                line,
+                flushAllRemaining: isFinalSubPara && li == latinLines.length - 1,
+              );
+              final projBot = pageHeight -
+                  bottomMargin -
+                  calcFootnotesReserveWithPending(currentPage, lineNotes);
+              if (projBot - yOffset < lineH + 2.0) {
                 currentPage = document.pages.add();
                 graphics = currentPage.graphics;
                 yOffset = topMargin;
@@ -1321,6 +1577,11 @@ class LayoutExporter {
                 ),
               );
               yOffset += lineH + bodyLineSpacing;
+              if (lineNotes.isNotEmpty) {
+                pageFootnotes
+                    .putIfAbsent(currentPage, () => [])
+                    .addAll(lineNotes);
+              }
             }
             if (latinLines.isNotEmpty) {
               yOffset += math.max(0.0, paragraphSpacing - bodyLineSpacing);
@@ -1428,6 +1689,23 @@ class LayoutExporter {
           }
         }
       }
+      if (pendingNotes.isNotEmpty) {
+        for (final rem in pendingNotes) {
+          pageFootnotes
+              .putIfAbsent(currentPage, () => [])
+              .add(rem.formattedNote);
+          if (yOffset > currentEffectiveBottom() - 2.0) {
+            pageFootnotes[currentPage]!.removeLast();
+            currentPage = document.pages.add();
+            graphics = currentPage.graphics;
+            yOffset = topMargin;
+            pageFootnotes
+                .putIfAbsent(currentPage, () => [])
+                .add(rem.formattedNote);
+          }
+        }
+        pendingNotes.clear();
+      }
       return drewAnyForSegment;
     }
 
@@ -1461,10 +1739,41 @@ class LayoutExporter {
         final rawText = el.text;
         if (rawText.trim().isNotEmpty) {
           final cleanedCheck = cleanPdfText(
-            _stripImagePlaceholders(rawText.replaceAll(_footnoteRegex, '')),
+            _stripImagePlaceholders(
+              rawText
+                  .replaceAll(_footnoteRegex, '')
+                  .replaceAll(_malformedFootnoteRegex, ''),
+            ),
           ).trim();
           final hasMarkers = _imagePlaceholderRegex.hasMatch(rawText);
-          if (cleanedCheck.isNotEmpty || hasMarkers) {
+          final hasFootnotesOnly =
+              cleanedCheck.isEmpty && !hasMarkers && _footnoteRegex.hasMatch(rawText);
+          if (hasFootnotesOnly) {
+            final standaloneFn = _extractFootnotes(
+              rawText,
+              startingIndex: pdfFootnoteCounter,
+            );
+            pdfFootnoteCounter += standaloneFn.notes.length;
+            for (final n in standaloneFn.notes) {
+              var noteBody = cleanExportText(
+                n.note,
+                isRtl: effectiveRtl || _containsRtl(n.note),
+              );
+              noteBody = cleanPdfText(noteBody);
+              final labelStr = effectiveRtl
+                  ? formatPdfPageNumber(n.index, rtl: true)
+                  : '${n.index}';
+              final formatted = '$labelStr. $noteBody';
+              pageFootnotes.putIfAbsent(currentPage, () => []).add(formatted);
+              if (yOffset > currentEffectiveBottom() - 2.0) {
+                pageFootnotes[currentPage]!.removeLast();
+                currentPage = document.pages.add();
+                graphics = currentPage.graphics;
+                yOffset = topMargin;
+                pageFootnotes.putIfAbsent(currentPage, () => []).add(formatted);
+              }
+            }
+          } else if (cleanedCheck.isNotEmpty || hasMarkers) {
             if (cleanedCheck.isNotEmpty &&
                 !_junkReleaseRegex.hasMatch(cleanedCheck) &&
                 !_punctuationOnlyRegex.hasMatch(cleanedCheck)) {
@@ -1518,24 +1827,6 @@ class LayoutExporter {
 
             if (blockDrew) {
               totalRenderedBlocks++;
-            }
-
-            // Collect footnotes for bottom-of-page rendering (never inline mid-page)
-            for (final match in _footnoteRegex.allMatches(rawText)) {
-              var fnText = cleanPdfText('${match.group(1)}. ${match.group(2)}');
-              if (_containsRtl(fnText)) {
-                fnText = cleanPdfText(polishPersianTypography(fnText));
-              }
-              if (fnText.trim().isEmpty) continue;
-              pageFootnotes.putIfAbsent(currentPage, () => []).add(fnText);
-              // If reserved bottom footnote area would collide with drawn body text, move note cleanly to next page
-              if (yOffset > currentEffectiveBottom() - 2.0) {
-                pageFootnotes[currentPage]!.removeLast();
-                currentPage = document.pages.add();
-                graphics = currentPage.graphics;
-                yOffset = topMargin;
-                pageFootnotes.putIfAbsent(currentPage, () => []).add(fnText);
-              }
             }
           }
         }
@@ -2214,25 +2505,21 @@ class LayoutExporter {
           buffer.writeln(
             '      <w:pPr>${pRtl ? '<w:bidi/>' : ''}<w:jc w:val="$jc"/></w:pPr>',
           );
-          buffer.writeln('      <w:r>');
-          if (isBold && isItalic) {
-            buffer.writeln('        <w:rPr><w:b/><w:i/></w:rPr>');
-          } else if (isBold) {
-            buffer.writeln('        <w:rPr><w:b/></w:rPr>');
-          } else if (isItalic) {
-            buffer.writeln('        <w:rPr><w:i/></w:rPr>');
-          }
-          buffer.writeln(
-            '        <w:t xml:space="preserve">${_xmlEscape(text)}</w:t>',
+          buffer.write(
+            _buildDocxRunsXml(
+              text,
+              isBold: isBold,
+              isItalic: isItalic,
+              rtl: pRtl,
+            ),
           );
-          buffer.writeln('      </w:r>');
           buffer.writeln('    </w:p>');
         }
       }
 
       if (chap.footnotes.isNotEmpty) {
         for (int fi = 0; fi < chap.footnotes.length; fi++) {
-          final fn = chap.footnotes[fi];
+          final fn = _renderPlainInlineFootnotes(chap.footnotes[fi], rtl: isRtlBook);
           final fnRtl = isRtlBook || _containsRtl(fn);
           final borderXml = fi == 0
               ? '<w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="A8ADB6"/></w:pBdr>'
@@ -2541,7 +2828,7 @@ class LayoutExporter {
               ? (paraRtl ? 'right' : 'left')
               : 'justify';
           buffer.writeln(
-            '  <p dir="${paraRtl ? 'rtl' : 'ltr'}" style="text-align:$align">${_xmlEscape(cleanPara)}</p>',
+            '  <p dir="${paraRtl ? 'rtl' : 'ltr'}" style="text-align:$align">${_renderHtmlInlineFootnotes(_xmlEscape(cleanPara), rtl: paraRtl)}</p>',
           );
         }
       } else if (item.imgBytes != null && item.imgBytes!.isNotEmpty) {
@@ -2556,8 +2843,12 @@ class LayoutExporter {
       buffer.writeln('  <aside class="footnotes">');
       for (final fn in chapter.footnotes) {
         final fnRtl = isRtlBook || _containsRtl(fn);
+        final idMatch = RegExp(r'^([0-9۰-۹]+)\.').firstMatch(fn.trim());
+        final rawDigits = idMatch?.group(1) ?? '';
+        final fnIdNum = _parsePlaceholderKey(rawDigits);
+        final idAttr = fnIdNum != null ? ' id="fn-$fnIdNum"' : '';
         buffer.writeln(
-          '    <p dir="${fnRtl ? 'rtl' : 'ltr'}" style="text-align:${fnRtl ? 'right' : 'left'}; margin:0.25em 0;">${_xmlEscape(fn)}</p>',
+          '    <p$idAttr dir="${fnRtl ? 'rtl' : 'ltr'}" style="text-align:${fnRtl ? 'right' : 'left'}; margin:0.25em 0;">${_xmlEscape(fn)}</p>',
         );
       }
       buffer.writeln('  </aside>');
@@ -2656,13 +2947,15 @@ class LayoutExporter {
       }
       for (final item in chap.items) {
         if (item.text != null && item.text!.trim().isNotEmpty) {
-          buffer.writeln(item.text!.trim());
+          buffer.writeln(
+            _renderPlainInlineFootnotes(item.text!.trim(), rtl: isRtlBook),
+          );
           buffer.writeln();
         }
       }
       if (chap.footnotes.isNotEmpty) {
         for (final fn in chap.footnotes) {
-          buffer.writeln('> $fn');
+          buffer.writeln('> ${_renderPlainInlineFootnotes(fn, rtl: isRtlBook)}');
         }
         buffer.writeln();
       }
@@ -2696,13 +2989,15 @@ class LayoutExporter {
       }
       for (final item in chap.items) {
         if (item.text != null && item.text!.trim().isNotEmpty) {
-          buffer.writeln(item.text!.trim());
+          buffer.writeln(
+            _renderPlainInlineFootnotes(item.text!.trim(), rtl: isRtlBook),
+          );
           buffer.writeln();
         }
       }
       if (chap.footnotes.isNotEmpty) {
         for (final fn in chap.footnotes) {
-          buffer.writeln(fn);
+          buffer.writeln(_renderPlainInlineFootnotes(fn, rtl: isRtlBook));
         }
         buffer.writeln();
       }
@@ -2771,7 +3066,7 @@ class LayoutExporter {
                 ? (blockRtl ? 'right' : 'left')
                 : 'justify';
             buffer.writeln(
-              '    <p dir="${blockRtl ? 'rtl' : 'ltr'}" style="text-align:$align">${_xmlEscape(cleanPara)}</p>',
+              '    <p dir="${blockRtl ? 'rtl' : 'ltr'}" style="text-align:$align">${_renderHtmlInlineFootnotes(_xmlEscape(cleanPara), rtl: blockRtl)}</p>',
             );
           }
         } else if (item.imgBytes != null && item.imgBytes!.isNotEmpty) {
@@ -2786,8 +3081,12 @@ class LayoutExporter {
         buffer.writeln('    <footer class="footnotes">');
         for (final fn in chap.footnotes) {
           final fnRtl = isRtlBook || _containsRtl(fn);
+          final idMatch = RegExp(r'^([0-9۰-۹]+)\.').firstMatch(fn.trim());
+          final rawDigits = idMatch?.group(1) ?? '';
+          final fnIdNum = _parsePlaceholderKey(rawDigits);
+          final idAttr = fnIdNum != null ? ' id="fn-$fnIdNum"' : '';
           buffer.writeln(
-            '      <p dir="${fnRtl ? 'rtl' : 'ltr'}" style="text-align:${fnRtl ? 'right' : 'left'}; margin:0.25rem 0;">${_xmlEscape(fn)}</p>',
+            '      <p$idAttr dir="${fnRtl ? 'rtl' : 'ltr'}" style="text-align:${fnRtl ? 'right' : 'left'}; margin:0.25rem 0;">${_xmlEscape(fn)}</p>',
           );
         }
         buffer.writeln('    </footer>');
@@ -2849,6 +3148,7 @@ class LayoutExporter {
     var curFootnotes = <String>[];
     final placedMarkerKeys = <int>{};
     final recentRendered = <String>[];
+    int exportFootnoteCounter = 1;
 
     void flushChapter() {
       if (curHeading.isNotEmpty || curItems.isNotEmpty || curFootnotes.isNotEmpty) {
@@ -2878,12 +3178,25 @@ class LayoutExporter {
 
     void addTextSegment(String segment, DocItemLabel label) {
       var cleaned = cleanExportText(
-        segment
-            .replaceAll(_footnoteRegex, '')
-            .replaceAll(_imagePlaceholderRegex, '')
-            .trim(),
+        segment.replaceAll(_imagePlaceholderRegex, '').trim(),
         isRtl: isRtlBook || _containsRtl(segment),
       );
+      final fnRes = _extractFootnotes(
+        cleaned,
+        startingIndex: exportFootnoteCounter,
+        inlineMarkerBuilder: _encodeFnMarker,
+      );
+      exportFootnoteCounter += fnRes.notes.length;
+      cleaned = fnRes.body.trim();
+      for (final n in fnRes.notes) {
+        final noteRtl = isRtlBook || _containsRtl(n.note);
+        final noteBody = cleanExportText(n.note, isRtl: noteRtl);
+        if (noteBody.isNotEmpty) {
+          final labelStr =
+              noteRtl ? formatPdfPageNumber(n.index, rtl: true) : '${n.index}';
+          curFootnotes.add('$labelStr. $noteBody');
+        }
+      }
       if (cleaned.isEmpty ||
           _junkReleaseRegex.hasMatch(cleaned) ||
           _punctuationOnlyRegex.hasMatch(cleaned)) {
@@ -2897,7 +3210,7 @@ class LayoutExporter {
         if (curHeading.isNotEmpty || curItems.isNotEmpty || curFootnotes.isNotEmpty) {
           flushChapter();
         }
-        curHeading = headingCandidate;
+        curHeading = _renderPlainInlineFootnotes(headingCandidate, rtl: isRtlBook);
         return;
       }
       for (final para in splitDialogueParagraphs(cleaned)) {
@@ -2913,14 +3226,6 @@ class LayoutExporter {
         if (el is TextBlock && el.text.trim().isNotEmpty) {
           final curIdx = blockCursor++;
           final raw = el.text;
-
-          for (final fnMatch in _footnoteRegex.allMatches(raw)) {
-            final fnText = cleanExportText(
-              '${fnMatch.group(1)}. ${fnMatch.group(2)}',
-              isRtl: isRtlBook || _containsRtl(fnMatch.group(2) ?? ''),
-            );
-            if (fnText.isNotEmpty) curFootnotes.add(fnText);
-          }
 
           if (includeImages && _imagePlaceholderRegex.hasMatch(raw)) {
             int pos = 0;
@@ -3029,55 +3334,84 @@ class LayoutExporter {
     final trailingRegex = RegExp(r'^(.+?)([«»\(\)\[\]"“”\u0027’،؛:؟!]+)$');
     final trailingDotRegex = RegExp(r'^(.+?)(\.)$');
     final hasLatinRegex = RegExp(r'[A-Za-z]');
+    final supSplitRegex = RegExp(r'([\u00B2\u00B3\u00B9\u2070\u2074-\u2079]+)');
+    final supOnlyRegex = RegExp(r'^[\u00B2\u00B3\u00B9\u2070\u2074-\u2079]+$');
     final numericConnectorRegex = RegExp(r'^[\d۰-۹]+(?:[\-–/:][\d۰-۹]+)*$');
 
     bool hasRtl(String s) => _containsRtl(s);
 
-    // Peel outer wrappers off Latin tokens while tracking tight attachment (`gapBefore`).
-    final atoms = <({String text, bool isLatin, bool gapBefore, bool isNumBridge})>[];
+    // Peel superscript runs & outer wrappers off tokens while tracking tight attachment (`gapBefore`).
+    final atoms = <({String text, bool isLatin, bool isSuperscript, bool gapBefore, bool isNumBridge})>[];
     for (int i = 0; i < rawTokens.length; i++) {
-      var tok = rawTokens[i];
-      bool gap = i > 0;
+      final rawTok = rawTokens[i];
+      final pieces = <String>[];
+      int cursor = 0;
+      for (final sm in supSplitRegex.allMatches(rawTok)) {
+        if (sm.start > cursor) {
+          pieces.add(rawTok.substring(cursor, sm.start));
+        }
+        pieces.add(sm.group(0)!);
+        cursor = sm.end;
+      }
+      if (cursor < rawTok.length) {
+        pieces.add(rawTok.substring(cursor));
+      }
 
-      if (hasLatinRegex.hasMatch(tok) && !hasRtl(tok)) {
-        String lead = '';
-        String trail = '';
-        final lm = leadingRegex.firstMatch(tok);
-        if (lm != null && hasLatinRegex.hasMatch(lm.group(2)!)) {
-          lead = lm.group(1)!;
-          tok = lm.group(2)!;
+      for (int pi = 0; pi < pieces.length; pi++) {
+        var tok = pieces[pi];
+        bool gap = pi == 0 ? (i > 0) : false;
+
+        if (supOnlyRegex.hasMatch(tok)) {
+          atoms.add((
+            text: tok,
+            isLatin: false,
+            isSuperscript: true,
+            gapBefore: gap,
+            isNumBridge: false,
+          ));
+          continue;
         }
-        final tm = trailingRegex.firstMatch(tok);
-        if (tm != null && hasLatinRegex.hasMatch(tm.group(1)!)) {
-          tok = tm.group(1)!;
-          trail = tm.group(2)!;
-        } else {
-          final dm = trailingDotRegex.firstMatch(tok);
-          if (dm != null &&
-              dm.group(1)!.length >= 2 &&
-              !dm.group(1)!.contains('.') &&
-              hasLatinRegex.hasMatch(dm.group(1)!)) {
-            tok = dm.group(1)!;
-            trail = '.';
+
+        if (hasLatinRegex.hasMatch(tok) && !hasRtl(tok)) {
+          String lead = '';
+          String trail = '';
+          final lm = leadingRegex.firstMatch(tok);
+          if (lm != null && hasLatinRegex.hasMatch(lm.group(2)!)) {
+            lead = lm.group(1)!;
+            tok = lm.group(2)!;
           }
+          final tm = trailingRegex.firstMatch(tok);
+          if (tm != null && hasLatinRegex.hasMatch(tm.group(1)!)) {
+            tok = tm.group(1)!;
+            trail = tm.group(2)!;
+          } else {
+            final dm = trailingDotRegex.firstMatch(tok);
+            if (dm != null &&
+                dm.group(1)!.length >= 2 &&
+                !dm.group(1)!.contains('.') &&
+                hasLatinRegex.hasMatch(dm.group(1)!)) {
+              tok = dm.group(1)!;
+              trail = '.';
+            }
+          }
+          if (lead.isNotEmpty) {
+            atoms.add((text: lead, isLatin: false, isSuperscript: false, gapBefore: gap, isNumBridge: false));
+            gap = false;
+          }
+          atoms.add((text: tok, isLatin: true, isSuperscript: false, gapBefore: gap, isNumBridge: false));
+          if (trail.isNotEmpty) {
+            atoms.add((text: trail, isLatin: false, isSuperscript: false, gapBefore: false, isNumBridge: false));
+          }
+        } else {
+          final isBridgeNum = numericConnectorRegex.hasMatch(tok) && !hasRtl(tok);
+          atoms.add((
+            text: tok,
+            isLatin: false,
+            isSuperscript: false,
+            gapBefore: gap,
+            isNumBridge: isBridgeNum,
+          ));
         }
-        if (lead.isNotEmpty) {
-          atoms.add((text: lead, isLatin: false, gapBefore: gap, isNumBridge: false));
-          gap = false;
-        }
-        atoms.add((text: tok, isLatin: true, gapBefore: gap, isNumBridge: false));
-        if (trail.isNotEmpty) {
-          atoms.add((text: trail, isLatin: false, gapBefore: false, isNumBridge: false));
-        }
-      } else {
-        final isBridgeNum = numericConnectorRegex.hasMatch(tok) &&
-            !hasRtl(tok);
-        atoms.add((
-          text: tok,
-          isLatin: false,
-          gapBefore: gap,
-          isNumBridge: isBridgeNum,
-        ));
       }
     }
 
@@ -3085,11 +3419,24 @@ class LayoutExporter {
     int idx = 0;
     while (idx < atoms.length) {
       final a = atoms[idx];
+      if (a.isSuperscript) {
+        segments.add(
+          _PdfVisualSegment(
+            atoms: [a.text],
+            isLtr: true,
+            isSuperscript: true,
+            gapBefore: a.gapBefore,
+          ),
+        );
+        idx++;
+        continue;
+      }
       if (!a.isLatin) {
         segments.add(
           _PdfVisualSegment(
             atoms: [a.text],
             isLtr: false,
+            isSuperscript: false,
             gapBefore: a.gapBefore,
           ),
         );
@@ -3103,13 +3450,11 @@ class LayoutExporter {
       idx++;
       while (idx < atoms.length) {
         final next = atoms[idx];
-        if (!next.gapBefore && next.isLatin) {
+        if (!next.isSuperscript && next.isLatin) {
           runAtoms.add(next.text);
           idx++;
-        } else if (next.gapBefore && next.isLatin) {
-          runAtoms.add(next.text);
-          idx++;
-        } else if (next.gapBefore &&
+        } else if (!next.isSuperscript &&
+            next.gapBefore &&
             next.isNumBridge &&
             idx + 1 < atoms.length &&
             atoms[idx + 1].isLatin) {
@@ -3123,11 +3468,46 @@ class LayoutExporter {
         _PdfVisualSegment(
           atoms: runAtoms,
           isLtr: true,
+          isSuperscript: false,
           gapBefore: firstGapBefore,
         ),
       );
     }
     return segments;
+  }
+
+  static String _buildDocxRunsXml(
+    String text, {
+    required bool isBold,
+    required bool isItalic,
+    required bool rtl,
+  }) {
+    final buf = StringBuffer();
+    String rPrXml({bool sup = false}) {
+      final parts = <String>[
+        if (isBold) '<w:b/>',
+        if (isItalic) '<w:i/>',
+        if (sup) '<w:vertAlign w:val="superscript"/><w:color w:val="5F646E"/>',
+      ];
+      return parts.isEmpty ? '' : '<w:rPr>${parts.join()}</w:rPr>';
+    }
+
+    int cursor = 0;
+    for (final m in _inlineFootnoteTokenRegex.allMatches(text)) {
+      if (m.start > cursor) {
+        final seg = text.substring(cursor, m.start);
+        buf.writeln('      <w:r>${rPrXml()}<w:t xml:space="preserve">${_xmlEscape(seg)}</w:t></w:r>');
+      }
+      final numVal = _decodeFnMarker(m.group(1)!) ?? 1;
+      final label = rtl ? formatPdfPageNumber(numVal, rtl: true) : '$numVal';
+      buf.writeln('      <w:r>${rPrXml(sup: true)}<w:t xml:space="preserve">$label</w:t></w:r>');
+      cursor = m.end;
+    }
+    if (cursor < text.length) {
+      final tail = text.substring(cursor);
+      buf.writeln('      <w:r>${rPrXml()}<w:t xml:space="preserve">${_xmlEscape(tail)}</w:t></w:r>');
+    }
+    return buf.toString();
   }
 
   static String _xmlEscape(String text) {
@@ -3143,11 +3523,13 @@ class LayoutExporter {
 class _PdfVisualSegment {
   final List<String> atoms;
   final bool isLtr;
+  final bool isSuperscript;
   final bool gapBefore;
 
   const _PdfVisualSegment({
     required this.atoms,
     required this.isLtr,
+    required this.isSuperscript,
     required this.gapBefore,
   });
 }

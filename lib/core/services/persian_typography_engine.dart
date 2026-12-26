@@ -355,6 +355,14 @@ String cleanExportText(
   if (input.isEmpty) return input;
   var t = input.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
 
+  if (isSubtitle) {
+    t = t
+        .replaceAll(
+          RegExp(r'\[\[?\s*FOOTNOTE\b[^\n\]]*\]?\]?', caseSensitive: false),
+          '',
+        )
+        .replaceAll(RegExp(r'[ \t]{2,}'), ' ');
+  }
   final bool hasPersian = PersianTypographyEngine.isPersianText(t);
   if (hasPersian) {
     t = polishPersianTypography(t);
@@ -438,7 +446,7 @@ bool hasExcessiveUntranslatedLatin(
 
   final outStripped = translated
       .replaceAll(RegExp(r'\[\[\s*IMAGE[_\-\s]*[0-9۰-۹٠-٩]+\s*\]\]', caseSensitive: false), '')
-      .replaceAll(RegExp(r'\[FOOTNOTE:'), '')
+      .replaceAll(RegExp(r'\[\[?\s*FOOTNOTE\s*:?', caseSensitive: false), '')
       .replaceAll(RegExp(r'https?://\S+'), '')
       .trim();
   if (outStripped.isEmpty) return true;

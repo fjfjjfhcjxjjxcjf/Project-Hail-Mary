@@ -1226,7 +1226,7 @@ class DocsTranslationController extends ChangeNotifier {
               model: model,
               systemPrompt: systemPrompt,
               userPrompt:
-                  'Your previous output left untranslated English text. Translate EVERY sentence below completely into $targetName with natural grammar and zero leftover English prose (keep [[IMAGE_N]] and [FOOTNOTE: ...] markers if present):\n\n${inputs[i]}',
+                  'Your previous output left untranslated English text. Translate EVERY sentence below completely into $targetName with natural grammar and zero leftover English prose (keep existing [[IMAGE_N]] or genuine footnote markers if present):\n\n${inputs[i]}',
               token: token,
               baseStatusText: baseStatusText,
             );

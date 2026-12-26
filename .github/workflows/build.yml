@@ -145,9 +145,8 @@ jobs:
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
             ### Improvements in v${{ steps.version.outputs.version }}
-            - **Strict RTL PDF Alignment (`v2.4.1`):** Replaces heuristic line-length justification with exact visual line wrapping, RTL-anchored right alignment for short standalone lines, list items, and paragraph last lines, clean edge-to-edge justification for multi-line Persian body prose, directional LTR run isolation for embedded English/Latin phrases (e.g. *The Last Messiah*, *Peter Wessel Zapffe*), centered cover/title metadata, and full suppression of fallback running headers (`ترجمه کتاب`).
-            - **No Blank Separator Pages:** Uses direct page breaks between chapters with a ~23% opening-page top drop, centered heading, divider rule, and body text immediately below (Endymion book style).
-            - **Complete Zero-Width Control Glyph Sanitization (`\u200C`):** Clears visible contour outlines and advance widths on zero-width/directional control characters (`U+200B..U+200F`, `U+202A..U+202E`, `U+2060`, `U+2066..U+2069`, `U+FEFF`) across all bundled serif and Arabic TTF fonts.
+            - **Real Bottom-of-Page Footnotes Across All Formats (`v2.4.2`):** Parses all `[[FOOTNOTE: ...]]` / `[FOOTNOTE: ...]` (including RTL-inverted or un-numbered gloss tags) cleanly into inline superscript numbers (`¹`, `²`, `³`, ... in PDF; linked `<sup>[n]</sup>` / OOXML superscripts / `[n]` in EPUB, DOCX, HTML, MD, TXT) with zero literal tag leakage, renders same-page bottom footnotes under a `0.5pt` divider rule in PDF, and restricts `SimpleAiClient` from wrapping plain copyright lines or poem titles in `FOOTNOTE` tags.
+            - **Fixed Dropped Persian Glyphs in PDF Headings:** Switched Persian/RTL PDF headings from `NotoSansArabic-Bold.ttf` (whose 628 nested depth-2+ compound glyphs caused Syncfusion subsetting to drop isolated `ن` and `ی` in `میزبانان شید` and `عاشق برای از دست دادن...`) to static, flat `Vazirmatn-Bold.ttf` (`NESTED=0`), and strips stray tatweel/tashkeel diacritics on heading strings prior to PDF shaping.
             
             ### Files
             - APK: app-release.apk (Android application package)
