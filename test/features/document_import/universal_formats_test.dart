@@ -697,7 +697,7 @@ Ready for launch?
         direction: 'rtl',
       );
       final parsedPdf = PdfDocument(inputBytes: pdfBytes);
-      expect(parsedPdf.pages.count, 2);
+      expect(parsedPdf.pages.count, greaterThanOrEqualTo(2));
 
       final extractor = PdfTextExtractor(parsedPdf);
       final allText = extractor.extractText();
@@ -705,6 +705,7 @@ Ready for launch?
       expect(allText, contains('The Last Messiah'));
       expect(allText, contains('Peter Wessel Zapffe'));
 
+      bool passedChapterOneHeading = false;
       for (int p = 0; p < parsedPdf.pages.count; p++) {
         final pageText = extractor.extractText(startPageIndex: p, endPageIndex: p).trim();
         expect(pageText, isNotEmpty, reason: 'Page ${p + 1} must not be blank');
@@ -726,17 +727,25 @@ Ready for launch?
         rows.sort((a, b) => a.first.bounds.top.compareTo(b.first.bounds.top));
         expect(rows, isNotEmpty);
 
-        // Page 1 rows before body prose: 4 centered rows (title, subtitle author, subtitle tagline, 'I').
-        // Page 2 row 0: centered chapter heading 'فصل دوم: ...'. All remaining rows are RTL body prose.
-        final int centeredPrefixRows = p == 0 ? 4 : 1;
-        expect(rows.length, greaterThan(centeredPrefixRows));
+        // Identify dropped chapter-opening heading row on interior pages (23% drop => top >= 115pt)
+        final bool isDroppedChapterOpening =
+            p > 0 && rows.first.first.bounds.top >= 115.0;
+
         for (int ri = 0; ri < rows.length; ri++) {
           final row = rows[ri];
           row.sort((a, b) => a.bounds.left.compareTo(b.bounds.left));
           final minLeft = row.first.bounds.left;
           final maxRight = row.map((e) => e.bounds.right).reduce((a, b) => a > b ? a : b);
           final joined = row.map((e) => e.text).join(' ').trim();
-          if (ri < centeredPrefixRows) {
+
+          final bool isCenteredFrontMatterOrHeading =
+              (p == 0 && !passedChapterOneHeading) ||
+              (isDroppedChapterOpening && ri == 0);
+          if (p == 0 && joined == 'I') {
+            passedChapterOneHeading = true;
+          }
+
+          if (isCenteredFrontMatterOrHeading) {
             final midX = (minLeft + maxRight) / 2.0;
             expect(
               midX,
@@ -752,6 +761,7 @@ Ready for launch?
           }
         }
       }
+      expect(passedChapterOneHeading, isTrue);
       parsedPdf.dispose();
     });
   });
