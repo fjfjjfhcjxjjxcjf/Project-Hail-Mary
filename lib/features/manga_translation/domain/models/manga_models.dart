@@ -158,7 +158,8 @@ enum TextRegionType {
   bubble,
   narrationBox,
   floating,
-  sfx;
+  sfx,
+  title;
 
   static TextRegionType fromString(String raw) {
     final lower = raw.toLowerCase().replaceAll('-', '_').trim();
@@ -169,10 +170,13 @@ enum TextRegionType {
       case 'box':
       case 'caption':
         return TextRegionType.narrationBox;
-      case 'floating':
-      case 'overlay':
-      case 'text_over_art':
-        return TextRegionType.floating;
+      case 'title':
+      case 'chapter_title':
+      case 'credit':
+      case 'credits':
+      case 'heading':
+      case 'logo':
+        return TextRegionType.title;
       case 'sfx':
       case 'sound_effect':
       case 'soundeffect':
@@ -180,8 +184,16 @@ enum TextRegionType {
       case 'bubble':
       case 'speech':
       case 'speech_bubble':
-      default:
+      case 'dialogue':
+      case 'thought':
+      case 'shout':
         return TextRegionType.bubble;
+      case 'floating':
+      case 'overlay':
+      case 'text_over_art':
+      default:
+        // Ambiguous or unrecognized object labels never trigger enclosed flood-fill.
+        return TextRegionType.floating;
     }
   }
 
@@ -195,6 +207,8 @@ enum TextRegionType {
         return 'floating';
       case TextRegionType.sfx:
         return 'sfx';
+      case TextRegionType.title:
+        return 'title';
     }
   }
 
@@ -208,6 +222,8 @@ enum TextRegionType {
         return 'متن روی تصویر';
       case TextRegionType.sfx:
         return 'افکت صوتی';
+      case TextRegionType.title:
+        return 'عنوان / تیتراژ';
     }
   }
 
@@ -215,7 +231,9 @@ enum TextRegionType {
       this == TextRegionType.bubble || this == TextRegionType.narrationBox;
 
   bool get needsArtworkInpaint =>
-      this == TextRegionType.floating || this == TextRegionType.sfx;
+      this == TextRegionType.floating ||
+      this == TextRegionType.sfx ||
+      this == TextRegionType.title;
 }
 
 /// Optional dedicated cloud inpainting backend.
@@ -396,7 +414,9 @@ class MangaTextRegion {
       xmin: x0,
       ymax: y1,
       xmax: x1,
-      type: TextRegionType.fromString((json['type'] ?? 'bubble').toString()),
+      type: TextRegionType.fromString(
+        json['type'] == null ? 'bubble' : json['type'].toString(),
+      ),
       originalText: orig,
       translatedText: trans,
       isBold: _toBool(json['is_bold'] ?? json['isBold']),

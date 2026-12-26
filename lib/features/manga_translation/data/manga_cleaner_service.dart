@@ -38,12 +38,28 @@ class MangaCleanerService {
   }) async {
     if (regions.isEmpty) return originalBytes;
 
+    final artRegions = regions.where((r) => r.type.needsArtworkInpaint).toList();
+    final hasDedicatedKey = inpaintApiKey.trim().isNotEmpty;
+    final canRunRemote = enableAiInpainting &&
+        switch (inpaintEngine) {
+          InpaintEngineType.geminiAuto => hasDedicatedKey,
+          InpaintEngineType.clipdrop => hasDedicatedKey,
+          InpaintEngineType.stability => hasDedicatedKey,
+          InpaintEngineType.custom =>
+            hasDedicatedKey && inpaintEndpoint.trim().isNotEmpty,
+        };
+    final applyLocalArtBackdrops = artRegions.isNotEmpty && !canRunRemote;
+
     // Path A: Instant local median-sampled bubble & narration box cleaning
-    // with +14%/+16% outline-clamped padding, SDF feathering, and dark bubble detection
+    // plus tight local feathered backdrop masks for sfx/floating/title when remote inpaint is off.
     onStatus?.call('کلین هوشمند بالن‌های گفتگو و کادرهای راوی...');
     final cleanResult = await compute(
       cleanEnclosedBubblesIsolate,
-      _CleanTask(bytes: originalBytes, regions: regions),
+      _CleanTask(
+        bytes: originalBytes,
+        regions: regions,
+        applyLocalArtBackdrops: applyLocalArtBackdrops,
+      ),
     );
     final workingBytes = cleanResult.bytes;
     for (final region in regions) {
@@ -52,37 +68,29 @@ class MangaCleanerService {
       }
     }
 
-    final artRegions = regions.where((r) => r.type.needsArtworkInpaint).toList();
     if (artRegions.isEmpty) {
       return workingBytes;
     }
 
-    // If AI Inpainting is OFF, apply clean local soft blend + strong outline stroke
+    // If AI Inpainting is OFF, apply tight local feathered backdrop masks + strong contrasting outlines
     if (!enableAiInpainting) {
       for (final r in artRegions) {
         r.needsStrongOutline = true;
       }
+      onStatus?.call(
+        'پاک‌سازی محلی افکت‌ها و عناوین با ماسک پس‌زمینه نرم انجام شد.',
+      );
       return workingBytes;
     }
 
-    // Require a dedicated inpainting API key; if missing, apply clean local
-    // soft blend + strong text outline stroke without throwing HTTP 403.
-    final hasDedicatedKey = inpaintApiKey.trim().isNotEmpty;
-    final geminiKey = hasDedicatedKey ? inpaintApiKey.trim() : '';
-    final canRunRemote = switch (inpaintEngine) {
-      InpaintEngineType.geminiAuto => hasDedicatedKey,
-      InpaintEngineType.clipdrop => hasDedicatedKey,
-      InpaintEngineType.stability => hasDedicatedKey,
-      InpaintEngineType.custom =>
-        hasDedicatedKey && inpaintEndpoint.trim().isNotEmpty,
-    };
-
+    // Require a dedicated inpainting API key; if missing, use local feathered
+    // backdrop masks + strong text outline stroke without throwing HTTP 403.
     if (!canRunRemote) {
       for (final r in artRegions) {
         r.needsStrongOutline = true;
       }
       onStatus?.call(
-        'کلید بازسازی تصویر تنظیم نشده؛ حاشیه پرکنتراست محلی اعمال شد.',
+        'کلید بازسازی تصویر تنظیم نشده؛ پاک‌سازی نرم و حاشیه پرکنتراست محلی اعمال شد.',
       );
       return workingBytes;
     }
@@ -149,7 +157,7 @@ class MangaCleanerService {
           );
         } else {
           regeneratedBytes = await _inpaintWithGemini(
-            apiKey: geminiKey,
+            apiKey: inpaintApiKey.trim(),
             patchPng: patchPng,
             cancelToken: cancelToken,
             onStatus: onStatus,
@@ -186,7 +194,9 @@ class MangaCleanerService {
         }
       }
 
-      _applySubtleSoftBlend(decoded, cropSpec);
+      if (_paintFeatheredBackdropForRegion(decoded, region)) {
+        region.isInvertedDarkBubble = true;
+      }
       region.needsStrongOutline = true;
     }
 
@@ -490,39 +500,135 @@ class MangaCleanerService {
     }
   }
 
-  void _applySubtleSoftBlend(img.Image base, _CropSpec crop) {
-    final cx = (crop.maskLeft + crop.maskRight) / 2.0;
-    final cy = (crop.maskTop + crop.maskBottom) / 2.0;
-    final rx = math.max(1.0, (crop.maskRight - crop.maskLeft) / 2.0);
-    final ry = math.max(1.0, (crop.maskBottom - crop.maskTop) / 2.0);
-
-    // Sample average local luminance so dark artwork gets a dark haze and light art gets a white haze
-    double lumaSum = 0.0;
-    int lumaCount = 0;
-    for (int py = crop.maskTop; py < crop.maskBottom; py += 4) {
-      for (int px = crop.maskLeft; px < crop.maskRight; px += 4) {
-        final p = base.getPixel(crop.x + px, crop.y + py);
-        lumaSum += 0.299 * p.r + 0.587 * p.g + 0.114 * p.b;
-        lumaCount++;
+  static double _hexLuminance(String hex) {
+    final cleaned = hex.replaceAll('#', '').trim();
+    if (cleaned.length == 6 || cleaned.length == 8) {
+      final offset = cleaned.length == 8 ? 2 : 0;
+      final r = int.tryParse(cleaned.substring(offset, offset + 2), radix: 16);
+      final g = int.tryParse(cleaned.substring(offset + 2, offset + 4), radix: 16);
+      final b = int.tryParse(cleaned.substring(offset + 4, offset + 6), radix: 16);
+      if (r != null && g != null && b != null) {
+        return 0.299 * r + 0.587 * g + 0.114 * b;
       }
     }
-    final isDarkArt = lumaCount > 0 && (lumaSum / lumaCount) < 110.0;
-    final hazeVal = isDarkArt ? 14 : 255;
+    return 0.0;
+  }
 
-    for (int py = crop.maskTop; py < crop.maskBottom; py++) {
-      for (int px = crop.maskLeft; px < crop.maskRight; px++) {
-        final nx = (px - cx) / rx;
-        final ny = (py - cy) / ry;
-        final dist = math.sqrt(nx * nx + ny * ny);
-        if (dist >= 1.0) continue;
-        final alpha = (1.0 - dist) * 0.26;
-        final p = base.getPixel(crop.x + px, crop.y + py);
-        final r = (p.r * (1.0 - alpha) + hazeVal * alpha).round().clamp(0, 255);
-        final g = (p.g * (1.0 - alpha) + hazeVal * alpha).round().clamp(0, 255);
-        final b = (p.b * (1.0 - alpha) + hazeVal * alpha).round().clamp(0, 255);
-        base.setPixelRgba(crop.x + px, crop.y + py, r, g, b, 255);
+  /// Paints a tight, localized soft-feathered rounded backdrop patch over an
+  /// `sfx`, `floating`, or `title` region when Cloud AI Inpainting is off or
+  /// unavailable, sampling the local median background color from the outer 3px
+  /// perimeter of `box_2d` and feathering alpha over 5px (`4–6px`) at edges.
+  /// Returns `true` when the sampled backdrop is dark and text fill needs light inversion.
+  static bool _paintFeatheredBackdropForRegion(
+    img.Image image,
+    MangaTextRegion region,
+  ) {
+    final w = image.width;
+    final h = image.height;
+    final bx0 = (region.xmin.clamp(0.0, 1000.0) / 1000.0 * w)
+        .floor()
+        .clamp(0, w - 1);
+    final by0 = (region.ymin.clamp(0.0, 1000.0) / 1000.0 * h)
+        .floor()
+        .clamp(0, h - 1);
+    final bx1 = (region.xmax.clamp(0.0, 1000.0) / 1000.0 * w)
+        .ceil()
+        .clamp(bx0 + 1, w);
+    final by1 = (region.ymax.clamp(0.0, 1000.0) / 1000.0 * h)
+        .ceil()
+        .clamp(by0 + 1, h);
+    final bw = bx1 - bx0;
+    final bh = by1 - by0;
+    if (bw < 4 || bh < 4) return false;
+
+    // 1. Sample local median background color across the outer 3px perimeter of box_2d
+    final ringR = <int>[];
+    final ringG = <int>[];
+    final ringB = <int>[];
+    final ox0 = math.max(0, bx0 - 3);
+    final oy0 = math.max(0, by0 - 3);
+    final ox1 = math.min(w, bx1 + 3);
+    final oy1 = math.min(h, by1 + 3);
+
+    for (int sy = oy0; sy < oy1; sy++) {
+      final bool insideY = sy >= by0 && sy < by1;
+      for (int sx = ox0; sx < ox1; sx++) {
+        if (insideY && sx >= bx0 && sx < bx1) continue;
+        final px = image.getPixel(sx, sy);
+        ringR.add(px.r.round());
+        ringG.add(px.g.round());
+        ringB.add(px.b.round());
       }
     }
+
+    if (ringR.isEmpty) {
+      for (int sx = bx0; sx < bx1; sx++) {
+        final topPx = image.getPixel(sx, by0);
+        ringR.add(topPx.r.round());
+        ringG.add(topPx.g.round());
+        ringB.add(topPx.b.round());
+      }
+    }
+
+    ringR.sort();
+    ringG.sort();
+    ringB.sort();
+    final mid = ringR.length ~/ 2;
+    final bgR = ringR[mid];
+    final bgG = ringG[mid];
+    final bgB = ringB[mid];
+    final double bgLuma = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
+
+    // 2. Paint smoothly feathered rounded pill/patch centered on box_2d (`alpha` fading over 5px)
+    const double featherPx = 5.0;
+    const double corePad = 3.0;
+    final double cx = (bx0 + bx1) / 2.0;
+    final double cy = (by0 + by1) / 2.0;
+    final double hx = bw / 2.0 + corePad;
+    final double hy = bh / 2.0 + corePad;
+    final double cornerR = math.min(9.0, math.min(hx, hy) * 0.45);
+    final double innerHx = math.max(0.0, hx - cornerR);
+    final double innerHy = math.max(0.0, hy - cornerR);
+
+    final int px0 = math.max(0, (cx - hx - featherPx).floor());
+    final int py0 = math.max(0, (cy - hy - featherPx).floor());
+    final int px1 = math.min(w, (cx + hx + featherPx).ceil());
+    final int py1 = math.min(h, (cy + hy + featherPx).ceil());
+
+    for (int py = py0; py < py1; py++) {
+      final double qy = (py + 0.5 - cy).abs() - innerHy;
+      for (int px = px0; px < px1; px++) {
+        final double qx = (px + 0.5 - cx).abs() - innerHx;
+        final double ox = math.max(qx, 0.0);
+        final double oy = math.max(qy, 0.0);
+        final double dist = math.sqrt(ox * ox + oy * oy) +
+            math.min(math.max(qx, qy), 0.0) -
+            cornerR;
+        if (dist >= featherPx) continue;
+
+        final double alpha;
+        if (dist <= 0.0) {
+          alpha = 1.0;
+        } else {
+          final t = (dist / featherPx).clamp(0.0, 1.0);
+          alpha = 1.0 - t * t * (3.0 - 2.0 * t);
+        }
+        if (alpha >= 0.999) {
+          image.setPixelRgba(px, py, bgR, bgG, bgB, 255);
+        } else if (alpha > 0.005) {
+          final bp = image.getPixel(px, py);
+          final r =
+              (bp.r * (1.0 - alpha) + bgR * alpha).round().clamp(0, 255);
+          final g =
+              (bp.g * (1.0 - alpha) + bgG * alpha).round().clamp(0, 255);
+          final b =
+              (bp.b * (1.0 - alpha) + bgB * alpha).round().clamp(0, 255);
+          image.setPixelRgba(px, py, r, g, b, 255);
+        }
+      }
+    }
+
+    return bgLuma < 85.0 && _hexLuminance(region.textColorHex) < 110.0;
   }
 
   /// Directly callable in unit tests & background isolates for cleaning
@@ -534,6 +640,18 @@ class MangaCleanerService {
   ) {
     return cleanEnclosedBubblesIsolate(
       _CleanTask(bytes: bytes, regions: regions),
+    );
+  }
+
+  /// Directly callable in unit tests for local feathered backdrop cleaning of
+  /// `sfx`, `floating`, and `title` regions alongside enclosed bubbles.
+  static ({Uint8List bytes, Set<String> darkRegionIds})
+      cleanLocalArtBackdropsForTest(
+    Uint8List bytes,
+    List<MangaTextRegion> regions,
+  ) {
+    return cleanEnclosedBubblesIsolate(
+      _CleanTask(bytes: bytes, regions: regions, applyLocalArtBackdrops: true),
     );
   }
 
@@ -560,8 +678,12 @@ class MangaCleanerService {
     final darkRegionIds = <String>{};
 
     for (final region in task.regions) {
-      if (region.type != TextRegionType.bubble &&
-          region.type != TextRegionType.narrationBox) {
+      if (!region.type.isEnclosed) {
+        if (task.applyLocalArtBackdrops && region.type.needsArtworkInpaint) {
+          if (_paintFeatheredBackdropForRegion(decoded, region)) {
+            darkRegionIds.add(region.id);
+          }
+        }
         continue;
       }
 
@@ -579,7 +701,12 @@ class MangaCleanerService {
           .clamp(by0 + 1, h);
       final bw = bx1 - bx0;
       final bh = by1 - by0;
-      if (bw < 4 || bh < 4) continue;
+      // Object-safety guard: skip ultra-tiny regions (e.g., coins, glasses details, watermarks)
+      if (bw < 14 ||
+          bh < 14 ||
+          (region.normWidth < 10.0 && region.normHeight < 10.0)) {
+        continue;
+      }
 
       // 1. Sample flat interior & perimeter background pixels inside box_2d
       // (excluding dark/contrasting ink strokes) to find true bgColor & luma.
@@ -616,6 +743,12 @@ class MangaCleanerService {
             allB.add(px.b.round());
           }
         }
+      }
+
+      final int useThresholdR = flatR.length;
+      // Avoid wiping tiny textured non-dialogue circular objects (glasses/coins) with no flat interior
+      if (bw < 36 && bh < 36 && useThresholdR < 3) {
+        continue;
       }
 
       int bgR = 255;
@@ -1160,7 +1293,7 @@ class MangaCleanerService {
         maskCount++;
       }
     }
-    if (maskCount < 16) return;
+    if (maskCount < 24) return;
 
     if (effectiveJagged) {
       balloonMask = _morphologicalClose1(balloonMask, sw, sh);
@@ -1168,7 +1301,7 @@ class MangaCleanerService {
       for (int i = 0; i < total; i++) {
         if (balloonMask[i] != 0) maskCount++;
       }
-      if (maskCount < 16) return;
+      if (maskCount < 24) return;
     }
 
     // Pass 1 Paint: paint the ENTIRE filled + hole-closed bubble mask (`bgColor`)
@@ -1215,8 +1348,13 @@ class MangaCleanerService {
 class _CleanTask {
   final Uint8List bytes;
   final List<MangaTextRegion> regions;
+  final bool applyLocalArtBackdrops;
 
-  const _CleanTask({required this.bytes, required this.regions});
+  const _CleanTask({
+    required this.bytes,
+    required this.regions,
+    this.applyLocalArtBackdrops = false,
+  });
 }
 
 class _CropSpec {

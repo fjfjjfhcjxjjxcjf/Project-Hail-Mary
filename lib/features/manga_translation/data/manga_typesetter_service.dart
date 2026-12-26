@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
+import '../../../core/services/persian_typography_engine.dart';
 import '../domain/models/manga_models.dart';
 
 /// Stage 4: Full-resolution Flutter Canvas RTL/LTR comic auto-typesetter.
@@ -15,6 +16,14 @@ class MangaTypesetterService {
 
   /// Comfortable, spacious line height used for multi-line English text.
   static const double multiLineEnglishLineHeight = 1.15;
+
+  /// Minimum contrasting outline width drawn around `sfx`, `floating`, and `title` text.
+  static const double minOutlineStrokeWidth = 3.5;
+
+  /// Normalizes Arabic letter variants (`ك` -> `ک`, `ي` -> `ی`, `ة` -> `ه`, `ى` -> `ی`)
+  /// on translated text so proper nouns and dialogue stay uniform across pages.
+  static String normalizePersianCharacters(String text) =>
+      PersianTypographyEngine.normalizeArabicToPersian(text);
 
   /// Renders all translated regions onto [baseImageBytes] at exact native resolution,
   /// adapting text direction (`rtl` vs `ltr`) and font families to [targetLanguage].
@@ -44,9 +53,13 @@ class MangaTypesetterService {
     canvas.drawImage(baseImage, ui.Offset.zero, ui.Paint());
 
     // 2. Typeset each translated region in reading order
+    final lowerTarget = targetLanguage.trim().toLowerCase();
+    final isArabicTarget = lowerTarget == 'arabic' || lowerTarget == 'ar';
     for (final region in regions) {
-      final text = region.translatedText.trim();
-      if (text.isEmpty) continue;
+      final rawText = region.translatedText.trim();
+      if (rawText.isEmpty) continue;
+      final text =
+          isArabicTarget ? rawText : normalizePersianCharacters(rawText);
 
       final rect = region.toPixelRect(imgW, imgH);
       final isOval = region.type == TextRegionType.bubble;
@@ -54,9 +67,8 @@ class MangaTypesetterService {
       final maxHeight = rect.height * 0.88;
       if (maxWidth < 8 || maxHeight < 8) continue;
 
-      final bool useOutline = region.type == TextRegionType.sfx ||
-          region.type == TextRegionType.floating ||
-          region.needsStrongOutline;
+      final bool useOutline =
+          region.type.needsArtworkInpaint || region.needsStrongOutline;
 
       final fontWeight = _resolveFontWeight(region);
       final fontStyle = region.isWhisper ? FontStyle.italic : FontStyle.normal;
@@ -76,12 +88,19 @@ class MangaTypesetterService {
                   ? const Color(0xFFFFFFFF)
                   : const Color(0xFF111111),
             );
+      final parsedStroke = MangaTextRegion.parseHexColor(
+        region.strokeColorHex,
+        fallback: resolveContrastingOutline(textColor),
+      );
+      final bool lowStrokeContrast =
+          (_relativeLuminance(textColor) - _relativeLuminance(parsedStroke))
+                  .abs() <
+              0.35;
       final strokeColor = region.isInvertedDarkBubble
           ? const Color(0xFF000000)
-          : MangaTextRegion.parseHexColor(
-              region.strokeColorHex,
-              fallback: _contrastingOutline(textColor),
-            );
+          : (region.needsStrongOutline || lowStrokeContrast)
+              ? resolveContrastingOutline(textColor)
+              : parsedStroke;
 
       // Binary search for the largest font size >= 8.0pt that fits cleanly inside
       // the bubble/box, using multi-line balancing & soft hyphenation on narrow boxes.
@@ -90,7 +109,10 @@ class MangaTypesetterService {
         14.0,
         math.min(
           region.isWhisper ? rect.height * 0.28 : rect.height * 0.55,
-          region.type == TextRegionType.sfx ? 110.0 : 64.0,
+          (region.type == TextRegionType.sfx ||
+                  region.type == TextRegionType.title)
+              ? 110.0
+              : 64.0,
         ),
       );
       final double maxAllowedSize =
@@ -231,9 +253,10 @@ class MangaTypesetterService {
       }
 
       if (useOutline) {
-        final double strokeWidth = region.needsStrongOutline
-            ? math.max(4.0, finalFontSize * 0.16)
-            : math.max(2.6, finalFontSize * 0.13);
+        final double strokeWidth = resolveOutlineStrokeWidth(
+          finalFontSize,
+          strong: region.needsStrongOutline,
+        );
 
         final strokePaint = Paint()
           ..style = PaintingStyle.stroke
@@ -307,18 +330,30 @@ class MangaTypesetterService {
 
   FontWeight _resolveFontWeight(MangaTextRegion region) {
     if (region.isShout || region.isBold) return FontWeight.w900;
-    if (region.type == TextRegionType.sfx ||
-        region.type == TextRegionType.floating) {
+    if (region.type.needsArtworkInpaint) {
       return FontWeight.w800;
     }
     if (region.isWhisper) return FontWeight.w300;
     return FontWeight.w600;
   }
 
-  Color _contrastingOutline(Color fill) {
-    final luminance = (0.299 * fill.red + 0.587 * fill.green + 0.114 * fill.blue) / 255.0;
-    return luminance > 0.55 ? const Color(0xFF000000) : const Color(0xFFFFFFFF);
-  }
+  static double _relativeLuminance(Color c) =>
+      (0.299 * c.red + 0.587 * c.green + 0.114 * c.blue) / 255.0;
+
+  /// Returns a crisp contrasting outline color (white for dark text / black for white/light text).
+  static Color resolveContrastingOutline(Color fill) =>
+      _relativeLuminance(fill) > 0.55
+          ? const Color(0xFF000000)
+          : const Color(0xFFFFFFFF);
+
+  /// Computes contrasting outline width (always at least `3.5px`).
+  static double resolveOutlineStrokeWidth(
+    double fontSize, {
+    required bool strong,
+  }) =>
+      strong
+          ? (fontSize * 0.15).clamp(minOutlineStrokeWidth, 7.0)
+          : math.max(minOutlineStrokeWidth, fontSize * 0.13);
 
   /// Resolves optimal line height: `1.12` for shout/bold, `1.15` for multi-line
   /// English dialogue so lines stay spacious and natural, and `1.25` otherwise.

@@ -7,7 +7,7 @@ class PersianTypographyEngine {
   /// Apply all Persian typography corrections to text.
   static String correct(String text) {
     if (!isPersianText(text)) return text;
-    text = _normalizeUnicode(text);
+    text = normalizeArabicToPersian(text);
     text = _fixHalfSpaces(text);
     text = _fixPunctuation(text);
     text = _fixNumbers(text);
@@ -16,8 +16,10 @@ class PersianTypographyEngine {
     return text;
   }
 
-  /// Normalize Unicode characters (Arabic vs Persian forms).
-  static String _normalizeUnicode(String text) {
+  /// Normalize Arabic Unicode variants (`ك` -> `ک`, `ي` -> `ی`, `ة` -> `ه`, `ى` -> `ی`)
+  /// into standard Persian characters so proper nouns stay uniform.
+  static String normalizeArabicToPersian(String text) {
+    if (text.isEmpty) return text;
     text = text.replaceAll(
       '\u0643',
       '\u06A9',
@@ -135,8 +137,8 @@ String polishPersianTypography(String text) {
   const zwnj = '\u200C';
   var t = text;
 
-  // Normalize Arabic Kaf/Yeh to standard Persian
-  t = t.replaceAll('\u0643', '\u06A9').replaceAll('\u064A', '\u06CC');
+  // Normalize Arabic Kaf/Yeh/Ta-Marbuta/Alef-Maksura to standard Persian
+  t = PersianTypographyEngine.normalizeArabicToPersian(t);
 
   // 1. Replace quotes with Persian guillemets «...»
   t = t.replaceAllMapped(

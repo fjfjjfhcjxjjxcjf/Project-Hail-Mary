@@ -110,7 +110,7 @@ class MangaVisionService {
         ? 'Detect the source language automatically from the page.'
         : 'Source text language: $cleanSource.';
     final styleRule = isPersianTarget
-        ? 'Translate into natural, punchy, expressive Persian comic dialogue: colloquial/emotional where characters speak casually, concise so it fits comfortably inside the bubble, proper Persian half-spaces (ZWNJ), NO literal robotic prose, and NO censorship.'
+        ? 'Translate into natural, punchy, expressive Persian comic dialogue: colloquial/emotional where characters speak casually, concise so it fits comfortably inside the bubble, proper Persian half-spaces (ZWNJ), NO literal robotic prose, NO censorship. Always use standard Persian letters ک (U+06A9) and ی (U+06CC) — NEVER Arabic ك or ي — and keep identical character names and proper noun spellings 100% consistent across the page (e.g., always «مادوکا»).'
         : 'Translate into natural, punchy, expressive $cleanTarget comic dialogue: colloquial/emotional where characters speak casually, concise so it fits comfortably inside the bubble, NO literal robotic prose, and NO censorship.';
     final customSection = customPrompt.trim().isNotEmpty
         ? '\n\nADDITIONAL USER INSTRUCTIONS:\n${customPrompt.trim()}'
@@ -119,7 +119,7 @@ class MangaVisionService {
     return '''You are a master manga/comic OCR detector, visual context analyst, and literary $cleanTarget translator.
 
 Analyze the ENTIRE comic/manga page visually for character expressions, emotion, tone, and typography.
-Detect ALL readable speech bubbles, narration boxes, floating dialogue over artwork, and stylized sound effects (SFX).
+Detect ALL readable speech bubbles, narration boxes, floating dialogue over artwork, chapter/credits titles, and stylized sound effects (SFX), while strictly ignoring diegetic text printed on objects.
 
 $sourceRule
 Target translation language: $cleanTarget (Output all translated dialogue strictly in $cleanTarget).
@@ -131,7 +131,7 @@ Return ONLY a valid JSON object matching this exact schema (no markdown commenta
     {
       "order": 1,
       "box_2d": [ymin, xmin, ymax, xmax],
-      "type": "bubble|narration_box|floating|sfx",
+      "type": "bubble|narration_box|floating|sfx|title",
       "original_text": "...",
       "translated_text": "...",
       "is_bold": false,
@@ -147,10 +147,16 @@ Return ONLY a valid JSON object matching this exact schema (no markdown commenta
 
 CRITICAL RULES:
 1. "box_2d" MUST be tight [ymin, xmin, ymax, xmax] normalized strictly to 0..1000 covering the text region inside each bubble/box/SFX accurately.
-2. Classify text inside speech bubbles as "bubble", rectangular narrator/caption boxes as "narration_box", text drawn directly over character hair/face/body/complex art as "floating", and stylized sound effects as "sfx".
-3. $styleRule
-4. Set "is_shout": true for screaming/jagged bubbles, "is_whisper": true for whispered/tiny faint text, "is_bold": true for emphasized dialogue, and "angle_deg" for tilted floating/SFX text (-90 to 90).
-5. If there is no text on the page, return {"regions": []}.$customSection''';
+2. Strictly distinguish region types:
+   - "bubble": ONLY dialogue/thought enclosed inside drawn speech, thought, or spiky/jagged shout balloons (never bare artwork objects).
+   - "narration_box": ONLY text inside rectangular narrator/caption boxes.
+   - "floating": free-floating dialogue or thoughts drawn over character hair/face/clothing/backgrounds outside balloons.
+   - "sfx": stylized sound effects & onomatopoeia (e.g. SLAP, PINNGG, BAM, WHOOSH).
+   - "title": chapter titles, episode headings, and author/credits blocks (e.g. FOOL NIGHT, BY KASUMI YASUDA).
+3. IGNORE diegetic text printed on physical objects or backgrounds (coins, currency like "500 yen", shirts/clothing like "VANDERBILT", glasses, shop signs, tags, license plates, badges), and SKIP tiny scanlator watermarks or edge page numbers unless clearly part of the chapter title page.
+4. $styleRule
+5. Set "is_shout": true for screaming/jagged bubbles, "is_whisper": true for whispered/tiny faint text, "is_bold": true for emphasized dialogue, and "angle_deg" for tilted floating/SFX text (-90 to 90).
+6. If there is no text to translate on the page, return {"regions": []}.$customSection''';
   }
 
   /// Bulletproof JSON extractor handling ```json fences, raw JSON arrays,

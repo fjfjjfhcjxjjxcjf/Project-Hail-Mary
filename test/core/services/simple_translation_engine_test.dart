@@ -255,6 +255,21 @@ void main() {
       expect(enPrompt, contains('Target translation language: English'));
       expect(enPrompt, contains('Keep honorifics like -san.'));
       expect(enPrompt, isNot(contains('literary Persian')));
+
+      final faPrompt = MangaVisionService.buildVisionPrompt(
+        ReadingDirection.mangaRtl,
+      );
+      expect(faPrompt, contains('IGNORE'));
+      expect(faPrompt, contains('VANDERBILT'));
+      expect(faPrompt, contains('500 yen'));
+      expect(faPrompt, contains('title'));
+      expect(faPrompt, contains('ک'));
+      expect(faPrompt, contains('ی'));
+
+      expect(TextRegionType.fromString('title'), TextRegionType.title);
+      expect(TextRegionType.fromString('credits'), TextRegionType.title);
+      expect(TextRegionType.fromString('sfx'), TextRegionType.sfx);
+      expect(TextRegionType.fromString('coin_object'), TextRegionType.floating);
     });
 
     test('polishPersianTypography fixes reversed dialogue colons cleanly', () {
@@ -701,6 +716,105 @@ void main() {
       expect(out.getPixel(100, 100).r, greaterThan(250));
       expect(out.getPixel(101, 25).b, greaterThan(180));
     });
+
+    test('v2.2.0 feathered local backdrop erases sfx/title/floating on light, dark & screentone panels', () async {
+      // 300x300 canvas with 3 zones: top white (SLAP), middle dark (FOOL NIGHT), bottom gray screentone
+      final canvas = img.Image(width: 300, height: 300);
+      img.fillRect(canvas, x1: 0, y1: 0, x2: 300, y2: 100, color: img.ColorRgb8(252, 252, 252));
+      img.fillRect(canvas, x1: 0, y1: 100, x2: 300, y2: 200, color: img.ColorRgb8(12, 12, 12));
+      img.fillRect(canvas, x1: 0, y1: 200, x2: 300, y2: 300, color: img.ColorRgb8(135, 135, 135));
+
+      // Original English strokes inside each region's box_2d
+      img.fillRect(canvas, x1: 90, y1: 35, x2: 210, y2: 65, color: img.ColorRgb8(10, 10, 10)); // black SLAP on white
+      img.fillRect(canvas, x1: 75, y1: 135, x2: 225, y2: 165, color: img.ColorRgb8(250, 250, 250)); // white FOOL NIGHT on black
+      img.fillRect(canvas, x1: 90, y1: 235, x2: 210, y2: 265, color: img.ColorRgb8(15, 15, 15)); // dark SFX on gray screentone
+
+      // Distant panel art outside feather margin must stay untouched
+      img.fillRect(canvas, x1: 10, y1: 10, x2: 25, y2: 25, color: img.ColorRgb8(40, 90, 210));
+
+      final regions = [
+        MangaTextRegion(
+          id: 'sfx_slap',
+          order: 1,
+          ymin: 100,
+          xmin: 267,
+          ymax: 233,
+          xmax: 733,
+          type: TextRegionType.sfx,
+          originalText: 'SLAP',
+          translatedText: 'تلنگر',
+        ),
+        MangaTextRegion(
+          id: 'title_fool_night',
+          order: 2,
+          ymin: 433,
+          xmin: 233,
+          ymax: 567,
+          xmax: 767,
+          type: TextRegionType.title,
+          originalText: 'FOOL NIGHT',
+          translatedText: 'شب احمق',
+        ),
+        MangaTextRegion(
+          id: 'float_gray',
+          order: 3,
+          ymin: 767,
+          xmin: 267,
+          ymax: 900,
+          xmax: 733,
+          type: TextRegionType.floating,
+          originalText: 'PINNGG',
+          translatedText: 'پیننگگ',
+        ),
+      ];
+
+      final cleanedBytes = await MangaCleanerService().cleanPage(
+        originalBytes: Uint8List.fromList(img.encodePng(canvas)),
+        regions: regions,
+        enableAiInpainting: false,
+        inpaintEngine: InpaintEngineType.geminiAuto,
+      );
+      final out = img.decodePng(cleanedBytes)!;
+
+      // White panel SFX erased to white; dark title erased to dark & inverted flag set; gray screentone erased to ~135
+      expect(out.getPixel(150, 50).r, greaterThan(240));
+      expect(out.getPixel(150, 150).r, lessThan(25));
+      expect(regions[1].isInvertedDarkBubble, isTrue);
+      expect(out.getPixel(150, 250).r, inInclusiveRange(125, 145));
+      // Feathered border pixel ~5px outside edge stays smooth/valid & distant artwork stays untouched
+      expect(out.getPixel(18, 18).b, greaterThan(180));
+      for (final r in regions) {
+        expect(r.needsStrongOutline, isTrue);
+      }
+    });
+
+    test('object-safety guard skips tiny non-dialogue circles and textured coin regions', () {
+      final canvas = img.Image(width: 300, height: 300);
+      img.fill(canvas, color: img.ColorRgb8(255, 255, 255));
+      // Draw a tiny 10x10 textured coin/glasses detail at (145..155, 145..155)
+      img.fillRect(canvas, x1: 145, y1: 145, x2: 155, y2: 155, color: img.ColorRgb8(80, 80, 80));
+      img.fillRect(canvas, x1: 148, y1: 148, x2: 152, y2: 152, color: img.ColorRgb8(20, 40, 200));
+
+      final res = MangaCleanerService.cleanEnclosedBubblesForTest(
+        Uint8List.fromList(img.encodePng(canvas)),
+        [
+          MangaTextRegion(
+            id: 'tiny_coin',
+            order: 1,
+            ymin: 483,
+            xmin: 483,
+            ymax: 517,
+            xmax: 517,
+            type: TextRegionType.bubble,
+            originalText: '500',
+            translatedText: '۵۰۰',
+          ),
+        ],
+      );
+      final out = img.decodePng(res.bytes)!;
+      // Tiny coin detail must remain intact (never flood-filled)
+      expect(out.getPixel(150, 150).b, greaterThan(170));
+    });
   });
 
   group('MangaTypesetterService & MangaMemoryService (v2.1.1)', () {
@@ -789,6 +903,54 @@ void main() {
             type: TextRegionType.bubble,
             originalText: 'فهمیدم',
             translatedText: 'Got it. Understood.',
+          ),
+        ],
+      );
+      expect(rendered, isNotEmpty);
+      expect(img.decodePng(rendered), isNotNull);
+    });
+
+    test('v2.2.0 normalizes Arabic ك/ي/ة to Persian ک/ی/ه and enforces 3.5px contrasting outlines', () async {
+      expect(
+        MangaTypesetterService.normalizePersianCharacters('مادوكا و علي در مدرسة'),
+        'مادوکا و علی در مدرسه',
+      );
+      expect(
+        polishPersianTypography('مادوكا با كسي'),
+        'مادوکا با کسی',
+      );
+      expect(MangaTypesetterService.minOutlineStrokeWidth, 3.5);
+      expect(
+        MangaTypesetterService.resolveOutlineStrokeWidth(14.0, strong: true),
+        greaterThanOrEqualTo(3.5),
+      );
+      expect(
+        MangaTypesetterService.resolveContrastingOutline(const Color(0xFF111111)),
+        const Color(0xFFFFFFFF),
+      );
+      expect(
+        MangaTypesetterService.resolveContrastingOutline(const Color(0xFFFFFFFF)),
+        const Color(0xFF000000),
+      );
+
+      final canvas = img.Image(width: 220, height: 140);
+      img.fill(canvas, color: img.ColorRgb8(18, 18, 18));
+      final rendered = await MangaTypesetterService().renderPage(
+        baseImageBytes: Uint8List.fromList(img.encodePng(canvas)),
+        targetLanguage: 'Persian',
+        regions: [
+          MangaTextRegion(
+            id: 'title_norm',
+            order: 1,
+            ymin: 150,
+            xmin: 150,
+            ymax: 850,
+            xmax: 850,
+            type: TextRegionType.title,
+            originalText: 'MADOKA',
+            translatedText: 'مادوكا در شب',
+            needsStrongOutline: true,
+            isInvertedDarkBubble: true,
           ),
         ],
       );

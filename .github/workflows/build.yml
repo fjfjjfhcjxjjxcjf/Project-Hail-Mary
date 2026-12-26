@@ -145,7 +145,7 @@ jobs:
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
             ### Fix in v${{ steps.version.outputs.version }}
-            - **Manga Cleaner Window-Edge & 3.2x Leak Guard (`manga_cleaner_service.dart`):** Sets the `isJagged` area-leak clamp to `3.2 * (bw * bh)` and adds a hard search-window boundary leak check (`sx0`, `sy0`, `sx1 - 1`, `sy1 - 1`) that immediately aborts raw-wall traversal and falls back to `_morphologicalClose1(rawWallMask, sw, sh)` for that bubble so surrounding panel artwork (such as `VANDERBILT`) is never erased.
+            - **Manga Studio Final Polish (`v2.2.0`):** Adds localized soft-feathered backdrop cleaning (`outer 3px` median sampling + `5px` rounded edge fade) and contrasting `3.5px` outlines for `sfx`/`floating`/`title` regions when AI inpainting is off, hardens flood-fill object safety against tiny artwork/coins/ambiguous labels, enforces Arabic-to-Persian character normalization (`ك/ي/ة -> ک/ی/ه`) across `manga_typesetter_service.dart`, and upgrades the default Vision prompt to ignore diegetic object text and preserve consistent Persian spellings.
             
             ### Files
             - APK: app-release.apk (Android application package)
