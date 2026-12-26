@@ -40,6 +40,7 @@ class WorkspacePrefsState {
   final InpaintEngineType mangaInpaintEngine;
   final String mangaInpaintApiKey;
   final String mangaInpaintEndpoint;
+  final String mangaInpaintModelId;
 
   // Finder tab per-provider saved credentials
   final SimpleProviderType finderSelectedProvider;
@@ -68,6 +69,7 @@ class WorkspacePrefsState {
     this.mangaInpaintEngine = InpaintEngineType.geminiAuto,
     this.mangaInpaintApiKey = '',
     this.mangaInpaintEndpoint = '',
+    this.mangaInpaintModelId = '',
     this.finderSelectedProvider = SimpleProviderType.openrouter,
     this.finderKeys = const {},
     this.finderUrls = const {},
@@ -95,6 +97,7 @@ class WorkspacePrefsState {
     InpaintEngineType? mangaInpaintEngine,
     String? mangaInpaintApiKey,
     String? mangaInpaintEndpoint,
+    String? mangaInpaintModelId,
     SimpleProviderType? finderSelectedProvider,
     Map<String, String>? finderKeys,
     Map<String, String>? finderUrls,
@@ -123,6 +126,7 @@ class WorkspacePrefsState {
       mangaInpaintEngine: mangaInpaintEngine ?? this.mangaInpaintEngine,
       mangaInpaintApiKey: mangaInpaintApiKey ?? this.mangaInpaintApiKey,
       mangaInpaintEndpoint: mangaInpaintEndpoint ?? this.mangaInpaintEndpoint,
+      mangaInpaintModelId: mangaInpaintModelId ?? this.mangaInpaintModelId,
       finderSelectedProvider:
           finderSelectedProvider ?? this.finderSelectedProvider,
       finderKeys: finderKeys ?? this.finderKeys,
@@ -160,6 +164,7 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
   static const _kMangaInpaintEngine = 'v2_manga_inpaint_engine';
   static const _kMangaInpaintKey = 'v2_manga_inpaint_api_key';
   static const _kMangaInpaintEndpoint = 'v2_manga_inpaint_endpoint';
+  static const _kMangaInpaintModel = 'v2_manga_inpaint_model_id';
 
   static const _kDocsKeyPrefix = 'v2_docs_key_';
   static const _kFinderLastProvider = 'v2_finder_last_provider';
@@ -260,6 +265,7 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
       mangaInpaintEngine: inpEngine,
       mangaInpaintApiKey: p.getString(_kMangaInpaintKey) ?? '',
       mangaInpaintEndpoint: p.getString(_kMangaInpaintEndpoint) ?? '',
+      mangaInpaintModelId: p.getString(_kMangaInpaintModel) ?? '',
       finderSelectedProvider: finderProv,
       finderKeys: keys,
       finderUrls: urls,
@@ -338,6 +344,7 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
     InpaintEngineType? inpaintEngine,
     String? inpaintApiKey,
     String? inpaintEndpoint,
+    String? inpaintModelId,
   }) async {
     final cleanKey = visionApiKey != null
         ? SimpleAiClient.sanitizeApiKey(visionApiKey)
@@ -358,6 +365,7 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
       mangaInpaintApiKey:
           inpaintApiKey != null ? SimpleAiClient.sanitizeApiKey(inpaintApiKey) : null,
       mangaInpaintEndpoint: inpaintEndpoint?.trim(),
+      mangaInpaintModelId: inpaintModelId?.trim(),
     );
     final p = await _ensurePrefs();
     await p.setString(_kMangaProvider, state.mangaProvider.name);
@@ -372,6 +380,7 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
     await p.setString(_kMangaInpaintEngine, state.mangaInpaintEngine.name);
     await p.setString(_kMangaInpaintKey, state.mangaInpaintApiKey);
     await p.setString(_kMangaInpaintEndpoint, state.mangaInpaintEndpoint);
+    await p.setString(_kMangaInpaintModel, state.mangaInpaintModelId);
   }
 
   Future<void> setFinderConfig({

@@ -1212,6 +1212,90 @@ void main() {
       await mem.deleteCheckpoint(chapId);
       expect(await mem.loadCheckpoint(chapId), isNull);
     });
+
+    test('polishPersianTypography shields [[IMAGE_N]] placeholders and prompt includes instructions', () {
+      final promptWithImages = SimpleAiClient.buildDefaultSystemPrompt(
+        targetLang: 'fa',
+        targetName: 'Persian',
+        hasImagePlaceholders: true,
+      );
+      expect(promptWithImages, contains('[[IMAGE_0]]'));
+
+      final polished = polishPersianTypography(
+        'متن با 2 عدد قبل از تصویر\n[[IMAGE_0]]\nو توضیح شکل 1 بعدی [[IMAGE_۱۲]].',
+      );
+      expect(polished, contains('[[IMAGE_0]]'));
+      expect(polished, contains('[[IMAGE_12]]'));
+      expect(polished, contains('۲'));
+      expect(polished, contains('۱'));
+    });
+
+    test('MangaCleanerService.testInpaintingConnection prioritizes custom model and surfaces 429 limit:0 cleanly', () async {
+      final requestedUrls = <String>[];
+      final cleaner = MangaCleanerService(
+        dioFactory: () {
+          final dio = Dio();
+          dio.httpClientAdapter = _FakeInpaintHttpAdapter((options) {
+            requestedUrls.add(options.uri.toString());
+            if (options.uri.toString().contains('gemini-custom-test-model')) {
+              return ResponseBody.fromString(
+                jsonEncode({
+                  'candidates': [
+                    {
+                      'content': {
+                        'parts': [
+                          {
+                            'inlineData': {
+                              'mimeType': 'image/png',
+                              'data': base64Encode([137, 80, 78, 71]),
+                            },
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                }),
+                200,
+                headers: {
+                  Headers.contentTypeHeader: ['application/json'],
+                },
+              );
+            }
+            return ResponseBody.fromString(
+              jsonEncode({
+                'error': {
+                  'message': 'Quota exceeded for quota metric, limit: 0',
+                },
+              }),
+              429,
+              headers: {
+                Headers.contentTypeHeader: ['application/json'],
+              },
+            );
+          });
+          return dio;
+        },
+      );
+
+      final okMsg = await cleaner.testInpaintingConnection(
+        inpaintEngine: InpaintEngineType.geminiAuto,
+        inpaintApiKey: 'AIzaSyDummyKeyValueForTest',
+        inpaintModelId: 'gemini-custom-test-model',
+      );
+      expect(okMsg, contains('gemini-custom-test-model'));
+      expect(requestedUrls.first, contains('gemini-custom-test-model:generateContent'));
+
+      await expectLater(
+        () => cleaner.testInpaintingConnection(
+          inpaintEngine: InpaintEngineType.geminiAuto,
+          inpaintApiKey: 'AIzaSyDummyKeyValueForTest',
+          inpaintModelId: 'gemini-quota-zero-model',
+        ),
+        throwsA(
+          predicate<Object>((e) => e.toString().contains('429 limit: 0')),
+        ),
+      );
+    });
   });
 }
 

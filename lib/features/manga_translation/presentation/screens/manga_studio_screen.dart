@@ -379,6 +379,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             inpaintEngine: prefs.mangaInpaintEngine,
             inpaintApiKey: prefs.mangaInpaintApiKey,
             inpaintEndpoint: prefs.mangaInpaintEndpoint,
+            inpaintModelId: prefs.mangaInpaintModelId,
             visionProvider: provider,
             visionApiKey: apiKey,
             cancelToken: token,
@@ -682,587 +683,56 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
 
   Future<bool> _showApiSettingsModal({String? initialError}) async {
     final prefs = ref.read(workspacePrefsProvider);
-    SimpleProviderType tempProvider = prefs.mangaProvider;
-    final initialModel = SimpleAiClient.resolveVisionModelId(
-      tempProvider,
-      prefs.mangaVisionModelId,
-    );
-    final baseUrlCtrl = TextEditingController(text: prefs.mangaBaseUrl.trim());
-    final visionKeyCtrl = TextEditingController(
-      text: SimpleAiClient.sanitizeApiKey(prefs.mangaVisionApiKey),
-    );
-    final visionModelCtrl = TextEditingController(text: initialModel);
-    String tempSourceLang =
-        MangaLanguages.sourceOptions.contains(prefs.mangaSourceLanguage)
-            ? prefs.mangaSourceLanguage
-            : 'Auto Detect';
-    String tempTargetLang =
-        MangaLanguages.targetOptions.contains(prefs.mangaTargetLanguage)
-            ? prefs.mangaTargetLanguage
-            : 'Persian';
-    final customPromptCtrl = TextEditingController(text: prefs.mangaCustomPrompt);
-    bool tempEnableInpaint = prefs.mangaEnableAiInpainting;
-    InpaintEngineType tempInpaintEngine = prefs.mangaInpaintEngine;
-    final inpaintKeyCtrl = TextEditingController(
-      text: SimpleAiClient.sanitizeApiKey(prefs.mangaInpaintApiKey),
-    );
-    final inpaintEndpointCtrl =
-        TextEditingController(text: prefs.mangaInpaintEndpoint.trim());
-    bool obscureVisionKey = true;
-    bool obscureInpaintKey = true;
-    String? modalError = initialError;
-    String? modalSuccess;
-    bool testingKey = false;
-    final testClient = SimpleAiClient();
-    CancelToken? testCancelToken;
-
     final didSave = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      elevation: 0,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            18,
-            18,
-            18,
-            MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'تنظیمات API و زبان استودیو مانگا',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: () {
-                        Navigator.pop(ctx, false);
-                        ref.read(navigationIndexProvider.notifier).setState(2);
-                      },
-                      icon: const Icon(Icons.search, size: 16),
-                      label: const Text(
-                        'مدل‌های رایگان',
-                        style: TextStyle(fontSize: 11),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<SimpleProviderType>(
-                  value: tempProvider,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'ارائه‌دهنده بینایی (Any Provider)',
-                    isDense: true,
-                  ),
-                  items: SimpleProviderType.values
-                      .map(
-                        (p) => DropdownMenuItem(
-                          value: p,
-                          child: Text(
-                            p.displayName,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (v) {
-                    if (v == null) return;
-                    setSheet(() {
-                      final prevDefault = tempProvider.defaultVisionModelId;
-                      final curModel = visionModelCtrl.text.trim();
-                      tempProvider = v;
-                      modalError = null;
-                      modalSuccess = null;
-                      if (v != SimpleProviderType.custom) {
-                        baseUrlCtrl.text = v.defaultBaseUrl;
-                      }
-                      if (curModel.isEmpty || curModel == prevDefault) {
-                        visionModelCtrl.text = v.defaultVisionModelId;
-                      }
-                    });
-                  },
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: baseUrlCtrl,
-                  decoration: InputDecoration(
-                    labelText: 'Base URL',
-                    hintText: tempProvider.defaultBaseUrl,
-                    isDense: true,
-                  ),
-                  onChanged: (_) {
-                    if (modalError != null || modalSuccess != null) {
-                      setSheet(() {
-                        modalError = null;
-                        modalSuccess = null;
-                      });
-                    }
-                  },
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: visionKeyCtrl,
-                  obscureText: obscureVisionKey,
-                  decoration: InputDecoration(
-                    labelText: 'Vision API Key (ذخیره مستقل)',
-                    hintText: tempProvider.keyHint,
-                    isDense: true,
-                    prefixIcon: const Icon(Icons.key_outlined, size: 18),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        obscureVisionKey
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                        size: 18,
-                      ),
-                      onPressed: () => setSheet(
-                        () => obscureVisionKey = !obscureVisionKey,
-                      ),
-                    ),
-                  ),
-                  onChanged: (_) {
-                    if (modalError != null || modalSuccess != null) {
-                      setSheet(() {
-                        modalError = null;
-                        modalSuccess = null;
-                      });
-                    }
-                  },
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: visionModelCtrl,
-                        decoration: InputDecoration(
-                          labelText: 'Vision Model ID (هر مدل دلخواه)',
-                          hintText: tempProvider.defaultVisionModelId.isNotEmpty
-                              ? tempProvider.defaultVisionModelId
-                              : 'مثال: google/gemma-3-27b-it:free یا gemini-3.5-flash-lite',
-                          isDense: true,
-                        ),
-                        onChanged: (_) {
-                          if (modalError != null || modalSuccess != null) {
-                            setSheet(() {
-                              modalError = null;
-                              modalSuccess = null;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      onPressed: testingKey
-                          ? null
-                          : () async {
-                              final cleanUrl = baseUrlCtrl.text.trim();
-                              final cleanKey = SimpleAiClient.sanitizeApiKey(
-                                visionKeyCtrl.text,
-                              );
-                              visionKeyCtrl.text = cleanKey;
-                              final testedModel =
-                                  SimpleAiClient.resolveVisionModelId(
-                                tempProvider,
-                                visionModelCtrl.text,
-                              );
-                              if (visionModelCtrl.text.trim().isEmpty &&
-                                  testedModel.isNotEmpty) {
-                                visionModelCtrl.text = testedModel;
-                              }
-
-                              if (tempProvider == SimpleProviderType.custom &&
-                                  cleanUrl.isEmpty) {
-                                setSheet(() {
-                                  modalSuccess = null;
-                                  modalError =
-                                      'آدرس Base URL برای ارائه‌دهنده Custom الزامی است.';
-                                });
-                                return;
-                              }
-                              if (tempProvider != SimpleProviderType.custom &&
-                                  cleanKey.isEmpty) {
-                                setSheet(() {
-                                  modalSuccess = null;
-                                  modalError =
-                                      'لطفاً کلید Vision API برای ${tempProvider.displayName} را وارد کنید.';
-                                });
-                                return;
-                              }
-                              final mismatch =
-                                  SimpleAiClient.validateProviderKeyMismatch(
-                                tempProvider,
-                                cleanKey,
-                              );
-                              if (mismatch != null) {
-                                setSheet(() {
-                                  modalSuccess = null;
-                                  modalError = mismatch;
-                                });
-                                return;
-                              }
-                              if (testedModel.isEmpty) {
-                                setSheet(() {
-                                  modalSuccess = null;
-                                  modalError =
-                                      'لطفاً شناسه مدل بینایی (Vision Model ID) را وارد کنید.';
-                                });
-                                return;
-                              }
-
-                              testCancelToken?.cancel();
-                              testCancelToken = CancelToken();
-                              setSheet(() {
-                                testingKey = true;
-                                modalError = null;
-                                modalSuccess = null;
-                              });
-                              try {
-                                await testClient.completeText(
-                                  provider: tempProvider,
-                                  baseUrl: cleanUrl.isEmpty &&
-                                          tempProvider !=
-                                              SimpleProviderType.custom
-                                      ? tempProvider.defaultBaseUrl
-                                      : cleanUrl,
-                                  apiKey: cleanKey,
-                                  model: testedModel,
-                                  systemPrompt: 'Reply with OK only.',
-                                  userPrompt: 'OK',
-                                  temperature: 0.0,
-                                  cancelToken: testCancelToken,
-                                );
-                                if (!ctx.mounted) return;
-                                setSheet(() {
-                                  testingKey = false;
-                                  modalSuccess =
-                                      '✅ کلید و مدل ($testedModel) معتبر هستند و پاسخ دادند!';
-                                });
-                              } catch (e) {
-                                if (!ctx.mounted ||
-                                    (testCancelToken?.isCancelled ?? false)) {
-                                  return;
-                                }
-                                setSheet(() {
-                                  testingKey = false;
-                                  modalError =
-                                      e.toString().replaceFirst('Exception: ', '');
-                                });
-                              }
-                            },
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 12,
-                        ),
-                      ),
-                      icon: testingKey
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.verified_user_outlined, size: 16),
-                      label: const Text(
-                        'تست کلید Vision',
-                        style: TextStyle(fontSize: 11.5),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        value: tempSourceLang,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'زبان مبدا (Source)',
-                          isDense: true,
-                        ),
-                        items: MangaLanguages.sourceOptions
-                            .map(
-                              (lang) => DropdownMenuItem(
-                                value: lang,
-                                child: Text(
-                                  MangaLanguages.displayLabel(lang),
-                                  style: const TextStyle(fontSize: 12),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) setSheet(() => tempSourceLang = v);
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        value: tempTargetLang,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'زبان مقصد (Target)',
-                          isDense: true,
-                        ),
-                        items: MangaLanguages.targetOptions
-                            .map(
-                              (lang) => DropdownMenuItem(
-                                value: lang,
-                                child: Text(
-                                  MangaLanguages.displayLabel(lang),
-                                  style: const TextStyle(fontSize: 12),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) setSheet(() => tempTargetLang = v);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: customPromptCtrl,
-                  maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'پرامپت دلخواه مانگا (Custom Prompt — اختیاری)',
-                    hintText: 'مثال: لحن محاوره‌ای، بدون سانسور، نام شخصیت‌ها انگلیسی بماند...',
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text(
-                    'بازسازی تصویر با AI (AI Inpainting)',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    tempInpaintEngine == InpaintEngineType.geminiAuto
-                        ? 'مدل پیش‌فرض Gemini Image Edit (${MangaCleanerService.geminiImageModels.first}). در نبود کلید یا خطای رایگان/سهمیه، خودکار به پاک‌سازی نرم محلی می‌رود.'
-                        : 'در صورت خاموش بودن یا نبود کلید اختصاصی، پاک‌سازی نرم محلی + حاشیه پرکنتراست اعمال می‌شود.',
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                  value: tempEnableInpaint,
-                  onChanged: (v) => setSheet(() => tempEnableInpaint = v),
-                ),
-                if (tempEnableInpaint) ...[
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<InpaintEngineType>(
-                    value: tempInpaintEngine,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'موتور بازسازی تصویر',
-                      isDense: true,
-                    ),
-                    items: InpaintEngineType.values
-                        .map(
-                          (e) => DropdownMenuItem(
-                            value: e,
-                            child: Text(
-                              e.labelFa,
-                              style: const TextStyle(fontSize: 12),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setSheet(() => tempInpaintEngine = v);
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: inpaintKeyCtrl,
-                    obscureText: obscureInpaintKey,
-                    decoration: InputDecoration(
-                      labelText: 'کلید API بازسازی تصویر (اختیاری)',
-                      hintText: tempInpaintEngine == InpaintEngineType.geminiAuto
-                          ? 'خالی بماند = استفاده خودکار از کلید Gemini بینایی'
-                          : 'کلید اختصاصی موتور انتخاب‌شده',
-                      isDense: true,
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          obscureInpaintKey
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                          size: 18,
-                        ),
-                        onPressed: () => setSheet(
-                          () => obscureInpaintKey = !obscureInpaintKey,
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (tempInpaintEngine != InpaintEngineType.geminiAuto) ...[
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: inpaintEndpointCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'آدرس Endpoint بازسازی (اختیاری)',
-                        hintText: 'https://clipdrop-api.co/cleanup/v1',
-                        isDense: true,
-                      ),
-                    ),
-                  ],
-                ],
-                if (modalSuccess != null) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.green.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.green.withOpacity(0.5)),
-                    ),
-                    child: Text(
-                      modalSuccess!,
-                      style: const TextStyle(
-                        color: Colors.green,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-                if (modalError != null) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.red.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.red.withOpacity(0.5)),
-                    ),
-                    child: Text(
-                      modalError!,
-                      style: const TextStyle(
-                        color: Colors.redAccent,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                FilledButton.icon(
-                  onPressed: () async {
-                    final cleanUrl = baseUrlCtrl.text.trim();
-                    final cleanKey = SimpleAiClient.sanitizeApiKey(
-                      visionKeyCtrl.text,
-                    );
-                    visionKeyCtrl.text = cleanKey;
-                    final cleanModel = SimpleAiClient.resolveVisionModelId(
-                      tempProvider,
-                      visionModelCtrl.text,
-                    );
-                    if (visionModelCtrl.text.trim().isEmpty &&
-                        cleanModel.isNotEmpty) {
-                      visionModelCtrl.text = cleanModel;
-                    }
-
-                    if (tempProvider == SimpleProviderType.custom &&
-                        cleanUrl.isEmpty) {
-                      setSheet(() {
-                        modalSuccess = null;
-                        modalError =
-                            'آدرس Base URL برای ارائه‌دهنده Custom الزامی است.';
-                      });
-                      return;
-                    }
-                    if (tempProvider != SimpleProviderType.custom &&
-                        cleanKey.isEmpty) {
-                      setSheet(() {
-                        modalSuccess = null;
-                        modalError =
-                            'لطفاً کلید Vision API برای ${tempProvider.displayName} را وارد کنید.';
-                      });
-                      return;
-                    }
-                    final mismatch = SimpleAiClient.validateProviderKeyMismatch(
-                      tempProvider,
-                      cleanKey,
-                    );
-                    if (mismatch != null) {
-                      setSheet(() {
-                        modalSuccess = null;
-                        modalError = mismatch;
-                      });
-                      return;
-                    }
-                    if (cleanModel.isEmpty) {
-                      setSheet(() {
-                        modalSuccess = null;
-                        modalError =
-                            'لطفاً شناسه مدل بینایی (Vision Model ID) را وارد کنید.';
-                      });
-                      return;
-                    }
-
-                    await ref
-                        .read(workspacePrefsProvider.notifier)
-                        .saveMangaSettings(
-                          provider: tempProvider,
-                          baseUrl: cleanUrl.isEmpty &&
-                                  tempProvider != SimpleProviderType.custom
-                              ? tempProvider.defaultBaseUrl
-                              : cleanUrl,
-                          visionApiKey: cleanKey,
-                          visionModelId: cleanModel,
-                          sourceLanguage: tempSourceLang,
-                          targetLanguage: tempTargetLang,
-                          customPrompt: customPromptCtrl.text.trim(),
-                          enableAiInpainting: tempEnableInpaint,
-                          inpaintEngine: tempInpaintEngine,
-                          inpaintApiKey: inpaintKeyCtrl.text.trim(),
-                          inpaintEndpoint: inpaintEndpointCtrl.text.trim(),
-                        );
-                    if (ctx.mounted) Navigator.pop(ctx, true);
-                  },
-                  icon: const Icon(Icons.save),
-                  label: const Text('ذخیره تنظیمات'),
-                ),
-              ],
-            ),
-          ),
+      builder: (ctx) => RepaintBoundary(
+        child: _MangaApiSettingsSheet(
+          initialPrefs: prefs,
+          initialError: initialError,
+          cleaner: _cleaner,
+          onOpenFreeModels: () {
+            Navigator.pop(ctx, false);
+            ref.read(navigationIndexProvider.notifier).setState(2);
+          },
+          onSavePrefs: ({
+            required SimpleProviderType provider,
+            required String baseUrl,
+            required String visionApiKey,
+            required String visionModelId,
+            required String sourceLanguage,
+            required String targetLanguage,
+            required String customPrompt,
+            required bool enableAiInpainting,
+            required InpaintEngineType inpaintEngine,
+            required String inpaintApiKey,
+            required String inpaintModelId,
+            required String inpaintEndpoint,
+          }) async {
+            await ref.read(workspacePrefsProvider.notifier).saveMangaSettings(
+                  provider: provider,
+                  baseUrl: baseUrl,
+                  visionApiKey: visionApiKey,
+                  visionModelId: visionModelId,
+                  sourceLanguage: sourceLanguage,
+                  targetLanguage: targetLanguage,
+                  customPrompt: customPrompt,
+                  enableAiInpainting: enableAiInpainting,
+                  inpaintEngine: inpaintEngine,
+                  inpaintApiKey: inpaintApiKey,
+                  inpaintModelId: inpaintModelId,
+                  inpaintEndpoint: inpaintEndpoint,
+                );
+            if (ctx.mounted) Navigator.pop(ctx, true);
+          },
         ),
       ),
     );
-
-    testCancelToken?.cancel('Modal closed');
-    baseUrlCtrl.dispose();
-    visionKeyCtrl.dispose();
-    visionModelCtrl.dispose();
-    customPromptCtrl.dispose();
-    inpaintKeyCtrl.dispose();
-    inpaintEndpointCtrl.dispose();
     return didSave == true;
   }
 
@@ -1719,6 +1189,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
         ),
         content: SelectableText(
           'موتور: ${prefs.mangaInpaintEngine.labelFa}\n'
+          'مدل سفارشی: ${prefs.mangaInpaintModelId.trim().isNotEmpty ? prefs.mangaInpaintModelId.trim() : 'پیش‌فرض (${MangaCleanerService.geminiImageModels.first})'}\n'
           'مدل‌های Gemini: ${MangaCleanerService.geminiImageModels.join(' -> ')}\n'
           'کل نواحی SFX / شناور / عنوان: ${stats.totalArtRegions}\n'
           'موفق با AI: ${stats.aiSucceeded}\n'
@@ -2165,5 +1636,710 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
         ],
       ),
     );
+  }
+}
+
+class _KeyboardInsetContainer extends StatelessWidget {
+  final Widget child;
+  const _KeyboardInsetContainer({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 90),
+      curve: Curves.easeOut,
+      padding: EdgeInsets.fromLTRB(18, 18, 18, inset + 20),
+      child: child,
+    );
+  }
+}
+
+class _MangaApiSettingsSheet extends StatefulWidget {
+  final WorkspacePrefsState initialPrefs;
+  final String? initialError;
+  final MangaCleanerService cleaner;
+  final VoidCallback onOpenFreeModels;
+  final Future<void> Function({
+    required SimpleProviderType provider,
+    required String baseUrl,
+    required String visionApiKey,
+    required String visionModelId,
+    required String sourceLanguage,
+    required String targetLanguage,
+    required String customPrompt,
+    required bool enableAiInpainting,
+    required InpaintEngineType inpaintEngine,
+    required String inpaintApiKey,
+    required String inpaintModelId,
+    required String inpaintEndpoint,
+  }) onSavePrefs;
+
+  const _MangaApiSettingsSheet({
+    required this.initialPrefs,
+    required this.initialError,
+    required this.cleaner,
+    required this.onOpenFreeModels,
+    required this.onSavePrefs,
+  });
+
+  @override
+  State<_MangaApiSettingsSheet> createState() => _MangaApiSettingsSheetState();
+}
+
+class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
+  late SimpleProviderType _provider;
+  late String _sourceLang;
+  late String _targetLang;
+  late bool _enableInpaint;
+  late InpaintEngineType _inpaintEngine;
+
+  late final TextEditingController _baseUrlCtrl;
+  late final TextEditingController _visionKeyCtrl;
+  late final TextEditingController _visionModelCtrl;
+  late final TextEditingController _customPromptCtrl;
+  late final TextEditingController _inpaintKeyCtrl;
+  late final TextEditingController _inpaintModelCtrl;
+  late final TextEditingController _inpaintEndpointCtrl;
+
+  final ValueNotifier<bool> _obscureVisionNotifier = ValueNotifier<bool>(true);
+  final ValueNotifier<bool> _obscureInpaintNotifier = ValueNotifier<bool>(true);
+  final ValueNotifier<bool> _testingVisionNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _testingInpaintNotifier = ValueNotifier<bool>(false);
+  late final ValueNotifier<({String? error, String? success})> _statusNotifier;
+
+  final SimpleAiClient _testClient = SimpleAiClient();
+  CancelToken? _visionTestToken;
+  CancelToken? _inpaintTestToken;
+
+  @override
+  void initState() {
+    super.initState();
+    final prefs = widget.initialPrefs;
+    _provider = prefs.mangaProvider;
+    final initialModel = SimpleAiClient.resolveVisionModelId(
+      _provider,
+      prefs.mangaVisionModelId,
+    );
+    _sourceLang =
+        MangaLanguages.sourceOptions.contains(prefs.mangaSourceLanguage)
+            ? prefs.mangaSourceLanguage
+            : 'Auto Detect';
+    _targetLang =
+        MangaLanguages.targetOptions.contains(prefs.mangaTargetLanguage)
+            ? prefs.mangaTargetLanguage
+            : 'Persian';
+    _enableInpaint = prefs.mangaEnableAiInpainting;
+    _inpaintEngine = prefs.mangaInpaintEngine;
+
+    _baseUrlCtrl = TextEditingController(text: prefs.mangaBaseUrl.trim());
+    _visionKeyCtrl = TextEditingController(
+      text: SimpleAiClient.sanitizeApiKey(prefs.mangaVisionApiKey),
+    );
+    _visionModelCtrl = TextEditingController(text: initialModel);
+    _customPromptCtrl = TextEditingController(text: prefs.mangaCustomPrompt);
+    _inpaintKeyCtrl = TextEditingController(
+      text: SimpleAiClient.sanitizeApiKey(prefs.mangaInpaintApiKey),
+    );
+    _inpaintModelCtrl =
+        TextEditingController(text: prefs.mangaInpaintModelId.trim());
+    _inpaintEndpointCtrl =
+        TextEditingController(text: prefs.mangaInpaintEndpoint.trim());
+    _statusNotifier = ValueNotifier<({String? error, String? success})>((
+      error: widget.initialError,
+      success: null,
+    ));
+  }
+
+  @override
+  void dispose() {
+    _visionTestToken?.cancel('Modal closed');
+    _inpaintTestToken?.cancel('Modal closed');
+    _baseUrlCtrl.dispose();
+    _visionKeyCtrl.dispose();
+    _visionModelCtrl.dispose();
+    _customPromptCtrl.dispose();
+    _inpaintKeyCtrl.dispose();
+    _inpaintModelCtrl.dispose();
+    _inpaintEndpointCtrl.dispose();
+    _obscureVisionNotifier.dispose();
+    _obscureInpaintNotifier.dispose();
+    _testingVisionNotifier.dispose();
+    _testingInpaintNotifier.dispose();
+    _statusNotifier.dispose();
+    super.dispose();
+  }
+
+  void _clearStatusIfVisible() {
+    final cur = _statusNotifier.value;
+    if (cur.error != null || cur.success != null) {
+      _statusNotifier.value = (error: null, success: null);
+    }
+  }
+
+  void _setStatus({String? error, String? success}) {
+    _statusNotifier.value = (error: error, success: success);
+  }
+
+  Future<void> _testVisionKey() async {
+    final cleanUrl = _baseUrlCtrl.text.trim();
+    final cleanKey = SimpleAiClient.sanitizeApiKey(_visionKeyCtrl.text);
+    _visionKeyCtrl.text = cleanKey;
+    final testedModel = SimpleAiClient.resolveVisionModelId(
+      _provider,
+      _visionModelCtrl.text,
+    );
+    if (_visionModelCtrl.text.trim().isEmpty && testedModel.isNotEmpty) {
+      _visionModelCtrl.text = testedModel;
+    }
+
+    if (_provider == SimpleProviderType.custom && cleanUrl.isEmpty) {
+      _setStatus(error: 'آدرس Base URL برای ارائه‌دهنده Custom الزامی است.');
+      return;
+    }
+    if (_provider != SimpleProviderType.custom && cleanKey.isEmpty) {
+      _setStatus(
+        error:
+            'لطفاً کلید Vision API برای ${_provider.displayName} را وارد کنید.',
+      );
+      return;
+    }
+    final mismatch = SimpleAiClient.validateProviderKeyMismatch(
+      _provider,
+      cleanKey,
+    );
+    if (mismatch != null) {
+      _setStatus(error: mismatch);
+      return;
+    }
+    if (testedModel.isEmpty) {
+      _setStatus(
+        error: 'لطفاً شناسه مدل بینایی (Vision Model ID) را وارد کنید.',
+      );
+      return;
+    }
+
+    _visionTestToken?.cancel();
+    _visionTestToken = CancelToken();
+    _testingVisionNotifier.value = true;
+    _clearStatusIfVisible();
+    try {
+      await _testClient.completeText(
+        provider: _provider,
+        baseUrl:
+            cleanUrl.isEmpty && _provider != SimpleProviderType.custom
+                ? _provider.defaultBaseUrl
+                : cleanUrl,
+        apiKey: cleanKey,
+        model: testedModel,
+        systemPrompt: 'Reply with OK only.',
+        userPrompt: 'OK',
+        temperature: 0.0,
+        cancelToken: _visionTestToken,
+      );
+      if (!mounted) return;
+      _testingVisionNotifier.value = false;
+      _setStatus(
+        success: '✅ کلید و مدل ($testedModel) معتبر هستند و پاسخ دادند!',
+      );
+    } catch (e) {
+      if (!mounted || (_visionTestToken?.isCancelled ?? false)) return;
+      _testingVisionNotifier.value = false;
+      _setStatus(error: e.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
+  Future<void> _testInpaintingKey() async {
+    final cleanInpaintKey = SimpleAiClient.sanitizeApiKey(_inpaintKeyCtrl.text);
+    _inpaintKeyCtrl.text = cleanInpaintKey;
+    final cleanVisionKey = SimpleAiClient.sanitizeApiKey(_visionKeyCtrl.text);
+
+    _inpaintTestToken?.cancel();
+    _inpaintTestToken = CancelToken();
+    _testingInpaintNotifier.value = true;
+    _clearStatusIfVisible();
+    try {
+      final okMsg = await widget.cleaner.testInpaintingConnection(
+        inpaintEngine: _inpaintEngine,
+        inpaintApiKey: cleanInpaintKey,
+        inpaintEndpoint: _inpaintEndpointCtrl.text.trim(),
+        inpaintModelId: _inpaintModelCtrl.text.trim(),
+        visionProvider: _provider,
+        visionApiKey: cleanVisionKey,
+        cancelToken: _inpaintTestToken,
+      );
+      if (!mounted) return;
+      _testingInpaintNotifier.value = false;
+      _setStatus(success: okMsg);
+    } catch (e) {
+      if (!mounted || (_inpaintTestToken?.isCancelled ?? false)) return;
+      _testingInpaintNotifier.value = false;
+      _setStatus(error: e.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
+  Future<void> _handleSave() async {
+    final cleanUrl = _baseUrlCtrl.text.trim();
+    final cleanKey = SimpleAiClient.sanitizeApiKey(_visionKeyCtrl.text);
+    _visionKeyCtrl.text = cleanKey;
+    final cleanModel = SimpleAiClient.resolveVisionModelId(
+      _provider,
+      _visionModelCtrl.text,
+    );
+    if (_visionModelCtrl.text.trim().isEmpty && cleanModel.isNotEmpty) {
+      _visionModelCtrl.text = cleanModel;
+    }
+
+    if (_provider == SimpleProviderType.custom && cleanUrl.isEmpty) {
+      _setStatus(error: 'آدرس Base URL برای ارائه‌دهنده Custom الزامی است.');
+      return;
+    }
+    if (_provider != SimpleProviderType.custom && cleanKey.isEmpty) {
+      _setStatus(
+        error:
+            'لطفاً کلید Vision API برای ${_provider.displayName} را وارد کنید.',
+      );
+      return;
+    }
+    final mismatch = SimpleAiClient.validateProviderKeyMismatch(
+      _provider,
+      cleanKey,
+    );
+    if (mismatch != null) {
+      _setStatus(error: mismatch);
+      return;
+    }
+    if (cleanModel.isEmpty) {
+      _setStatus(
+        error: 'لطفاً شناسه مدل بینایی (Vision Model ID) را وارد کنید.',
+      );
+      return;
+    }
+
+    await widget.onSavePrefs(
+      provider: _provider,
+      baseUrl: cleanUrl.isEmpty && _provider != SimpleProviderType.custom
+          ? _provider.defaultBaseUrl
+          : cleanUrl,
+      visionApiKey: cleanKey,
+      visionModelId: cleanModel,
+      sourceLanguage: _sourceLang,
+      targetLanguage: _targetLang,
+      customPrompt: _customPromptCtrl.text.trim(),
+      enableAiInpainting: _enableInpaint,
+      inpaintEngine: _inpaintEngine,
+      inpaintApiKey: SimpleAiClient.sanitizeApiKey(_inpaintKeyCtrl.text),
+      inpaintModelId: _inpaintModelCtrl.text.trim(),
+      inpaintEndpoint: _inpaintEndpointCtrl.text.trim(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final formChild = SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      child: RepaintBoundary(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'تنظیمات API و زبان استودیو مانگا',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: widget.onOpenFreeModels,
+                  icon: const Icon(Icons.search, size: 16),
+                  label: const Text(
+                    'مدل‌های رایگان',
+                    style: TextStyle(fontSize: 11),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<SimpleProviderType>(
+              value: _provider,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'ارائه‌دهنده بینایی (Any Provider)',
+                isDense: true,
+              ),
+              items: SimpleProviderType.values
+                  .map(
+                    (p) => DropdownMenuItem(
+                      value: p,
+                      child: Text(
+                        p.displayName,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (v) {
+                if (v == null) return;
+                setState(() {
+                  final prevDefault = _provider.defaultVisionModelId;
+                  final curModel = _visionModelCtrl.text.trim();
+                  _provider = v;
+                  if (v != SimpleProviderType.custom) {
+                    _baseUrlCtrl.text = v.defaultBaseUrl;
+                  }
+                  if (curModel.isEmpty || curModel == prevDefault) {
+                    _visionModelCtrl.text = v.defaultVisionModelId;
+                  }
+                });
+                _clearStatusIfVisible();
+              },
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _baseUrlCtrl,
+              decoration: InputDecoration(
+                labelText: 'Base URL',
+                hintText: _provider.defaultBaseUrl,
+                isDense: true,
+              ),
+              onChanged: (_) => _clearStatusIfVisible(),
+            ),
+            const SizedBox(height: 10),
+            ValueListenableBuilder<bool>(
+              valueListenable: _obscureVisionNotifier,
+              builder: (_, obscure, __) => TextField(
+                controller: _visionKeyCtrl,
+                obscureText: obscure,
+                decoration: InputDecoration(
+                  labelText: 'Vision API Key (ذخیره مستقل)',
+                  hintText: _provider.keyHint,
+                  isDense: true,
+                  prefixIcon: const Icon(Icons.key_outlined, size: 18),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      obscure
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      size: 18,
+                    ),
+                    onPressed: () =>
+                        _obscureVisionNotifier.value = !obscure,
+                  ),
+                ),
+                onChanged: (_) => _clearStatusIfVisible(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _visionModelCtrl,
+                    decoration: InputDecoration(
+                      labelText: 'Vision Model ID (هر مدل دلخواه)',
+                      hintText: _provider.defaultVisionModelId.isNotEmpty
+                          ? _provider.defaultVisionModelId
+                          : 'مثال: google/gemma-3-27b-it:free یا gemini-2.5-flash',
+                      isDense: true,
+                    ),
+                    onChanged: (_) => _clearStatusIfVisible(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ValueListenableBuilder<bool>(
+                  valueListenable: _testingVisionNotifier,
+                  builder: (_, testing, __) => OutlinedButton.icon(
+                    onPressed: testing ? null : _testVisionKey,
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 12,
+                      ),
+                    ),
+                    icon: testing
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.verified_user_outlined, size: 16),
+                    label: const Text(
+                      'تست کلید Vision',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    value: _sourceLang,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'زبان مبدا (Source)',
+                      isDense: true,
+                    ),
+                    items: MangaLanguages.sourceOptions
+                        .map(
+                          (lang) => DropdownMenuItem(
+                            value: lang,
+                            child: Text(
+                              MangaLanguages.displayLabel(lang),
+                              style: const TextStyle(fontSize: 12),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) _sourceLang = v;
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    value: _targetLang,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'زبان مقصد (Target)',
+                      isDense: true,
+                    ),
+                    items: MangaLanguages.targetOptions
+                        .map(
+                          (lang) => DropdownMenuItem(
+                            value: lang,
+                            child: Text(
+                              MangaLanguages.displayLabel(lang),
+                              style: const TextStyle(fontSize: 12),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) _targetLang = v;
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _customPromptCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'پرامپت دلخواه مانگا (Custom Prompt — اختیاری)',
+                hintText:
+                    'مثال: لحن محاوره‌ای، بدون سانسور، نام شخصیت‌ها انگلیسی بماند...',
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 12),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'بازسازی تصویر با AI (AI Inpainting)',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                _inpaintEngine == InpaintEngineType.geminiAuto
+                    ? 'مدل پیش‌فرض Gemini Image Edit (${MangaCleanerService.geminiImageModels.first}). در نبود کلید یا خطای رایگان/سهمیه، خودکار به پاک‌سازی نرم محلی می‌رود.'
+                    : 'در صورت خاموش بودن یا نبود کلید اختصاصی، پاک‌سازی نرم محلی + حاشیه پرکنتراست اعمال می‌شود.',
+                style: const TextStyle(fontSize: 11),
+              ),
+              value: _enableInpaint,
+              onChanged: (v) => setState(() => _enableInpaint = v),
+            ),
+            if (_enableInpaint) ...[
+              const SizedBox(height: 8),
+              DropdownButtonFormField<InpaintEngineType>(
+                value: _inpaintEngine,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'موتور بازسازی تصویر',
+                  isDense: true,
+                ),
+                items: InpaintEngineType.values
+                    .map(
+                      (e) => DropdownMenuItem(
+                        value: e,
+                        child: Text(
+                          e.labelFa,
+                          style: const TextStyle(fontSize: 12),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => _inpaintEngine = v);
+                },
+              ),
+              const SizedBox(height: 10),
+              ValueListenableBuilder<bool>(
+                valueListenable: _obscureInpaintNotifier,
+                builder: (_, obscure, __) => TextField(
+                  controller: _inpaintKeyCtrl,
+                  obscureText: obscure,
+                  decoration: InputDecoration(
+                    labelText: 'کلید API بازسازی تصویر (اختیاری)',
+                    hintText: _inpaintEngine == InpaintEngineType.geminiAuto
+                        ? 'خالی بماند = استفاده خودکار از کلید Gemini بینایی'
+                        : 'کلید اختصاصی موتور انتخاب‌شده',
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.auto_fix_high, size: 18),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        obscure
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        size: 18,
+                      ),
+                      onPressed: () =>
+                          _obscureInpaintNotifier.value = !obscure,
+                    ),
+                  ),
+                  onChanged: (_) => _clearStatusIfVisible(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _inpaintModelCtrl,
+                      decoration: InputDecoration(
+                        labelText: 'Inpainting Model ID (هر مدل دلخواه)',
+                        hintText:
+                            'خالی = ${MangaCleanerService.geminiImageModels.first}',
+                        isDense: true,
+                      ),
+                      onChanged: (_) => _clearStatusIfVisible(),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _testingInpaintNotifier,
+                    builder: (_, testing, __) => OutlinedButton.icon(
+                      onPressed: testing ? null : _testInpaintingKey,
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 12,
+                        ),
+                      ),
+                      icon: testing
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child:
+                                  CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.brush_outlined, size: 16),
+                      label: const Text(
+                        'تست کلید Inpainting',
+                        style: TextStyle(fontSize: 11.5),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (_inpaintEngine != InpaintEngineType.geminiAuto) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _inpaintEndpointCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'آدرس Endpoint بازسازی (اختیاری)',
+                    hintText: 'https://clipdrop-api.co/cleanup/v1',
+                    isDense: true,
+                  ),
+                  onChanged: (_) => _clearStatusIfVisible(),
+                ),
+              ],
+            ],
+            ValueListenableBuilder<({String? error, String? success})>(
+              valueListenable: _statusNotifier,
+              builder: (_, status, __) {
+                if (status.error == null && status.success == null) {
+                  return const SizedBox.shrink();
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (status.success != null) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.green.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: Colors.green.withOpacity(0.5),
+                          ),
+                        ),
+                        child: Text(
+                          status.success!,
+                          style: const TextStyle(
+                            color: Colors.green,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (status.error != null) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.red.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: Colors.red.withOpacity(0.5),
+                          ),
+                        ),
+                        child: Text(
+                          status.error!,
+                          style: const TextStyle(
+                            color: Colors.redAccent,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: _handleSave,
+              icon: const Icon(Icons.save),
+              label: const Text('ذخیره تنظیمات'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return _KeyboardInsetContainer(child: formChild);
   }
 }

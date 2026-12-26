@@ -144,8 +144,10 @@ jobs:
           body: |
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
-            ### Fix in v${{ steps.version.outputs.version }}
-            - **AI Inpainting Diagnostics & Gemini Model Chain (`v2.2.1`):** Updates `Gemini Native Image Edit` model chain (`gemini-3.1-flash-image` -> `gemini-3.1-flash-image-preview` -> `gemini-2.5-flash-image`), reuses the Gemini Vision key automatically when the optional dedicated inpaint key is left empty, preserves exact HTTP error codes (`401`/`403`/`429`) on local feathered fallback, and adds a live Step 3 (`۳. بازسازی تصویر`) AI vs local summary badge with tap-to-inspect error details.
+            ### Improvements in v${{ steps.version.outputs.version }}
+            - **Docs Image Extraction & Smart Placement (`v2.3.0`):** Fixes `/Indexed` ColorSpace PDF extraction (including cover plates) while excluding `/SMask` & `/Type /Mask` shadows, embeds deterministic `IMG_0`/`IMG_1` assets, guides LLM placement via `[[IMAGE_N]]` markers, and preserves figure-matched/proportional image anchors in Google/local mode.
+            - **Endymion-Style A5 RTL Typography & Roman Numerals:** Refines Persian prose to `10.2pt` `Noto Naskh Arabic` at `~1.8x` justified line height with `Noto Sans Arabic Bold` headers, crisp centered Roman numerals (`I`, `II`, `III`, ...), bottom-of-page footnotes under a `0.5pt` divider rule, and cross-page header/watermark/duplicate filtering.
+            - **Manga Studio 60fps Settings & Custom Inpainting Test:** Eliminates settings modal & keyboard animation lag, adds a custom `Inpainting Model ID` field, and adds `"تست کلید Inpainting"` with `429 limit: 0` / `403` / `404` diagnostics.
             
             ### Files
             - APK: app-release.apk (Android application package)

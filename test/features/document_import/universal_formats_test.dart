@@ -164,6 +164,132 @@ Ready for launch?
       expect(decoded!.width, w);
       expect(decoded.height, h);
     });
+
+    test('extractEmbeddedImagesFromPdfBytes decodes Indexed palette and skips SMask/Mask XObjects', () {
+      const w = 80;
+      const h = 80;
+      final palBytes = Uint8List(4 * 3)
+        ..[0] = 255
+        ..[1] = 255
+        ..[2] = 255
+        ..[3] = 25
+        ..[4] = 45
+        ..[5] = 90
+        ..[6] = 180
+        ..[7] = 60
+        ..[8] = 40
+        ..[9] = 10
+        ..[10] = 120
+        ..[11] = 80;
+      final palCompressed = ZLibEncoder().encode(palBytes);
+
+      final idxPixels = Uint8List(w * h);
+      for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+          idxPixels[y * w + x] = ((x + y) % 4);
+        }
+      }
+      final idxCompressed = ZLibEncoder().encode(idxPixels);
+
+      // SMask JPEG (solid white) that MUST be ignored as standalone image
+      final maskImg = img.Image(width: w, height: h);
+      img.fill(maskImg, color: img.ColorRgb8(255, 255, 255));
+      final maskJpg = Uint8List.fromList(img.encodeJpg(maskImg, quality: 90));
+
+      final pdfBytes = BytesBuilder()
+        ..add(utf8.encode('%PDF-1.5\n'))
+        ..add(utf8.encode('10 0 obj\n<</Filter/FlateDecode/Length ${palCompressed.length}>>\nstream\n'))
+        ..add(palCompressed)
+        ..add(utf8.encode('\nendstream\nendobj\n'))
+        ..add(utf8.encode('11 0 obj\n[/Indexed/DeviceRGB 3 10 0 R]\nendobj\n'))
+        ..add(utf8.encode('12 0 obj\n<</Subtype/Image/Width $w/Height $h/BitsPerComponent 8/ColorSpace /DeviceGray/Filter/DCTDecode/Length ${maskJpg.length}>>\nstream\n'))
+        ..add(maskJpg)
+        ..add(utf8.encode('\nendstream\nendobj\n'))
+        ..add(utf8.encode('13 0 obj\n<</Type/XObject/Subtype/Image/Width $w/Height $h/BitsPerComponent 8/ColorSpace 11 0 R/SMask 12 0 R/Filter/FlateDecode/Length ${idxCompressed.length}>>\nstream\n'))
+        ..add(idxCompressed)
+        ..add(utf8.encode('\nendstream\nendobj\n%%EOF'));
+
+      final extracted = MangaLoaderService.extractEmbeddedImagesFromPdfBytes(
+        pdfBytes.toBytes(),
+      );
+      expect(extracted.length, 1);
+      final decoded = img.decodeJpg(extracted.first);
+      expect(decoded, isNotNull);
+      expect(decoded!.width, w);
+      expect(decoded.height, h);
+    });
+  });
+
+  group('Docs v2.3.0 figure matching, Roman numerals, and Endymion PDF export', () {
+    test('detects Roman numeral section headings without false-matching words', () {
+      expect(PdfLayoutParser.isStandaloneRomanNumeral('I'), isTrue);
+      expect(PdfLayoutParser.isStandaloneRomanNumeral('IV'), isTrue);
+      expect(PdfLayoutParser.isStandaloneRomanNumeral('XII'), isTrue);
+      expect(PdfLayoutParser.isStandaloneRomanNumeral('Chapter'), isFalse);
+      expect(LayoutExporter.isRomanNumeralHeading('III'), isTrue);
+      expect(LayoutExporter.isRomanNumeralHeading('Hello'), isFalse);
+      expect(ExtractedImage.extractFigureNumber('See Figure 5 below'), 5);
+      expect(ExtractedImage.extractFigureNumber('مطابق شکل ۱۲'), 12);
+    });
+
+    test('exportPdfBytes resolves [[IMAGE_0]] markers, captions, Roman headings, and footnotes', () async {
+      final canvas = img.Image(width: 240, height: 180);
+      img.fill(canvas, color: img.ColorRgb8(210, 190, 150));
+      final figJpg = Uint8List.fromList(img.encodeJpg(canvas, quality: 90));
+
+      final layout = DocumentLayout(
+        defaultDirection: 'rtl',
+        title: 'مسیحای آخر',
+        author: 'پیتر وسل زاپفه',
+        pages: <PageLayout>[
+          PageLayout(
+            pageNumber: 1,
+            elements: <DocumentElement>[
+              DocumentElement.textBlock(
+                text: 'I',
+                orig: 'I',
+                label: DocItemLabel.sectionHeader,
+              ),
+              DocumentElement.textBlock(
+                text:
+                    'در شب نخست انسان خود را بازیافت و به تصویر زیر نگریست. [FOOTNOTE: ۱ - توضیح پاورقی نخست در پایان صفحه.]\n[[IMAGE_0]]',
+                orig: 'In that night man found himself.',
+              ),
+              DocumentElement.textBlock(
+                text: 'II',
+                orig: 'II',
+                label: DocItemLabel.sectionHeader,
+              ),
+            ],
+          ),
+        ],
+        extractedImages: <ExtractedImage>[
+          ExtractedImage(
+            bytes: figJpg,
+            isCover: false,
+            afterBlockIndex: 1,
+            mimeType: 'image/jpeg',
+            name: 'plate_0.jpg',
+            width: 240,
+            height: 180,
+            id: 'IMG_0',
+            pageIndex: 0,
+            caption: 'شکل ۱: طرح نخستین',
+          ),
+        ],
+      );
+
+      final outBytes = await LayoutExporter.exportPdfBytes(
+        layout: layout,
+        direction: 'rtl',
+      );
+      expect(outBytes.length, greaterThan(1500));
+      expect(String.fromCharCodes(outBytes.sublist(0, 4)), '%PDF');
+      final md = LayoutExporter.toMarkdown(layout);
+      expect(md, isNot(contains('[[IMAGE_0]]')));
+      final html = LayoutExporter.toHtml(layout);
+      expect(html, isNot(contains('[[IMAGE_0]]')));
+    });
   });
 
   group('LayoutExporter page numbers & A5 book formatting', () {

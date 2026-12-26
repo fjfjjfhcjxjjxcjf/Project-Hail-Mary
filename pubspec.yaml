@@ -1,7 +1,7 @@
 name: holkimanyus
 description: AI-powered document translator - translate books, documents and files into natural languages while preserving formatting.
 publish_to: 'none'
-version: 2.2.1+20201
+version: 2.3.0+20300
 
 environment:
   sdk: ^3.5.0
@@ -73,6 +73,11 @@ flutter:
     - family: NotoSansArabic
       fonts:
         - asset: assets/fonts/NotoSansArabic-Regular.ttf
+        - asset: assets/fonts/NotoSansArabic-Bold.ttf
+          weight: 700
+    - family: NotoNaskhArabic
+      fonts:
+        - asset: assets/fonts/NotoNaskhArabic-Regular.ttf
     - family: NotoSansJP
       fonts:
         - asset: assets/fonts/NotoSansJP.ttf

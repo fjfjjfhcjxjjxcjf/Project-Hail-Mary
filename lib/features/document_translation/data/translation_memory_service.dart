@@ -67,6 +67,10 @@ class CheckpointImageRef {
   final String name;
   final int width;
   final int height;
+  final String id;
+  final int pageIndex;
+  final String caption;
+  final String tempFilePath;
 
   const CheckpointImageRef({
     required this.assetFile,
@@ -76,6 +80,10 @@ class CheckpointImageRef {
     required this.name,
     this.width = 0,
     this.height = 0,
+    this.id = '',
+    this.pageIndex = -1,
+    this.caption = '',
+    this.tempFilePath = '',
   });
 
   factory CheckpointImageRef.fromJson(Map<String, dynamic> json) {
@@ -87,6 +95,10 @@ class CheckpointImageRef {
       name: json['name']?.toString() ?? '',
       width: (json['width'] as num?)?.toInt() ?? 0,
       height: (json['height'] as num?)?.toInt() ?? 0,
+      id: json['id']?.toString() ?? '',
+      pageIndex: (json['pageIndex'] as num?)?.toInt() ?? -1,
+      caption: json['caption']?.toString() ?? '',
+      tempFilePath: json['tempFilePath']?.toString() ?? '',
     );
   }
 
@@ -98,6 +110,10 @@ class CheckpointImageRef {
         'name': name,
         'width': width,
         'height': height,
+        if (id.isNotEmpty) 'id': id,
+        if (pageIndex >= 0) 'pageIndex': pageIndex,
+        if (caption.isNotEmpty) 'caption': caption,
+        if (tempFilePath.isNotEmpty) 'tempFilePath': tempFilePath,
       };
 }
 
@@ -328,6 +344,15 @@ class TranslationMemoryService {
         final fileName = 'img_${i.toString().padLeft(3, '0')}.bin';
         final outFile = File('${assetsDir.path}/$fileName');
         await outFile.writeAsBytes(im.bytes, flush: true);
+        final resolvedId = im.resolvedId(i);
+        final tempPath = im.tempFilePath.isNotEmpty
+            ? im.tempFilePath
+            : ExtractedImage.writeTempImageAsset(
+                im.bytes,
+                id: resolvedId,
+                mimeType: im.mimeType,
+                namespace: jobId,
+              );
         refs.add(
           CheckpointImageRef(
             assetFile: fileName,
@@ -337,6 +362,10 @@ class TranslationMemoryService {
             name: im.name,
             width: im.width,
             height: im.height,
+            id: resolvedId,
+            pageIndex: im.pageIndex,
+            caption: im.caption,
+            tempFilePath: tempPath,
           ),
         );
       }
@@ -354,12 +383,14 @@ class TranslationMemoryService {
     if (!await assetsDir.exists()) return <ExtractedImage>[];
 
     final out = <ExtractedImage>[];
-    for (final ref in refs) {
+    for (int i = 0; i < refs.length; i++) {
+      final ref = refs[i];
       if (ref.assetFile.isEmpty) continue;
       final f = File('${assetsDir.path}/${ref.assetFile}');
       if (!await f.exists()) continue;
       final bytes = await f.readAsBytes();
       if (bytes.isEmpty) continue;
+      final resolvedId = ref.id.isNotEmpty ? ref.id : 'IMG_$i';
       out.add(
         ExtractedImage(
           bytes: Uint8List.fromList(bytes),
@@ -369,6 +400,10 @@ class TranslationMemoryService {
           name: ref.name,
           width: ref.width,
           height: ref.height,
+          id: resolvedId,
+          pageIndex: ref.pageIndex,
+          caption: ref.caption,
+          tempFilePath: ref.tempFilePath,
         ),
       );
     }

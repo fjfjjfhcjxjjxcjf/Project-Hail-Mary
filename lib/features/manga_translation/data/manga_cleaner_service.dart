@@ -63,6 +63,7 @@ class MangaCleanerService {
     required InpaintEngineType inpaintEngine,
     String inpaintApiKey = '',
     String inpaintEndpoint = '',
+    String inpaintModelId = '',
     SimpleProviderType? visionProvider,
     String visionApiKey = '',
     void Function(String status)? onStatus,
@@ -76,6 +77,7 @@ class MangaCleanerService {
       inpaintEngine: inpaintEngine,
       inpaintApiKey: inpaintApiKey,
       inpaintEndpoint: inpaintEndpoint,
+      inpaintModelId: inpaintModelId,
       visionProvider: visionProvider,
       visionApiKey: visionApiKey,
       onStatus: onStatus,
@@ -85,6 +87,118 @@ class MangaCleanerService {
     return result.bytes;
   }
 
+  /// Sends a lightweight validation request to the configured or custom inpainting model
+  /// using the effective key (`resolveEffectiveInpaintKey`) and throws a clear localized error on failure.
+  Future<String> testInpaintingConnection({
+    required InpaintEngineType inpaintEngine,
+    required String inpaintApiKey,
+    String inpaintEndpoint = '',
+    String inpaintModelId = '',
+    SimpleProviderType? visionProvider,
+    String visionApiKey = '',
+    CancelToken? cancelToken,
+  }) async {
+    final effectiveKey = resolveEffectiveInpaintKey(
+      inpaintEngine: inpaintEngine,
+      inpaintApiKey: inpaintApiKey,
+      visionProvider: visionProvider,
+      visionApiKey: visionApiKey,
+    );
+    if (effectiveKey.isEmpty) {
+      throw Exception(
+        inpaintEngine == InpaintEngineType.geminiAuto
+            ? 'کلید Inpainting خالی است (در صورت Gemini بودن بینایی می‌توانید خالی بگذارید تا کلید Vision استفاده شود).'
+            : 'لطفاً کلید اختصاصی API بازسازی تصویر را وارد کنید.',
+      );
+    }
+    if (inpaintEngine == InpaintEngineType.geminiAuto) {
+      final mismatch = SimpleAiClient.validateProviderKeyMismatch(
+        SimpleProviderType.gemini,
+        effectiveKey,
+      );
+      if (mismatch != null) throw Exception(mismatch);
+    }
+    if (inpaintEngine == InpaintEngineType.custom &&
+        inpaintEndpoint.trim().isEmpty) {
+      throw Exception('برای موتور Custom وارد کردن آدرس Endpoint الزامی است.');
+    }
+
+    final tinyCanvas = img.Image(width: 16, height: 16);
+    img.fill(tinyCanvas, color: img.ColorRgb8(245, 245, 245));
+    final patchPng = Uint8List.fromList(img.encodePng(tinyCanvas));
+    final maskImg = img.Image(width: 16, height: 16);
+    img.fill(maskImg, color: img.ColorRgb8(0, 0, 0));
+    final maskPng = Uint8List.fromList(img.encodePng(maskImg));
+    final customModel = inpaintModelId.trim();
+
+    try {
+      if (inpaintEngine == InpaintEngineType.clipdrop) {
+        await _inpaintWithClipDrop(
+          apiKey: effectiveKey,
+          patchPng: patchPng,
+          maskPng: maskPng,
+          endpoint: inpaintEndpoint.trim(),
+          cancelToken: cancelToken,
+        );
+        return '✅ مدل آماده است (ClipDrop Cleanup)';
+      } else if (inpaintEngine == InpaintEngineType.stability) {
+        await _inpaintWithStability(
+          apiKey: effectiveKey,
+          patchPng: patchPng,
+          maskPng: maskPng,
+          endpoint: inpaintEndpoint.trim(),
+          cancelToken: cancelToken,
+        );
+        return '✅ مدل آماده است (Stability Inpaint)';
+      } else if (inpaintEngine == InpaintEngineType.custom) {
+        await _inpaintWithCustomMultipart(
+          apiKey: effectiveKey,
+          endpoint: inpaintEndpoint.trim(),
+          patchPng: patchPng,
+          maskPng: maskPng,
+          modelId: customModel,
+          cancelToken: cancelToken,
+        );
+        final suffix = customModel.isNotEmpty ? ' ($customModel)' : '';
+        return '✅ مدل آماده است$suffix';
+      } else {
+        final res = await _inpaintWithGemini(
+          apiKey: effectiveKey,
+          patchPng: patchPng,
+          preferredModel: customModel.isNotEmpty ? customModel : null,
+          allowChainFallback: customModel.isEmpty,
+          cancelToken: cancelToken,
+        );
+        final activeModel =
+            res?.model ?? (customModel.isNotEmpty ? customModel : geminiImageModels.first);
+        return '✅ مدل آماده است ($activeModel)';
+      }
+    } on AiHttpException catch (e) {
+      final code = e.statusCode;
+      final raw = e.message;
+      if (code == 429 &&
+          (raw.contains('limit: 0') ||
+              raw.toLowerCase().contains('limit:0') ||
+              raw.toLowerCase().contains('free_tier'))) {
+        throw Exception(
+          '429 limit: 0 — این کلید سهمیه رایگان برای تولید/ویرایش تصویر ندارد و نیاز به فعال‌سازی Billing دارد.\n($raw)',
+        );
+      }
+      if (code == 429) {
+        throw Exception('429 — محدودیت موقت نرخ درخواست (Rate Limit): $raw');
+      }
+      if (code == 403) {
+        throw Exception('403 — کلید فاقد مجوز یا دسترسی تصویر است: $raw');
+      }
+      if (code == 404) {
+        throw Exception(
+          '404 — مدل مورد نظر یافت نشد یا در این نسخه در دسترس نیست: $raw',
+        );
+      }
+      throw Exception('${code ?? 'HTTP'} — $raw');
+    }
+  }
+
   Future<({Uint8List bytes, MangaInpaintStats stats})> cleanPageWithStats({
     required Uint8List originalBytes,
     required List<MangaTextRegion> regions,
@@ -92,6 +206,7 @@ class MangaCleanerService {
     required InpaintEngineType inpaintEngine,
     String inpaintApiKey = '',
     String inpaintEndpoint = '',
+    String inpaintModelId = '',
     SimpleProviderType? visionProvider,
     String visionApiKey = '',
     void Function(String status)? onStatus,
@@ -209,7 +324,8 @@ class MangaCleanerService {
     int fallbackCount = 0;
     int? lastErrorCode;
     String? lastInpaintError;
-    String? preferredGeminiModel;
+    String? preferredGeminiModel =
+        inpaintModelId.trim().isNotEmpty ? inpaintModelId.trim() : null;
     String? modelUsed;
     bool abortRemainingRemote = false;
 
@@ -276,9 +392,12 @@ class MangaCleanerService {
             endpoint: inpaintEndpoint.trim(),
             patchPng: patchPng,
             maskPng: maskPng,
+            modelId: inpaintModelId.trim(),
             cancelToken: cancelToken,
           );
-          modelUsed ??= 'custom-inpaint';
+          modelUsed ??= inpaintModelId.trim().isNotEmpty
+              ? inpaintModelId.trim()
+              : 'custom-inpaint';
         } else {
           final geminiRes = await _inpaintWithGemini(
             apiKey: effectiveKey,
@@ -387,6 +506,7 @@ class MangaCleanerService {
     required String apiKey,
     required Uint8List patchPng,
     String? preferredModel,
+    bool allowChainFallback = true,
     CancelToken? cancelToken,
     void Function(String status)? onStatus,
   }) async {
@@ -403,8 +523,9 @@ class MangaCleanerService {
     try {
       final modelsToTry = <String>[
         if (preferredModel != null && preferredModel.isNotEmpty) preferredModel,
-        for (final m in geminiImageModels)
-          if (m != preferredModel) m,
+        if (allowChainFallback || preferredModel == null || preferredModel.isEmpty)
+          for (final m in geminiImageModels)
+            if (m != preferredModel) m,
       ];
 
       int? bestErrCode;
@@ -598,6 +719,7 @@ class MangaCleanerService {
     required String endpoint,
     required Uint8List patchPng,
     required Uint8List maskPng,
+    String modelId = '',
     CancelToken? cancelToken,
   }) async {
     final dio = _buildDio(
@@ -618,6 +740,7 @@ class MangaCleanerService {
         'image_file': MultipartFile.fromBytes(patchPng, filename: 'patch.png'),
         'mask_file': MultipartFile.fromBytes(maskPng, filename: 'mask.png'),
         'prompt': _inpaintPrompt,
+        if (modelId.isNotEmpty) 'model': modelId,
       });
       final res = await dio
           .post<List<int>>(endpoint, data: form, cancelToken: cancelToken)

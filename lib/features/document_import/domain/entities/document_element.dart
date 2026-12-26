@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -354,6 +355,18 @@ class ExtractedImage {
   final int width;
   final int height;
 
+  /// Deterministic asset identifier (e.g. `IMG_0`, `IMG_1`).
+  final String id;
+
+  /// Zero-based source page index where this image appeared (`-1` if unknown).
+  final int pageIndex;
+
+  /// Detected figure/plate caption associated with this image, if any.
+  final String caption;
+
+  /// Optional deterministic temp PNG/JPEG file path created during extraction.
+  final String tempFilePath;
+
   const ExtractedImage({
     required this.bytes,
     this.isCover = false,
@@ -362,7 +375,77 @@ class ExtractedImage {
     this.name = '',
     this.width = 0,
     this.height = 0,
+    this.id = '',
+    this.pageIndex = -1,
+    this.caption = '',
+    this.tempFilePath = '',
   });
+
+  /// Returns [id] when present, otherwise derives a deterministic fallback `IMG_<fallbackIndex>`.
+  String resolvedId(int fallbackIndex) =>
+      id.trim().isNotEmpty ? id.trim() : 'IMG_$fallbackIndex';
+
+  /// Numeric suffix parsed from [id] (e.g. `IMG_2` -> `2`), or null if absent.
+  int? get numericId {
+    final m = RegExp(r'(\d+)$').firstMatch(id.trim());
+    return m != null ? int.tryParse(m.group(1)!) : null;
+  }
+
+  /// Writes extracted bytes to a deterministic temporary PNG/JPEG file for diagnostics/reuse.
+  static String writeTempImageAsset(
+    Uint8List bytes, {
+    required String id,
+    String mimeType = 'image/jpeg',
+    String namespace = 'doc',
+  }) {
+    if (bytes.isEmpty || id.trim().isEmpty) return '';
+    try {
+      final safeNs = namespace.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+      final dir = Directory('${Directory.systemTemp.path}/holkimanyus_doc_images');
+      if (!dir.existsSync()) {
+        dir.createSync(recursive: true);
+      }
+      final ext = mimeType.toLowerCase().contains('png') ? 'png' : 'jpg';
+      final file = File('${dir.path}/${safeNs}_$id.$ext');
+      file.writeAsBytesSync(bytes, flush: false);
+      return file.path;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// Extracts a figure/plate number from text like `Figure 5`, `Fig. 5`, `Plate 2`, `شکل ۵`, `تصویر ۳`.
+  static int? extractFigureNumber(String text) {
+    if (text.trim().isEmpty) return null;
+    final normalized = _normalizePersianAndArabicDigits(text);
+    final m = RegExp(
+      r'(?:fig(?:ure)?|plate|illustration|diagram|شکل|تصویر|نمودار|نگاره)\.?\s*(?:no\.?|شماره)?\s*(\d{1,4})\b',
+      caseSensitive: false,
+    ).firstMatch(normalized);
+    if (m == null) return null;
+    return int.tryParse(m.group(1)!);
+  }
+
+  static String _normalizePersianAndArabicDigits(String input) {
+    const persian = '۰۱۲۳۴۵۶۷۸۹';
+    const arabic = '٠١٢٣٤٥٦٧٨٩';
+    final buf = StringBuffer();
+    for (int i = 0; i < input.length; i++) {
+      final ch = input[i];
+      final pIdx = persian.indexOf(ch);
+      if (pIdx >= 0) {
+        buf.write(pIdx);
+        continue;
+      }
+      final aIdx = arabic.indexOf(ch);
+      if (aIdx >= 0) {
+        buf.write(aIdx);
+        continue;
+      }
+      buf.write(ch);
+    }
+    return buf.toString();
+  }
 
   static final RegExp _junkImageNameRegex = RegExp(
     r'(fuente|logo|ex_libris|exlibris|watermark|bullet|separator|divider|dot|dropcap|icon|sigil)',

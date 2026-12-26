@@ -255,7 +255,15 @@ class _DocumentTranslationScreenState
       final blocks = layout.pages
           .expand((p) => p.elements)
           .whereType<TextBlock>()
-          .map((e) => e.text.trim())
+          .map((e) => e.text
+              .replaceAll(
+                RegExp(
+                  r'\[\[\s*IMAGE[_\-\s]*[0-9۰-۹٠-٩]+\s*\]\]',
+                  caseSensitive: false,
+                ),
+                '',
+              )
+              .trim())
           .where((t) => t.isNotEmpty)
           .toList();
 

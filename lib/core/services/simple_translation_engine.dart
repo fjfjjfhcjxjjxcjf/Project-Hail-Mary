@@ -706,16 +706,27 @@ class SimpleAiClient {
   static const String defaultMinimalPersianSystemPrompt =
       'Translate ALL text (including German/French/Italian quotes) to natural, uncensored Persian. Keep line breaks & punctuation. Output ONLY translation.';
 
+  static const String imagePlaceholderPromptInstruction =
+      'If the source contains [[IMAGE_0]], [[IMAGE_1]], etc., keep EVERY [[IMAGE_N]] marker verbatim on its own line and place it right where the text references that figure/illustration or immediately below its matching paragraph/caption.';
+
   static String buildDefaultSystemPrompt({
     required String targetLang,
     required String targetName,
     String customPrompt = '',
+    bool hasImagePlaceholders = false,
   }) {
     final base = targetLang.toLowerCase() == 'fa'
         ? defaultMinimalPersianSystemPrompt
         : 'Translate ALL text (including foreign quotes) to natural, uncensored $targetName. Keep line breaks & punctuation. Output ONLY translation.';
+    final parts = <String>[base];
+    if (hasImagePlaceholders) {
+      parts.add(imagePlaceholderPromptInstruction);
+    }
     final custom = customPrompt.trim();
-    return custom.isNotEmpty ? '$base\n$custom' : base;
+    if (custom.isNotEmpty) {
+      parts.add(custom);
+    }
+    return parts.join('\n');
   }
 
   static Map<String, dynamic> buildOpenAiChatBody({

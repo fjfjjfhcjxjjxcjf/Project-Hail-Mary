@@ -295,7 +295,9 @@ class EpubLayoutParser implements LayoutParser {
 
           // Anchor images strictly in post-header DOM reading order
           final coverKey = (opfCoverHref ?? '').split('/').last.toLowerCase();
-          for (final el in elements) {
+          final pageIdxZero = pages.length;
+          for (int elIdx = 0; elIdx < elements.length; elIdx++) {
+            final el = elements[elIdx];
             if (el is TextBlock && el.text.trim().isNotEmpty) {
               globalTextBlockCount++;
             } else if (el is ImageBlock && el.imageBytes.isNotEmpty) {
@@ -322,6 +324,16 @@ class EpubLayoutParser implements LayoutParser {
               if (isExplicitCover) {
                 coverAdded = true;
               }
+              final imgId = 'IMG_${extractedImages.length}';
+              String detectedCaption = '';
+              if (!isExplicitCover && elIdx + 1 < elements.length) {
+                final nextEl = elements[elIdx + 1];
+                if (nextEl is TextBlock &&
+                    nextEl.text.trim().length <= 180 &&
+                    ExtractedImage.extractFigureNumber(nextEl.text) != null) {
+                  detectedCaption = nextEl.text.trim();
+                }
+              }
               extractedImages.add(
                 ExtractedImage(
                   bytes: el.imageBytes,
@@ -332,6 +344,15 @@ class EpubLayoutParser implements LayoutParser {
                   name: altName,
                   width: w,
                   height: h,
+                  id: imgId,
+                  pageIndex: pageIdxZero,
+                  caption: detectedCaption,
+                  tempFilePath: ExtractedImage.writeTempImageAsset(
+                    el.imageBytes,
+                    id: imgId,
+                    mimeType: el.mimeType,
+                    namespace: 'epub',
+                  ),
                 ),
               );
             }
@@ -360,18 +381,54 @@ class EpubLayoutParser implements LayoutParser {
       final coverDims = ExtractedImage.probeDimensions(opfCoverBytes);
       final coverW = coverDims.width > 0 ? coverDims.width : 400;
       final coverH = coverDims.height > 0 ? coverDims.height : 600;
+      final coverMime = _getMimeType(coverName.toLowerCase());
+      const coverId = 'IMG_COVER';
       extractedImages.insert(
         0,
         ExtractedImage(
           bytes: opfCoverBytes,
           isCover: true,
           afterBlockIndex: -1,
-          mimeType: _getMimeType(coverName.toLowerCase()),
+          mimeType: coverMime,
           name: coverName,
           width: coverW,
           height: coverH,
+          id: coverId,
+          pageIndex: 0,
+          tempFilePath: ExtractedImage.writeTempImageAsset(
+            opfCoverBytes,
+            id: coverId,
+            mimeType: coverMime,
+            namespace: 'epub',
+          ),
         ),
       );
+      // Normalize sequential deterministic IDs IMG_0, IMG_1, ... across all extracted images
+      for (int idx = 0; idx < extractedImages.length; idx++) {
+        final cur = extractedImages[idx];
+        final normId = 'IMG_$idx';
+        final shiftedPage = cur.pageIndex >= 0 && !cur.isCover
+            ? cur.pageIndex + 1
+            : cur.pageIndex;
+        extractedImages[idx] = ExtractedImage(
+          bytes: cur.bytes,
+          isCover: cur.isCover,
+          afterBlockIndex: cur.afterBlockIndex,
+          mimeType: cur.mimeType,
+          name: cur.name,
+          width: cur.width,
+          height: cur.height,
+          id: normId,
+          pageIndex: shiftedPage,
+          caption: cur.caption,
+          tempFilePath: ExtractedImage.writeTempImageAsset(
+            cur.bytes,
+            id: normId,
+            mimeType: cur.mimeType,
+            namespace: 'epub',
+          ),
+        );
+      }
       pages.insert(
         0,
         PageLayout(

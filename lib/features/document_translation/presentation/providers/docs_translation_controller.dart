@@ -13,7 +13,7 @@ import '../../../../core/services/persian_typography_engine.dart'
 import '../../../../core/services/simple_translation_engine.dart';
 import '../../../../core/services/workspace_prefs_provider.dart';
 import '../../../document_import/data/parsers/pdf_layout_parser.dart'
-    show cleanPdfKerning;
+    show PdfLayoutParser, cleanPdfKerning;
 import '../../../document_import/data/parsers/subtitle_parser.dart';
 import '../../../document_import/domain/entities/document_element.dart';
 import '../../data/translation_memory_service.dart';
@@ -528,7 +528,8 @@ class DocsTranslationController extends ChangeNotifier {
       for (final wp in _workingPages) {
         selectedBlockCount += wp.elements.whereType<TextBlock>().length;
       }
-      for (final img in originalLayout!.extractedImages) {
+      for (int idx = 0; idx < originalLayout!.extractedImages.length; idx++) {
+        final img = originalLayout!.extractedImages[idx];
         if (img.isCover) {
           if (start == 1) slicedImages.add(img);
           continue;
@@ -544,6 +545,12 @@ class DocsTranslationController extends ChangeNotifier {
               name: img.name,
               width: img.width,
               height: img.height,
+              id: img.resolvedId(idx),
+              pageIndex: img.pageIndex >= 0
+                  ? (img.pageIndex - (start - 1)).clamp(0, _workingPages.length - 1)
+                  : -1,
+              caption: img.caption,
+              tempFilePath: img.tempFilePath,
             ),
           );
         }
@@ -552,6 +559,7 @@ class DocsTranslationController extends ChangeNotifier {
     _workingImages = slicedImages;
 
     final sourceBlocks = <String>[];
+    final initialTranslatedBlocks = <String>[];
     final blockMeta = <CheckpointBlockMeta>[];
     final refs = <_BlockRef>[];
 
@@ -574,6 +582,7 @@ class DocsTranslationController extends ChangeNotifier {
         final elemIdx = i % cuesPerPage;
         final blockIdx = sourceBlocks.length;
         sourceBlocks.add(clean);
+        initialTranslatedBlocks.add('');
         blockMeta.add(
           CheckpointBlockMeta(
             pageNumber: _workingPages[pageIdx].pageNumber,
@@ -603,12 +612,41 @@ class DocsTranslationController extends ChangeNotifier {
           final cleaned = cleanPdfKerning(el.text.trim());
           if (cleaned.isEmpty) continue;
 
+          final bool isRomanHeading =
+              PdfLayoutParser.isStandaloneRomanNumeral(cleaned) &&
+                  (el.label == DocItemLabel.sectionHeader ||
+                      el.fontSize >= 14.5 ||
+                      cleaned != 'I');
+
           final blockIdx = sourceBlocks.length;
           sourceBlocks.add(cleaned);
+          initialTranslatedBlocks.add(isRomanHeading ? cleaned : '');
+          if (isRomanHeading && el.label != DocItemLabel.sectionHeader) {
+            elems[ei] = DocumentElement.textBlock(
+              text: cleaned,
+              orig: el.orig ?? cleaned,
+              x: el.x,
+              y: el.y,
+              width: el.width,
+              height: el.height,
+              fontSize: el.fontSize,
+              fontWeight: 'bold',
+              fontStyle: el.fontStyle,
+              fontFamily: el.fontFamily,
+              color: el.color,
+              language: el.language,
+              label: DocItemLabel.sectionHeader,
+              contentLayer: el.contentLayer,
+              selfRef: el.selfRef,
+              readingOrder: el.readingOrder,
+            );
+          }
           blockMeta.add(
             CheckpointBlockMeta(
               pageNumber: _workingPages[pi].pageNumber,
-              labelName: el.label.name,
+              labelName: isRomanHeading
+                  ? DocItemLabel.sectionHeader.name
+                  : el.label.name,
               fontSize: el.fontSize,
               fontWeight: el.fontWeight,
               fontStyle: el.fontStyle,
@@ -646,7 +684,7 @@ class DocsTranslationController extends ChangeNotifier {
       totalBlocks: sourceBlocks.length,
       completedBlocks: 0,
       sourceBlocks: sourceBlocks,
-      translatedBlocks: List<String>.filled(sourceBlocks.length, '', growable: true),
+      translatedBlocks: initialTranslatedBlocks,
       blockMeta: blockMeta,
       imageRefs: imageRefs,
       rangeStart: rangeStart,
@@ -958,10 +996,40 @@ class DocsTranslationController extends ChangeNotifier {
     final sourceLang = prefs.docsSourceLang;
 
     final targetName = Languages.findByCode(targetLang)?.name ?? targetLang;
+    final cp = _activeCheckpoint!;
+    final isSrtJob = cp.sourceFormat == 'srt' || cp.sourceFormat == 'vtt';
+    final aiInlineByBlock = <int, List<String>>{};
+    final aiPreStoryByBlock0 = <String>[];
+    if (!isSrtJob && _workingImages.isNotEmpty && cp.sourceBlocks.isNotEmpty) {
+      final maxBlockIdx = cp.sourceBlocks.length - 1;
+      for (int idx = 0; idx < _workingImages.length; idx++) {
+        final im = _workingImages[idx];
+        if (im.isCover ||
+            ExtractedImage.isJunkImage(
+              im.name,
+              im.bytes.length,
+              width: im.width,
+              height: im.height,
+            )) {
+          continue;
+        }
+        final tokenId = im.numericId ?? idx;
+        final placeholder = '[[IMAGE_$tokenId]]';
+        if (im.afterBlockIndex < 0) {
+          aiPreStoryByBlock0.add(placeholder);
+        } else {
+          final targetIdx = im.afterBlockIndex.clamp(0, maxBlockIdx);
+          aiInlineByBlock.putIfAbsent(targetIdx, () => []).add(placeholder);
+        }
+      }
+    }
+
     final systemPrompt = SimpleAiClient.buildDefaultSystemPrompt(
       targetLang: targetLang,
       targetName: targetName,
       customPrompt: customPrompt,
+      hasImagePlaceholders:
+          aiInlineByBlock.isNotEmpty || aiPreStoryByBlock0.isNotEmpty,
     );
     final baseStatusText =
         'در حال ترجمه با ${provider.displayName} ($model)...';
@@ -969,7 +1037,22 @@ class DocsTranslationController extends ChangeNotifier {
     for (int bIdx = 0; bIdx < _batches.length; bIdx++) {
       if (token.isCancelled) return;
       final batch = _batches[bIdx];
-      final inputs = batch.refs.map((r) => r.text).toList();
+      final inputs = <String>[
+        for (final r in batch.refs)
+          () {
+            var txt = r.text;
+            if (!batch.isSrt) {
+              if (r.blockIndex == 0 && aiPreStoryByBlock0.isNotEmpty) {
+                txt = '${aiPreStoryByBlock0.join('\n')}\n$txt';
+              }
+              final trailingImgs = aiInlineByBlock[r.blockIndex];
+              if (trailingImgs != null && trailingImgs.isNotEmpty) {
+                txt = '$txt\n${trailingImgs.join('\n')}';
+              }
+            }
+            return txt;
+          }(),
+      ];
 
       List<String> outputs;
       if (inputs.length == 1 &&
@@ -1202,9 +1285,14 @@ class DocsTranslationController extends ChangeNotifier {
       livePreviewBlocks = <String>[];
       return;
     }
+    final markerRegex = RegExp(
+      r'\[\[\s*IMAGE[_\-\s]*[0-9۰-۹٠-٩]+\s*\]\]',
+      caseSensitive: false,
+    );
     livePreviewBlocks = <String>[
       for (final t in cp.translatedBlocks)
-        if (t.trim().isNotEmpty) t.trim(),
+        if (t.replaceAll(markerRegex, '').trim().isNotEmpty)
+          t.replaceAll(markerRegex, '').trim(),
     ];
   }
 

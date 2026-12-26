@@ -137,6 +137,28 @@ String polishPersianTypography(String text) {
   const zwnj = '\u200C';
   var t = text;
 
+  // Normalize any Persian/Arabic digits inside [[IMAGE_...]] placeholders and shield them
+  final imagePlaceholders = <String>[];
+  t = t.replaceAllMapped(
+    RegExp(r'\[\[\s*IMAGE[_\-\s]*([0-9۰-۹٠-٩]+)\s*\]\]', caseSensitive: false),
+    (m) {
+      const pDigits = '۰۱۲۳۴۵۶۷۸۹';
+      const aDigits = '٠١٢٣٤٥٦٧٨٩';
+      final rawNum = m.group(1)!;
+      final normBuf = StringBuffer();
+      for (int i = 0; i < rawNum.length; i++) {
+        final ch = rawNum[i];
+        final pi = pDigits.indexOf(ch);
+        final ai = aDigits.indexOf(ch);
+        normBuf.write(pi >= 0 ? pi : (ai >= 0 ? ai : ch));
+      }
+      final token = '[[IMAGE_${normBuf.toString()}]]';
+      final slot = '\uFFF0IMGPH_${imagePlaceholders.length}\uFFF1';
+      imagePlaceholders.add(token);
+      return slot;
+    },
+  );
+
   // Normalize Arabic Kaf/Yeh/Ta-Marbuta/Alef-Maksura to standard Persian
   t = PersianTypographyEngine.normalizeArabicToPersian(t);
 
@@ -230,6 +252,10 @@ String polishPersianTypography(String text) {
   const persianDigits = '۰۱۲۳۴۵۶۷۸۹';
   for (int i = 0; i < 10; i++) {
     t = t.replaceAll(westernDigits[i], persianDigits[i]);
+  }
+
+  for (int i = 0; i < imagePlaceholders.length; i++) {
+    t = t.replaceAll('\uFFF0IMGPH_$i\uFFF1', imagePlaceholders[i]);
   }
 
   return t.trim();

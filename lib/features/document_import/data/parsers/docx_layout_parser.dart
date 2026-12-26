@@ -203,6 +203,14 @@ class DocxLayoutParser implements LayoutParser {
 
           final isCoverImg = extractedImages.isEmpty &&
               (globalTextBlockCount == 0 || lowerMedia.contains('cover'));
+          final imgId = 'IMG_${extractedImages.length}';
+          final captionCandidate = (elements.isNotEmpty &&
+                  elements.last is TextBlock &&
+                  ExtractedImage.extractFigureNumber(
+                          (elements.last as TextBlock).text) !=
+                      null)
+              ? (elements.last as TextBlock).text.trim()
+              : '';
 
           extractedImages.add(
             ExtractedImage(
@@ -213,6 +221,15 @@ class DocxLayoutParser implements LayoutParser {
               name: fileName,
               width: imgWidth.round(),
               height: imgHeight.round(),
+              id: imgId,
+              pageIndex: pages.length,
+              caption: captionCandidate,
+              tempFilePath: ExtractedImage.writeTempImageAsset(
+                imgBytes,
+                id: imgId,
+                mimeType: mimeType,
+                namespace: 'docx',
+              ),
             ),
           );
 

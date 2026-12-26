@@ -142,7 +142,7 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'v2.2.1',
+                  'v2.3.0',
                   style: TextStyle(
                     color: colors.onSurfaceVariant,
                     fontSize: 12,
