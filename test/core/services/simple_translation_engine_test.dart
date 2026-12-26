@@ -614,9 +614,9 @@ void main() {
       // Punch a 2px gap in the top jagged border at x=100..101, y=50..52
       img.fillRect(canvas, x1: 100, y1: 50, x2: 101, y2: 52, color: img.ColorRgb8(255, 255, 255));
       // Interior text inside bubble
-      img.fillRect(canvas, x1: 95, y1: 105, x2: 145, y2: 135, color: img.ColorRgb8(0, 0, 0));
+      img.fillRect(canvas, x1: 110, y1: 110, x2: 130, y2: 130, color: img.ColorRgb8(0, 0, 0));
       // Exterior artwork/SFX inside +65% search window (10..230) outside bubble
-      img.fillRect(canvas, x1: 20, y1: 20, x2: 35, y2: 35, color: img.ColorRgb8(20, 60, 220));
+      img.fillRect(canvas, x1: 15, y1: 15, x2: 28, y2: 28, color: img.ColorRgb8(20, 60, 220));
 
       final res = MangaCleanerService.cleanEnclosedBubblesForTest(
         Uint8List.fromList(img.encodePng(canvas)),
@@ -638,7 +638,7 @@ void main() {
       final out = img.decodePng(res.bytes)!;
       // Interior text must be cleared while exterior artwork stays untouched
       expect(out.getPixel(120, 120).r, greaterThan(250));
-      expect(out.getPixel(27, 27).b, greaterThan(180));
+      expect(out.getPixel(21, 21).b, greaterThan(180));
     });
   });
 

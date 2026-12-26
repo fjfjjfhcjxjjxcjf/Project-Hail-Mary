@@ -889,7 +889,7 @@ class MangaCleanerService {
     // For smooth bubbles, seal tiny 1-2px border pinholes before traversal.
     // For jagged/spiky/burst bubbles, keep raw 1-2px inner crevices open and apply
     // 3x3 morphological closing directly on the binary interior mask during traversal.
-    // If jagged traversal leaks past 2.5 * (bw * bh), immediately abort and re-run
+    // If jagged traversal leaks past 4.5 * (bw * bh), immediately abort and re-run
     // with _morphologicalClose1(rawWallMask, sw, sh) so artwork/SFX stay untouched.
     final bgVisited = Uint8List(total);
     final queue = List<int>.filled(total, 0, growable: false);
@@ -1047,7 +1047,7 @@ class MangaCleanerService {
 
     bool effectiveJagged = isJagged;
     if (isJagged) {
-      final int maxJaggedLeakArea = (2.5 * bw * bh).round();
+      final int maxJaggedLeakArea = (4.5 * bw * bh).round();
       final ok = runInteriorFloodFill(
         rawWallMask,
         useJaggedClosing: true,
