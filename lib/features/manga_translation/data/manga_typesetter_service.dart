@@ -10,6 +10,12 @@ import '../domain/models/manga_models.dart';
 /// Renders typography directly onto the cleaned base image using
 /// `ui.PictureRecorder`, binary-search font fitting, rotation, and two-layer stroke/fill.
 class MangaTypesetterService {
+  /// Minimum readable font size enforced for narrow or dense speech balloons.
+  static const double minReadableFontSize = 8.0;
+
+  /// Comfortable, spacious line height used for multi-line English text.
+  static const double multiLineEnglishLineHeight = 1.15;
+
   /// Renders all translated regions onto [baseImageBytes] at exact native resolution,
   /// adapting text direction (`rtl` vs `ltr`) and font families to [targetLanguage].
   /// Completes in <100ms for instant live bubble edits without re-calling any API.
@@ -54,26 +60,17 @@ class MangaTypesetterService {
 
       final fontWeight = _resolveFontWeight(region);
       final fontStyle = region.isWhisper ? FontStyle.italic : FontStyle.normal;
-      final lineHeight = (region.isShout || region.isBold) ? 1.12 : 1.25;
+      final bool isEnglish =
+          targetLanguage.trim().toLowerCase() == 'english' ||
+              targetLanguage.trim().toLowerCase() == 'en' ||
+              (!isRtl && RegExp(r'[A-Za-z]').hasMatch(text));
+      final double baseLineHeight = (region.isShout || region.isBold)
+          ? 1.12
+          : (isEnglish ? multiLineEnglishLineHeight : 1.25);
 
-      final textColor = region.isInvertedDarkBubble
-          ? const Color(0xFFFFFFFF)
-          : MangaTextRegion.parseHexColor(
-              region.textColorHex,
-              fallback: region.type.needsArtworkInpaint
-                  ? const Color(0xFFFFFFFF)
-                  : const Color(0xFF111111),
-            );
-      final strokeColor = region.isInvertedDarkBubble
-          ? const Color(0xFF000000)
-          : MangaTextRegion.parseHexColor(
-              region.strokeColorHex,
-              fallback: _contrastingOutline(textColor),
-            );
-
-      // Binary search for the largest font size that fits cleanly inside the bubble/box
-      // WITHOUT breaking any single word mid-word across lines (`Unders/tood`).
-      final double baseMin = 5.5;
+      // Binary search for the largest font size >= 8.0pt that fits cleanly inside
+      // the bubble/box, using multi-line balancing & soft hyphenation on narrow boxes.
+      const double baseMin = minReadableFontSize;
       final double baseMax = math.max(
         14.0,
         math.min(
@@ -81,35 +78,131 @@ class MangaTypesetterService {
           region.type == TextRegionType.sfx ? 110.0 : 64.0,
         ),
       );
-      final double fittedSize = _binarySearchFontSize(
-        text: text,
+      final double maxAllowedSize =
+          math.max(minReadableFontSize, baseMax * 1.8);
+
+      String workingText = text;
+      double fittedSize = _binarySearchFontSize(
+        text: workingText,
         maxWidth: maxWidth,
         maxHeight: maxHeight,
         minSize: baseMin,
         maxSize: baseMax,
         fontWeight: fontWeight,
         fontStyle: fontStyle,
-        lineHeight: lineHeight,
+        lineHeight: baseLineHeight,
         fontFamily: primaryFontFamily,
         fallbackFamilies: fallbackFamilies,
         textDirection: textDirection,
       );
+
+      // Apply multi-line balancing when text wraps across 2+ lines in narrow balloons
+      if (!workingText.contains('\n')) {
+        final balanced = balanceMultiLineWords(
+          text: workingText,
+          maxWidth: maxWidth,
+          fontSize: fittedSize,
+          fontWeight: fontWeight,
+          fontStyle: fontStyle,
+          lineHeight: baseLineHeight,
+          fontFamily: primaryFontFamily,
+          fallbackFamilies: fallbackFamilies,
+          textDirection: textDirection,
+        );
+        if (balanced != workingText) {
+          final balancedSize = _binarySearchFontSize(
+            text: balanced,
+            maxWidth: maxWidth,
+            maxHeight: maxHeight,
+            minSize: baseMin,
+            maxSize: baseMax,
+            fontWeight: fontWeight,
+            fontStyle: fontStyle,
+            lineHeight: baseLineHeight,
+            fontFamily: primaryFontFamily,
+            fallbackFamilies: fallbackFamilies,
+            textDirection: textDirection,
+          );
+          if (balancedSize >= fittedSize) {
+            workingText = balanced;
+            fittedSize = balancedSize;
+          }
+        }
+      }
+
       double finalFontSize = (fittedSize * region.fontScaleOverride)
-          .clamp(baseMin, baseMax * 1.8);
-      while (finalFontSize > 5.0 &&
+          .clamp(minReadableFontSize, maxAllowedSize);
+      while (finalFontSize > minReadableFontSize &&
           !allWordsFitOnSingleLine(
-            text: text,
+            text: workingText,
             maxWidth: maxWidth,
             fontSize: finalFontSize,
             fontWeight: fontWeight,
             fontStyle: fontStyle,
-            lineHeight: lineHeight,
+            lineHeight: baseLineHeight,
             fontFamily: primaryFontFamily,
             fallbackFamilies: fallbackFamilies,
             textDirection: textDirection,
           )) {
-        finalFontSize = math.max(5.0, finalFontSize - 0.5);
+        finalFontSize = math.max(minReadableFontSize, finalFontSize - 0.5);
       }
+
+      // If any word still exceeds maxWidth at >= 8.0pt in a narrow balloon, apply
+      // syllable-aware soft hyphenation instead of shrinking into illegible text.
+      if (!allWordsFitOnSingleLine(
+        text: workingText,
+        maxWidth: maxWidth,
+        fontSize: finalFontSize,
+        fontWeight: fontWeight,
+        fontStyle: fontStyle,
+        lineHeight: baseLineHeight,
+        fontFamily: primaryFontFamily,
+        fallbackFamilies: fallbackFamilies,
+        textDirection: textDirection,
+      )) {
+        final hyphenated = hyphenateOversizedWords(
+          text: workingText,
+          maxWidth: maxWidth,
+          fontSize: finalFontSize,
+          fontWeight: fontWeight,
+          fontStyle: fontStyle,
+          lineHeight: baseLineHeight,
+          fontFamily: primaryFontFamily,
+          fallbackFamilies: fallbackFamilies,
+          textDirection: textDirection,
+        );
+        if (hyphenated != workingText) {
+          workingText = hyphenated;
+          final reFitted = _binarySearchFontSize(
+            text: workingText,
+            maxWidth: maxWidth,
+            maxHeight: maxHeight,
+            minSize: baseMin,
+            maxSize: baseMax,
+            fontWeight: fontWeight,
+            fontStyle: fontStyle,
+            lineHeight: baseLineHeight,
+            fontFamily: primaryFontFamily,
+            fallbackFamilies: fallbackFamilies,
+            textDirection: textDirection,
+          );
+          finalFontSize = (reFitted * region.fontScaleOverride)
+              .clamp(minReadableFontSize, maxAllowedSize);
+        }
+      }
+
+      final double lineHeight = resolveLineHeight(
+        text: workingText,
+        isEnglish: isEnglish,
+        isShoutOrBold: region.isShout || region.isBold,
+        maxWidth: maxWidth,
+        fontSize: finalFontSize,
+        fontWeight: fontWeight,
+        fontStyle: fontStyle,
+        fontFamily: primaryFontFamily,
+        fallbackFamilies: fallbackFamilies,
+        textDirection: textDirection,
+      );
 
       final cx = rect.center.dx;
       final cy = rect.center.dy;
@@ -136,7 +229,7 @@ class MangaTypesetterService {
 
         final strokePainter = TextPainter(
           text: TextSpan(
-            text: text,
+            text: workingText,
             style: TextStyle(
               fontFamily: primaryFontFamily,
               fontFamilyFallback: fallbackFamilies,
@@ -158,7 +251,7 @@ class MangaTypesetterService {
 
       final fillPainter = TextPainter(
         text: TextSpan(
-          text: text,
+          text: workingText,
           style: TextStyle(
             fontFamily: primaryFontFamily,
             fontFamilyFallback: fallbackFamilies,
@@ -210,6 +303,316 @@ class MangaTypesetterService {
   Color _contrastingOutline(Color fill) {
     final luminance = (0.299 * fill.red + 0.587 * fill.green + 0.114 * fill.blue) / 255.0;
     return luminance > 0.55 ? const Color(0xFF000000) : const Color(0xFFFFFFFF);
+  }
+
+  /// Resolves optimal line height: `1.12` for shout/bold, `1.15` for multi-line
+  /// English dialogue so lines stay spacious and natural, and `1.25` otherwise.
+  static double resolveLineHeight({
+    required String text,
+    required bool isEnglish,
+    required bool isShoutOrBold,
+    required double maxWidth,
+    required double fontSize,
+    required FontWeight fontWeight,
+    required FontStyle fontStyle,
+    required String fontFamily,
+    required List<String> fallbackFamilies,
+    required TextDirection textDirection,
+  }) {
+    if (isShoutOrBold) return 1.12;
+    if (!isEnglish) return 1.25;
+    if (text.contains('\n')) return multiLineEnglishLineHeight;
+    final probe = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontFamily: fontFamily,
+          fontFamilyFallback: fallbackFamilies,
+          fontSize: fontSize,
+          fontWeight: fontWeight,
+          fontStyle: fontStyle,
+          height: multiLineEnglishLineHeight,
+        ),
+      ),
+      textDirection: textDirection,
+      textAlign: TextAlign.center,
+    )..layout(maxWidth: maxWidth);
+    return probe.computeLineMetrics().length > 1
+        ? multiLineEnglishLineHeight
+        : 1.25;
+  }
+
+  static double _measureSingleLineWidth({
+    required String text,
+    required double fontSize,
+    required FontWeight fontWeight,
+    required FontStyle fontStyle,
+    required double lineHeight,
+    required String fontFamily,
+    required List<String> fallbackFamilies,
+    required TextDirection textDirection,
+  }) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontFamily: fontFamily,
+          fontFamilyFallback: fallbackFamilies,
+          fontSize: fontSize,
+          fontWeight: fontWeight,
+          fontStyle: fontStyle,
+          height: lineHeight,
+        ),
+      ),
+      textDirection: textDirection,
+      maxLines: 1,
+    )..layout(maxWidth: double.infinity);
+    return tp.width;
+  }
+
+  /// Balances multi-word phrases across lines so narrow bubbles avoid jagged
+  /// wide lines followed by lonely single-word tails.
+  static String balanceMultiLineWords({
+    required String text,
+    required double maxWidth,
+    required double fontSize,
+    required FontWeight fontWeight,
+    required FontStyle fontStyle,
+    required double lineHeight,
+    required String fontFamily,
+    required List<String> fallbackFamilies,
+    required TextDirection textDirection,
+  }) {
+    final words = text
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    if (words.length < 3 || words.length > 40) return text;
+
+    final totalW = _measureSingleLineWidth(
+      text: words.join(' '),
+      fontSize: fontSize,
+      fontWeight: fontWeight,
+      fontStyle: fontStyle,
+      lineHeight: lineHeight,
+      fontFamily: fontFamily,
+      fallbackFamilies: fallbackFamilies,
+      textDirection: textDirection,
+    );
+    if (totalW <= maxWidth) return text;
+
+    final spaceW = _measureSingleLineWidth(
+      text: ' ',
+      fontSize: fontSize,
+      fontWeight: fontWeight,
+      fontStyle: fontStyle,
+      lineHeight: lineHeight,
+      fontFamily: fontFamily,
+      fallbackFamilies: fallbackFamilies,
+      textDirection: textDirection,
+    );
+    final wordWidths = <double>[
+      for (final w in words)
+        _measureSingleLineWidth(
+          text: w,
+          fontSize: fontSize,
+          fontWeight: fontWeight,
+          fontStyle: fontStyle,
+          lineHeight: lineHeight,
+          fontFamily: fontFamily,
+          fallbackFamilies: fallbackFamilies,
+          textDirection: textDirection,
+        ),
+    ];
+
+    final n = words.length;
+    final dpCost = List<double>.filled(n + 1, double.infinity);
+    final nextIdx = List<int>.filled(n + 1, n);
+    dpCost[n] = 0.0;
+
+    for (int i = n - 1; i >= 0; i--) {
+      double lineW = 0.0;
+      for (int j = i; j < n; j++) {
+        lineW = j == i ? wordWidths[j] : lineW + spaceW + wordWidths[j];
+        if (j > i && lineW > maxWidth) break;
+        final slack = math.max(0.0, maxWidth - lineW);
+        // Penalize unbalanced slack squared; lightly discourage single short widows
+        final double widowPenalty =
+            (j == n - 1 && i == n - 1 && n >= 3) ? maxWidth * 0.25 : 0.0;
+        final double cost = slack * slack + widowPenalty + dpCost[j + 1];
+        if (cost < dpCost[i]) {
+          dpCost[i] = cost;
+          nextIdx[i] = j + 1;
+        }
+      }
+    }
+
+    final lines = <String>[];
+    int cur = 0;
+    while (cur < n) {
+      final end = nextIdx[cur] > cur ? nextIdx[cur] : cur + 1;
+      lines.add(words.sublist(cur, end).join(' '));
+      cur = end;
+    }
+    return lines.join('\n');
+  }
+
+  /// Returns candidate syllable break indices for Latin words (minimum 2 chars
+  /// on each side), preferring double-consonant, consonant-cluster, and V-CV boundaries.
+  static List<int> englishSyllableBreakIndices(String stem) {
+    if (stem.length < 4) return const <int>[];
+    const vowels = 'aeiouyAEIOUY';
+    const digraphs = {'sh', 'ch', 'th', 'ph', 'wh', 'ck', 'qu', 'ng', 'gh'};
+    bool isVowel(int idx) => vowels.contains(stem[idx]);
+    bool hasVowel(String s) {
+      for (int k = 0; k < s.length; k++) {
+        if (vowels.contains(s[k])) return true;
+      }
+      return false;
+    }
+
+    final breaks = <int>{};
+    for (int i = 2; i <= stem.length - 2; i++) {
+      final pair = stem.substring(i - 1, i + 1).toLowerCase();
+      if (digraphs.contains(pair)) continue;
+
+      final prevV = isVowel(i - 1);
+      final curV = isVowel(i);
+      final leftPart = stem.substring(0, i);
+      final rightPart = stem.substring(i);
+      if (!hasVowel(leftPart) || !hasVowel(rightPart)) continue;
+
+      // Double consonant or consonant cluster (lit-tle, Un-der, Under-stood, bas-ket)
+      if (!prevV && !curV) {
+        breaks.add(i);
+        continue;
+      }
+      // V-CV: se-ri-ous-ly, every-thing (skip trailing silent 'e')
+      if (prevV && !curV && i + 1 < stem.length && isVowel(i + 1)) {
+        final tail = rightPart.toLowerCase();
+        if (!(tail.length == 2 && tail.endsWith('e'))) {
+          breaks.add(i);
+        }
+      }
+    }
+    final sorted = breaks.toList()..sort();
+    return sorted;
+  }
+
+  /// Splits oversized Latin words at syllable boundaries with `-` when a word
+  /// exceeds [maxWidth] at minimum readable font size (`8.0pt`). Preserves RTL/CJK words.
+  static String hyphenateOversizedWords({
+    required String text,
+    required double maxWidth,
+    required double fontSize,
+    required FontWeight fontWeight,
+    required FontStyle fontStyle,
+    required double lineHeight,
+    required String fontFamily,
+    required List<String> fallbackFamilies,
+    required TextDirection textDirection,
+  }) {
+    final wordPattern = RegExp(r'^([A-Za-z]{4,})([^A-Za-z\s]*)$');
+    final inputLines = text.split('\n');
+    final outputLines = <String>[];
+
+    for (final line in inputLines) {
+      final tokens = line
+          .split(RegExp(r'\s+'))
+          .where((t) => t.isNotEmpty)
+          .toList();
+      final outTokens = <String>[];
+
+      for (final token in tokens) {
+        final tokenW = _measureSingleLineWidth(
+          text: token,
+          fontSize: fontSize,
+          fontWeight: fontWeight,
+          fontStyle: fontStyle,
+          lineHeight: lineHeight,
+          fontFamily: fontFamily,
+          fallbackFamilies: fallbackFamilies,
+          textDirection: textDirection,
+        );
+        final match = wordPattern.firstMatch(token);
+        if (tokenW <= maxWidth + 0.5 || match == null) {
+          outTokens.add(token);
+          continue;
+        }
+
+        String stem = match.group(1)!;
+        final String suffix = match.group(2)!;
+        final parts = <String>[];
+
+        while (stem.isNotEmpty) {
+          final remW = _measureSingleLineWidth(
+            text: '$stem$suffix',
+            fontSize: fontSize,
+            fontWeight: fontWeight,
+            fontStyle: fontStyle,
+            lineHeight: lineHeight,
+            fontFamily: fontFamily,
+            fallbackFamilies: fallbackFamilies,
+            textDirection: textDirection,
+          );
+          if (remW <= maxWidth + 0.5 || stem.length < 4) {
+            parts.add('$stem$suffix');
+            break;
+          }
+
+          final candidates = englishSyllableBreakIndices(stem);
+          int chosenSplit = -1;
+          for (final idx in candidates.reversed) {
+            final chunkW = _measureSingleLineWidth(
+              text: '${stem.substring(0, idx)}-',
+              fontSize: fontSize,
+              fontWeight: fontWeight,
+              fontStyle: fontStyle,
+              lineHeight: lineHeight,
+              fontFamily: fontFamily,
+              fallbackFamilies: fallbackFamilies,
+              textDirection: textDirection,
+            );
+            if (chunkW <= maxWidth + 0.5) {
+              chosenSplit = idx;
+              break;
+            }
+          }
+
+          if (chosenSplit < 0) {
+            for (int idx = stem.length - 2; idx >= 2; idx--) {
+              final chunkW = _measureSingleLineWidth(
+                text: '${stem.substring(0, idx)}-',
+                fontSize: fontSize,
+                fontWeight: fontWeight,
+                fontStyle: fontStyle,
+                lineHeight: lineHeight,
+                fontFamily: fontFamily,
+                fallbackFamilies: fallbackFamilies,
+                textDirection: textDirection,
+              );
+              if (chunkW <= maxWidth + 0.5) {
+                chosenSplit = idx;
+                break;
+              }
+            }
+          }
+
+          if (chosenSplit < 2 || chosenSplit >= stem.length) {
+            parts.add('$stem$suffix');
+            break;
+          }
+          parts.add('${stem.substring(0, chosenSplit)}-');
+          stem = stem.substring(chosenSplit);
+        }
+
+        outTokens.add(parts.join('\n'));
+      }
+      outputLines.add(outTokens.join(' '));
+    }
+
+    return outputLines.join('\n');
   }
 
   /// Ensures no single space-delimited Latin/Persian word exceeds [maxWidth],

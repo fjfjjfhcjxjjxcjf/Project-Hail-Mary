@@ -637,8 +637,8 @@ class MangaCleanerService {
         darkRegionIds.add(region.id);
       }
 
-      // Shape-Exact Flood-Fill + Expanded Distance Cap (+65%) + Hole Fill +
-      // Full Bubble Mask Paint & Double-Check Interior Verification Sweep.
+      // Shape-Exact Flood-Fill + Expanded Distance Cap (+65%) + Jagged/Burst
+      // Crevice Closing + Multi-Seed + Hole Fill + Full Bubble Mask Paint.
       // NEVER falls back to a rectangle.
       _floodFillAndVerifyCleanBubble(
         image: decoded,
@@ -650,6 +650,7 @@ class MangaCleanerService {
         bgG: bgG,
         bgB: bgB,
         bgLuma: bgLuma,
+        isShout: region.isShout,
       );
     }
 
@@ -709,11 +710,116 @@ class MangaCleanerService {
     return closed;
   }
 
-  /// Pass 1: Direct Center-Seeded Flood-Fill (`|luma - bgLuma| <= 85`, capped at
-  /// `box_2d + 65%` clamped to image bounds), enclosed hole filling, and direct
-  /// painting of the entire filled + hole-closed bubble mask (`bgColor`) onto
-  /// the image buffer so edge words and partially boxed bubbles are 100% cleared
-  /// while preserving outer ink outlines (`balloonMask == 0`).
+  /// Counts direction reversals along a 1D perimeter envelope (ignoring jumps
+  /// across disconnected neighboring panels/shapes) to detect jagged/spiky edges.
+  static int _countEnvelopeReversals(List<int> coords) {
+    int reversals = 0;
+    int prevVal = -1;
+    int prevDir = 0;
+    for (final v in coords) {
+      if (v < 0) {
+        prevVal = -1;
+        prevDir = 0;
+        continue;
+      }
+      if (prevVal >= 0) {
+        final diff = v - prevVal;
+        if (diff.abs() > 28) {
+          prevVal = v;
+          prevDir = 0;
+          continue;
+        }
+        if (diff.abs() >= 2) {
+          final dir = diff > 0 ? 1 : -1;
+          if (prevDir != 0 && dir != prevDir) {
+            reversals++;
+          }
+          prevDir = dir;
+          prevVal = v;
+        }
+      } else {
+        prevVal = v;
+      }
+    }
+    return reversals;
+  }
+
+  /// Detects jagged, burst, spiky, or cloud bubble borders by inspecting the
+  /// perimeter complexity outside/around `box_2d`.
+  static bool _detectJaggedPerimeter({
+    required Uint8List rawWallMask,
+    required int sw,
+    required int sh,
+    required int localBx0,
+    required int localBy0,
+    required int localBx1,
+    required int localBy1,
+  }) {
+    if (sw < 8 || sh < 8) return false;
+
+    final leftX = List<int>.filled(sh, -1, growable: false);
+    final rightX = List<int>.filled(sh, -1, growable: false);
+    final topY = List<int>.filled(sw, -1, growable: false);
+    final bottomY = List<int>.filled(sw, -1, growable: false);
+
+    for (int ly = 0; ly < sh; ly++) {
+      final row = ly * sw;
+      for (int lx = 0; lx < sw; lx++) {
+        if (rawWallMask[row + lx] != 0) {
+          if (leftX[ly] < 0) leftX[ly] = lx;
+          rightX[ly] = lx;
+          if (topY[lx] < 0) topY[lx] = ly;
+          bottomY[lx] = ly;
+        }
+      }
+    }
+
+    final leftRev = _countEnvelopeReversals(leftX);
+    final rightRev = _countEnvelopeReversals(rightX);
+    final topRev = _countEnvelopeReversals(topY);
+    final bottomRev = _countEnvelopeReversals(bottomY);
+    final totalRev = leftRev + rightRev + topRev + bottomRev;
+    final maxSideRev = math.max(
+      math.max(leftRev, rightRev),
+      math.max(topRev, bottomRev),
+    );
+    if (maxSideRev >= 3 || totalRev >= 6) {
+      return true;
+    }
+
+    // Count outer-band scanlines (strictly outside box_2d) slicing across 4+ spikes
+    int multiSpikeOuterLines = 0;
+    for (int ly = 0; ly < sh; ly += 2) {
+      if (ly >= localBy0 && ly < localBy1) continue;
+      final row = ly * sw;
+      int transitions = 0;
+      int prev = 0;
+      for (int lx = 0; lx < sw; lx++) {
+        final cur = rawWallMask[row + lx];
+        if (cur != 0 && prev == 0) transitions++;
+        prev = cur;
+      }
+      if (transitions >= 4) multiSpikeOuterLines++;
+    }
+    for (int lx = 0; lx < sw; lx += 2) {
+      if (lx >= localBx0 && lx < localBx1) continue;
+      int transitions = 0;
+      int prev = 0;
+      for (int ly = 0; ly < sh; ly++) {
+        final cur = rawWallMask[ly * sw + lx];
+        if (cur != 0 && prev == 0) transitions++;
+        prev = cur;
+      }
+      if (transitions >= 4) multiSpikeOuterLines++;
+    }
+    return multiSpikeOuterLines >= 4;
+  }
+
+  /// Pass 1: Multi-seed Flood-Fill (`|luma - bgLuma| <= 85`, capped at
+  /// `box_2d + 65%` clamped to image bounds) with jagged/spiky border detection,
+  /// 3x3 morphological closing on the binary interior mask for jagged crevices,
+  /// enclosed hole filling, and direct painting of 100% of `balloonMask` (`bgColor`)
+  /// onto the image buffer.
   /// Pass 2: Double-Check Interior Verification Sweep across the exact same
   /// `balloonMask` guaranteeing zero pixels with `|luma - bgLuma| > 10` or
   /// color distance `> 25` remain inside the cleaned bubble interior.
@@ -727,6 +833,7 @@ class MangaCleanerService {
     required int bgG,
     required int bgB,
     required double bgLuma,
+    bool isShout = false,
   }) {
     final w = image.width;
     final h = image.height;
@@ -765,25 +872,71 @@ class MangaCleanerService {
       }
     }
 
-    final borderMask = _morphologicalClose1(rawWallMask, sw, sh);
+    final bool isJagged = isShout ||
+        _detectJaggedPerimeter(
+          rawWallMask: rawWallMask,
+          sw: sw,
+          sh: sh,
+          localBx0: bx0 - sx0,
+          localBy0: by0 - sy0,
+          localBx1: bx1 - sx0,
+          localBy1: by1 - sy0,
+        );
+
+    // For smooth bubbles, seal tiny 1-2px border pinholes before traversal.
+    // For jagged/spiky/burst bubbles, keep raw 1-2px inner crevices open and apply
+    // 3x3 morphological closing directly on the binary interior mask during traversal.
+    final traversalWallMask =
+        isJagged ? rawWallMask : _morphologicalClose1(rawWallMask, sw, sh);
     final bgVisited = Uint8List(total);
     final queue = List<int>.filled(total, 0, growable: false);
     int qHead = 0;
     int qTail = 0;
 
-    void trySeed(int ix, int iy) {
-      if (ix < sx0 || ix >= sx1 || iy < sy0 || iy >= sy1) return;
+    bool trySeed(int ix, int iy) {
+      if (ix < sx0 || ix >= sx1 || iy < sy0 || iy >= sy1) return false;
       final idx = (iy - sy0) * sw + (ix - sx0);
       if (bgVisited[idx] != 0 ||
-          borderMask[idx] != 0 ||
+          traversalWallMask[idx] != 0 ||
           rawWallMask[idx] != 0) {
-        return;
+        return false;
       }
       bgVisited[idx] = 1;
       queue[qTail++] = idx;
+      return true;
     }
 
-    // Seed from background pixels inside box_2d
+    void trySeedNear(int targetX, int targetY, int radius) {
+      if (trySeed(targetX, targetY)) return;
+      for (int r = 1; r <= radius; r++) {
+        final int yMin = math.max(by0, targetY - r);
+        final int yMax = math.min(by1 - 1, targetY + r);
+        final int xMin = math.max(bx0, targetX - r);
+        final int xMax = math.min(bx1 - 1, targetX + r);
+        for (int py = yMin; py <= yMax; py++) {
+          for (int px = xMin; px <= xMax; px++) {
+            if ((px - targetX).abs() != r && (py - targetY).abs() != r) {
+              continue;
+            }
+            if (trySeed(px, py)) return;
+          }
+        }
+      }
+    }
+
+    // Multi-seed generation: exact center, top-center, bottom-center, left-center,
+    // and right-center of box_2d inside the bubble so choke points cannot isolate text.
+    final int midX = bx0 + bw ~/ 2;
+    final int midY = by0 + bh ~/ 2;
+    final int insetY = math.max(1, (bh * 0.12).round());
+    final int insetX = math.max(1, (bw * 0.12).round());
+    trySeedNear(midX, midY, 6);
+    trySeedNear(midX, (by0 + insetY).clamp(by0, by1 - 1).toInt(), 6);
+    trySeedNear(midX, (by1 - 1 - insetY).clamp(by0, by1 - 1).toInt(), 6);
+    trySeedNear((bx0 + insetX).clamp(bx0, bx1 - 1).toInt(), midY, 6);
+    trySeedNear((bx1 - 1 - insetX).clamp(bx0, bx1 - 1).toInt(), midY, 6);
+
+    // Full 9x9 grid across box_2d for dense multi-line coverage
     for (int gy = 0; gy <= 8; gy++) {
       final int sy = (by0 + ((bh - 1) * gy / 8.0))
           .round()
@@ -807,39 +960,61 @@ class MangaCleanerService {
     }
     if (qTail == 0) return;
 
-    // Direct 4-connected BFS flood-fill stopping at dark ink borders or +65% cap
-    while (qHead < qTail) {
-      final idx = queue[qHead++];
-      final lx = idx % sw;
-      final ly = idx ~/ sw;
+    void drainInteriorBfs() {
+      while (qHead < qTail) {
+        final idx = queue[qHead++];
+        final lx = idx % sw;
+        final ly = idx ~/ sw;
 
-      if (lx > 0) {
-        final n = idx - 1;
-        if (bgVisited[n] == 0 && borderMask[n] == 0) {
-          bgVisited[n] = 1;
-          queue[qTail++] = n;
+        if (lx > 0) {
+          final n = idx - 1;
+          if (bgVisited[n] == 0 && traversalWallMask[n] == 0) {
+            bgVisited[n] = 1;
+            queue[qTail++] = n;
+          }
+        }
+        if (lx + 1 < sw) {
+          final n = idx + 1;
+          if (bgVisited[n] == 0 && traversalWallMask[n] == 0) {
+            bgVisited[n] = 1;
+            queue[qTail++] = n;
+          }
+        }
+        if (ly > 0) {
+          final n = idx - sw;
+          if (bgVisited[n] == 0 && traversalWallMask[n] == 0) {
+            bgVisited[n] = 1;
+            queue[qTail++] = n;
+          }
+        }
+        if (ly + 1 < sh) {
+          final n = idx + sw;
+          if (bgVisited[n] == 0 && traversalWallMask[n] == 0) {
+            bgVisited[n] = 1;
+            queue[qTail++] = n;
+          }
         }
       }
-      if (lx + 1 < sw) {
-        final n = idx + 1;
-        if (bgVisited[n] == 0 && borderMask[n] == 0) {
-          bgVisited[n] = 1;
-          queue[qTail++] = n;
+    }
+
+    // Direct 4-connected BFS flood-fill stopping at dark ink borders or +65% cap
+    drainInteriorBfs();
+
+    // For jagged/spiky/burst bubbles, apply 3x3 morphological closing solely on
+    // the binary interior mask during connectivity traversal so narrow inner
+    // crevices and tiny jagged choke points do not trap Flood-Fill.
+    if (isJagged) {
+      final closedInterior = _morphologicalClose1(bgVisited, sw, sh);
+      qHead = 0;
+      qTail = 0;
+      for (int i = 0; i < total; i++) {
+        if (closedInterior[i] != 0 && bgVisited[i] == 0) {
+          bgVisited[i] = 1;
+          queue[qTail++] = i;
         }
       }
-      if (ly > 0) {
-        final n = idx - sw;
-        if (bgVisited[n] == 0 && borderMask[n] == 0) {
-          bgVisited[n] = 1;
-          queue[qTail++] = n;
-        }
-      }
-      if (ly + 1 < sh) {
-        final n = idx + sw;
-        if (bgVisited[n] == 0 && borderMask[n] == 0) {
-          bgVisited[n] = 1;
-          queue[qTail++] = n;
-        }
+      if (qTail > 0) {
+        drainInteriorBfs();
       }
     }
 
@@ -910,7 +1085,7 @@ class MangaCleanerService {
       }
     }
 
-    final balloonMask = Uint8List(total);
+    Uint8List balloonMask = Uint8List(total);
     int maskCount = 0;
     for (int i = 0; i < total; i++) {
       if (bgVisited[i] != 0 || extVisited[i] == 0) {
@@ -919,6 +1094,15 @@ class MangaCleanerService {
       }
     }
     if (maskCount < 16) return;
+
+    if (isJagged) {
+      balloonMask = _morphologicalClose1(balloonMask, sw, sh);
+      maskCount = 0;
+      for (int i = 0; i < total; i++) {
+        if (balloonMask[i] != 0) maskCount++;
+      }
+      if (maskCount < 16) return;
+    }
 
     // Pass 1 Paint: paint the ENTIRE filled + hole-closed bubble mask (`bgColor`)
     // directly onto the image buffer before returning. Dark outer ink outlines

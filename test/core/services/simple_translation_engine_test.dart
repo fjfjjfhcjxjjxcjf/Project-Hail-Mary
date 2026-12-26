@@ -484,6 +484,65 @@ void main() {
       // Artwork outside +65% cap must remain completely untouched
       expect(out.getPixel(15, 15).b, greaterThan(180));
     });
+
+    test('cleans jagged/burst balloon with spiky crevices & narrow choke points (اوف style)', () {
+      final canvas = img.Image(width: 240, height: 240);
+      img.fill(canvas, color: img.ColorRgb8(255, 255, 255));
+
+      // Draw a watertight 3px sawtooth burst border across x=30..210, y=30..210
+      for (int i = 0; i < 9; i++) {
+        final xStart = 30 + i * 20;
+        final xEnd = xStart + 20;
+        final topY = (i % 2 == 0) ? 30 : 46;
+        final botY = (i % 2 == 0) ? 208 : 192;
+        img.fillRect(canvas, x1: xStart, y1: topY, x2: xEnd + 2, y2: topY + 2, color: img.ColorRgb8(0, 0, 0));
+        img.fillRect(canvas, x1: xStart, y1: botY, x2: xEnd + 2, y2: botY + 2, color: img.ColorRgb8(0, 0, 0));
+        if (i > 0) {
+          img.fillRect(canvas, x1: xStart, y1: 30, x2: xStart + 2, y2: 48, color: img.ColorRgb8(0, 0, 0));
+          img.fillRect(canvas, x1: xStart, y1: 192, x2: xStart + 2, y2: 210, color: img.ColorRgb8(0, 0, 0));
+        }
+
+        final yStart = 30 + i * 20;
+        final yEnd = yStart + 20;
+        final leftX = (i % 2 == 0) ? 30 : 46;
+        final rightX = (i % 2 == 0) ? 208 : 192;
+        img.fillRect(canvas, x1: leftX, y1: yStart, x2: leftX + 2, y2: yEnd + 2, color: img.ColorRgb8(0, 0, 0));
+        img.fillRect(canvas, x1: rightX, y1: yStart, x2: rightX + 2, y2: yEnd + 2, color: img.ColorRgb8(0, 0, 0));
+        if (i > 0) {
+          img.fillRect(canvas, x1: 30, y1: yStart, x2: 48, y2: yStart + 2, color: img.ColorRgb8(0, 0, 0));
+          img.fillRect(canvas, x1: 192, y1: yStart, x2: 210, y2: yStart + 2, color: img.ColorRgb8(0, 0, 0));
+        }
+      }
+
+      // Text near center AND tucked inside top/bottom jagged spike crevices
+      img.fillRect(canvas, x1: 88, y1: 108, x2: 152, y2: 124, color: img.ColorRgb8(0, 0, 0));
+      img.fillRect(canvas, x1: 115, y1: 35, x2: 125, y2: 44, color: img.ColorRgb8(0, 0, 0));
+      img.fillRect(canvas, x1: 115, y1: 195, x2: 125, y2: 204, color: img.ColorRgb8(0, 0, 0));
+
+      final res = MangaCleanerService.cleanEnclosedBubblesForTest(
+        Uint8List.fromList(img.encodePng(canvas)),
+        [
+          MangaTextRegion(
+            id: 'jagged_whew',
+            order: 1,
+            ymin: 250,
+            xmin: 250,
+            ymax: 750,
+            xmax: 750,
+            type: TextRegionType.bubble,
+            isShout: true,
+            originalText: 'اوف...',
+            translatedText: 'Whew...',
+          ),
+        ],
+      );
+      final out = img.decodePng(res.bytes)!;
+      expect(out.getPixel(120, 115).r, greaterThan(250));
+      expect(out.getPixel(120, 39).r, greaterThan(250));
+      expect(out.getPixel(120, 199).r, greaterThan(250));
+      // Jagged outer spike border remains preserved
+      expect(out.getPixel(120, 31).r, lessThan(40));
+    });
   });
 
   group('MangaTypesetterService & MangaMemoryService (v2.1.1)', () {
@@ -519,6 +578,64 @@ void main() {
         textDirection: ui.TextDirection.ltr,
       );
       expect(fitsSmall, isTrue);
+    });
+
+    test('v2.1.6 enforces 8.0pt min font, 1.15 multi-line English line height, syllable hyphenation & renders narrow bubbles', () async {
+      expect(MangaTypesetterService.minReadableFontSize, 8.0);
+      expect(MangaTypesetterService.multiLineEnglishLineHeight, 1.15);
+
+      final breaks = MangaTypesetterService.englishSyllableBreakIndices('Understood');
+      expect(breaks, isNotEmpty);
+      expect(breaks, contains(5)); // Under-stood
+
+      final hyphenated = MangaTypesetterService.hyphenateOversizedWords(
+        text: 'Got it. Understood.',
+        maxWidth: 36.0,
+        fontSize: 8.0,
+        fontWeight: FontWeight.w600,
+        fontStyle: FontStyle.normal,
+        lineHeight: 1.15,
+        fontFamily: 'NotoSans',
+        fallbackFamilies: const ['Lora'],
+        textDirection: ui.TextDirection.ltr,
+      );
+      expect(hyphenated, contains('-\n'));
+
+      final lhMulti = MangaTypesetterService.resolveLineHeight(
+        text: 'You changed a lot compared to a year ago.',
+        isEnglish: true,
+        isShoutOrBold: false,
+        maxWidth: 55.0,
+        fontSize: 8.0,
+        fontWeight: FontWeight.w600,
+        fontStyle: FontStyle.normal,
+        fontFamily: 'NotoSans',
+        fallbackFamilies: const ['Lora'],
+        textDirection: ui.TextDirection.ltr,
+      );
+      expect(lhMulti, 1.15);
+
+      final baseCanvas = img.Image(width: 160, height: 160);
+      img.fill(baseCanvas, color: img.ColorRgb8(255, 255, 255));
+      final rendered = await MangaTypesetterService().renderPage(
+        baseImageBytes: Uint8List.fromList(img.encodePng(baseCanvas)),
+        targetLanguage: 'English',
+        regions: [
+          MangaTextRegion(
+            id: 'narrow_en',
+            order: 1,
+            ymin: 200,
+            xmin: 350,
+            ymax: 750,
+            xmax: 620,
+            type: TextRegionType.bubble,
+            originalText: 'فهمیدم',
+            translatedText: 'Got it. Understood.',
+          ),
+        ],
+      );
+      expect(rendered, isNotEmpty);
+      expect(img.decodePng(rendered), isNotNull);
     });
 
     test('MangaMemoryService saves page PNGs, resumes without repeating done pages, and deletes', () async {

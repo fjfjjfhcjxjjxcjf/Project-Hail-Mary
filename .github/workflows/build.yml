@@ -145,7 +145,7 @@ jobs:
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
             ### Fix in v${{ steps.version.outputs.version }}
-            - **Manga Bubble Cleaner Root-Cause Fix (`manga_cleaner_service.dart`):** Expands the BFS flood-fill search cap around Vision `box_2d` from `+35%` to `+65%` in every direction (clamped to image bounds) so tight/partial Vision boxes reach 100% of closed speech bubble interiors, removes the 1px erosion shrink & dead `touchesOuterBorder` component guard, and paints the entire filled + hole-closed `balloonMask` (`bgColor`) directly onto the image buffer before returning to the typesetter and preview.
+            - **Jagged/Burst Balloon Cleaner & Smart Typesetter (`manga_cleaner_service.dart`, `manga_typesetter_service.dart`):** Detects jagged/spiky/burst balloon perimeters, applies 3x3 morphological closing on the binary interior mask during connectivity traversal to bridge narrow inner crevices & choke points, uses multi-seed interior flood-fill (center + top/bottom/left/right-center of `box_2d`) overwriting 100% of the interior mask with `bgColor`, enforces an `8.0pt` minimum readable font size with syllable-aware soft hyphenation & multi-line balancing on narrow balloons, and applies `1.15` line height for multi-line English text.
             
             ### Files
             - APK: app-release.apk (Android application package)
