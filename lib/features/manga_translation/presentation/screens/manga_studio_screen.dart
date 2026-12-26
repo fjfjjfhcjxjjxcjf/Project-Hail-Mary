@@ -61,6 +61,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
   String _activeStage = '';
   String _statusLine = '';
   int _processedCount = 0;
+  MangaInpaintStats _runInpaintStats = const MangaInpaintStats();
   CancelToken? _cancelToken;
 
   @override
@@ -120,6 +121,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
         _processedCount = loadedPages
             .where((p) => p.status == MangaPageStatus.done)
             .length;
+        _runInpaintStats = const MangaInpaintStats();
         _loadingFiles = false;
         _statusLine =
             'فصل بازیابی شد (${cp.completedPages} از ${cp.totalPages} صفحه تکمیل شده).';
@@ -171,6 +173,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
         _currentPageIndex = 0;
         _processedCount = 0;
         _activeStage = '';
+        _runInpaintStats = const MangaInpaintStats();
         _loadingFiles = false;
         _statusLine = '${loaded.pages.length} صفحه آماده ترجمه است.';
       });
@@ -259,8 +262,10 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
         p.regions = <MangaTextRegion>[];
         p.cleanedBytes = null;
         p.renderedBytes = null;
+        p.inpaintStats = null;
       }
       _activeCheckpoint = null;
+      _runInpaintStats = const MangaInpaintStats();
     }
 
     // Create or update persistent Manga Memory checkpoint so zero done pages are lost
@@ -380,6 +385,13 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             onStatus: (msg) {
               if (!mounted || _isCancelled) return;
               setState(() => _statusLine = 'صفحه ${i + 1}: $msg');
+            },
+            onInpaintStats: (pageStats) {
+              page.inpaintStats = pageStats;
+              if (!mounted || _isCancelled) return;
+              setState(() {
+                _runInpaintStats = _runInpaintStats.merge(pageStats);
+              });
             },
           );
           page.cleanedBytes = cleaned;
@@ -1046,9 +1058,11 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                     'بازسازی تصویر با AI (AI Inpainting)',
                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                   ),
-                  subtitle: const Text(
-                    'در صورت خاموش بودن یا نبود کلید اختصاصی، پاک‌سازی محلی + حاشیه پرکنتراست اعمال می‌شود (بدون خطای 403).',
-                    style: TextStyle(fontSize: 11),
+                  subtitle: Text(
+                    tempInpaintEngine == InpaintEngineType.geminiAuto
+                        ? 'مدل پیش‌فرض Gemini Image Edit (${MangaCleanerService.geminiImageModels.first}). در نبود کلید یا خطای رایگان/سهمیه، خودکار به پاک‌سازی نرم محلی می‌رود.'
+                        : 'در صورت خاموش بودن یا نبود کلید اختصاصی، پاک‌سازی نرم محلی + حاشیه پرکنتراست اعمال می‌شود.',
+                    style: const TextStyle(fontSize: 11),
                   ),
                   value: tempEnableInpaint,
                   onChanged: (v) => setSheet(() => tempEnableInpaint = v),
@@ -1084,6 +1098,9 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                     obscureText: obscureInpaintKey,
                     decoration: InputDecoration(
                       labelText: 'کلید API بازسازی تصویر (اختیاری)',
+                      hintText: tempInpaintEngine == InpaintEngineType.geminiAuto
+                          ? 'خالی بماند = استفاده خودکار از کلید Gemini بینایی'
+                          : 'کلید اختصاصی موتور انتخاب‌شده',
                       isDense: true,
                       suffixIcon: IconButton(
                         icon: Icon(
@@ -1691,6 +1708,50 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
     );
   }
 
+  void _showInpaintStatsDialog(MangaInpaintStats stats) {
+    final prefs = ref.read(workspacePrefsProvider);
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'گزارش مرحله ۳: بازسازی تصویر',
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+        ),
+        content: SelectableText(
+          'موتور: ${prefs.mangaInpaintEngine.labelFa}\n'
+          'مدل‌های Gemini: ${MangaCleanerService.geminiImageModels.join(' -> ')}\n'
+          'کل نواحی SFX / شناور / عنوان: ${stats.totalArtRegions}\n'
+          'موفق با AI: ${stats.aiSucceeded}\n'
+          'فالبک نرم محلی: ${stats.localFallback}'
+          '${stats.modelUsed != null ? '\nمدل استفاده‌شده: ${stats.modelUsed}' : ''}'
+          '${stats.lastErrorCode != null ? '\nآخرین کد خطا: HTTP ${stats.lastErrorCode}' : ''}'
+          '${stats.lastErrorMessage?.isNotEmpty == true ? '\nجزئیات: ${stats.lastErrorMessage}' : ''}',
+          style: const TextStyle(fontSize: 12.5, height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('بستن'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatInpaintBadge(MangaInpaintStats stats) {
+    if (stats.aiSucceeded > 0 && stats.localFallback == 0) {
+      return '${stats.aiSucceeded} AI';
+    }
+    final base = '${stats.aiSucceeded} AI / ${stats.localFallback} محلی';
+    if (stats.lastErrorCode != null) {
+      return '$base • ${stats.lastErrorCode}';
+    }
+    if (stats.skippedNoKey) {
+      return '$base • بدون کلید';
+    }
+    return base;
+  }
+
   Widget _buildPipelineTracker() {
     final colors = Theme.of(context).colorScheme;
     final stages = [
@@ -1699,6 +1760,10 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
       (MangaPageStatus.inpainting, '۳. بازسازی تصویر'),
       (MangaPageStatus.typesetting, '۴. حروف‌چینی فارسی'),
     ];
+    final hasInpaintSummary = _runInpaintStats.totalArtRegions > 0;
+    final hasInpaintWarn = _runInpaintStats.lastErrorCode != null ||
+        _runInpaintStats.skippedNoKey;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -1715,7 +1780,10 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
               children: stages.map((s) {
                 final active = _activeStage == s.$1;
                 final done = _activeStage == MangaPageStatus.done;
-                return Container(
+                final isInpaintStep = s.$1 == MangaPageStatus.inpainting;
+                final showStepBadge = isInpaintStep && hasInpaintSummary;
+
+                final pill = Container(
                   margin: const EdgeInsets.only(right: 6),
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -1723,26 +1791,76 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                     color: active
                         ? colors.primary
                         : (done
-                            ? Colors.green.withOpacity(0.2)
+                            ? (showStepBadge && hasInpaintWarn
+                                ? Colors.orange.withOpacity(0.16)
+                                : Colors.green.withOpacity(0.2))
                             : colors.surface),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
                       color: active
                           ? colors.primary
-                          : (done ? Colors.green : colors.outlineVariant),
+                          : (done
+                              ? (showStepBadge && hasInpaintWarn
+                                  ? Colors.orange
+                                  : Colors.green)
+                              : colors.outlineVariant),
                     ),
                   ),
-                  child: Text(
-                    s.$2,
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: active ? FontWeight.bold : FontWeight.w500,
-                      color: active
-                          ? colors.onPrimary
-                          : (done ? Colors.greenAccent : colors.onSurface),
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        s.$2,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight:
+                              active ? FontWeight.bold : FontWeight.w500,
+                          color: active
+                              ? colors.onPrimary
+                              : (done ? Colors.greenAccent : colors.onSurface),
+                        ),
+                      ),
+                      if (showStepBadge) ...[
+                        const SizedBox(width: 5),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: active
+                                ? colors.onPrimary.withOpacity(0.2)
+                                : (hasInpaintWarn
+                                    ? Colors.orange.withOpacity(0.22)
+                                    : Colors.green.withOpacity(0.22)),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            _formatInpaintBadge(_runInpaintStats),
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.bold,
+                              color: active
+                                  ? colors.onPrimary
+                                  : (hasInpaintWarn
+                                      ? Colors.orange.shade300
+                                      : Colors.greenAccent),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 );
+
+                if (showStepBadge) {
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => _showInpaintStatsDialog(_runInpaintStats),
+                    child: pill,
+                  );
+                }
+                return pill;
               }).toList(),
             ),
           ),

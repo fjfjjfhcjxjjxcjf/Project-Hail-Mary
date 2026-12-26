@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -815,6 +816,205 @@ void main() {
       // Tiny coin detail must remain intact (never flood-filled)
       expect(out.getPixel(150, 150).b, greaterThan(170));
     });
+
+    test('AI Inpaint key resolution, Gemini 404 model fallback, and 429 limit:0 local fallback stats', () async {
+      expect(MangaCleanerService.geminiImageModels.first, 'gemini-3.1-flash-image');
+      expect(
+        MangaCleanerService.geminiImageModels,
+        contains('gemini-2.5-flash-image'),
+      );
+      expect(
+        MangaCleanerService.buildGeminiInpaintUrl('gemini-3.1-flash-image', 'AIzaTest'),
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=AIzaTest',
+      );
+      expect(
+        MangaCleanerService.resolveEffectiveInpaintKey(
+          inpaintEngine: InpaintEngineType.geminiAuto,
+          inpaintApiKey: '',
+          visionProvider: SimpleProviderType.gemini,
+          visionApiKey: 'AIzaVisionKey',
+        ),
+        'AIzaVisionKey',
+      );
+      expect(
+        MangaCleanerService.resolveEffectiveInpaintKey(
+          inpaintEngine: InpaintEngineType.geminiAuto,
+          inpaintApiKey: '',
+          visionProvider: SimpleProviderType.openrouter,
+          visionApiKey: 'sk-or-v1-abc',
+        ),
+        isEmpty,
+      );
+
+      final canvas = img.Image(width: 240, height: 240);
+      img.fill(canvas, color: img.ColorRgb8(250, 250, 250));
+      img.fillRect(canvas, x1: 60, y1: 40, x2: 180, y2: 75, color: img.ColorRgb8(15, 15, 15));
+      img.fillRect(canvas, x1: 60, y1: 140, x2: 180, y2: 175, color: img.ColorRgb8(15, 15, 15));
+      final cleanPatch = img.Image(width: 64, height: 64);
+      img.fill(cleanPatch, color: img.ColorRgb8(250, 250, 250));
+      final cleanPatchB64 = base64Encode(img.encodePng(cleanPatch));
+
+      // Case A: gemini-3.1-flash-image & preview 404 -> falls back to gemini-2.5-flash-image (200 OK)
+      final urlsCaseA = <String>[];
+      final serviceA = MangaCleanerService(
+        dioFactory: () => Dio()
+          ..httpClientAdapter = _FakeInpaintHttpAdapter((opts) {
+            final url = opts.uri.toString();
+            urlsCaseA.add(url);
+            if (url.contains('gemini-2.5-flash-image')) {
+              return ResponseBody.fromString(
+                jsonEncode({
+                  'candidates': [
+                    {
+                      'content': {
+                        'parts': [
+                          {
+                            'inlineData': {
+                              'mimeType': 'image/png',
+                              'data': cleanPatchB64,
+                            },
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                }),
+                200,
+                headers: {
+                  Headers.contentTypeHeader: [Headers.jsonContentType],
+                },
+              );
+            }
+            return ResponseBody.fromString(
+              jsonEncode({'error': {'message': 'Model not found'}}),
+              404,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+              },
+            );
+          }),
+      );
+
+      final resA = await serviceA.cleanPageWithStats(
+        originalBytes: Uint8List.fromList(img.encodePng(canvas)),
+        regions: [
+          MangaTextRegion(
+            id: 'sfx_1',
+            order: 1,
+            ymin: 160,
+            xmin: 250,
+            ymax: 320,
+            xmax: 750,
+            type: TextRegionType.sfx,
+            originalText: 'SLAP',
+            translatedText: 'تلنگر',
+          ),
+        ],
+        enableAiInpainting: true,
+        inpaintEngine: InpaintEngineType.geminiAuto,
+        visionProvider: SimpleProviderType.gemini,
+        visionApiKey: 'AIzaVisionKey',
+      );
+      expect(urlsCaseA.length, 3);
+      expect(resA.stats.aiSucceeded, 1);
+      expect(resA.stats.localFallback, 0);
+      expect(resA.stats.modelUsed, 'gemini-2.5-flash-image');
+      expect(resA.stats.lastErrorCode, isNull);
+
+      // Case B: free-tier 429 (limit: 0) on first model + 404 on fallback keeps 429,
+      // short-circuits second region on page, and falls back to feathered cleaner
+      final urlsCaseB = <String>[];
+      final serviceB = MangaCleanerService(
+        dioFactory: () => Dio()
+          ..httpClientAdapter = _FakeInpaintHttpAdapter((opts) {
+            final url = opts.uri.toString();
+            urlsCaseB.add(url);
+            if (url.contains('gemini-3.1-flash-image:')) {
+              return ResponseBody.fromString(
+                jsonEncode({
+                  'error': {
+                    'code': 429,
+                    'message': 'Quota exceeded for metric free_tier_requests, limit: 0',
+                  },
+                }),
+                429,
+                headers: {
+                  Headers.contentTypeHeader: [Headers.jsonContentType],
+                },
+              );
+            }
+            return ResponseBody.fromString(
+              jsonEncode({'error': {'message': 'Not found'}}),
+              404,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+              },
+            );
+          }),
+      );
+
+      final regionB1 = MangaTextRegion(
+        id: 'sfx_b1',
+        order: 1,
+        ymin: 160,
+        xmin: 250,
+        ymax: 320,
+        xmax: 750,
+        type: TextRegionType.sfx,
+        originalText: 'SLAP',
+        translatedText: 'تلنگر',
+      );
+      final regionB2 = MangaTextRegion(
+        id: 'title_b2',
+        order: 2,
+        ymin: 580,
+        xmin: 250,
+        ymax: 730,
+        xmax: 750,
+        type: TextRegionType.title,
+        originalText: 'FOOL NIGHT',
+        translatedText: 'شب احمق',
+      );
+
+      final resB = await serviceB.cleanPageWithStats(
+        originalBytes: Uint8List.fromList(img.encodePng(canvas)),
+        regions: [regionB1, regionB2],
+        enableAiInpainting: true,
+        inpaintEngine: InpaintEngineType.geminiAuto,
+        visionProvider: SimpleProviderType.gemini,
+        visionApiKey: 'AIzaFreeTier',
+      );
+      // Region 2 skipped remote retries after region 1 hit 429 limit:0
+      expect(urlsCaseB.length, MangaCleanerService.geminiImageModels.length);
+      expect(resB.stats.aiSucceeded, 0);
+      expect(resB.stats.localFallback, 2);
+      expect(resB.stats.lastErrorCode, 429);
+      expect(resB.stats.lastErrorMessage, contains('limit: 0'));
+      final outB = img.decodePng(resB.bytes)!;
+      expect(outB.getPixel(120, 58).r, greaterThan(235));
+      expect(outB.getPixel(120, 158).r, greaterThan(235));
+
+      // Case C: Non-Gemini provider with empty dedicated inpaint key skips API cleanly
+      int caseCCalls = 0;
+      final serviceC = MangaCleanerService(
+        dioFactory: () => Dio()
+          ..httpClientAdapter = _FakeInpaintHttpAdapter((_) {
+            caseCCalls++;
+            return ResponseBody.fromString('{}', 500);
+          }),
+      );
+      final resC = await serviceC.cleanPageWithStats(
+        originalBytes: Uint8List.fromList(img.encodePng(canvas)),
+        regions: [regionB1],
+        enableAiInpainting: true,
+        inpaintEngine: InpaintEngineType.geminiAuto,
+        visionProvider: SimpleProviderType.openrouter,
+        visionApiKey: 'sk-or-v1-test',
+      );
+      expect(caseCCalls, 0);
+      expect(resC.stats.skippedNoKey, isTrue);
+      expect(resC.stats.localFallback, 1);
+    });
   });
 
   group('MangaTypesetterService & MangaMemoryService (v2.1.1)', () {
@@ -1013,4 +1213,21 @@ void main() {
       expect(await mem.loadCheckpoint(chapId), isNull);
     });
   });
+}
+
+class _FakeInpaintHttpAdapter implements HttpClientAdapter {
+  final ResponseBody Function(RequestOptions options) handler;
+
+  _FakeInpaintHttpAdapter(this.handler);
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async =>
+      handler(options);
+
+  @override
+  void close({bool force = false}) {}
 }

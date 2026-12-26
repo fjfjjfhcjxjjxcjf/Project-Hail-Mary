@@ -145,7 +145,7 @@ jobs:
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
             ### Fix in v${{ steps.version.outputs.version }}
-            - **Manga Studio Final Polish (`v2.2.0`):** Adds localized soft-feathered backdrop cleaning (`outer 3px` median sampling + `5px` rounded edge fade) and contrasting `3.5px` outlines for `sfx`/`floating`/`title` regions when AI inpainting is off, hardens flood-fill object safety against tiny artwork/coins/ambiguous labels, enforces Arabic-to-Persian character normalization (`ك/ي/ة -> ک/ی/ه`) across `manga_typesetter_service.dart`, and upgrades the default Vision prompt to ignore diegetic object text and preserve consistent Persian spellings.
+            - **AI Inpainting Diagnostics & Gemini Model Chain (`v2.2.1`):** Updates `Gemini Native Image Edit` model chain (`gemini-3.1-flash-image` -> `gemini-3.1-flash-image-preview` -> `gemini-2.5-flash-image`), reuses the Gemini Vision key automatically when the optional dedicated inpaint key is left empty, preserves exact HTTP error codes (`401`/`403`/`429`) on local feathered fallback, and adds a live Step 3 (`۳. بازسازی تصویر`) AI vs local summary badge with tap-to-inspect error details.
             
             ### Files
             - APK: app-release.apk (Android application package)

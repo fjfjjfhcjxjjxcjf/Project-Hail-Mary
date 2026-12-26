@@ -496,6 +496,44 @@ class MangaTextRegion {
   }
 }
 
+/// Execution summary for Stage 3 (`sfx` / `floating` / `title` image inpainting).
+class MangaInpaintStats {
+  final int totalArtRegions;
+  final int aiSucceeded;
+  final int localFallback;
+  final int? lastErrorCode;
+  final String? lastErrorMessage;
+  final bool skippedNoKey;
+  final bool aiEnabled;
+  final String? modelUsed;
+
+  const MangaInpaintStats({
+    this.totalArtRegions = 0,
+    this.aiSucceeded = 0,
+    this.localFallback = 0,
+    this.lastErrorCode,
+    this.lastErrorMessage,
+    this.skippedNoKey = false,
+    this.aiEnabled = false,
+    this.modelUsed,
+  });
+
+  MangaInpaintStats merge(MangaInpaintStats other) {
+    return MangaInpaintStats(
+      totalArtRegions: totalArtRegions + other.totalArtRegions,
+      aiSucceeded: aiSucceeded + other.aiSucceeded,
+      localFallback: localFallback + other.localFallback,
+      lastErrorCode: other.lastErrorCode ?? lastErrorCode,
+      lastErrorMessage: (other.lastErrorMessage?.isNotEmpty == true)
+          ? other.lastErrorMessage
+          : lastErrorMessage,
+      skippedNoKey: skippedNoKey || other.skippedNoKey,
+      aiEnabled: aiEnabled || other.aiEnabled,
+      modelUsed: other.modelUsed ?? modelUsed,
+    );
+  }
+}
+
 /// A single imported/processed comic or manga page.
 class MangaPageItem {
   final int pageIndex;
@@ -508,6 +546,7 @@ class MangaPageItem {
   List<MangaTextRegion> regions;
   String status;
   String? errorMessage;
+  MangaInpaintStats? inpaintStats;
 
   MangaPageItem({
     required this.pageIndex,
@@ -520,6 +559,7 @@ class MangaPageItem {
     List<MangaTextRegion>? regions,
     this.status = MangaPageStatus.pending,
     this.errorMessage,
+    this.inpaintStats,
   }) : regions = regions ?? [];
 
   Uint8List get displayBytes => renderedBytes ?? cleanedBytes ?? originalBytes;
