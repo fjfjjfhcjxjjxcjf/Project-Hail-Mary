@@ -640,6 +640,67 @@ void main() {
       expect(out.getPixel(120, 120).r, greaterThan(250));
       expect(out.getPixel(21, 21).b, greaterThan(180));
     });
+
+    test('window-edge leak check aborts jagged raw-wall pass before area clamp triggers', () {
+      final canvas = img.Image(width: 200, height: 200);
+      img.fill(canvas, color: img.ColorRgb8(255, 255, 255));
+
+      // Sawtooth jagged bubble across x=50..150, y=50..150 (box_2d bw*bh=6400 -> 3.2x=20480)
+      for (int i = 0; i < 5; i++) {
+        final xStart = 50 + i * 20;
+        final xEnd = xStart + 20;
+        final topY = (i % 2 == 0) ? 50 : 64;
+        final botY = (i % 2 == 0) ? 148 : 134;
+        img.fillRect(canvas, x1: xStart, y1: topY, x2: xEnd + 2, y2: topY + 2, color: img.ColorRgb8(0, 0, 0));
+        img.fillRect(canvas, x1: xStart, y1: botY, x2: xEnd + 2, y2: botY + 2, color: img.ColorRgb8(0, 0, 0));
+        if (i > 0) {
+          img.fillRect(canvas, x1: xStart, y1: 50, x2: xStart + 2, y2: 66, color: img.ColorRgb8(0, 0, 0));
+          img.fillRect(canvas, x1: xStart, y1: 134, x2: xStart + 2, y2: 150, color: img.ColorRgb8(0, 0, 0));
+        }
+
+        final yStart = 50 + i * 20;
+        final yEnd = yStart + 20;
+        final leftX = (i % 2 == 0) ? 50 : 64;
+        final rightX = (i % 2 == 0) ? 148 : 134;
+        img.fillRect(canvas, x1: leftX, y1: yStart, x2: leftX + 2, y2: yEnd + 2, color: img.ColorRgb8(0, 0, 0));
+        img.fillRect(canvas, x1: rightX, y1: yStart, x2: rightX + 2, y2: yEnd + 2, color: img.ColorRgb8(0, 0, 0));
+        if (i > 0) {
+          img.fillRect(canvas, x1: 50, y1: yStart, x2: 66, y2: yStart + 2, color: img.ColorRgb8(0, 0, 0));
+          img.fillRect(canvas, x1: 134, y1: yStart, x2: 150, y2: yStart + 2, color: img.ColorRgb8(0, 0, 0));
+        }
+      }
+
+      // 2px gap at (100..101, 50..52) leading into a narrow 11px corridor up to y=8 (sy0=8)
+      img.fillRect(canvas, x1: 100, y1: 50, x2: 101, y2: 52, color: img.ColorRgb8(255, 255, 255));
+      img.fillRect(canvas, x1: 93, y1: 8, x2: 95, y2: 50, color: img.ColorRgb8(0, 0, 0));
+      img.fillRect(canvas, x1: 107, y1: 8, x2: 109, y2: 50, color: img.ColorRgb8(0, 0, 0));
+      // Small blue artwork dot inside the narrow exterior corridor
+      img.fillRect(canvas, x1: 100, y1: 22, x2: 102, y2: 28, color: img.ColorRgb8(20, 60, 220));
+      // Interior text inside bubble
+      img.fillRect(canvas, x1: 90, y1: 90, x2: 110, y2: 110, color: img.ColorRgb8(0, 0, 0));
+
+      final res = MangaCleanerService.cleanEnclosedBubblesForTest(
+        Uint8List.fromList(img.encodePng(canvas)),
+        [
+          MangaTextRegion(
+            id: 'jagged_edge_leak',
+            order: 1,
+            ymin: 300,
+            xmin: 300,
+            ymax: 700,
+            xmax: 700,
+            type: TextRegionType.bubble,
+            isShout: true,
+            originalText: 'آخ!',
+            translatedText: 'Gah!',
+          ),
+        ],
+      );
+      final out = img.decodePng(res.bytes)!;
+      // Interior text cleared while exterior blue dot in narrow corridor stays preserved
+      expect(out.getPixel(100, 100).r, greaterThan(250));
+      expect(out.getPixel(101, 25).b, greaterThan(180));
+    });
   });
 
   group('MangaTypesetterService & MangaMemoryService (v2.1.1)', () {

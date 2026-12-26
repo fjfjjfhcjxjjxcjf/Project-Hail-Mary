@@ -889,25 +889,33 @@ class MangaCleanerService {
     // For smooth bubbles, seal tiny 1-2px border pinholes before traversal.
     // For jagged/spiky/burst bubbles, keep raw 1-2px inner crevices open and apply
     // 3x3 morphological closing directly on the binary interior mask during traversal.
-    // If jagged traversal leaks past 4.5 * (bw * bh), immediately abort and re-run
-    // with _morphologicalClose1(rawWallMask, sw, sh) so artwork/SFX stay untouched.
+    // If jagged traversal leaks past 3.2 * (bw * bh) or touches the outer boundary
+    // of the search window (sx0, sy0, sx1-1, sy1-1), immediately abort raw-wall
+    // traversal and re-run with _morphologicalClose1(rawWallMask, sw, sh).
     final bgVisited = Uint8List(total);
     final queue = List<int>.filled(total, 0, growable: false);
     int visitedArea = 0;
+
+    bool touchesWindowEdge(int lx, int ly) =>
+        lx == 0 || lx == sw - 1 || ly == 0 || ly == sh - 1;
 
     bool runInteriorFloodFill(
       Uint8List wallMask, {
       required bool useJaggedClosing,
       int? abortAreaLimit,
+      bool abortOnWindowEdge = false,
     }) {
       bgVisited.fillRange(0, total, 0);
       visitedArea = 0;
+      bool touchedWindowEdge = false;
       int qHead = 0;
       int qTail = 0;
 
       bool trySeed(int ix, int iy) {
         if (ix < sx0 || ix >= sx1 || iy < sy0 || iy >= sy1) return false;
-        final idx = (iy - sy0) * sw + (ix - sx0);
+        final lx = ix - sx0;
+        final ly = iy - sy0;
+        final idx = ly * sw + lx;
         if (bgVisited[idx] != 0 ||
             wallMask[idx] != 0 ||
             rawWallMask[idx] != 0) {
@@ -916,6 +924,7 @@ class MangaCleanerService {
         bgVisited[idx] = 1;
         queue[qTail++] = idx;
         visitedArea++;
+        if (touchesWindowEdge(lx, ly)) touchedWindowEdge = true;
         return true;
       }
 
@@ -972,6 +981,7 @@ class MangaCleanerService {
         }
       }
       if (visitedArea == 0) return true;
+      if (abortOnWindowEdge && touchedWindowEdge) return false;
 
       bool drainInteriorBfs() {
         while (qHead < qTail) {
@@ -981,6 +991,9 @@ class MangaCleanerService {
           final idx = queue[qHead++];
           final lx = idx % sw;
           final ly = idx ~/ sw;
+          if (abortOnWindowEdge && touchesWindowEdge(lx, ly)) {
+            return false;
+          }
 
           if (lx > 0) {
             final n = idx - 1;
@@ -1030,6 +1043,9 @@ class MangaCleanerService {
         qTail = 0;
         for (int i = 0; i < total; i++) {
           if (closedInterior[i] != 0 && bgVisited[i] == 0) {
+            if (abortOnWindowEdge && touchesWindowEdge(i % sw, i ~/ sw)) {
+              return false;
+            }
             bgVisited[i] = 1;
             queue[qTail++] = i;
             visitedArea++;
@@ -1047,11 +1063,12 @@ class MangaCleanerService {
 
     bool effectiveJagged = isJagged;
     if (isJagged) {
-      final int maxJaggedLeakArea = (4.5 * bw * bh).round();
+      final int maxJaggedLeakArea = (3.2 * bw * bh).round();
       final ok = runInteriorFloodFill(
         rawWallMask,
         useJaggedClosing: true,
         abortAreaLimit: maxJaggedLeakArea,
+        abortOnWindowEdge: true,
       );
       if (!ok) {
         effectiveJagged = false;

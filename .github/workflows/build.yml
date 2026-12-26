@@ -145,7 +145,7 @@ jobs:
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
             ### Fix in v${{ steps.version.outputs.version }}
-            - **Manga Cleaner Area-Leak Clamp Relaxation (`manga_cleaner_service.dart`):** Raises the `isJagged` area-leak clamp from `2.5 * (bw * bh)` to `4.5 * (bw * bh)` so tight `box_2d` jagged balloons (`اوف...`, `دیگه چیه...`) retain full v2.1.6 cleaning power while still blocking massive artwork/SFX leaks, and keeps `sfx`/`floating` excluded from flood-fill.
+            - **Manga Cleaner Window-Edge & 3.2x Leak Guard (`manga_cleaner_service.dart`):** Sets the `isJagged` area-leak clamp to `3.2 * (bw * bh)` and adds a hard search-window boundary leak check (`sx0`, `sy0`, `sx1 - 1`, `sy1 - 1`) that immediately aborts raw-wall traversal and falls back to `_morphologicalClose1(rawWallMask, sw, sh)` for that bubble so surrounding panel artwork (such as `VANDERBILT`) is never erased.
             
             ### Files
             - APK: app-release.apk (Android application package)
