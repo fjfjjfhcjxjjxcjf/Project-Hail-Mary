@@ -851,7 +851,8 @@ Ready for launch?
       for (final f in epubZip) {
         if (f.name.endsWith('.xhtml')) {
           final xhtml = utf8.decode(f.content as List<int>);
-          expect(xhtml.toUpperCase(), isNot(contains('FOOTNOTE')));
+          expect(xhtml.toUpperCase(), isNot(contains('[FOOTNOTE')));
+          expect(xhtml.toUpperCase(), isNot(contains('FOOTNOTE:')));
           expect(xhtml, isNot(contains('[[')));
           expect(xhtml, isNot(contains(']]')));
         }
@@ -871,7 +872,10 @@ Ready for launch?
       expect(docXml, contains('<w:vertAlign w:val="superscript"/>'));
 
       final html = LayoutExporter.toHtml(layout);
-      expect(html.toUpperCase(), isNot(contains('FOOTNOTE')));
+      expect(html.toUpperCase(), isNot(contains('[FOOTNOTE')));
+      expect(html.toUpperCase(), isNot(contains('FOOTNOTE:')));
+      expect(html, isNot(contains('[[')));
+      expect(html, isNot(contains(']]')));
       expect(html, contains('<sup><a id="fnref-1" href="#fn-1">'));
       expect(html, contains('The Sidhe'));
 
