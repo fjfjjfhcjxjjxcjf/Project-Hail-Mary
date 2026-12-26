@@ -68,6 +68,21 @@ class MangaTypesetterService {
           ? 1.12
           : (isEnglish ? multiLineEnglishLineHeight : 1.25);
 
+      final textColor = region.isInvertedDarkBubble
+          ? const Color(0xFFFFFFFF)
+          : MangaTextRegion.parseHexColor(
+              region.textColorHex,
+              fallback: region.type.needsArtworkInpaint
+                  ? const Color(0xFFFFFFFF)
+                  : const Color(0xFF111111),
+            );
+      final strokeColor = region.isInvertedDarkBubble
+          ? const Color(0xFF000000)
+          : MangaTextRegion.parseHexColor(
+              region.strokeColorHex,
+              fallback: _contrastingOutline(textColor),
+            );
+
       // Binary search for the largest font size >= 8.0pt that fits cleanly inside
       // the bubble/box, using multi-line balancing & soft hyphenation on narrow boxes.
       const double baseMin = minReadableFontSize;
