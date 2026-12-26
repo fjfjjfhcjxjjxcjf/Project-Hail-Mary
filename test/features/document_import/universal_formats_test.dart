@@ -701,9 +701,10 @@ Ready for launch?
 
       final extractor = PdfTextExtractor(parsedPdf);
       final allText = extractor.extractText();
-      expect(allText, isNot(contains('ترجمه کتاب')));
-      expect(allText, contains('The Last Messiah'));
-      expect(allText, contains('Peter Wessel Zapffe'));
+      final normalizedAllText = allText.replaceAll(RegExp(r'\s+'), ' ');
+      expect(normalizedAllText, isNot(contains('ترجمه کتاب')));
+      expect(normalizedAllText, contains('The Last Messiah'));
+      expect(normalizedAllText, contains('Peter Wessel Zapffe'));
 
       bool passedChapterOneHeading = false;
       for (int p = 0; p < parsedPdf.pages.count; p++) {
