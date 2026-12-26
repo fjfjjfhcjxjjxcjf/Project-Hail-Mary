@@ -178,15 +178,8 @@ String polishPersianTypography(String text) {
     },
   );
 
-  // Strip standalone AI divider lines (---, ___, ***, ===) and stray underscores
-  t = t.replaceAll(RegExp(r'^[ \t]*(?:[-_=*][ \t]*){3,}$', multiLine: true), '');
-  t = t.replaceAll(RegExp(r'_{2,}'), '');
-  t = t.replaceAllMapped(
-    RegExp(r'(^|(?<=[\s«(\[،؛:.]))_([^\s_][^_\r\n]{0,160}?)_(?=$|[\s»)\]،؛:.!?؟])'),
-    (m) => '${m.group(1)}${m.group(2)}',
-  );
-  t = t.replaceAll(RegExp(r'(?:^|(?<=\s))_+(?=\s|[.,،؛:!?؟»\)]|$)'), '');
-  t = t.replaceAll(RegExp(r'(?<=^|\s)_+(?=[\u0600-\u06FFA-Za-z0-9])'), '');
+  // Strip AI-style divider lines (---, ___, ***), inline/edge ---, and stray underscores
+  t = _stripAiDividersAndUnderscores(t);
 
   // Replace overused em-dashes / spaced en-dashes with natural Persian punctuation
   t = t.replaceAll(RegExp(r'([،؛:])\s*[—–]+\s*'), r'$1 ');
@@ -309,6 +302,7 @@ String polishPersianTypography(String text) {
     t = t.replaceAll(westernDigits[i], persianDigits[i]);
   }
 
+  t = t.replaceAll(RegExp(r'[ \t]{2,}'), ' ');
   for (int i = 0; i < imagePlaceholders.length; i++) {
     t = t.replaceAll('\uFFF0IMGPH_${alphaSlotId(i)}\uFFF1', imagePlaceholders[i]);
   }
@@ -318,6 +312,34 @@ String polishPersianTypography(String text) {
 
   t = t.replaceAll(RegExp(r'\n{3,}'), '\n\n');
   return t.trim();
+}
+
+/// Removes standalone AI divider lines (`---`, `___`, `***`, `===`), inline/edge `---`,
+/// repeated underscores, and stray emphasis/hanging `_` wrappers while preserving URLs
+/// (already shielded before calling) and single `- ` subtitle speaker prefixes.
+String _stripAiDividersAndUnderscores(String input) {
+  var t = input;
+  t = t.replaceAll(RegExp(r'^[ \t]*(?:[-_=*][ \t]*){3,}$', multiLine: true), '');
+  t = t.replaceAll(RegExp(r'^[ \t]*-{2,}[ \t]*', multiLine: true), '');
+  t = t.replaceAll(RegExp(r'[ \t]*-{3,}[ \t]*$', multiLine: true), '');
+  t = t.replaceAll(RegExp(r'[ \t]*-{3,}[ \t]*'), ' ');
+  t = t.replaceAll(RegExp(r'_{2,}'), '');
+  t = t.replaceAllMapped(
+    RegExp(
+      r'(^|(?<=[\s«("\[,;:.]))_([^\s_][^_\r\n]{0,160}?)_(?=$|[\s»")\].,;:!?؟])',
+      multiLine: true,
+    ),
+    (m) => '${m.group(1)}${m.group(2)}',
+  );
+  t = t.replaceAll(
+    RegExp(r'(?:^|(?<=\s))_+(?=\s|[.,،؛:!?؟»\)\]]|$)', multiLine: true),
+    '',
+  );
+  t = t.replaceAll(
+    RegExp(r'(?<=^|\s)_+(?=[\u0600-\u06FFA-Za-z0-9])', multiLine: true),
+    '',
+  );
+  return t;
 }
 
 /// Shared post-translation & export prose sanitizer applied across ALL 8 formats
@@ -361,14 +383,7 @@ String cleanExportText(
     },
   );
 
-  t = t.replaceAll(RegExp(r'^[ \t]*(?:[-_=*][ \t]*){3,}$', multiLine: true), '');
-  t = t.replaceAll(RegExp(r'_{2,}'), '');
-  t = t.replaceAllMapped(
-    RegExp(r'(^|(?<=[\s"(\[,;:]))_([^\s_][^_\r\n]{0,160}?)_(?=$|[\s")\].,;:!?])'),
-    (m) => '${m.group(1)}${m.group(2)}',
-  );
-  t = t.replaceAll(RegExp(r'(?:^|(?<=\s))_+(?=\s|[.,;:!?\)\]]|$)'), '');
-  t = t.replaceAll(RegExp(r'(?<=^|\s)_+(?=[A-Za-z0-9])'), '');
+  t = _stripAiDividersAndUnderscores(t);
 
   // Replace overused em/en dashes with commas/colons while leaving numeric ranges like 1933–1945 intact
   t = t.replaceAllMapped(
