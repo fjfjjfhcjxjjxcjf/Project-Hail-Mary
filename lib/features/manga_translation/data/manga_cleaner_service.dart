@@ -560,7 +560,10 @@ class MangaCleanerService {
     final darkRegionIds = <String>{};
 
     for (final region in task.regions) {
-      if (!region.type.isEnclosed) continue;
+      if (region.type != TextRegionType.bubble &&
+          region.type != TextRegionType.narrationBox) {
+        continue;
+      }
 
       final bx0 = (region.xmin.clamp(0.0, 1000.0) / 1000.0 * w)
           .floor()
@@ -886,142 +889,189 @@ class MangaCleanerService {
     // For smooth bubbles, seal tiny 1-2px border pinholes before traversal.
     // For jagged/spiky/burst bubbles, keep raw 1-2px inner crevices open and apply
     // 3x3 morphological closing directly on the binary interior mask during traversal.
-    final traversalWallMask =
-        isJagged ? rawWallMask : _morphologicalClose1(rawWallMask, sw, sh);
+    // If jagged traversal leaks past 2.5 * (bw * bh), immediately abort and re-run
+    // with _morphologicalClose1(rawWallMask, sw, sh) so artwork/SFX stay untouched.
     final bgVisited = Uint8List(total);
     final queue = List<int>.filled(total, 0, growable: false);
-    int qHead = 0;
-    int qTail = 0;
+    int visitedArea = 0;
 
-    bool trySeed(int ix, int iy) {
-      if (ix < sx0 || ix >= sx1 || iy < sy0 || iy >= sy1) return false;
-      final idx = (iy - sy0) * sw + (ix - sx0);
-      if (bgVisited[idx] != 0 ||
-          traversalWallMask[idx] != 0 ||
-          rawWallMask[idx] != 0) {
-        return false;
+    bool runInteriorFloodFill(
+      Uint8List wallMask, {
+      required bool useJaggedClosing,
+      int? abortAreaLimit,
+    }) {
+      bgVisited.fillRange(0, total, 0);
+      visitedArea = 0;
+      int qHead = 0;
+      int qTail = 0;
+
+      bool trySeed(int ix, int iy) {
+        if (ix < sx0 || ix >= sx1 || iy < sy0 || iy >= sy1) return false;
+        final idx = (iy - sy0) * sw + (ix - sx0);
+        if (bgVisited[idx] != 0 ||
+            wallMask[idx] != 0 ||
+            rawWallMask[idx] != 0) {
+          return false;
+        }
+        bgVisited[idx] = 1;
+        queue[qTail++] = idx;
+        visitedArea++;
+        return true;
       }
-      bgVisited[idx] = 1;
-      queue[qTail++] = idx;
-      return true;
-    }
 
-    void trySeedNear(int targetX, int targetY, int radius) {
-      if (trySeed(targetX, targetY)) return;
-      for (int r = 1; r <= radius; r++) {
-        final int yMin = math.max(by0, targetY - r);
-        final int yMax = math.min(by1 - 1, targetY + r);
-        final int xMin = math.max(bx0, targetX - r);
-        final int xMax = math.min(bx1 - 1, targetX + r);
-        for (int py = yMin; py <= yMax; py++) {
-          for (int px = xMin; px <= xMax; px++) {
-            if ((px - targetX).abs() != r && (py - targetY).abs() != r) {
-              continue;
+      void trySeedNear(int targetX, int targetY, int radius) {
+        if (trySeed(targetX, targetY)) return;
+        for (int r = 1; r <= radius; r++) {
+          final int yMin = math.max(by0, targetY - r);
+          final int yMax = math.min(by1 - 1, targetY + r);
+          final int xMin = math.max(bx0, targetX - r);
+          final int xMax = math.min(bx1 - 1, targetX + r);
+          for (int py = yMin; py <= yMax; py++) {
+            for (int px = xMin; px <= xMax; px++) {
+              if ((px - targetX).abs() != r && (py - targetY).abs() != r) {
+                continue;
+              }
+              if (trySeed(px, py)) return;
             }
-            if (trySeed(px, py)) return;
           }
         }
       }
-    }
 
-    // Multi-seed generation: exact center, top-center, bottom-center, left-center,
-    // and right-center of box_2d inside the bubble so choke points cannot isolate text.
-    final int midX = bx0 + bw ~/ 2;
-    final int midY = by0 + bh ~/ 2;
-    final int insetY = math.max(1, (bh * 0.12).round());
-    final int insetX = math.max(1, (bw * 0.12).round());
-    trySeedNear(midX, midY, 6);
-    trySeedNear(midX, (by0 + insetY).clamp(by0, by1 - 1).toInt(), 6);
-    trySeedNear(midX, (by1 - 1 - insetY).clamp(by0, by1 - 1).toInt(), 6);
-    trySeedNear((bx0 + insetX).clamp(bx0, bx1 - 1).toInt(), midY, 6);
-    trySeedNear((bx1 - 1 - insetX).clamp(bx0, bx1 - 1).toInt(), midY, 6);
+      // Multi-seed generation: exact center, top-center, bottom-center, left-center,
+      // and right-center of box_2d inside the bubble so choke points cannot isolate text.
+      final int midX = bx0 + bw ~/ 2;
+      final int midY = by0 + bh ~/ 2;
+      final int insetY = math.max(1, (bh * 0.12).round());
+      final int insetX = math.max(1, (bw * 0.12).round());
+      trySeedNear(midX, midY, 6);
+      trySeedNear(midX, (by0 + insetY).clamp(by0, by1 - 1).toInt(), 6);
+      trySeedNear(midX, (by1 - 1 - insetY).clamp(by0, by1 - 1).toInt(), 6);
+      trySeedNear((bx0 + insetX).clamp(bx0, bx1 - 1).toInt(), midY, 6);
+      trySeedNear((bx1 - 1 - insetX).clamp(bx0, bx1 - 1).toInt(), midY, 6);
 
-    // Full 9x9 grid across box_2d for dense multi-line coverage
-    for (int gy = 0; gy <= 8; gy++) {
-      final int sy = (by0 + ((bh - 1) * gy / 8.0))
-          .round()
-          .clamp(by0, by1 - 1)
-          .toInt();
-      for (int gx = 0; gx <= 8; gx++) {
-        final int sx = (bx0 + ((bw - 1) * gx / 8.0))
+      // Full 9x9 grid across box_2d for dense multi-line coverage
+      for (int gy = 0; gy <= 8; gy++) {
+        final int sy = (by0 + ((bh - 1) * gy / 8.0))
             .round()
-            .clamp(bx0, bx1 - 1)
+            .clamp(by0, by1 - 1)
             .toInt();
-        trySeed(sx, sy);
-      }
-    }
-    if (qTail == 0) {
-      // Dense text edge case: scan every pixel inside box_2d for matching background seeds
-      for (int sy = by0; sy < by1 && qTail < 64; sy++) {
-        for (int sx = bx0; sx < bx1 && qTail < 64; sx++) {
+        for (int gx = 0; gx <= 8; gx++) {
+          final int sx = (bx0 + ((bw - 1) * gx / 8.0))
+              .round()
+              .clamp(bx0, bx1 - 1)
+              .toInt();
           trySeed(sx, sy);
         }
       }
-    }
-    if (qTail == 0) return;
-
-    void drainInteriorBfs() {
-      while (qHead < qTail) {
-        final idx = queue[qHead++];
-        final lx = idx % sw;
-        final ly = idx ~/ sw;
-
-        if (lx > 0) {
-          final n = idx - 1;
-          if (bgVisited[n] == 0 && traversalWallMask[n] == 0) {
-            bgVisited[n] = 1;
-            queue[qTail++] = n;
-          }
-        }
-        if (lx + 1 < sw) {
-          final n = idx + 1;
-          if (bgVisited[n] == 0 && traversalWallMask[n] == 0) {
-            bgVisited[n] = 1;
-            queue[qTail++] = n;
-          }
-        }
-        if (ly > 0) {
-          final n = idx - sw;
-          if (bgVisited[n] == 0 && traversalWallMask[n] == 0) {
-            bgVisited[n] = 1;
-            queue[qTail++] = n;
-          }
-        }
-        if (ly + 1 < sh) {
-          final n = idx + sw;
-          if (bgVisited[n] == 0 && traversalWallMask[n] == 0) {
-            bgVisited[n] = 1;
-            queue[qTail++] = n;
+      if (qTail == 0) {
+        // Dense text edge case: scan every pixel inside box_2d for matching background seeds
+        for (int sy = by0; sy < by1 && qTail < 64; sy++) {
+          for (int sx = bx0; sx < bx1 && qTail < 64; sx++) {
+            trySeed(sx, sy);
           }
         }
       }
+      if (visitedArea == 0) return true;
+
+      bool drainInteriorBfs() {
+        while (qHead < qTail) {
+          if (abortAreaLimit != null && visitedArea > abortAreaLimit) {
+            return false;
+          }
+          final idx = queue[qHead++];
+          final lx = idx % sw;
+          final ly = idx ~/ sw;
+
+          if (lx > 0) {
+            final n = idx - 1;
+            if (bgVisited[n] == 0 && wallMask[n] == 0) {
+              bgVisited[n] = 1;
+              queue[qTail++] = n;
+              visitedArea++;
+            }
+          }
+          if (lx + 1 < sw) {
+            final n = idx + 1;
+            if (bgVisited[n] == 0 && wallMask[n] == 0) {
+              bgVisited[n] = 1;
+              queue[qTail++] = n;
+              visitedArea++;
+            }
+          }
+          if (ly > 0) {
+            final n = idx - sw;
+            if (bgVisited[n] == 0 && wallMask[n] == 0) {
+              bgVisited[n] = 1;
+              queue[qTail++] = n;
+              visitedArea++;
+            }
+          }
+          if (ly + 1 < sh) {
+            final n = idx + sw;
+            if (bgVisited[n] == 0 && wallMask[n] == 0) {
+              bgVisited[n] = 1;
+              queue[qTail++] = n;
+              visitedArea++;
+            }
+          }
+        }
+        return abortAreaLimit == null || visitedArea <= abortAreaLimit;
+      }
+
+      // Direct 4-connected BFS flood-fill stopping at dark ink borders or +65% cap
+      if (!drainInteriorBfs()) return false;
+
+      // For jagged/spiky/burst bubbles, apply 3x3 morphological closing solely on
+      // the binary interior mask during connectivity traversal so narrow inner
+      // crevices and tiny jagged choke points do not trap Flood-Fill.
+      if (useJaggedClosing) {
+        final closedInterior = _morphologicalClose1(bgVisited, sw, sh);
+        qHead = 0;
+        qTail = 0;
+        for (int i = 0; i < total; i++) {
+          if (closedInterior[i] != 0 && bgVisited[i] == 0) {
+            bgVisited[i] = 1;
+            queue[qTail++] = i;
+            visitedArea++;
+            if (abortAreaLimit != null && visitedArea > abortAreaLimit) {
+              return false;
+            }
+          }
+        }
+        if (qTail > 0 && !drainInteriorBfs()) {
+          return false;
+        }
+      }
+      return true;
     }
 
-    // Direct 4-connected BFS flood-fill stopping at dark ink borders or +65% cap
-    drainInteriorBfs();
-
-    // For jagged/spiky/burst bubbles, apply 3x3 morphological closing solely on
-    // the binary interior mask during connectivity traversal so narrow inner
-    // crevices and tiny jagged choke points do not trap Flood-Fill.
+    bool effectiveJagged = isJagged;
     if (isJagged) {
-      final closedInterior = _morphologicalClose1(bgVisited, sw, sh);
-      qHead = 0;
-      qTail = 0;
-      for (int i = 0; i < total; i++) {
-        if (closedInterior[i] != 0 && bgVisited[i] == 0) {
-          bgVisited[i] = 1;
-          queue[qTail++] = i;
-        }
+      final int maxJaggedLeakArea = (2.5 * bw * bh).round();
+      final ok = runInteriorFloodFill(
+        rawWallMask,
+        useJaggedClosing: true,
+        abortAreaLimit: maxJaggedLeakArea,
+      );
+      if (!ok) {
+        effectiveJagged = false;
+        runInteriorFloodFill(
+          _morphologicalClose1(rawWallMask, sw, sh),
+          useJaggedClosing: false,
+        );
       }
-      if (qTail > 0) {
-        drainInteriorBfs();
-      }
+    } else {
+      runInteriorFloodFill(
+        _morphologicalClose1(rawWallMask, sw, sh),
+        useJaggedClosing: false,
+      );
     }
+    if (visitedArea == 0) return;
 
     // Fill all enclosed holes inside the connected mask (orphan letters/dots/punctuation)
     final extVisited = Uint8List(total);
-    qHead = 0;
-    qTail = 0;
+    int qHead = 0;
+    int qTail = 0;
 
     void tryExtSeed(int lx, int ly) {
       final idx = ly * sw + lx;
@@ -1095,7 +1145,7 @@ class MangaCleanerService {
     }
     if (maskCount < 16) return;
 
-    if (isJagged) {
+    if (effectiveJagged) {
       balloonMask = _morphologicalClose1(balloonMask, sw, sh);
       maskCount = 0;
       for (int i = 0; i < total; i++) {

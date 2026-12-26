@@ -543,6 +543,103 @@ void main() {
       // Jagged outer spike border remains preserved
       expect(out.getPixel(120, 31).r, lessThan(40));
     });
+
+    test('strictly skips flood-fill for sfx and floating regions', () {
+      final canvas = img.Image(width: 160, height: 160);
+      img.fill(canvas, color: img.ColorRgb8(255, 255, 255));
+      // Draw closed artwork/SFX box so only type exclusion keeps it untouched
+      img.drawRect(canvas, x1: 20, y1: 20, x2: 140, y2: 140, color: img.ColorRgb8(0, 0, 0), thickness: 3);
+      img.fillRect(canvas, x1: 55, y1: 60, x2: 105, y2: 100, color: img.ColorRgb8(0, 0, 0));
+
+      final res = MangaCleanerService.cleanEnclosedBubblesForTest(
+        Uint8List.fromList(img.encodePng(canvas)),
+        [
+          MangaTextRegion(
+            id: 'sfx_r',
+            order: 1,
+            ymin: 200,
+            xmin: 200,
+            ymax: 800,
+            xmax: 800,
+            type: TextRegionType.sfx,
+            originalText: 'ドッ',
+            translatedText: 'BAM',
+          ),
+          MangaTextRegion(
+            id: 'float_r',
+            order: 2,
+            ymin: 200,
+            xmin: 200,
+            ymax: 800,
+            xmax: 800,
+            type: TextRegionType.floating,
+            originalText: 'آه',
+            translatedText: 'Ah',
+          ),
+        ],
+      );
+      final out = img.decodePng(res.bytes)!;
+      expect(out.getPixel(80, 80).r, lessThan(30));
+    });
+
+    test('area-leak clamp aborts leaking jagged flood-fill and falls back to closed wall mask', () {
+      final canvas = img.Image(width: 240, height: 240);
+      img.fill(canvas, color: img.ColorRgb8(255, 255, 255));
+
+      // Sawtooth jagged bubble across x=50..190, y=50..190
+      for (int i = 0; i < 7; i++) {
+        final xStart = 50 + i * 20;
+        final xEnd = xStart + 20;
+        final topY = (i % 2 == 0) ? 50 : 64;
+        final botY = (i % 2 == 0) ? 188 : 174;
+        img.fillRect(canvas, x1: xStart, y1: topY, x2: xEnd + 2, y2: topY + 2, color: img.ColorRgb8(0, 0, 0));
+        img.fillRect(canvas, x1: xStart, y1: botY, x2: xEnd + 2, y2: botY + 2, color: img.ColorRgb8(0, 0, 0));
+        if (i > 0) {
+          img.fillRect(canvas, x1: xStart, y1: 50, x2: xStart + 2, y2: 66, color: img.ColorRgb8(0, 0, 0));
+          img.fillRect(canvas, x1: xStart, y1: 174, x2: xStart + 2, y2: 190, color: img.ColorRgb8(0, 0, 0));
+        }
+
+        final yStart = 50 + i * 20;
+        final yEnd = yStart + 20;
+        final leftX = (i % 2 == 0) ? 50 : 64;
+        final rightX = (i % 2 == 0) ? 188 : 174;
+        img.fillRect(canvas, x1: leftX, y1: yStart, x2: leftX + 2, y2: yEnd + 2, color: img.ColorRgb8(0, 0, 0));
+        img.fillRect(canvas, x1: rightX, y1: yStart, x2: rightX + 2, y2: yEnd + 2, color: img.ColorRgb8(0, 0, 0));
+        if (i > 0) {
+          img.fillRect(canvas, x1: 50, y1: yStart, x2: 66, y2: yStart + 2, color: img.ColorRgb8(0, 0, 0));
+          img.fillRect(canvas, x1: 174, y1: yStart, x2: 190, y2: yStart + 2, color: img.ColorRgb8(0, 0, 0));
+        }
+      }
+
+      // Punch a 2px gap in the top jagged border at x=100..101, y=50..52
+      img.fillRect(canvas, x1: 100, y1: 50, x2: 101, y2: 52, color: img.ColorRgb8(255, 255, 255));
+      // Interior text inside bubble
+      img.fillRect(canvas, x1: 95, y1: 105, x2: 145, y2: 135, color: img.ColorRgb8(0, 0, 0));
+      // Exterior artwork/SFX inside +65% search window (10..230) outside bubble
+      img.fillRect(canvas, x1: 20, y1: 20, x2: 35, y2: 35, color: img.ColorRgb8(20, 60, 220));
+
+      final res = MangaCleanerService.cleanEnclosedBubblesForTest(
+        Uint8List.fromList(img.encodePng(canvas)),
+        [
+          MangaTextRegion(
+            id: 'jagged_leak',
+            order: 1,
+            ymin: 300,
+            xmin: 300,
+            ymax: 700,
+            xmax: 700,
+            type: TextRegionType.bubble,
+            isShout: true,
+            originalText: 'آخ!',
+            translatedText: 'Gah!',
+          ),
+        ],
+      );
+      final out = img.decodePng(res.bytes)!;
+      // Interior text must be cleared while exterior artwork stays untouched
+      expect(out.getPixel(120, 120).r, greaterThan(250));
+      expect(out.getPixel(27, 27).b, greaterThan(180));
+    });
   });
 
   group('MangaTypesetterService & MangaMemoryService (v2.1.1)', () {

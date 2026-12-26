@@ -145,7 +145,7 @@ jobs:
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
             ### Fix in v${{ steps.version.outputs.version }}
-            - **Jagged/Burst Balloon Cleaner & Smart Typesetter (`manga_cleaner_service.dart`, `manga_typesetter_service.dart`):** Detects jagged/spiky/burst balloon perimeters, applies 3x3 morphological closing on the binary interior mask during connectivity traversal to bridge narrow inner crevices & choke points, uses multi-seed interior flood-fill (center + top/bottom/left/right-center of `box_2d`) overwriting 100% of the interior mask with `bgColor`, enforces an `8.0pt` minimum readable font size with syllable-aware soft hyphenation & multi-line balancing on narrow balloons, and applies `1.15` line height for multi-line English text.
+            - **Manga Cleaner Area-Leak Safety Clamp (`manga_cleaner_service.dart`):** Explicitly skips flood-fill on `sfx` and `floating` regions (`bubble` and `narrationBox` only) and enforces a `2.5 * (bw * bh)` area-leak clamp on jagged/spiky raw-wall flood-fill so any border gap immediately aborts and re-runs cleanly with `_morphologicalClose1(rawWallMask, sw, sh)` without touching surrounding artwork or SFX.
             
             ### Files
             - APK: app-release.apk (Android application package)
