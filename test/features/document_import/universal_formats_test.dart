@@ -15,6 +15,8 @@ import 'package:holkimanyus/features/manga_translation/data/manga_loader_service
 import 'package:image/image.dart' as img;
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('SubtitleParser (.srt and .vtt)', () {
     test('parses SRT and preserves timestamps verbatim on export', () {
       const srt = '''1

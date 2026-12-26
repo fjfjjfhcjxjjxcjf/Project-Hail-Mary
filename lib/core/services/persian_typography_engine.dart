@@ -139,6 +139,11 @@ String polishPersianTypography(String text) {
 
   // Normalize any Persian/Arabic digits inside [[IMAGE_...]] placeholders and shield them
   final imagePlaceholders = <String>[];
+  String alphaSlotId(int index) => index
+      .toString()
+      .codeUnits
+      .map((c) => String.fromCharCode(65 + (c - 48)))
+      .join();
   t = t.replaceAllMapped(
     RegExp(r'\[\[\s*IMAGE[_\-\s]*([0-9۰-۹٠-٩]+)\s*\]\]', caseSensitive: false),
     (m) {
@@ -153,7 +158,7 @@ String polishPersianTypography(String text) {
         normBuf.write(pi >= 0 ? pi : (ai >= 0 ? ai : ch));
       }
       final token = '[[IMAGE_${normBuf.toString()}]]';
-      final slot = '\uFFF0IMGPH_${imagePlaceholders.length}\uFFF1';
+      final slot = '\uFFF0IMGPH_${alphaSlotId(imagePlaceholders.length)}\uFFF1';
       imagePlaceholders.add(token);
       return slot;
     },
@@ -255,7 +260,7 @@ String polishPersianTypography(String text) {
   }
 
   for (int i = 0; i < imagePlaceholders.length; i++) {
-    t = t.replaceAll('\uFFF0IMGPH_$i\uFFF1', imagePlaceholders[i]);
+    t = t.replaceAll('\uFFF0IMGPH_${alphaSlotId(i)}\uFFF1', imagePlaceholders[i]);
   }
 
   return t.trim();
