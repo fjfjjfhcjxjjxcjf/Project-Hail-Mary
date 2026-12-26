@@ -795,7 +795,7 @@ class LayoutExporter {
       final fTitle = forewordRtl ? 'پیشگفتار' : 'Foreword';
       graphics.drawString(
         fTitle,
-        forewordRtl ? selectRtlHeadingFont(fTitle) : latinChapterHeadingFont,
+        forewordRtl ? chapterHeadingBold : latinChapterHeadingFont,
         brush: darkInkBrush,
         bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, 26),
         format: PdfStringFormat(
