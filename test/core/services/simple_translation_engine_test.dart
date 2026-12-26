@@ -119,7 +119,15 @@ void main() {
           targetLang: 'fa',
           targetName: 'Persian',
         ),
-        'Translate ALL text (including German/French/Italian quotes) to natural, uncensored Persian. Keep line breaks & punctuation. Output ONLY translation.',
+        SimpleAiClient.defaultMinimalPersianSystemPrompt,
+      );
+      expect(
+        SimpleAiClient.defaultMinimalPersianSystemPrompt,
+        contains('Persian grammar'),
+      );
+      expect(
+        SimpleAiClient.defaultMinimalPersianSystemPrompt,
+        contains('em-dashes'),
       );
 
       final body = SimpleAiClient.buildOpenAiChatBody(
@@ -1294,6 +1302,41 @@ void main() {
         throwsA(
           predicate<Object>((e) => e.toString().contains('429 limit: 0')),
         ),
+      );
+    });
+
+    test('v2.4.0 cleanExportText strips AI dashes/underscores, fixes Ezafe, preserves URLs & detects >60% Latin', () {
+      const sample =
+          '--- \n'
+          'همه ای درباره ای اندیشه ای _بزرگ_ — با كسي — گفتگو کردند ___ https://example.com/a_b\n'
+          '___';
+      final polished = cleanExportText(sample, isRtl: true);
+      expect(polished, isNot(contains('---')));
+      expect(polished, isNot(contains('___')));
+      expect(polished, isNot(contains(' _بزرگ_ ')));
+      expect(polished, isNot(contains(' — ')));
+      expect(polished, contains('همه\u200Cی'));
+      expect(polished, contains('درباره\u200Cی'));
+      expect(polished, contains('اندیشه\u200Cی'));
+      expect(polished, contains('کسی'));
+      expect(polished, contains('https://example.com/a_b'));
+
+      // >60% untranslated Latin detection for Persian target
+      expect(
+        hasExcessiveUntranslatedLatin(
+          'The human spirit was left untouched in translation.',
+          source: 'The human spirit was left untouched in translation.',
+          targetLang: 'fa',
+        ),
+        isTrue,
+      );
+      expect(
+        hasExcessiveUntranslatedLatin(
+          'روح انسان در این جهان پیچیده دست‌نخورده باقی ماند.',
+          source: 'The human spirit remained untouched in this complex world.',
+          targetLang: 'fa',
+        ),
+        isFalse,
       );
     });
   });

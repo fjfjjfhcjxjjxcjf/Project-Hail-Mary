@@ -87,6 +87,18 @@ class PdfLayoutParser implements LayoutParser {
     r'^(?=[IVXLCDM]{1,6}$)M{0,2}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$',
   );
 
+  static final RegExp _chapterPrefixRegex = RegExp(
+    r'^(?:فصل(?:\s|$)|بخش(?:\s|$)|باب(?:\s|$)|دفتر(?:\s|$)|پرده(?:\s|$)|گفتار(?:\s|$)|'
+    r'مقدمه$|پیشگفتار$|پیش‌گفتار$|پی‌گفتار$|موخره$|خاتمه$|یادداشت‌ها$|'
+    r'chapter(?:\s|$)|part(?:\s|$)|section(?:\s|$)|book(?:\s|$)|'
+    r'prologue$|epilogue$|preface$|foreword$|introduction$|appendix(?:\s|$))',
+    caseSensitive: false,
+  );
+
+  static final RegExp _numericHeadingRegex = RegExp(
+    r'^(?:\d{1,3}|[۰-۹]{1,3})\.(?:\s+[^\n.!?؟؛]{1,70})?$',
+  );
+
   static final RegExp _pdfPromoSpamRegex = RegExp(
     r'(faggotcrimewave|bootygang|noblogs\.org|@protonmail\.com|'
     r'made\s+with\s+pirated\s+copies|you\s+can\s+steal\s+too|'
@@ -439,11 +451,25 @@ class PdfLayoutParser implements LayoutParser {
           final styleStr = line.fontStyle.toString();
           final looksLikeSentence =
               rawLineText.length > 100 || terminalPunct.hasMatch(rawLineText);
-          if (isIsolatedRoman) {
+          final bool isCenteredLine = bounds.left > pageWidth * 0.20 &&
+              (bounds.left + bounds.width) < pageWidth * 0.80 &&
+              rawLineText.length <= 75;
+          final bool isExplicitSection = !looksLikeSentence &&
+              rawLineText.length <= 80 &&
+              (_chapterPrefixRegex.hasMatch(rawLineText) ||
+                  (_numericHeadingRegex.hasMatch(rawLineText) &&
+                      (line.fontSize >= 13.0 ||
+                          styleStr.contains('bold') ||
+                          isCenteredLine)));
+
+          if (isIsolatedRoman || isExplicitSection) {
             label = DocItemLabel.sectionHeader;
           } else if (line.fontSize > 22 && !looksLikeSentence) {
             label = DocItemLabel.title;
-          } else if (line.fontSize > 17 && !looksLikeSentence) {
+          } else if ((line.fontSize > 17 ||
+                  (line.fontSize >= 13.5 && styleStr.contains('bold'))) &&
+              !looksLikeSentence &&
+              rawLineText.length <= 80) {
             label = DocItemLabel.sectionHeader;
           } else if (line.fontSize > 13 &&
               styleStr.contains('italic') &&

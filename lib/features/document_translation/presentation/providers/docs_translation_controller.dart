@@ -9,7 +9,11 @@ import '../../../../core/data/languages.dart';
 import '../../../../core/services/background_keepalive_service.dart';
 import '../../../../core/services/export_storage_helper.dart';
 import '../../../../core/services/persian_typography_engine.dart'
-    show dehyphenateText, polishPersianTypography;
+    show
+        cleanExportText,
+        dehyphenateText,
+        hasExcessiveUntranslatedLatin,
+        polishPersianTypography;
 import '../../../../core/services/simple_translation_engine.dart';
 import '../../../../core/services/workspace_prefs_provider.dart';
 import '../../../document_import/data/parsers/pdf_layout_parser.dart'
@@ -1202,6 +1206,45 @@ class DocsTranslationController extends ChangeNotifier {
         }
       }
 
+      // Retry once if any translated block still contains >60% untranslated Latin letters
+      for (int i = 0; i < batch.refs.length && i < outputs.length; i++) {
+        if (token.isCancelled) return;
+        final srcText = batch.refs[i].text;
+        final curOut = outputs[i];
+        if (hasExcessiveUntranslatedLatin(
+          curOut,
+          source: srcText,
+          targetLang: targetLang,
+        )) {
+          try {
+            await _cancellableDelay(SimpleAiClient.interBatchDelay, token);
+            if (token.isCancelled) return;
+            final retriedRaw = await _completeAiWithBackoff(
+              provider: provider,
+              baseUrl: baseUrl,
+              apiKey: apiKey,
+              model: model,
+              systemPrompt: systemPrompt,
+              userPrompt:
+                  'Your previous output left untranslated English text. Translate EVERY sentence below completely into $targetName with natural grammar and zero leftover English prose (keep [[IMAGE_N]] and [FOOTNOTE: ...] markers if present):\n\n${inputs[i]}',
+              token: token,
+              baseStatusText: baseStatusText,
+            );
+            final polishedRetry = targetLang == 'fa'
+                ? polishPersianTypography(retriedRaw)
+                : retriedRaw.trim();
+            if (polishedRetry.isNotEmpty &&
+                !hasExcessiveUntranslatedLatin(
+                  polishedRetry,
+                  source: srcText,
+                  targetLang: targetLang,
+                )) {
+              outputs[i] = polishedRetry;
+            }
+          } catch (_) {}
+        }
+      }
+
       if (token.isCancelled) return;
       await _commitBatchOutputs(
         batch: batch,
@@ -1221,9 +1264,18 @@ class DocsTranslationController extends ChangeNotifier {
     required String targetLang,
   }) async {
     final cp = _activeCheckpoint!;
+    final isRtlTarget =
+        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase());
     for (int i = 0; i < batch.refs.length; i++) {
       final ref = batch.refs[i];
-      final translated = i < outputs.length ? outputs[i].trim() : '';
+      final rawTranslated = i < outputs.length ? outputs[i].trim() : '';
+      final translated = rawTranslated.isEmpty
+          ? ''
+          : cleanExportText(
+              rawTranslated,
+              isRtl: isRtlTarget,
+              isSubtitle: batch.isSrt,
+            );
       final finalOut = translated.isNotEmpty ? translated : '[ ]';
 
       // Strictly index-aligned write so resuming NEVER duplicates blocks

@@ -284,8 +284,8 @@ class _DocumentTranslationScreenState
         final html = LayoutExporter.toHtml(layout);
         bytes = Uint8List.fromList(utf8.encode(html));
       } else if (fmt == 'txt') {
-        final text = blocks.join('\n\n');
-        final content = isRtl ? '\u200F$text' : text;
+        final text = LayoutExporter.toPlainText(layout, direction: isRtl ? 'rtl' : 'ltr');
+        final content = isRtl && !text.startsWith('\u200F') ? '\u200F$text' : text;
         bytes = Uint8List.fromList(utf8.encode(content));
       } else if (fmt == 'md') {
         final md = LayoutExporter.toMarkdown(layout);

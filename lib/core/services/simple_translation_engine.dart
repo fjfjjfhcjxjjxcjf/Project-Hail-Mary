@@ -439,6 +439,49 @@ class GoogleTranslateDirectClient {
         tl: tl,
         cancelToken: cancelToken,
       );
+      if (hasExcessiveUntranslatedLatin(
+        translated,
+        source: sub,
+        targetLang: tl,
+      )) {
+        try {
+          final retried = await _fetchSingleGet(
+            sub,
+            sl: 'auto',
+            tl: tl,
+            cancelToken: cancelToken,
+          );
+          if (retried.trim().isNotEmpty &&
+              !hasExcessiveUntranslatedLatin(
+                retried,
+                source: sub,
+                targetLang: tl,
+              )) {
+            translated = retried;
+          } else {
+            // Sentence-by-sentence recovery when a multi-sentence chunk echoed English
+            final sents = sub.split(RegExp(r'(?<=[.!?])\s+'));
+            if (sents.length > 1) {
+              final sentOuts = <String>[];
+              for (final s in sents) {
+                if (s.trim().isEmpty) continue;
+                sentOuts.add(
+                  await _fetchSingleGet(
+                    s.trim(),
+                    sl: 'auto',
+                    tl: tl,
+                    cancelToken: cancelToken,
+                  ),
+                );
+              }
+              final joinedRetry = sentOuts.join(' ').trim();
+              if (joinedRetry.isNotEmpty) {
+                translated = joinedRetry;
+              }
+            }
+          }
+        } catch (_) {}
+      }
       _verifyNotSilentUntranslated(sub, translated, tl);
       outParts.add(translated);
     }
@@ -704,7 +747,7 @@ class SimpleAiClient {
   static const Duration interBatchDelay = Duration(milliseconds: 800);
   static const List<int> rateLimitBackoffSeconds = [8, 15, 25];
   static const String defaultMinimalPersianSystemPrompt =
-      'Translate ALL text (including German/French/Italian quotes) to natural, uncensored Persian. Keep line breaks & punctuation. Output ONLY translation.';
+      'Translate ALL text (including German/French/Italian quotes) into natural, uncensored Persian. Punctuate naturally using Persian grammar (، ؛ ؟ «») instead of copying source commas or em-dashes (—). Never output markdown dividers (--- or ___), underscores (_), or leftover English sentences. Preserve [FOOTNOTE: ...] markers and line breaks. Output ONLY translation.';
 
   static const String imagePlaceholderPromptInstruction =
       'If the source contains [[IMAGE_0]], [[IMAGE_1]], etc., keep EVERY [[IMAGE_N]] marker verbatim on its own line and place it right where the text references that figure/illustration or immediately below its matching paragraph/caption.';
@@ -717,7 +760,7 @@ class SimpleAiClient {
   }) {
     final base = targetLang.toLowerCase() == 'fa'
         ? defaultMinimalPersianSystemPrompt
-        : 'Translate ALL text (including foreign quotes) to natural, uncensored $targetName. Keep line breaks & punctuation. Output ONLY translation.';
+        : 'Translate ALL text (including foreign quotes) into natural, uncensored $targetName. Punctuate naturally according to $targetName grammar instead of copying source commas or dashes; never output --- or ___ or leftover source sentences. Preserve [FOOTNOTE: ...] markers and line breaks. Output ONLY translation.';
     final parts = <String>[base];
     if (hasImagePlaceholders) {
       parts.add(imagePlaceholderPromptInstruction);

@@ -145,9 +145,9 @@ jobs:
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
             ### Improvements in v${{ steps.version.outputs.version }}
-            - **Docs Image Extraction & Smart Placement (`v2.3.0`):** Fixes `/Indexed` ColorSpace PDF extraction (including cover plates) while excluding `/SMask` & `/Type /Mask` shadows, embeds deterministic `IMG_0`/`IMG_1` assets, guides LLM placement via `[[IMAGE_N]]` markers, and preserves figure-matched/proportional image anchors in Google/local mode.
-            - **Endymion-Style A5 RTL Typography & Roman Numerals:** Refines Persian prose to `10.2pt` `Noto Naskh Arabic` at `~1.8x` justified line height with `Noto Sans Arabic Bold` headers, crisp centered Roman numerals (`I`, `II`, `III`, ...), bottom-of-page footnotes under a `0.5pt` divider rule, and cross-page header/watermark/duplicate filtering.
-            - **Manga Studio 60fps Settings & Custom Inpainting Test:** Eliminates settings modal & keyboard animation lag, adds a custom `Inpainting Model ID` field, and adds `"تست کلید Inpainting"` with `429 limit: 0` / `403` / `404` diagnostics.
+            - **Shared Text Polish Across All 8 Exports (`v2.4.0`):** Strips AI `---`/`___`/`_` artifacts and overused em-dashes (`—`), enforces natural Persian punctuation and Ezafe (`همه ای`→`همه‌ی`, `درباره ای`→`درباره‌ی`, `اندیشه ای`→`اندیشه‌ی`), adds `>60%` untranslated English single-retry recovery, and cleans SRT/VTT cue text without altering timestamps.
+            - **PDF ZWNJ (`\u200C`) Vertical-Wall Fix:** Strips visible contour glyphs and advance width from `U+200C`/`U+200D` in bundled TTF fonts and at runtime in `LayoutExporter`, eliminating vertical bars inside words like `می‌خواهد` and `چهره‌ی`.
+            - **Universal Chapter Breaks & Strict RTL Across Rich Formats:** Adds blank separator pages, 26% chapter-opening drops, `keepWithNext`, suppressed opening/blank headers, and localized Persian page numbers in PDF; XHTML chapter splitting (`page-break-before: always`) in EPUB; OOXML page breaks (`<w:br w:type="page"/>`/`<w:pageBreakBefore/>`), `<w:bidi/>`, and justified alignment in DOCX; and strict RTL print layout across HTML, Markdown, and TXT.
             
             ### Files
             - APK: app-release.apk (Android application package)

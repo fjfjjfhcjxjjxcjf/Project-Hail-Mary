@@ -167,6 +167,56 @@ String polishPersianTypography(String text) {
   // Normalize Arabic Kaf/Yeh/Ta-Marbuta/Alef-Maksura to standard Persian
   t = PersianTypographyEngine.normalizeArabicToPersian(t);
 
+  // Protect URLs and emails from dash/underscore/punctuation rewriting
+  final protectedUrls = <String>[];
+  t = t.replaceAllMapped(
+    RegExp(r'(?:https?://[^\s<>"\)\]]+|\b[\w.+-]+@[\w-]+\.[\w.-]+\b)'),
+    (m) {
+      final slot = '\uFFF0URLPH_${alphaSlotId(protectedUrls.length)}\uFFF1';
+      protectedUrls.add(m.group(0)!);
+      return slot;
+    },
+  );
+
+  // Strip standalone AI divider lines (---, ___, ***, ===) and stray underscores
+  t = t.replaceAll(RegExp(r'^[ \t]*(?:[-_=*][ \t]*){3,}$', multiLine: true), '');
+  t = t.replaceAll(RegExp(r'_{2,}'), '');
+  t = t.replaceAllMapped(
+    RegExp(r'(^|(?<=[\s«(\[،؛:.]))_([^\s_][^_\r\n]{0,160}?)_(?=$|[\s»)\]،؛:.!?؟])'),
+    (m) => '${m.group(1)}${m.group(2)}',
+  );
+  t = t.replaceAll(RegExp(r'(?:^|(?<=\s))_+(?=\s|[.,،؛:!?؟»\)]|$)'), '');
+  t = t.replaceAll(RegExp(r'(?<=^|\s)_+(?=[\u0600-\u06FFA-Za-z0-9])'), '');
+
+  // Replace overused em-dashes / spaced en-dashes with natural Persian punctuation
+  t = t.replaceAll(RegExp(r'([،؛:])\s*[—–]+\s*'), r'$1 ');
+  t = t.replaceAllMapped(
+    RegExp(
+      r'([\u0600-\u06FF\w»\)\]])\s+[—–]+\s+([^—–\r\n]{2,140}?)\s+[—–]+\s+([\u0600-\u06FF\w«\(\[])',
+    ),
+    (m) => '${m.group(1)}، ${m.group(2)}، ${m.group(3)}',
+  );
+  t = t.replaceAllMapped(
+    RegExp(r'([.؟!…»])\s*[—–]+\s*(?=[«\u0600-\u06FFA-Za-z])'),
+    (m) => '${m.group(1)} ',
+  );
+  t = t.replaceAll(RegExp(r'\s+(?:[—–]+|--)\s+'), '، ');
+  t = t.replaceAll(RegExp(r'([—–]){2,}'), '، ');
+
+  // Normalize Ezafe artifacts (همه ای -> همه‌ی, درباره ای -> درباره‌ی, اندیشه ای -> اندیشه‌ی)
+  t = t.replaceAllMapped(
+    RegExp(r'(^|[\s«(\[،؛:.])(همه|درباره|اندیشه)\s+ای(?=\s|[،؛.؟!«»]|$)'),
+    (m) => '${m.group(1)}${m.group(2)}$zwnj\u06CC',
+  );
+  t = t.replaceAllMapped(
+    RegExp(r'([\u0600-\u06FF]ه)\s+ی(?=\s|[،؛.؟!«»]|$)'),
+    (m) => '${m.group(1)}$zwnj\u06CC',
+  );
+  t = t.replaceAllMapped(
+    RegExp(r'([\u0600-\u06FF]ه)\s+ای(?=\s|[.,!؟؛«»…\-–]|$)'),
+    (m) => '${m.group(1)}${zwnj}ای',
+  );
+
   // 1. Replace quotes with Persian guillemets «...»
   t = t.replaceAllMapped(
     RegExp(r'["“]([^"”\r\n]{1,800})["”]'),
@@ -262,8 +312,129 @@ String polishPersianTypography(String text) {
   for (int i = 0; i < imagePlaceholders.length; i++) {
     t = t.replaceAll('\uFFF0IMGPH_${alphaSlotId(i)}\uFFF1', imagePlaceholders[i]);
   }
+  for (int i = 0; i < protectedUrls.length; i++) {
+    t = t.replaceAll('\uFFF0URLPH_${alphaSlotId(i)}\uFFF1', protectedUrls[i]);
+  }
 
+  t = t.replaceAll(RegExp(r'\n{3,}'), '\n\n');
   return t.trim();
+}
+
+/// Shared post-translation & export prose sanitizer applied across ALL 8 formats
+/// (PDF, EPUB, DOCX, HTML, TXT, MD, SRT, VTT):
+/// - Strips AI-style `---` / `___` dividers & stray underscores `_word_` (preserving URLs/emails/`[[IMAGE_N]]`)
+/// - Replaces overused em-dashes / spaced en-dashes with natural punctuation
+/// - Applies full Persian orthography, Ezafe normalization, and ZWNJ polishing when Persian is present.
+String cleanExportText(
+  String input, {
+  bool isRtl = false,
+  bool isSubtitle = false,
+}) {
+  if (input.isEmpty) return input;
+  var t = input.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+
+  final bool hasPersian = PersianTypographyEngine.isPersianText(t);
+  if (hasPersian) {
+    t = polishPersianTypography(t);
+    if (isSubtitle) {
+      t = t.replaceAll(RegExp(r'[ \t]+\n'), '\n').replaceAll(RegExp(r'\n[ \t]+'), '\n');
+    }
+    return t;
+  }
+
+  // Non-Persian cleanup: preserve URLs, emails, and [[IMAGE_N]] tokens
+  String alphaSlot(int index) => index
+      .toString()
+      .codeUnits
+      .map((c) => String.fromCharCode(65 + (c - 48)))
+      .join();
+  final protected = <String>[];
+  t = t.replaceAllMapped(
+    RegExp(
+      r'(?:\[\[\s*IMAGE[_\-\s]*[0-9۰-۹٠-٩]+\s*\]\]|https?://[^\s<>"\)\]]+|\b[\w.+-]+@[\w-]+\.[\w.-]+\b)',
+      caseSensitive: false,
+    ),
+    (m) {
+      final slot = '\uFFF0EXPPH_${alphaSlot(protected.length)}\uFFF1';
+      protected.add(m.group(0)!);
+      return slot;
+    },
+  );
+
+  t = t.replaceAll(RegExp(r'^[ \t]*(?:[-_=*][ \t]*){3,}$', multiLine: true), '');
+  t = t.replaceAll(RegExp(r'_{2,}'), '');
+  t = t.replaceAllMapped(
+    RegExp(r'(^|(?<=[\s"(\[,;:]))_([^\s_][^_\r\n]{0,160}?)_(?=$|[\s")\].,;:!?])'),
+    (m) => '${m.group(1)}${m.group(2)}',
+  );
+  t = t.replaceAll(RegExp(r'(?:^|(?<=\s))_+(?=\s|[.,;:!?\)\]]|$)'), '');
+  t = t.replaceAll(RegExp(r'(?<=^|\s)_+(?=[A-Za-z0-9])'), '');
+
+  // Replace overused em/en dashes with commas/colons while leaving numeric ranges like 1933–1945 intact
+  t = t.replaceAllMapped(
+    RegExp(r'([A-Za-z0-9\)\]])\s+[—–]+\s+([^—–\r\n]{2,140}?)\s+[—–]+\s+([A-Za-z0-9\(\[])'),
+    (m) => '${m.group(1)}, ${m.group(2)}, ${m.group(3)}',
+  );
+  t = t.replaceAll(RegExp(r'\s+(?:[—–]+|--)\s+'), isRtl ? '، ' : ', ');
+  t = t.replaceAll(RegExp(r'[ \t]{2,}'), ' ');
+  t = t.replaceAll(RegExp(r'\n{3,}'), '\n\n');
+
+  for (int i = 0; i < protected.length; i++) {
+    t = t.replaceAll('\uFFF0EXPPH_${alphaSlot(i)}\uFFF1', protected[i]);
+  }
+  return t.trim();
+}
+
+/// Returns true when a translated block in a non-Latin target language (e.g. `fa`)
+/// still contains >60% untranslated ASCII Latin letters despite the source having
+/// substantial Latin prose (>= 20 Latin letters), triggering a single retry pass.
+bool hasExcessiveUntranslatedLatin(
+  String translated, {
+  required String source,
+  required String targetLang,
+}) {
+  const nonLatinTargets = {
+    'fa',
+    'ar',
+    'he',
+    'ur',
+    'ru',
+    'ja',
+    'ko',
+    'zh-cn',
+    'zh',
+    'hi',
+    'bn',
+    'ta',
+    'th',
+  };
+  if (!nonLatinTargets.contains(targetLang.toLowerCase())) return false;
+
+  final srcStripped = source
+      .replaceAll(RegExp(r'\[\[\s*IMAGE[_\-\s]*[0-9۰-۹٠-٩]+\s*\]\]', caseSensitive: false), '')
+      .replaceAll(RegExp(r'https?://\S+'), '')
+      .trim();
+  if (RegExp(r'^(?=[IVXLCDM]{1,6}$)M{0,2}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$')
+      .hasMatch(srcStripped)) {
+    return false;
+  }
+  final srcLatinCount = RegExp(r'[A-Za-z]').allMatches(srcStripped).length;
+  if (srcLatinCount < 20) return false;
+
+  final outStripped = translated
+      .replaceAll(RegExp(r'\[\[\s*IMAGE[_\-\s]*[0-9۰-۹٠-٩]+\s*\]\]', caseSensitive: false), '')
+      .replaceAll(RegExp(r'\[FOOTNOTE:'), '')
+      .replaceAll(RegExp(r'https?://\S+'), '')
+      .trim();
+  if (outStripped.isEmpty) return true;
+
+  final latinLetters = RegExp(r'[A-Za-z]').allMatches(outStripped).length;
+  final nonLatinLetters = RegExp(
+    r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF\u0400-\u04FF\u0590-\u05FF\u0900-\u097F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]',
+  ).allMatches(outStripped).length;
+  final totalLetters = latinLetters + nonLatinLetters;
+  if (totalLetters < 20) return false;
+  return (latinLetters / totalLetters) > 0.60;
 }
 
 /// Sanitizes extracted PDF/translated text before rendering into Syncfusion PDF:
@@ -296,6 +467,11 @@ String sanitizePdfRenderText(String input) {
   // Clean accidental spaces adjacent to ZWNJ without deleting ZWNJ
   t = t.replaceAll(RegExp(r'[ \t]+\u200C'), '\u200C');
   t = t.replaceAll(RegExp(r'\u200C[ \t]+'), '\u200C');
+  // Strip accidental ZWNJ adjacent to pure ASCII Latin words where Latin fonts have no Arabic shaping
+  t = t.replaceAllMapped(
+    RegExp(r'([A-Za-z0-9])\u200C([A-Za-z0-9])'),
+    (m) => '${m.group(1)}${m.group(2)}',
+  );
   // Collapse repeated horizontal spaces per line while preserving line breaks
   t = t.replaceAll(RegExp(r'[ \t]{2,}'), ' ');
   return t.replaceAll(RegExp(r'[ \t]+\n'), '\n').replaceAll(RegExp(r'\n[ \t]+'), '\n');

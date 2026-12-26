@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holkimanyus/core/services/export_storage_helper.dart';
 import 'package:holkimanyus/core/services/simple_translation_engine.dart';
@@ -13,6 +14,7 @@ import 'package:holkimanyus/features/document_import/domain/services/layout_expo
 import 'package:holkimanyus/features/document_translation/data/translation_memory_service.dart';
 import 'package:holkimanyus/features/manga_translation/data/manga_loader_service.dart';
 import 'package:image/image.dart' as img;
+import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -475,6 +477,157 @@ Ready for launch?
 
       await service.deleteCheckpoint('book_test_1');
       expect(await service.loadCheckpoint('book_test_1'), isNull);
+    });
+  });
+
+  group('v2.4.0 Universal Export Formatting, ZWNJ Glyph Safety & Strict RTL', () {
+    test('bundled TTF fonts have zero-width empty U+200C ZWNJ glyph and render ZWNJ words cleanly in PDF', () async {
+      for (final asset in const [
+        'assets/fonts/NotoNaskhArabic-Regular.ttf',
+        'assets/fonts/NotoSansArabic-Bold.ttf',
+      ]) {
+        final raw = (await rootBundle.load(asset)).buffer.asUint8List();
+        final metrics = LayoutExporter.inspectTtfZeroWidthGlyphMetrics(raw);
+        expect(
+          metrics.zwnjAdvanceWidth,
+          0,
+          reason: '$asset U+200C advanceWidth must be 0',
+        );
+        expect(
+          metrics.zwnjGlyphLength,
+          0,
+          reason: '$asset U+200C glyph outline must be empty (no vertical wall)',
+        );
+      }
+
+      final layout = DocumentLayout(
+        defaultDirection: 'rtl',
+        title: 'آزمون نویسه‌های فارسی',
+        pages: [
+          PageLayout(
+            pageNumber: 1,
+            elements: [
+              DocumentElement.textBlock(
+                text: 'می‌خواهد چهره‌ی درمانده‌ی او را می‌بینیم و بازمی‌گردد.',
+              ),
+            ],
+          ),
+        ],
+      );
+      final pdfBytes = await LayoutExporter.exportPdfBytes(
+        layout: layout,
+        direction: 'rtl',
+      );
+      expect(pdfBytes.length, greaterThan(1000));
+    });
+
+    test('universal chapter breaks insert blank separator pages in PDF and page breaks in EPUB, DOCX, HTML, MD & TXT', () async {
+      final layout = DocumentLayout(
+        defaultDirection: 'rtl',
+        title: 'کتاب نمونه',
+        author: 'نویسنده',
+        pages: [
+          PageLayout(
+            pageNumber: 1,
+            elements: [
+              DocumentElement.textBlock(
+                text: 'I',
+                label: DocItemLabel.sectionHeader,
+              ),
+              DocumentElement.textBlock(
+                text:
+                    'متن نخست با همه ای اندیشه ای زیبا — و بدون خط فاصله‌های اضافی --- در اینجا آمده است. [FOOTNOTE: ۱ - توضیح پاورقی نخست.]',
+              ),
+              DocumentElement.textBlock(
+                text: 'فصل دوم: آغاز راه',
+                label: DocItemLabel.sectionHeader,
+              ),
+              DocumentElement.textBlock(
+                text: 'ادامه‌ی داستان در فصل دوم با چهره‌ی آرام و خط دوم همراه است.',
+              ),
+            ],
+          ),
+        ],
+      );
+
+      // 1. PDF: Title + Chapter 1 page + 1 blank separator page + Chapter 2 page => >= 3 pages
+      final pdfBytes = await LayoutExporter.exportPdfBytes(
+        layout: layout,
+        direction: 'rtl',
+      );
+      final parsedPdf = PdfDocument(inputBytes: pdfBytes);
+      expect(parsedPdf.pages.count, greaterThanOrEqualTo(3));
+      parsedPdf.dispose();
+
+      // 2. EPUB: separate XHTML files per chapter + strict RTL + page-break-before
+      final epubBytes = await LayoutExporter.exportEpubBytes(layout: layout);
+      final epubZip = ZipDecoder().decodeBytes(epubBytes);
+      final chap1 = utf8.decode(
+        epubZip.firstWhere((f) => f.name == 'OEBPS/chapter_1.xhtml').content as List<int>,
+      );
+      final chap2 = utf8.decode(
+        epubZip.firstWhere((f) => f.name == 'OEBPS/chapter_2.xhtml').content as List<int>,
+      );
+      expect(chap1, contains('dir="rtl"'));
+      expect(chap1, contains('page-break-before: always'));
+      expect(chap1, isNot(contains('---')));
+      expect(chap1, contains('همه\u200Cی'));
+      expect(chap2, contains('فصل دوم: آغاز راه'));
+
+      // 3. DOCX: <w:br w:type="page"/> + <w:pageBreakBefore/> + <w:bidi/> + <w:jc w:val="both"/> + no --- Page
+      final docxBytes = await LayoutExporter.exportDocxBytes(
+        layout: layout,
+        direction: 'rtl',
+      );
+      final docxZip = ZipDecoder().decodeBytes(docxBytes);
+      final docXml = utf8.decode(
+        docxZip.firstWhere((f) => f.name == 'word/document.xml').content as List<int>,
+      );
+      expect(docXml, isNot(contains('--- Page')));
+      expect(docXml, contains('<w:br w:type="page"/>'));
+      expect(docXml, contains('<w:pageBreakBefore/>'));
+      expect(docXml, contains('<w:bidi/>'));
+      expect(docXml, contains('<w:jc w:val="both"/>'));
+
+      // 4. HTML: dir="rtl" + text-align: justify + break-before: page
+      final html = LayoutExporter.toHtml(layout);
+      expect(html, contains('<html dir="rtl" lang="fa">'));
+      expect(html, contains('break-before: page'));
+      expect(html, contains('text-align: justify'));
+      expect(html, isNot(contains('---')));
+
+      // 5. Markdown & Plain Text
+      final md = LayoutExporter.toMarkdown(layout);
+      expect(md, contains('## فصل دوم: آغاز راه'));
+      expect(md, isNot(contains('---')));
+      final txt = LayoutExporter.toPlainText(layout, direction: 'rtl');
+      expect(txt, contains('فصل دوم: آغاز راه'));
+      expect(txt, isNot(contains('---')));
+    });
+
+    test('SubtitleParser cleans dashes, underscores & Persian Ezafe strictly in cue text while keeping timestamps intact', () {
+      const srtRaw = '''1
+00:00:01,500 --> 00:00:04,200
+--- _سلام_ — همه ای ما می‌بینیم.
+
+2
+00:00:05,000 --> 00:00:07,500
+خط نخست
+خط دوم
+''';
+      final cues = SubtitleParser.parse(srtRaw, ext: 'srt');
+      final srtOut = SubtitleParser.formatSrt(cues);
+      expect(srtOut, contains('00:00:01,500 --> 00:00:04,200'));
+      expect(srtOut, contains('\u200Fسلام'));
+      expect(srtOut, contains('همه\u200Cی'));
+      expect(srtOut, isNot(contains('---')));
+      expect(srtOut, isNot(contains(' _')));
+      expect(srtOut, isNot(contains(' — ')));
+
+      final vttOut = SubtitleParser.formatVtt(cues);
+      expect(vttOut, startsWith('WEBVTT\n\n'));
+      expect(vttOut, contains('00:00:01.500 --> 00:00:04.200'));
+      expect(vttOut, isNot(contains('---')));
     });
   });
 }

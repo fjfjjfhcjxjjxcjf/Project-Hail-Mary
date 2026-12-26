@@ -1,5 +1,8 @@
 import 'dart:convert';
 
+import '../../../../core/services/persian_typography_engine.dart'
+    show PersianTypographyEngine, cleanExportText;
+
 /// A single subtitle cue parsed from `.srt` or `.vtt` with exact original timestamp preserved.
 class SubtitleCue {
   final int index;
@@ -150,6 +153,25 @@ class SubtitleParser {
     return cues;
   }
 
+  /// Cleans subtitle cue dialogue (strips AI dashes/underscores, applies Persian orthography
+  /// & Ezafe normalization, and prefixes Unicode RLM `\u200F` for RTL cues) without ever
+  /// altering cue timestamps or VTT headers.
+  static String cleanSubtitleCueText(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    final isRtl = PersianTypographyEngine.isPersianText(trimmed);
+    var cleaned = cleanExportText(
+      trimmed,
+      isRtl: isRtl,
+      isSubtitle: true,
+    );
+    if (cleaned.isEmpty) cleaned = trimmed;
+    if (isRtl && !cleaned.startsWith('\u200F')) {
+      cleaned = '\u200F$cleaned';
+    }
+    return cleaned;
+  }
+
   static String formatSrt(
     List<SubtitleCue> cues, {
     List<String> fallbackBlocks = const [],
@@ -160,11 +182,10 @@ class SubtitleParser {
         final cue = cues[i];
         buf.writeln(cue.index > 0 ? cue.index : i + 1);
         buf.writeln(_toSrtTimecode(cue.timecode));
-        buf.writeln(
-          cue.translatedText.trim().isNotEmpty
-              ? cue.translatedText.trim()
-              : cue.text,
-        );
+        final rawText = cue.translatedText.trim().isNotEmpty
+            ? cue.translatedText.trim()
+            : cue.text;
+        buf.writeln(cleanSubtitleCueText(rawText));
         buf.writeln();
       }
       return buf.toString();
@@ -177,7 +198,7 @@ class SubtitleParser {
       buf.writeln(
         '${_formatTimestamp(startSec, ',')} --> ${_formatTimestamp(endSec, ',')}',
       );
-      buf.writeln(fallbackBlocks[i]);
+      buf.writeln(cleanSubtitleCueText(fallbackBlocks[i]));
       buf.writeln();
     }
     return buf.toString();
@@ -197,11 +218,10 @@ class SubtitleParser {
           buf.writeln(cue.identifier);
         }
         buf.writeln(_toVttTimecode(cue.timecode));
-        buf.writeln(
-          cue.translatedText.trim().isNotEmpty
-              ? cue.translatedText.trim()
-              : cue.text,
-        );
+        final rawText = cue.translatedText.trim().isNotEmpty
+            ? cue.translatedText.trim()
+            : cue.text;
+        buf.writeln(cleanSubtitleCueText(rawText));
         buf.writeln();
       }
       return buf.toString();
@@ -213,7 +233,7 @@ class SubtitleParser {
       buf.writeln(
         '${_formatTimestamp(startSec, '.')} --> ${_formatTimestamp(endSec, '.')}',
       );
-      buf.writeln(fallbackBlocks[i]);
+      buf.writeln(cleanSubtitleCueText(fallbackBlocks[i]));
       buf.writeln();
     }
     return buf.toString();
