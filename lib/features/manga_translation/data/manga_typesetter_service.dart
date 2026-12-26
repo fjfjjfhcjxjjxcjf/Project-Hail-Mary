@@ -4,7 +4,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
-import '../../../core/services/persian_typography_engine.dart';
+import '../../../core/services/persian_typography_engine.dart'
+    show PersianTypographyEngine;
 import '../domain/models/manga_models.dart';
 
 /// Stage 4: Full-resolution Flutter Canvas RTL/LTR comic auto-typesetter.
