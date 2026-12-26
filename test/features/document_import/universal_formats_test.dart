@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -734,9 +735,12 @@ Ready for launch?
 
         for (int ri = 0; ri < rows.length; ri++) {
           final row = rows[ri];
-          row.sort((a, b) => a.bounds.left.compareTo(b.bounds.left));
-          final minLeft = row.first.bounds.left;
-          final maxRight = row.map((e) => e.bounds.right).reduce((a, b) => a > b ? a : b);
+          final minLeft = row
+              .map((e) => math.min(e.bounds.left, e.bounds.right))
+              .reduce((a, b) => a < b ? a : b);
+          final maxRight = row
+              .map((e) => math.max(e.bounds.left, e.bounds.right))
+              .reduce((a, b) => a > b ? a : b);
           final joined = row.map((e) => e.text).join(' ').trim();
 
           final bool isCenteredFrontMatterOrHeading =

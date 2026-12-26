@@ -839,10 +839,8 @@ class LayoutExporter {
       double total = 0.0;
       for (final seg in segments) {
         if (seg.gapBefore) total += sp;
-        for (int wi = 0; wi < seg.atoms.length; wi++) {
-          if (wi > 0) total += sp;
-          total += measureAtomWidth(font, seg.atoms[wi], isLtr: seg.isLtr);
-        }
+        final segText = seg.isLtr ? seg.atoms.join(' ') : seg.atoms.first;
+        total += measureAtomWidth(font, segText, isLtr: seg.isLtr);
       }
       return total;
     }
@@ -966,17 +964,15 @@ class LayoutExporter {
       final double sp = spaceWidthFor(font);
       int gapCount = 0;
       double glyphsWidth = 0.0;
-      final segAtomWidths = <List<double>>[];
+      final segWidths = <double>[];
+      final segTexts = <String>[];
       for (final seg in segments) {
         if (seg.gapBefore) gapCount++;
-        final widths = <double>[];
-        for (int wi = 0; wi < seg.atoms.length; wi++) {
-          if (wi > 0) gapCount++;
-          final aw = measureAtomWidth(font, seg.atoms[wi], isLtr: seg.isLtr);
-          widths.add(aw);
-          glyphsWidth += aw;
-        }
-        segAtomWidths.add(widths);
+        final segText = seg.isLtr ? seg.atoms.join(' ') : seg.atoms.first;
+        final w = measureAtomWidth(font, segText, isLtr: seg.isLtr);
+        segTexts.add(segText);
+        segWidths.add(w);
+        glyphsWidth += w;
       }
 
       final double naturalWidth = glyphsWidth + gapCount * sp;
@@ -995,14 +991,14 @@ class LayoutExporter {
 
       for (int si = 0; si < segments.length; si++) {
         final seg = segments[si];
-        final widths = segAtomWidths[si];
+        final w = segWidths[si];
+        final segText = segTexts[si];
         if (seg.gapBefore) {
           cursorRight -= effectiveGap;
         }
         if (!seg.isLtr) {
-          final w = widths.first;
           graphics.drawString(
-            seg.atoms.first,
+            segText,
             font,
             brush: brush,
             bounds: Rect.fromLTWH(
@@ -1016,29 +1012,25 @@ class LayoutExporter {
               textDirection: PdfTextDirection.rightToLeft,
             ),
           );
-          cursorRight -= w;
         } else {
-          // Embedded English/Latin run: render internally Left-to-Right inside its exact RTL slot
-          final double runWidth =
-              widths.fold<double>(0.0, (a, b) => a + b) +
-              (widths.length - 1) * effectiveGap;
-          double ltrX = cursorRight - runWidth;
-          for (int ai = 0; ai < seg.atoms.length; ai++) {
-            final aw = widths[ai];
-            graphics.drawString(
-              seg.atoms[ai],
-              font,
-              brush: brush,
-              bounds: Rect.fromLTWH(ltrX, yOffset, aw + 3.0, lineH + 4.0),
-              format: PdfStringFormat(
-                alignment: PdfTextAlignment.left,
-                textDirection: PdfTextDirection.leftToRight,
-              ),
-            );
-            ltrX += aw + (ai + 1 < seg.atoms.length ? effectiveGap : 0.0);
-          }
-          cursorRight -= runWidth;
+          // Cohesive embedded English/Latin run: rendered LTR inside its exact RTL horizontal slot
+          graphics.drawString(
+            segText,
+            font,
+            brush: brush,
+            bounds: Rect.fromLTWH(
+              cursorRight - w,
+              yOffset,
+              w + 3.0,
+              lineH + 4.0,
+            ),
+            format: PdfStringFormat(
+              alignment: PdfTextAlignment.left,
+              textDirection: PdfTextDirection.leftToRight,
+            ),
+          );
         }
+        cursorRight -= w;
       }
 
       yOffset += lineAdvance;
