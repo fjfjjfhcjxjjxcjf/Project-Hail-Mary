@@ -1658,7 +1658,7 @@ class _KeyboardInsetContainer extends StatelessWidget {
   }
 }
 
-class _MangaApiSettingsSheet extends StatefulWidget {
+class _MangaApiSettingsSheet extends ConsumerStatefulWidget {
   final WorkspacePrefsState initialPrefs;
   final String? initialError;
   final MangaCleanerService cleaner;
@@ -1687,10 +1687,10 @@ class _MangaApiSettingsSheet extends StatefulWidget {
   });
 
   @override
-  State<_MangaApiSettingsSheet> createState() => _MangaApiSettingsSheetState();
+  ConsumerState<_MangaApiSettingsSheet> createState() => _MangaApiSettingsSheetState();
 }
 
-class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
+class _MangaApiSettingsSheetState extends ConsumerState<_MangaApiSettingsSheet> {
   late SimpleProviderType _provider;
   late String _sourceLang;
   late String _targetLang;
@@ -1986,7 +1986,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                 TextButton.icon(
                   onPressed: widget.onOpenFreeModels,
                   icon: const Icon(Icons.search, size: 16),
-                  label: const Text(
+                  label: Text(
                     ref.read(appStringsProvider).freeModelsBtn,
                     style: TextStyle(fontSize: 11),
                   ),
@@ -1997,7 +1997,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
             DropdownButtonFormField<SimpleProviderType>(
               value: _provider,
               isExpanded: true,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: ref.read(appStringsProvider).visionProviderLabel,
                 isDense: true,
               ),
@@ -2101,7 +2101,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.verified_user_outlined, size: 16),
-                    label: const Text(
+                    label: Text(
                       ref.read(appStringsProvider).testVisionKeyBtn,
                       style: TextStyle(fontSize: 11.5),
                     ),
@@ -2116,7 +2116,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                   child: DropdownButtonFormField<String>(
                     value: _sourceLang,
                     isExpanded: true,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: ref.read(appStringsProvider).sourceLangLabel,
                       isDense: true,
                     ),
@@ -2142,7 +2142,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                   child: DropdownButtonFormField<String>(
                     value: _targetLang,
                     isExpanded: true,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: ref.read(appStringsProvider).targetLangLabel,
                       isDense: true,
                     ),
@@ -2171,7 +2171,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
               focusNode: _customPromptFocus,
               maxLines: 2,
               scrollPadding: const EdgeInsets.only(bottom: 96),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: ref.read(appStringsProvider).customMangaPromptLabel,
                 hintText:
                     'e.g. Casual tone, uncensored, keep character names in English...',
@@ -2181,7 +2181,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
             const SizedBox(height: 12),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text(
+              title: Text(
                 ref.read(appStringsProvider).aiInpaintingTitle,
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
@@ -2199,7 +2199,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
               DropdownButtonFormField<InpaintEngineType>(
                 value: _inpaintEngine,
                 isExpanded: true,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: ref.read(appStringsProvider).inpaintingEngineLabel,
                   isDense: true,
                 ),
@@ -2285,7 +2285,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                                   CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.brush_outlined, size: 16),
-                      label: const Text(
+                      label: Text(
                         ref.read(appStringsProvider).testInpaintingKeyBtn,
                         style: TextStyle(fontSize: 11.5),
                       ),
@@ -2299,7 +2299,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                   controller: _inpaintEndpointCtrl,
                   focusNode: _inpaintEndpointFocus,
                   scrollPadding: const EdgeInsets.only(bottom: 96),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Inpainting Endpoint URL (Optional)',
                     hintText: 'https://clipdrop-api.co/cleanup/v1',
                     isDense: true,
