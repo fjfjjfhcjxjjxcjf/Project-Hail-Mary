@@ -1974,7 +1974,7 @@ class _MangaApiSettingsSheetState extends ConsumerState<_MangaApiSettingsSheet> 
           children: [
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     ref.read(appStringsProvider).mangaSettingsTitle,
                     style: TextStyle(

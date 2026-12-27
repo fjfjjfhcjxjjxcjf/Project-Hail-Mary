@@ -1202,7 +1202,7 @@ class _DocumentTranslationScreenState
                   focusNode: _translatorFocus,
                   enabled: !ctrl.translating,
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: s.translatorNameLabel,
                     hintText: 'Blank by default',
                     isDense: true,
@@ -1217,7 +1217,7 @@ class _DocumentTranslationScreenState
                   focusNode: _channelFocus,
                   enabled: !ctrl.translating,
                   textInputAction: TextInputAction.done,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: s.channelWebsiteLabel,
                     hintText: 'e.g. website URL or handle',
                     isDense: true,
@@ -1230,7 +1230,7 @@ class _DocumentTranslationScreenState
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   dense: true,
-                  title: const Text(
+                  title: Text(
                     s.genTranslatorNoteTitle,
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
                   ),
@@ -1254,7 +1254,7 @@ class _DocumentTranslationScreenState
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   dense: true,
-                  title: const Text(
+                  title: Text(
                     s.autoRemoveTocTitle,
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
                   ),
