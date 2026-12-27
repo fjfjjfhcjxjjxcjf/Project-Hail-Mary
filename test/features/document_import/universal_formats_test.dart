@@ -1785,4 +1785,332 @@ Here is the JSON:
       expect(exportedPdf.length, greaterThan(1500));
     });
   });
+
+  group('BookExportLabels & Multi-Language Export Localization (v1.0.1)', () {
+    BookFrontMatter buildSampleFrontMatter(String targetLang, {
+      required String titleTranslated,
+      required String seriesName,
+      required String authorTranslated,
+      required String aboutAuthor,
+      required String translatorNote,
+      required String editionSummary,
+    }) {
+      return BookFrontMatter(
+        titleTranslated: titleTranslated,
+        titleOriginal: 'The Cosmic Voyage',
+        seriesName: seriesName,
+        authorTranslated: authorTranslated,
+        authorOriginal: 'Elena Vance',
+        originalPublication: '1999, Orbit Press',
+        awards: 'Hugo Award',
+        editionSummary: editionSummary,
+        aboutAuthor: aboutAuthor,
+        translatorNote: translatorNote,
+        translatorName: 'Alex Mercer',
+        channelHandle: '@mercer_books',
+        translatorNoteFromPrompt: true,
+        targetLanguage: targetLang,
+      );
+    }
+
+    DocumentLayout buildMultilingualLayout({
+      required String title,
+      required String heading,
+      required String body,
+      required String direction,
+    }) {
+      return DocumentLayout(
+        title: title,
+        author: 'Elena Vance',
+        defaultDirection: direction,
+        pages: [
+          PageLayout(
+            pageNumber: 1,
+            width: 595,
+            height: 842,
+            elements: [
+              TextBlock(
+                id: 'h1',
+                text: heading,
+                label: DocItemLabel.sectionHeader,
+                bbox: const BoundingBox(left: 50, top: 60, right: 545, bottom: 90),
+                pageNumber: 1,
+                direction: direction,
+              ),
+              TextBlock(
+                id: 'p1',
+                text: body,
+                label: DocItemLabel.paragraph,
+                bbox: const BoundingBox(left: 50, top: 110, right: 545, bottom: 210),
+                pageNumber: 1,
+                direction: direction,
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    test('BookExportLabels.forLanguage maps all 10 languages & falls back to English', () {
+      expect(BookExportLabels.forLanguage('en').tableOfContents, 'Table of Contents');
+      expect(BookExportLabels.forLanguage('fa').tableOfContents, 'فهرست مطالب');
+      expect(BookExportLabels.forLanguage('fa').isRtl, isTrue);
+      expect(BookExportLabels.forLanguage('ar').tableOfContents, 'فهرس المحتويات');
+      expect(BookExportLabels.forLanguage('ar').bookInfo, 'بيانات الكتاب');
+      expect(BookExportLabels.forLanguage('ar').isRtl, isTrue);
+      expect(BookExportLabels.forLanguage('es').tableOfContents, 'Índice');
+      expect(BookExportLabels.forLanguage('es-MX').bookInfo, 'Ficha del libro');
+      expect(BookExportLabels.forLanguage('es').theEnd, 'Fin');
+      expect(BookExportLabels.forLanguage('es').isRtl, isFalse);
+      expect(BookExportLabels.forLanguage('de').tableOfContents, 'Inhaltsverzeichnis');
+      expect(BookExportLabels.forLanguage('de').bookInfo, 'Buchinformationen');
+      expect(BookExportLabels.forLanguage('de').theEnd, 'Ende');
+      expect(BookExportLabels.forLanguage('fr').tableOfContents, 'Table des matières');
+      expect(BookExportLabels.forLanguage('fr').translatorNote, 'Note du traducteur');
+      expect(BookExportLabels.forLanguage('ru').tableOfContents, 'Содержание');
+      expect(BookExportLabels.forLanguage('ru').theEnd, 'Конец');
+      expect(BookExportLabels.forLanguage('zh_CN').tableOfContents, '目录');
+      expect(BookExportLabels.forLanguage('zh').theEnd, '完');
+      expect(BookExportLabels.forLanguage('ja').tableOfContents, '目次');
+      expect(BookExportLabels.forLanguage('ja').theEnd, 'おわり');
+      expect(BookExportLabels.forLanguage('ko').tableOfContents, '목차');
+      expect(BookExportLabels.forLanguage('ko').theEnd, '끝');
+
+      // Unlisted target languages must default cleanly to English LTR
+      for (final unlisted in ['sv', 'pt', 'unknown', '']) {
+        final fallback = BookExportLabels.forLanguage(unlisted);
+        expect(fallback.languageCode, 'en');
+        expect(fallback.isRtl, isFalse);
+        expect(fallback.tableOfContents, 'Table of Contents');
+        expect(fallback.bookInfo, 'Book Information');
+        expect(fallback.aboutAuthor, 'About the Author');
+        expect(fallback.translatorNote, "Translator's Note");
+        expect(fallback.theEnd, 'The End');
+      }
+    });
+
+    test('localized page and footnote digits match fa, ar, and LTR languages', () {
+      expect(BookExportLabels.forLanguage('fa').formatPageNumber(204), '۲۰۴');
+      expect(BookExportLabels.forLanguage('ar').formatPageNumber(204), '٢٠٤');
+      expect(BookExportLabels.forLanguage('es').formatPageNumber(204), '204');
+      expect(BookExportLabels.forLanguage('ja').formatPageNumber(204), '204');
+      expect(BookExportLabels.forLanguage('sv').formatPageNumber(204), '204');
+
+      expect(LayoutExporter.formatPdfPageNumber(42, targetLang: 'fa'), '۴۲');
+      expect(LayoutExporter.formatPdfPageNumber(42, targetLang: 'ar'), '٤٢');
+      expect(LayoutExporter.formatPdfPageNumber(42, targetLang: 'fr'), '42');
+    });
+
+    test('Spanish (es) export localizes HTML, MD, TXT, DOCX, EPUB, and PDF in LTR', () async {
+      final fm = buildSampleFrontMatter(
+        'es',
+        titleTranslated: 'El viaje cósmico',
+        seriesName: 'Estrellas lejanas',
+        authorTranslated: 'Elena Vance',
+        aboutAuthor: 'Elena Vance escribe ficción científica.',
+        translatorNote: 'Se conservó el tono original.',
+        editionSummary: 'Edición completa',
+      );
+      final layout = buildMultilingualLayout(
+        title: 'El viaje cósmico',
+        heading: 'Capítulo 1',
+        body: 'El cielo brillaba sobre la ciudad.[[FOOTNOTE: Nota al pie.]]',
+        direction: 'ltr',
+      );
+
+      final html = LayoutExporter.toHtml(layout, frontMatter: fm);
+      expect(html, contains('dir="ltr" lang="es"'));
+      expect(html, contains('Ficha del libro'));
+      expect(html, contains('Título original'));
+      expect(html, contains('Publicación original'));
+      expect(html, contains('Sobre el autor'));
+      expect(html, contains('Nota del traductor'));
+      expect(html, contains('Índice'));
+      expect(html, contains('Traducido por: Alex Mercer'));
+      expect(html, contains('Fin'));
+      expect(html, isNot(contains('فهرست مطالب')));
+      expect(html, isNot(contains('شناسنامه کتاب')));
+      expect(html, isNot(contains('پایان')));
+
+      final md = LayoutExporter.toMarkdown(layout, frontMatter: fm);
+      expect(md, contains('**Título:**'));
+      expect(md, contains('## Sobre el autor'));
+      expect(md, contains('## Nota del traductor'));
+      expect(md, endsWith('Fin\n'));
+
+      final txt = LayoutExporter.toPlainText(layout, frontMatter: fm);
+      expect(txt, contains('Título: El viaje cósmico'));
+      expect(txt, contains('Sobre el autor'));
+      expect(txt, contains('Fin'));
+
+      final docxBytes = await LayoutExporter.exportDocxBytes(
+        layout: layout,
+        direction: 'ltr',
+        frontMatter: fm,
+      );
+      final docxZip = ZipDecoder().decodeBytes(docxBytes);
+      final docXml = utf8.decode(
+        docxZip.findFile('word/document.xml')!.content as List<int>,
+      );
+      expect(docXml, isNot(contains('w:bidiVisual="1"')));
+      expect(docXml, contains('Ficha del libro'));
+      expect(docXml, contains('Sobre el autor'));
+      expect(docXml, contains('Nota del traductor'));
+      expect(docXml, contains('Fin'));
+
+      final epubBytes = await LayoutExporter.exportEpubBytes(
+        layout: layout,
+        frontMatter: fm,
+      );
+      final epubZip = ZipDecoder().decodeBytes(epubBytes);
+      final opf = utf8.decode(
+        epubZip.findFile('OEBPS/content.opf')!.content as List<int>,
+      );
+      final frontInfo = utf8.decode(
+        epubZip.findFile('OEBPS/front_info.xhtml')!.content as List<int>,
+      );
+      final chap1 = utf8.decode(
+        epubZip.findFile('OEBPS/chapter_1.xhtml')!.content as List<int>,
+      );
+      expect(opf, contains('<dc:language>es</dc:language>'));
+      expect(opf, isNot(contains('page-progression-direction="rtl"')));
+      expect(frontInfo, contains('dir="ltr" lang="es"'));
+      expect(frontInfo, contains('Ficha del libro'));
+      expect(chap1, contains('dir="ltr" lang="es"'));
+      expect(chap1, contains('Fin'));
+
+      final pdfBytes = await LayoutExporter.exportPdfBytes(
+        layout: layout,
+        direction: 'ltr',
+        frontMatter: fm,
+      );
+      expect(String.fromCharCodes(pdfBytes.take(4)), '%PDF');
+      expect(pdfBytes.length, greaterThan(2000));
+    });
+
+    test('Arabic (ar) export uses RTL, Arabic labels, Arabic-Indic digits, and avoids Persian strings', () async {
+      final fm = buildSampleFrontMatter(
+        'ar',
+        titleTranslated: 'الرحلة الكونية',
+        seriesName: 'النجوم البعيدة',
+        authorTranslated: 'إيلينا فانس',
+        aboutAuthor: 'تكتب المؤلفة روايات الخيال العلمي.',
+        translatorNote: 'حافظت الترجمة على أسلوب النص.',
+        editionSummary: 'الطبعة الكاملة',
+      );
+      final layout = buildMultilingualLayout(
+        title: 'الرحلة الكونية',
+        heading: 'الفصل الأول',
+        body: 'أضاءت السماء فوق المدينة.[[FOOTNOTE: حاشية عربية.]]',
+        direction: 'rtl',
+      );
+
+      final html = LayoutExporter.toHtml(layout, frontMatter: fm);
+      expect(html, contains('dir="rtl" lang="ar"'));
+      expect(html, contains('بيانات الكتاب'));
+      expect(html, contains('عن المؤلف'));
+      expect(html, contains('ملاحظة المترجم'));
+      expect(html, contains('فهرس المحتويات'));
+      expect(html, contains('النهاية'));
+      expect(html, contains('[١]'));
+      expect(html, isNot(contains('شناسنامه کتاب')));
+      expect(html, isNot(contains('پایان')));
+
+      final epubBytes = await LayoutExporter.exportEpubBytes(
+        layout: layout,
+        frontMatter: fm,
+      );
+      final epubZip = ZipDecoder().decodeBytes(epubBytes);
+      final opf = utf8.decode(
+        epubZip.findFile('OEBPS/content.opf')!.content as List<int>,
+      );
+      final chap1 = utf8.decode(
+        epubZip.findFile('OEBPS/chapter_1.xhtml')!.content as List<int>,
+      );
+      expect(opf, contains('<dc:language>ar</dc:language>'));
+      expect(opf, contains('page-progression-direction="rtl"'));
+      expect(chap1, contains('dir="rtl" lang="ar"'));
+      expect(chap1, contains('النهاية'));
+
+      final docxBytes = await LayoutExporter.exportDocxBytes(
+        layout: layout,
+        direction: 'rtl',
+        frontMatter: fm,
+      );
+      final docxZip = ZipDecoder().decodeBytes(docxBytes);
+      final docXml = utf8.decode(
+        docxZip.findFile('word/document.xml')!.content as List<int>,
+      );
+      expect(docXml, contains('w:bidiVisual="1"'));
+      expect(docXml, contains('بيانات الكتاب'));
+      expect(docXml, contains('النهاية'));
+
+      final pdfBytes = await LayoutExporter.exportPdfBytes(
+        layout: layout,
+        direction: 'rtl',
+        frontMatter: fm,
+      );
+      expect(String.fromCharCodes(pdfBytes.take(4)), '%PDF');
+      expect(pdfBytes.length, greaterThan(2000));
+    });
+
+    test('Japanese (ja) and unlisted language (sv) exports render CJK labels and English fallback', () async {
+      final fmJa = buildSampleFrontMatter(
+        'ja',
+        titleTranslated: '宇宙の旅',
+        seriesName: '遠い星',
+        authorTranslated: 'エレナ・ヴァンス',
+        aboutAuthor: '著者はSF小説を執筆しています。',
+        translatorNote: '原文の雰囲気を大切にしました。',
+        editionSummary: '完全版',
+      );
+      final layoutJa = buildMultilingualLayout(
+        title: '宇宙の旅',
+        heading: '第一章',
+        body: '空が静かに輝いていた。',
+        direction: 'ltr',
+      );
+
+      final htmlJa = LayoutExporter.toHtml(layoutJa, frontMatter: fmJa);
+      expect(htmlJa, contains('dir="ltr" lang="ja"'));
+      expect(htmlJa, contains('書籍情報'));
+      expect(htmlJa, contains('著者について'));
+      expect(htmlJa, contains('訳者あとがき'));
+      expect(htmlJa, contains('目次'));
+      expect(htmlJa, contains('おわり'));
+
+      final pdfJa = await LayoutExporter.exportPdfBytes(
+        layout: layoutJa,
+        direction: 'ltr',
+        frontMatter: fmJa,
+      );
+      expect(String.fromCharCodes(pdfJa.take(4)), '%PDF');
+
+      // Unlisted target language ('sv') falls back cleanly to English LTR labels
+      final fmSv = buildSampleFrontMatter(
+        'sv',
+        titleTranslated: 'Kosmosresan',
+        seriesName: '',
+        authorTranslated: 'Elena Vance',
+        aboutAuthor: 'Author bio in Swedish.',
+        translatorNote: 'Translator note in Swedish.',
+        editionSummary: 'Full edition',
+      );
+      final htmlSv = LayoutExporter.toHtml(
+        buildMultilingualLayout(
+          title: 'Kosmosresan',
+          heading: 'Kapitel 1',
+          body: 'Staden sov under stjärnorna.',
+          direction: 'ltr',
+        ),
+        frontMatter: fmSv,
+      );
+      expect(htmlSv, contains('dir="ltr" lang="en"'));
+      expect(htmlSv, contains('Book Information'));
+      expect(htmlSv, contains('Table of Contents'));
+      expect(htmlSv, contains('About the Author'));
+      expect(htmlSv, contains("Translator&apos;s Note"));
+      expect(htmlSv, contains('The End'));
+    });
+  });
 }

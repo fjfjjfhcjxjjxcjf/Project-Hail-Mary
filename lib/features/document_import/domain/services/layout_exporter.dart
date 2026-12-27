@@ -17,6 +17,334 @@ import '../entities/document_content.dart';
 import '../../../../core/services/persian_typography_engine.dart'
     show cleanExportText, polishPersianTypography, sanitizePdfRenderText;
 
+/// Localized structural labels, directionality, and digit formatting for exported books
+/// across all supported target languages (`en`, `fa`, `ar`, `es`, `de`, `fr`, `ru`, `zh`, `ja`, `ko`).
+/// Defaults cleanly to English (`LTR`, ASCII `0–9`) for any unlisted target language.
+class BookExportLabels {
+  final String languageCode;
+  final bool isRtl;
+  final String tableOfContents;
+  final String tableOfContentsCont;
+  final String bookInfo;
+  final String title;
+  final String originalTitle;
+  final String series;
+  final String author;
+  final String originalPublication;
+  final String awards;
+  final String edition;
+  final String translator;
+  final String channelWebsite;
+  final String translatedByPrefix;
+  final String aboutAuthor;
+  final String translatorNote;
+  final String theEnd;
+  final String cover;
+  final String titlePage;
+  final String translatedEditionFallback;
+  final String foreword;
+
+  const BookExportLabels({
+    required this.languageCode,
+    required this.isRtl,
+    required this.tableOfContents,
+    required this.tableOfContentsCont,
+    required this.bookInfo,
+    required this.title,
+    required this.originalTitle,
+    required this.series,
+    required this.author,
+    required this.originalPublication,
+    required this.awards,
+    required this.edition,
+    required this.translator,
+    required this.channelWebsite,
+    required this.translatedByPrefix,
+    required this.aboutAuthor,
+    required this.translatorNote,
+    required this.theEnd,
+    required this.cover,
+    required this.titlePage,
+    required this.translatedEditionFallback,
+    required this.foreword,
+  });
+
+  static const BookExportLabels _en = BookExportLabels(
+    languageCode: 'en',
+    isRtl: false,
+    tableOfContents: 'Table of Contents',
+    tableOfContentsCont: 'Table of Contents (Cont.)',
+    bookInfo: 'Book Information',
+    title: 'Title',
+    originalTitle: 'Original Title',
+    series: 'Series',
+    author: 'Author',
+    originalPublication: 'Original Publication',
+    awards: 'Awards',
+    edition: 'Edition',
+    translator: 'Translator',
+    channelWebsite: 'Channel / Website',
+    translatedByPrefix: 'Translated by:',
+    aboutAuthor: 'About the Author',
+    translatorNote: "Translator's Note",
+    theEnd: 'The End',
+    cover: 'Cover',
+    titlePage: 'Title Page',
+    translatedEditionFallback: 'Translated Edition',
+    foreword: 'Foreword',
+  );
+
+  static const Map<String, BookExportLabels> _byCode = {
+    'en': _en,
+    'fa': BookExportLabels(
+      languageCode: 'fa',
+      isRtl: true,
+      tableOfContents: 'فهرست مطالب',
+      tableOfContentsCont: 'فهرست مطالب (ادامه)',
+      bookInfo: 'شناسنامه کتاب',
+      title: 'عنوان کتاب',
+      originalTitle: 'عنوان اصلی',
+      series: 'مجموعه',
+      author: 'نویسنده',
+      originalPublication: 'انتشار نسخه اصلی',
+      awards: 'افتخارات',
+      edition: 'نسخه',
+      translator: 'ترجمه و ویرایش',
+      channelWebsite: 'کانال / نشانی',
+      translatedByPrefix: 'ترجمه و ویرایش:',
+      aboutAuthor: 'درباره نویسنده',
+      translatorNote: 'یادداشت مترجم',
+      theEnd: 'پایان',
+      cover: 'جلد',
+      titlePage: 'صفحه عنوان',
+      translatedEditionFallback: 'کتاب ترجمه‌شده',
+      foreword: 'پیشگفتار',
+    ),
+    'ar': BookExportLabels(
+      languageCode: 'ar',
+      isRtl: true,
+      tableOfContents: 'فهرس المحتويات',
+      tableOfContentsCont: 'فهرس المحتويات (تابع)',
+      bookInfo: 'بيانات الكتاب',
+      title: 'عنوان الكتاب',
+      originalTitle: 'العنوان الأصلي',
+      series: 'السلسلة',
+      author: 'المؤلف',
+      originalPublication: 'تاريخ النشر الأصلي',
+      awards: 'الجوائز',
+      edition: 'الطبعة',
+      translator: 'المترجم',
+      channelWebsite: 'القناة / الموقع',
+      translatedByPrefix: 'ترجمة:',
+      aboutAuthor: 'عن المؤلف',
+      translatorNote: 'ملاحظة المترجم',
+      theEnd: 'النهاية',
+      cover: 'الغلاف',
+      titlePage: 'صفحة العنوان',
+      translatedEditionFallback: 'كتاب مترجم',
+      foreword: 'مقدمة',
+    ),
+    'es': BookExportLabels(
+      languageCode: 'es',
+      isRtl: false,
+      tableOfContents: 'Índice',
+      tableOfContentsCont: 'Índice (cont.)',
+      bookInfo: 'Ficha del libro',
+      title: 'Título',
+      originalTitle: 'Título original',
+      series: 'Serie',
+      author: 'Autor',
+      originalPublication: 'Publicación original',
+      awards: 'Premios',
+      edition: 'Edición',
+      translator: 'Traductor',
+      channelWebsite: 'Canal / Sitio web',
+      translatedByPrefix: 'Traducido por:',
+      aboutAuthor: 'Sobre el autor',
+      translatorNote: 'Nota del traductor',
+      theEnd: 'Fin',
+      cover: 'Portada',
+      titlePage: 'Portadilla',
+      translatedEditionFallback: 'Edición traducida',
+      foreword: 'Prólogo',
+    ),
+    'de': BookExportLabels(
+      languageCode: 'de',
+      isRtl: false,
+      tableOfContents: 'Inhaltsverzeichnis',
+      tableOfContentsCont: 'Inhaltsverzeichnis (Forts.)',
+      bookInfo: 'Buchinformationen',
+      title: 'Titel',
+      originalTitle: 'Originaltitel',
+      series: 'Reihe',
+      author: 'Autor',
+      originalPublication: 'Erstveröffentlichung',
+      awards: 'Auszeichnungen',
+      edition: 'Ausgabe',
+      translator: 'Übersetzer',
+      channelWebsite: 'Kanal / Website',
+      translatedByPrefix: 'Übersetzt von:',
+      aboutAuthor: 'Über den Autor',
+      translatorNote: 'Anmerkung des Übersetzers',
+      theEnd: 'Ende',
+      cover: 'Umschlag',
+      titlePage: 'Titelseite',
+      translatedEditionFallback: 'Übersetzte Ausgabe',
+      foreword: 'Vorwort',
+    ),
+    'fr': BookExportLabels(
+      languageCode: 'fr',
+      isRtl: false,
+      tableOfContents: 'Table des matières',
+      tableOfContentsCont: 'Table des matières (suite)',
+      bookInfo: 'Informations du livre',
+      title: 'Titre',
+      originalTitle: 'Titre original',
+      series: 'Collection',
+      author: 'Auteur',
+      originalPublication: 'Publication originale',
+      awards: 'Distinctions',
+      edition: 'Édition',
+      translator: 'Traducteur',
+      channelWebsite: 'Chaîne / Site web',
+      translatedByPrefix: 'Traduit par :',
+      aboutAuthor: "À propos de l'auteur",
+      translatorNote: 'Note du traducteur',
+      theEnd: 'Fin',
+      cover: 'Couverture',
+      titlePage: 'Page de titre',
+      translatedEditionFallback: 'Édition traduite',
+      foreword: 'Avant-propos',
+    ),
+    'ru': BookExportLabels(
+      languageCode: 'ru',
+      isRtl: false,
+      tableOfContents: 'Содержание',
+      tableOfContentsCont: 'Содержание (продолж.)',
+      bookInfo: 'Сведения о книге',
+      title: 'Название',
+      originalTitle: 'Оригинальное название',
+      series: 'Серия',
+      author: 'Автор',
+      originalPublication: 'Первая публикация',
+      awards: 'Награды',
+      edition: 'Издание',
+      translator: 'Переводчик',
+      channelWebsite: 'Канал / Сайт',
+      translatedByPrefix: 'Перевод:',
+      aboutAuthor: 'Об авторе',
+      translatorNote: 'Примечание переводчика',
+      theEnd: 'Конец',
+      cover: 'Обложка',
+      titlePage: 'Титульный лист',
+      translatedEditionFallback: 'Переводное издание',
+      foreword: 'Предисловие',
+    ),
+    'zh': BookExportLabels(
+      languageCode: 'zh',
+      isRtl: false,
+      tableOfContents: '目录',
+      tableOfContentsCont: '目录（续）',
+      bookInfo: '图书版权信息',
+      title: '书名',
+      originalTitle: '原书名',
+      series: '丛书',
+      author: '作者',
+      originalPublication: '初版信息',
+      awards: '获奖情况',
+      edition: '版本',
+      translator: '译者',
+      channelWebsite: '频道 / 网址',
+      translatedByPrefix: '译者：',
+      aboutAuthor: '作者简介',
+      translatorNote: '译者注',
+      theEnd: '完',
+      cover: '封面',
+      titlePage: '扉页',
+      translatedEditionFallback: '译本',
+      foreword: '前言',
+    ),
+    'ja': BookExportLabels(
+      languageCode: 'ja',
+      isRtl: false,
+      tableOfContents: '目次',
+      tableOfContentsCont: '目次（続き）',
+      bookInfo: '書籍情報',
+      title: '書名',
+      originalTitle: '原題',
+      series: 'シリーズ',
+      author: '著者',
+      originalPublication: '初版',
+      awards: '受賞歴',
+      edition: '版',
+      translator: '翻訳者',
+      channelWebsite: 'チャンネル / サイト',
+      translatedByPrefix: '翻訳：',
+      aboutAuthor: '著者について',
+      translatorNote: '訳者あとがき',
+      theEnd: 'おわり',
+      cover: '表紙',
+      titlePage: 'タイトルページ',
+      translatedEditionFallback: '翻訳版',
+      foreword: '序文',
+    ),
+    'ko': BookExportLabels(
+      languageCode: 'ko',
+      isRtl: false,
+      tableOfContents: '목차',
+      tableOfContentsCont: '목차 (계속)',
+      bookInfo: '도서 정보',
+      title: '제목',
+      originalTitle: '원제',
+      series: '시리즈',
+      author: '저자',
+      originalPublication: '원판 발행',
+      awards: '수상 경력',
+      edition: '판본',
+      translator: '번역가',
+      channelWebsite: '채널 / 웹사이트',
+      translatedByPrefix: '번역:',
+      aboutAuthor: '저자 소개',
+      translatorNote: '역자의 말',
+      theEnd: '끝',
+      cover: '표지',
+      titlePage: '표제지',
+      translatedEditionFallback: '번역판',
+      foreword: '서문',
+    ),
+  };
+
+  /// Returns localized labels for [targetLang], defaulting cleanly to English
+  /// for any unlisted language code.
+  factory BookExportLabels.forLanguage(String targetLang) {
+    final clean = targetLang.trim().toLowerCase();
+    if (clean.isEmpty) return _en;
+    final base = clean.split(RegExp(r'[-_]')).first;
+    return _byCode[base] ?? _en;
+  }
+
+  /// Formats [number] using localized digits (`۰–۹` for `fa`, `٠–٩` for `ar`, ASCII `0–9` for LTR).
+  String formatPageNumber(int number) {
+    final ascii = '$number';
+    if (languageCode == 'fa') {
+      return _mapAsciiDigits(ascii, const ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹']);
+    }
+    if (languageCode == 'ar') {
+      return _mapAsciiDigits(ascii, const ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩']);
+    }
+    return ascii;
+  }
+
+  static String _mapAsciiDigits(String ascii, List<String> digits) {
+    final buf = StringBuffer();
+    for (int i = 0; i < ascii.length; i++) {
+      final d = int.tryParse(ascii[i]);
+      buf.write(d != null ? digits[d] : ascii[i]);
+    }
+    return buf.toString();
+  }
+}
+
 class LayoutExporter {
   static final RegExp _footnoteRegex = RegExp(
     r'\[\[\s*FOOTNOTE\s*(?::|：|\-|–|—)?\s*([\s\S]{1,800}?)\s*\]\]'
@@ -130,10 +458,15 @@ class LayoutExporter {
   static String _renderHtmlInlineFootnotes(
     String xmlEscapedText, {
     required bool rtl,
+    String targetLang = '',
   }) {
     return xmlEscapedText.replaceAllMapped(_inlineFootnoteTokenRegex, (m) {
       final numVal = _decodeFnMarker(m.group(1)!) ?? 1;
-      final label = rtl ? formatPdfPageNumber(numVal, rtl: true) : '$numVal';
+      final label = formatPdfPageNumber(
+        numVal,
+        rtl: rtl,
+        targetLang: targetLang,
+      );
       return '<sup><a id="fnref-$numVal" href="#fn-$numVal">[$label]</a></sup>';
     });
   }
@@ -141,10 +474,15 @@ class LayoutExporter {
   static String _renderPlainInlineFootnotes(
     String text, {
     required bool rtl,
+    String targetLang = '',
   }) {
     return text.replaceAllMapped(_inlineFootnoteTokenRegex, (m) {
       final numVal = _decodeFnMarker(m.group(1)!) ?? 1;
-      final label = rtl ? formatPdfPageNumber(numVal, rtl: true) : '$numVal';
+      final label = formatPdfPageNumber(
+        numVal,
+        rtl: rtl,
+        targetLang: targetLang,
+      );
       return '[$label]';
     });
   }
@@ -269,16 +607,36 @@ class LayoutExporter {
     return filePath;
   }
 
-  static String formatPdfPageNumber(int pageNumber, {bool rtl = false}) {
+  static String formatPdfPageNumber(
+    int pageNumber, {
+    bool rtl = false,
+    String targetLang = '',
+  }) {
+    if (targetLang.trim().isNotEmpty) {
+      return BookExportLabels.forLanguage(targetLang).formatPageNumber(pageNumber);
+    }
     final ascii = '$pageNumber';
     if (!rtl) return ascii;
-    const persianDigits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
-    final buf = StringBuffer();
-    for (int i = 0; i < ascii.length; i++) {
-      final d = int.tryParse(ascii[i]);
-      buf.write(d != null ? persianDigits[d] : ascii[i]);
+    return BookExportLabels.forLanguage('fa').formatPageNumber(pageNumber);
+  }
+
+  static BookExportLabels _resolveExportLabels({
+    required DocumentLayout layout,
+    String direction = 'ltr',
+    BookFrontMatter? frontMatter,
+    String? aiForeword,
+  }) {
+    final explicitLang = frontMatter?.targetLanguage.trim() ?? '';
+    if (explicitLang.isNotEmpty) {
+      return BookExportLabels.forLanguage(explicitLang);
     }
-    return buf.toString();
+    final allText = layout.allTextBlocks.map((b) => b.text).join(' ');
+    final bool isRtlBook = direction == 'rtl' ||
+        layout.defaultDirection == 'rtl' ||
+        _containsRtl(allText) ||
+        (aiForeword != null && _containsRtl(aiForeword)) ||
+        (frontMatter != null && _containsRtl(frontMatter.titleTranslated));
+    return BookExportLabels.forLanguage(isRtlBook ? 'fa' : 'en');
   }
 
   /// Strict text sanitizer applied right before drawing ANY string into Syncfusion PDF.
@@ -377,19 +735,16 @@ class LayoutExporter {
     BookFrontMatter? frontMatter,
     void Function(int currentPage, int totalPages)? onProgress,
   }) async {
-    final effectiveDirection =
-        (layout.defaultDirection == 'rtl' ||
-            (aiForeword != null && _containsRtl(aiForeword)) ||
-            (frontMatter != null && _containsRtl(frontMatter.titleTranslated)))
-        ? 'rtl'
-        : direction;
-    final isRtl = effectiveDirection == 'rtl';
-    final allText = layout.allTextBlocks.map((b) => b.text).join(' ');
-    final effectiveRtl = isRtl || _containsRtl(allText);
+    final exportLabels = _resolveExportLabels(
+      layout: layout,
+      direction: direction,
+      frontMatter: frontMatter,
+      aiForeword: aiForeword,
+    );
+    final effectiveRtl = exportLabels.isRtl;
 
-    // Load literary Naskh (Persian body), static flat Vazirmatn-Bold (Persian headings — 0 nested
-    // compounds so Syncfusion subsetting never drops isolated ن/ی glyphs), Lora (Latin + superscripts),
-    // and PlayfairDisplay Bold (Roman numerals/Latin titles).
+    // Load literary Naskh (Persian/Arabic body), static flat Vazirmatn-Bold (headings),
+    // Lora / NotoSans CJK (LTR body & CJK scripts), and PlayfairDisplay Bold.
     // Every font passes through sanitizeTtfZeroWidthGlyphs so U+200C (ZWNJ) / U+200D never render a vertical bar.
     final naskhBodyData = await _loadSanitizedFontBytesWithFallback(
       'assets/fonts/NotoNaskhArabic-Regular.ttf',
@@ -409,6 +764,21 @@ class LayoutExporter {
       'assets/fonts/PlayfairDisplay-Bold.ttf',
       'assets/fonts/Lora-Regular.ttf',
     );
+    final cjkFontAsset = switch (exportLabels.languageCode) {
+      'zh' => 'assets/fonts/NotoSansSC.ttf',
+      'ja' => 'assets/fonts/NotoSansJP.ttf',
+      'ko' => 'assets/fonts/NotoSansKR.ttf',
+      _ => null,
+    };
+    Uint8List ltrPrimaryData = loraFontData;
+    Uint8List ltrHeadingData = playfairBoldData;
+    if (cjkFontAsset != null) {
+      try {
+        final cjkBytes = await _loadFontBytes(cjkFontAsset);
+        ltrPrimaryData = cjkBytes;
+        ltrHeadingData = cjkBytes;
+      } catch (_) {}
+    }
 
     // Endymion-inspired generous A5 margins (148 x 210 mm = 419.53 x 595.28 pt)
     const double leftMargin = 48.0;
@@ -452,7 +822,13 @@ class LayoutExporter {
             .replaceAll(_imagePlaceholderRegex, '')
             .trim();
         final t = sanitizePdfHeadingText(
-          cleanPdfText(cleanExportText(rawT, isRtl: true)),
+          cleanPdfText(
+            cleanExportText(
+              rawT,
+              isRtl: exportLabels.isRtl,
+              targetLang: exportLabels.languageCode,
+            ),
+          ),
         );
         final words = t.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
         if (b.label == DocItemLabel.title &&
@@ -654,23 +1030,23 @@ class LayoutExporter {
       final footerFontRtl = PdfTrueTypeFont(sansRegularData, 9.0);
       final tocFontRtl = PdfTrueTypeFont(sansRegularData, 10.0);
 
-      final latinBodyFont = PdfTrueTypeFont(loraFontData, 10.2);
+      final latinBodyFont = PdfTrueTypeFont(ltrPrimaryData, 10.2);
       final superscriptFont = PdfTrueTypeFont(loraFontData, 9.5);
-      final latinChapterHeadingFont = PdfTrueTypeFont(playfairBoldData, 14.0);
+      final latinChapterHeadingFont = PdfTrueTypeFont(ltrHeadingData, 14.0);
       final romanHeadingFont = PdfTrueTypeFont(playfairBoldData, 16.0);
-      final latinPage1TitleFont = PdfTrueTypeFont(playfairBoldData, 16.0);
-      final coverTitleFontLtr = PdfTrueTypeFont(playfairBoldData, 19.5);
-      final titlePageFontLtr = PdfTrueTypeFont(playfairBoldData, 17.5);
-      final latinAuthorSubFont = PdfTrueTypeFont(loraFontData, 9.5);
-      final tableLabelFontLtr = PdfTrueTypeFont(playfairBoldData, 9.2);
-      final tableValFontLtr = PdfTrueTypeFont(loraFontData, 9.2);
-      final creditFontLtr = PdfTrueTypeFont(loraFontData, 9.0);
-      final latinHeaderFont = PdfTrueTypeFont(loraFontData, 7.8);
+      final latinPage1TitleFont = PdfTrueTypeFont(ltrHeadingData, 16.0);
+      final coverTitleFontLtr = PdfTrueTypeFont(ltrHeadingData, 19.5);
+      final titlePageFontLtr = PdfTrueTypeFont(ltrHeadingData, 17.5);
+      final latinAuthorSubFont = PdfTrueTypeFont(ltrPrimaryData, 9.5);
+      final tableLabelFontLtr = PdfTrueTypeFont(ltrHeadingData, 9.2);
+      final tableValFontLtr = PdfTrueTypeFont(ltrPrimaryData, 9.2);
+      final creditFontLtr = PdfTrueTypeFont(ltrPrimaryData, 9.0);
+      final latinHeaderFont = PdfTrueTypeFont(ltrPrimaryData, 7.8);
       final captionFontLtr =
-          PdfTrueTypeFont(loraFontData, 8.5, style: PdfFontStyle.italic);
-      final footnoteFontLtr = PdfTrueTypeFont(loraFontData, 8.0);
-      final footerFont = PdfTrueTypeFont(loraFontData, 9.0);
-      final tocFontLtr = PdfTrueTypeFont(loraFontData, 10.0);
+          PdfTrueTypeFont(ltrPrimaryData, 8.5, style: PdfFontStyle.italic);
+      final footnoteFontLtr = PdfTrueTypeFont(ltrPrimaryData, 8.0);
+      final footerFont = PdfTrueTypeFont(ltrPrimaryData, 9.0);
+      final tocFontLtr = PdfTrueTypeFont(ltrPrimaryData, 10.0);
 
       var currentPage = document.pages[0];
       var graphics = currentPage.graphics;
@@ -1158,9 +1534,11 @@ class LayoutExporter {
       }
 
       final String cleanAuthor = cleanPdfText(
-        effectiveRtl && _containsRtl(layout.author)
-            ? polishPersianTypography(layout.author)
-            : layout.author,
+        cleanExportText(
+          layout.author,
+          isRtl: effectiveRtl,
+          targetLang: exportLabels.languageCode,
+        ),
       ).trim();
       final bool hasCleanAuthor =
           cleanAuthor.isNotEmpty && !_junkReleaseRegex.hasMatch(cleanAuthor);
@@ -1331,7 +1709,7 @@ class LayoutExporter {
 
           final String coverTitleDisplay = fmTitle.isNotEmpty
               ? fmTitle
-              : (effectiveRtl ? 'کتاب ترجمه‌شده' : 'Translated Edition');
+              : exportLabels.translatedEditionFallback;
           drawCenteredMixedTextBlock(
             coverTitleDisplay,
             rtlFont: coverTitleFontRtl,
@@ -1375,9 +1753,7 @@ class LayoutExporter {
           if (fmTranslator.isNotEmpty || fmChannel.isNotEmpty) {
             yOffset = pageHeight - 82.0;
             if (fmTranslator.isNotEmpty) {
-              final credLine = effectiveRtl
-                  ? 'ترجمه و ویرایش: $fmTranslator'
-                  : 'Translated & Edited by: $fmTranslator';
+              final credLine = '${exportLabels.translatedByPrefix} $fmTranslator';
               drawCenteredMixedTextBlock(
                 credLine,
                 rtlFont: creditFontRtl,
@@ -1472,9 +1848,7 @@ class LayoutExporter {
         if (fmTranslator.isNotEmpty || fmChannel.isNotEmpty) {
           yOffset = pageHeight - 94.0;
           if (fmTranslator.isNotEmpty) {
-            final cred = effectiveRtl
-                ? 'ترجمه و ویرایش: $fmTranslator'
-                : 'Translated & Edited by: $fmTranslator';
+            final cred = '${exportLabels.translatedByPrefix} $fmTranslator';
             drawCenteredMixedTextBlock(
               cred,
               rtlFont: creditFontRtl,
@@ -1496,13 +1870,12 @@ class LayoutExporter {
           }
         }
 
-        // 3. Page 3 — Book Info / Copyright Table (شناسنامه کتاب)
+        // 3. Page 3 — Book Info / Copyright Table
         currentPage = document.pages.add();
         graphics = currentPage.graphics;
         frontMatterPageIndices.add(document.pages.count - 1);
         yOffset = topMargin + 8.0;
-        final String infoTitle =
-            effectiveRtl ? 'شناسنامه کتاب' : 'Publication Information';
+        final String infoTitle = exportLabels.bookInfo;
         drawCenteredMixedTextBlock(
           infoTitle,
           rtlFont: chapterHeadingBold,
@@ -1526,51 +1899,24 @@ class LayoutExporter {
             : fmOrigAuthor;
         final infoRows = <({String label, String value})>[
           if (innerTitle.isNotEmpty)
-            (
-              label: effectiveRtl ? 'عنوان کتاب' : 'Title',
-              value: innerTitle,
-            ),
+            (label: exportLabels.title, value: innerTitle),
           if (fmOrigTitle.isNotEmpty &&
               fmOrigTitle.toLowerCase() != innerTitle.toLowerCase())
-            (
-              label: effectiveRtl ? 'عنوان اصلی' : 'Original Title',
-              value: fmOrigTitle,
-            ),
+            (label: exportLabels.originalTitle, value: fmOrigTitle),
           if (fmSeries.isNotEmpty)
-            (
-              label: effectiveRtl ? 'مجموعه' : 'Series',
-              value: fmSeries,
-            ),
+            (label: exportLabels.series, value: fmSeries),
           if (authorCellVal.isNotEmpty)
-            (
-              label: effectiveRtl ? 'نویسنده' : 'Author',
-              value: authorCellVal,
-            ),
+            (label: exportLabels.author, value: authorCellVal),
           if (fmPub.isNotEmpty)
-            (
-              label: effectiveRtl ? 'انتشار نسخه اصلی' : 'Original Publication',
-              value: fmPub,
-            ),
+            (label: exportLabels.originalPublication, value: fmPub),
           if (fmAwards.isNotEmpty)
-            (
-              label: effectiveRtl ? 'افتخارات' : 'Awards',
-              value: fmAwards,
-            ),
+            (label: exportLabels.awards, value: fmAwards),
           if (fmEdition.isNotEmpty)
-            (
-              label: effectiveRtl ? 'نسخه' : 'Edition',
-              value: fmEdition,
-            ),
+            (label: exportLabels.edition, value: fmEdition),
           if (fmTranslator.isNotEmpty)
-            (
-              label: effectiveRtl ? 'ترجمه و ویرایش' : 'Translator / Editor',
-              value: fmTranslator,
-            ),
+            (label: exportLabels.translator, value: fmTranslator),
           if (fmChannel.isNotEmpty)
-            (
-              label: effectiveRtl ? 'کانال / نشانی' : 'Channel / Website',
-              value: fmChannel,
-            ),
+            (label: exportLabels.channelWebsite, value: fmChannel),
         ];
 
         if (infoRows.isNotEmpty) {
@@ -1820,18 +2166,18 @@ class LayoutExporter {
           }
         }
 
-        // 4. Page 4 — About the Author (درباره نویسنده)
+        // 4. Page 4 — About the Author
         if (fmAboutAuthor.isNotEmpty) {
           renderFrontMatterProseSection(
-            effectiveRtl ? 'درباره نویسنده' : 'About the Author',
+            exportLabels.aboutAuthor,
             fmAboutAuthor,
           );
         }
 
-        // 5. Page 5 (Conditional) — Translator's Note (یادداشت مترجم)
+        // 5. Page 5 (Conditional) — Translator's Note
         if (fmTranslatorNote.isNotEmpty) {
           renderFrontMatterProseSection(
-            effectiveRtl ? 'یادداشت مترجم' : "Translator's Note",
+            exportLabels.translatorNote,
             fmTranslatorNote,
             signature: fmTranslator.isNotEmpty ? fmTranslator : null,
           );
@@ -1861,7 +2207,11 @@ class LayoutExporter {
         if (aiForeword != null && aiForeword.trim().isNotEmpty) {
           hasForeword = true;
           final forewordRtl = _containsRtl(aiForeword);
-          final fTitle = forewordRtl ? 'پیشگفتار' : 'Foreword';
+          final fTitle = forewordRtl
+              ? (exportLabels.isRtl
+                  ? exportLabels.foreword
+                  : BookExportLabels.forLanguage('fa').foreword)
+              : exportLabels.foreword;
           graphics.drawString(
             fTitle,
             forewordRtl ? chapterHeadingBold : latinChapterHeadingFont,
@@ -2013,9 +2363,7 @@ class LayoutExporter {
               targetLang: frontMatter?.targetLanguage ?? '',
             );
             noteBody = cleanPdfText(noteBody);
-            final labelStr = effectiveRtl
-                ? formatPdfPageNumber(n.index, rtl: true)
-                : '${n.index}';
+            final labelStr = exportLabels.formatPageNumber(n.index);
             return (
               sup: toSuperscriptDigits(n.index),
               formattedNote: '$labelStr. $noteBody',
@@ -2580,9 +2928,7 @@ class LayoutExporter {
                 isRtl: effectiveRtl || _containsRtl(n.note),
               );
               noteBody = cleanPdfText(noteBody);
-              final labelStr = effectiveRtl
-                  ? formatPdfPageNumber(n.index, rtl: true)
-                  : '${n.index}';
+              final labelStr = exportLabels.formatPageNumber(n.index);
               final formatted = '$labelStr. $noteBody';
               pageFootnotes.putIfAbsent(currentPage, () => []).add(formatted);
               if (yOffset > currentEffectiveBottom() - 2.0) {
@@ -2696,14 +3042,12 @@ class LayoutExporter {
       }
     }
 
-    // 5. Book Ending ("پایان" / "The End") on the bottom finishing corner of the final page
+    // 5. Localized Book Ending ("پایان" / "The End" / "Fin" / "Ende" / "完" / "Конец" ...)
     if (frontMatter != null && totalRenderedBlocks > 0) {
-      final String targetCode = frontMatter.targetLanguage.toLowerCase();
-      final String endLabel = effectiveRtl
-          ? (targetCode == 'ar'
-              ? 'النهاية'
-              : (targetCode == 'ur' ? 'اختتام' : 'پایان'))
-          : 'The End';
+      final String endLabel = _resolvedEndMarker(
+        frontMatter,
+        isRtl: effectiveRtl,
+      );
       final endFont = effectiveRtl ? authorSubFont : latinAuthorSubFont;
       final endH = singleLineHeightFor(endFont) + 4.0;
       if (currentEffectiveBottom() - yOffset < endH + 28.0) {
@@ -2746,7 +3090,7 @@ class LayoutExporter {
       final double rowLineH = singleLineHeightFor(tocFont) + 4.0;
       const double numColReserve = 48.0;
       final double titleMaxW = contentWidth - numColReserve - 14.0;
-      final String tocTitle = effectiveRtl ? 'فهرست مطالب' : 'Table of Contents';
+      final String tocTitle = exportLabels.tableOfContents;
       final double firstPageHeaderOffset = topMargin + 54.0;
       final double contPageHeaderOffset = topMargin + 26.0;
       final double maxBottomY = pageHeight - bottomMargin - 12.0;
@@ -2759,7 +3103,7 @@ class LayoutExporter {
         final pg = page.graphics;
         final double headerAtY = continuation ? topMargin + 2.0 : topMargin + 8.0;
         final hText = continuation
-            ? (effectiveRtl ? 'فهرست مطالب (ادامه)' : 'Table of Contents (Cont.)')
+            ? exportLabels.tableOfContentsCont
             : tocTitle;
         final hFont = continuation
             ? (effectiveRtl ? authorSubFont : latinAuthorSubFont)
@@ -2794,7 +3138,13 @@ class LayoutExporter {
 
       for (final entry in tocEntries) {
         final cleanEntryTitle = sanitizePdfHeadingText(
-          cleanPdfText(cleanExportText(entry.title, isRtl: effectiveRtl)),
+          cleanPdfText(
+            cleanExportText(
+              entry.title,
+              isRtl: effectiveRtl,
+              targetLang: exportLabels.languageCode,
+            ),
+          ),
         );
         if (cleanEntryTitle.isEmpty) continue;
         final bool entryHasRtl = _containsRtl(cleanEntryTitle);
@@ -2823,8 +3173,7 @@ class LayoutExporter {
           paintedFirstHeader = true;
         }
 
-        final pageNumStr =
-            formatPdfPageNumber(entry.pageNumber, rtl: effectiveRtl);
+        final pageNumStr = exportLabels.formatPageNumber(entry.pageNumber);
         final numFont = effectiveRtl ? footerFontRtl : footerFont;
         final double numW = numFont
             .measureString(
@@ -3135,8 +3484,7 @@ class LayoutExporter {
         }
       }
 
-      final String pageNumText =
-          formatPdfPageNumber(printedPageNum, rtl: effectiveRtl);
+      final String pageNumText = exportLabels.formatPageNumber(printedPageNum);
       pg.drawString(
         pageNumText,
         effectiveRtl ? footerFontRtl : footerFont,
@@ -3502,27 +3850,53 @@ class LayoutExporter {
     );
   }
 
-  static String _resolvedEndMarker(BookFrontMatter fm, {required bool isRtl}) {
-    if (!isRtl) return 'The End';
-    final code = fm.targetLanguage.toLowerCase();
-    if (code == 'ar') return 'النهاية';
-    if (code == 'ur') return 'اختتام';
-    return 'پایان';
+  static String _resolvedEndMarker(
+    BookFrontMatter fm, {
+    required bool isRtl,
+    BookExportLabels? labels,
+  }) {
+    final code = fm.targetLanguage.trim().toLowerCase();
+    if (code.startsWith('ur')) return 'اختتام';
+    final resolved = labels ??
+        BookExportLabels.forLanguage(
+          code.isNotEmpty ? code : (isRtl ? 'fa' : 'en'),
+        );
+    return resolved.theEnd;
   }
 
   static List<({String label, String value})> _buildFrontMatterTableRows(
     BookFrontMatter fm, {
     required bool isRtl,
+    BookExportLabels? labels,
     String fallbackTitle = '',
     String fallbackAuthor = '',
   }) {
+    final resolved = labels ??
+        BookExportLabels.forLanguage(
+          fm.targetLanguage.trim().isNotEmpty
+              ? fm.targetLanguage
+              : (isRtl ? 'fa' : 'en'),
+        );
+    final lang = resolved.languageCode;
     final title = fm.titleTranslated.trim().isNotEmpty
-        ? cleanExportText(fm.titleTranslated.trim(), isRtl: isRtl)
+        ? cleanExportText(
+            fm.titleTranslated.trim(),
+            isRtl: isRtl,
+            targetLang: lang,
+          )
         : fallbackTitle;
     final origTitle = fm.titleOriginal.trim();
-    final series = cleanExportText(fm.seriesName.trim(), isRtl: isRtl);
+    final series = cleanExportText(
+      fm.seriesName.trim(),
+      isRtl: isRtl,
+      targetLang: lang,
+    );
     final author = fm.authorTranslated.trim().isNotEmpty
-        ? cleanExportText(fm.authorTranslated.trim(), isRtl: isRtl)
+        ? cleanExportText(
+            fm.authorTranslated.trim(),
+            isRtl: isRtl,
+            targetLang: lang,
+          )
         : fallbackAuthor;
     final origAuthor = fm.authorOriginal.trim();
     final authorVal = author.isNotEmpty
@@ -3531,35 +3905,39 @@ class LayoutExporter {
             ? '$author ($origAuthor)'
             : author)
         : origAuthor;
-    final pub = cleanExportText(fm.originalPublication.trim(), isRtl: isRtl);
-    final awards = cleanExportText(fm.awards.trim(), isRtl: isRtl);
-    final edition = cleanExportText(fm.editionSummary.trim(), isRtl: isRtl);
+    final pub = cleanExportText(
+      fm.originalPublication.trim(),
+      isRtl: isRtl,
+      targetLang: lang,
+    );
+    final awards = cleanExportText(
+      fm.awards.trim(),
+      isRtl: isRtl,
+      targetLang: lang,
+    );
+    final edition = cleanExportText(
+      fm.editionSummary.trim(),
+      isRtl: isRtl,
+      targetLang: lang,
+    );
     final translator = fm.translatorName.trim();
     final channel = fm.channelHandle.trim();
 
     return <({String label, String value})>[
-      if (title.isNotEmpty)
-        (label: isRtl ? 'عنوان کتاب' : 'Title', value: title),
+      if (title.isNotEmpty) (label: resolved.title, value: title),
       if (origTitle.isNotEmpty &&
           origTitle.toLowerCase() != title.toLowerCase())
-        (label: isRtl ? 'عنوان اصلی' : 'Original Title', value: origTitle),
-      if (series.isNotEmpty)
-        (label: isRtl ? 'مجموعه' : 'Series', value: series),
-      if (authorVal.isNotEmpty)
-        (label: isRtl ? 'نویسنده' : 'Author', value: authorVal),
+        (label: resolved.originalTitle, value: origTitle),
+      if (series.isNotEmpty) (label: resolved.series, value: series),
+      if (authorVal.isNotEmpty) (label: resolved.author, value: authorVal),
       if (pub.isNotEmpty)
-        (
-          label: isRtl ? 'انتشار نسخه اصلی' : 'Original Publication',
-          value: pub,
-        ),
-      if (awards.isNotEmpty)
-        (label: isRtl ? 'افتخارات' : 'Awards', value: awards),
-      if (edition.isNotEmpty)
-        (label: isRtl ? 'نسخه' : 'Edition', value: edition),
+        (label: resolved.originalPublication, value: pub),
+      if (awards.isNotEmpty) (label: resolved.awards, value: awards),
+      if (edition.isNotEmpty) (label: resolved.edition, value: edition),
       if (translator.isNotEmpty)
-        (label: isRtl ? 'ترجمه و ویرایش' : 'Translator / Editor', value: translator),
+        (label: resolved.translator, value: translator),
       if (channel.isNotEmpty)
-        (label: isRtl ? 'کانال / نشانی' : 'Channel / Website', value: channel),
+        (label: resolved.channelWebsite, value: channel),
     ];
   }
 
@@ -3695,13 +4073,19 @@ class LayoutExporter {
     String direction, {
     BookFrontMatter? frontMatter,
   }) {
-    final allText = layout.allTextBlocks.map((b) => b.text).join(' ');
-    final isRtlBook = direction == 'rtl' ||
-        layout.defaultDirection == 'rtl' ||
-        _containsRtl(allText) ||
-        (frontMatter != null && _containsRtl(frontMatter.titleTranslated));
+    final exportLabels = _resolveExportLabels(
+      layout: layout,
+      direction: direction,
+      frontMatter: frontMatter,
+    );
+    final isRtlBook = exportLabels.isRtl;
+    final langCode = exportLabels.languageCode;
     final dirAttr = isRtlBook ? ' w:bidiVisual="1"' : '';
-    final chapters = _partitionChaptersForExport(layout, isRtlBook: isRtlBook);
+    final chapters = _partitionChaptersForExport(
+      layout,
+      isRtlBook: isRtlBook,
+      targetLang: langCode,
+    );
 
     final buffer = StringBuffer();
     buffer.writeln('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
@@ -3712,17 +4096,26 @@ class LayoutExporter {
 
     final cleanTitle = frontMatter != null &&
             frontMatter.titleTranslated.trim().isNotEmpty
-        ? cleanExportText(frontMatter.titleTranslated.trim(), isRtl: isRtlBook)
-        : cleanExportText(layout.title, isRtl: isRtlBook);
+        ? cleanExportText(
+            frontMatter.titleTranslated.trim(),
+            isRtl: isRtlBook,
+            targetLang: langCode,
+          )
+        : cleanExportText(layout.title, isRtl: isRtlBook, targetLang: langCode);
 
     if (frontMatter != null) {
       // Title page
-      final fmSeries = cleanExportText(frontMatter.seriesName, isRtl: isRtlBook);
+      final fmSeries = cleanExportText(
+        frontMatter.seriesName,
+        isRtl: isRtlBook,
+        targetLang: langCode,
+      );
       final fmAuthor = cleanExportText(
         frontMatter.authorTranslated.isNotEmpty
             ? frontMatter.authorTranslated
             : layout.author,
         isRtl: isRtlBook,
+        targetLang: langCode,
       );
       if (fmSeries.isNotEmpty) {
         buffer.writeln('    <w:p><w:pPr>${isRtlBook ? '<w:bidi/>' : ''}<w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:color w:val="5F646E"/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">${_xmlEscape(fmSeries)}</w:t></w:r></w:p>');
@@ -3734,22 +4127,22 @@ class LayoutExporter {
         buffer.writeln('    <w:p><w:pPr>${isRtlBook ? '<w:bidi/>' : ''}<w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:color w:val="5F646E"/><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">${_xmlEscape(fmAuthor)}</w:t></w:r></w:p>');
       }
       if (frontMatter.translatorName.trim().isNotEmpty) {
-        final tLine = isRtlBook
-            ? 'ترجمه و ویرایش: ${frontMatter.translatorName.trim()}'
-            : 'Translated by: ${frontMatter.translatorName.trim()}';
+        final tLine =
+            '${exportLabels.translatedByPrefix} ${frontMatter.translatorName.trim()}';
         buffer.writeln('    <w:p><w:pPr>${isRtlBook ? '<w:bidi/>' : ''}<w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">${_xmlEscape(tLine)}</w:t></w:r></w:p>');
       }
       if (frontMatter.channelHandle.trim().isNotEmpty) {
         buffer.writeln('    <w:p><w:pPr>${isRtlBook ? '<w:bidi/>' : ''}<w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:color w:val="5F646E"/><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">${_xmlEscape(frontMatter.channelHandle.trim())}</w:t></w:r></w:p>');
       }
 
-      // Page break + Book Info Table (شناسنامه کتاب)
+      // Page break + Book Info Table
       buffer.writeln('    <w:p><w:r><w:br w:type="page"/></w:r></w:p>');
-      final infoHeading = isRtlBook ? 'شناسنامه کتاب' : 'Publication Information';
-      buffer.writeln('    <w:p><w:pPr>${isRtlBook ? '<w:bidi/>' : ''}<w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t xml:space="preserve">$infoHeading</w:t></w:r></w:p>');
+      final infoHeading = exportLabels.bookInfo;
+      buffer.writeln('    <w:p><w:pPr>${isRtlBook ? '<w:bidi/>' : ''}<w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t xml:space="preserve">${_xmlEscape(infoHeading)}</w:t></w:r></w:p>');
       final rows = _buildFrontMatterTableRows(
         frontMatter,
         isRtl: isRtlBook,
+        labels: exportLabels,
         fallbackTitle: cleanTitle,
         fallbackAuthor: fmAuthor,
       );
@@ -3767,20 +4160,28 @@ class LayoutExporter {
       }
 
       // About Author
-      final aboutAuthor = cleanExportText(frontMatter.aboutAuthor, isRtl: isRtlBook);
+      final aboutAuthor = cleanExportText(
+        frontMatter.aboutAuthor,
+        isRtl: isRtlBook,
+        targetLang: langCode,
+      );
       if (aboutAuthor.isNotEmpty) {
         buffer.writeln('    <w:p><w:r><w:br w:type="page"/></w:r></w:p>');
-        final aHead = isRtlBook ? 'درباره نویسنده' : 'About the Author';
-        buffer.writeln('    <w:p><w:pPr>${isRtlBook ? '<w:bidi/>' : ''}<w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t xml:space="preserve">$aHead</w:t></w:r></w:p>');
+        final aHead = exportLabels.aboutAuthor;
+        buffer.writeln('    <w:p><w:pPr>${isRtlBook ? '<w:bidi/>' : ''}<w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t xml:space="preserve">${_xmlEscape(aHead)}</w:t></w:r></w:p>');
         buffer.writeln('    <w:p><w:pPr>${isRtlBook ? '<w:bidi/>' : ''}<w:jc w:val="both"/></w:pPr><w:r><w:t xml:space="preserve">${_xmlEscape(aboutAuthor)}</w:t></w:r></w:p>');
       }
 
       // Conditional Translator's Note
-      final tNote = cleanExportText(frontMatter.translatorNote, isRtl: isRtlBook);
+      final tNote = cleanExportText(
+        frontMatter.translatorNote,
+        isRtl: isRtlBook,
+        targetLang: langCode,
+      );
       if (tNote.isNotEmpty) {
         buffer.writeln('    <w:p><w:r><w:br w:type="page"/></w:r></w:p>');
-        final nHead = isRtlBook ? 'یادداشت مترجم' : "Translator's Note";
-        buffer.writeln('    <w:p><w:pPr>${isRtlBook ? '<w:bidi/>' : ''}<w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t xml:space="preserve">$nHead</w:t></w:r></w:p>');
+        final nHead = exportLabels.translatorNote;
+        buffer.writeln('    <w:p><w:pPr>${isRtlBook ? '<w:bidi/>' : ''}<w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t xml:space="preserve">${_xmlEscape(nHead)}</w:t></w:r></w:p>');
         buffer.writeln('    <w:p><w:pPr>${isRtlBook ? '<w:bidi/>' : ''}<w:jc w:val="both"/></w:pPr><w:r><w:t xml:space="preserve">${_xmlEscape(tNote)}</w:t></w:r></w:p>');
       }
 
@@ -3848,6 +4249,7 @@ class LayoutExporter {
               isBold: isBold,
               isItalic: isItalic,
               rtl: pRtl,
+              targetLang: langCode,
             ),
           );
           buffer.writeln('    </w:p>');
@@ -3856,7 +4258,11 @@ class LayoutExporter {
 
       if (chap.footnotes.isNotEmpty) {
         for (int fi = 0; fi < chap.footnotes.length; fi++) {
-          final fn = _renderPlainInlineFootnotes(chap.footnotes[fi], rtl: isRtlBook);
+          final fn = _renderPlainInlineFootnotes(
+            chap.footnotes[fi],
+            rtl: isRtlBook,
+            targetLang: langCode,
+          );
           final fnRtl = isRtlBook || _containsRtl(fn);
           final borderXml = fi == 0
               ? '<w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="A8ADB6"/></w:pBdr>'
@@ -3879,7 +4285,11 @@ class LayoutExporter {
     }
 
     if (frontMatter != null) {
-      final endLabel = _resolvedEndMarker(frontMatter, isRtl: isRtlBook);
+      final endLabel = _resolvedEndMarker(
+        frontMatter,
+        isRtl: isRtlBook,
+        labels: exportLabels,
+      );
       buffer.writeln(
         '    <w:p><w:pPr>${isRtlBook ? '<w:bidi/>' : ''}<w:jc w:val="${isRtlBook ? 'left' : 'right'}"/></w:pPr><w:r><w:rPr><w:color w:val="5F646E"/></w:rPr><w:t xml:space="preserve">${_xmlEscape(endLabel)}</w:t></w:r></w:p>',
       );
@@ -3929,10 +4339,12 @@ class LayoutExporter {
       utf8.encode(containerXml),
     ));
 
-    final allText = layout.allTextBlocks.map((b) => b.text).join(' ');
-    final bool isRtlBook = layout.defaultDirection == 'rtl' ||
-        _containsRtl(allText) ||
-        (frontMatter != null && _containsRtl(frontMatter.titleTranslated));
+    final exportLabels = _resolveExportLabels(
+      layout: layout,
+      frontMatter: frontMatter,
+    );
+    final bool isRtlBook = exportLabels.isRtl;
+    final String langCode = exportLabels.languageCode;
 
     // Optional Cover Page & Anchor-based inline images if not already inside pages
     String? epubCoverHref;
@@ -3965,9 +4377,9 @@ class LayoutExporter {
       if (!hasExplicitCoverPage) {
         final coverHtml = '''<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml">
-<head><title>Cover</title><style>body{margin:0;text-align:center;}img{max-width:100%;max-height:100vh;height:auto;}</style></head>
-<body><div><img src="$epubCoverHref" alt="Cover" /></div></body>
+<html xmlns="http://www.w3.org/1999/xhtml" dir="${isRtlBook ? 'rtl' : 'ltr'}" lang="$langCode">
+<head><title>${_xmlEscape(exportLabels.cover)}</title><style>body{margin:0;text-align:center;}img{max-width:100%;max-height:100vh;height:auto;}</style></head>
+<body><div><img src="$epubCoverHref" alt="${_xmlEscape(exportLabels.cover)}" /></div></body>
 </html>''';
         final coverXhtmlBytes = utf8.encode(coverHtml);
         archive.add(ArchiveFile(
@@ -3976,46 +4388,72 @@ class LayoutExporter {
           coverXhtmlBytes,
         ));
         chapters.add('cover.xhtml');
-        frontSectionTitles.add(isRtlBook ? 'جلد' : 'Cover');
+        frontSectionTitles.add(exportLabels.cover);
       }
     } else if (frontMatter != null) {
-      final fmSeries = cleanExportText(frontMatter.seriesName, isRtl: isRtlBook);
+      final fmSeries = cleanExportText(
+        frontMatter.seriesName,
+        isRtl: isRtlBook,
+        targetLang: langCode,
+      );
       final fmTitle = frontMatter.titleTranslated.trim().isNotEmpty
-          ? cleanExportText(frontMatter.titleTranslated, isRtl: isRtlBook)
-          : cleanExportText(layout.title, isRtl: isRtlBook);
+          ? cleanExportText(
+              frontMatter.titleTranslated,
+              isRtl: isRtlBook,
+              targetLang: langCode,
+            )
+          : cleanExportText(layout.title, isRtl: isRtlBook, targetLang: langCode);
       final fmAuthor = frontMatter.authorTranslated.trim().isNotEmpty
-          ? cleanExportText(frontMatter.authorTranslated, isRtl: isRtlBook)
-          : cleanExportText(layout.author, isRtl: isRtlBook);
+          ? cleanExportText(
+              frontMatter.authorTranslated,
+              isRtl: isRtlBook,
+              targetLang: langCode,
+            )
+          : cleanExportText(layout.author, isRtl: isRtlBook, targetLang: langCode);
       final tCred = frontMatter.translatorName.trim();
       final cCred = frontMatter.channelHandle.trim();
       final coverHtml = '''<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml"${isRtlBook ? ' dir="rtl" lang="fa"' : ' lang="en"'}>
-<head><title>${_xmlEscape(fmTitle.isNotEmpty ? fmTitle : 'Cover')}</title>
-<style>body{margin:0;padding:1.5em;background:#1a202c;color:#f6f3eb;text-align:center;font-family:"Noto Naskh Arabic","Vazirmatn",serif;}
+<html xmlns="http://www.w3.org/1999/xhtml" dir="${isRtlBook ? 'rtl' : 'ltr'}" lang="$langCode">
+<head><title>${_xmlEscape(fmTitle.isNotEmpty ? fmTitle : exportLabels.cover)}</title>
+<style>body{margin:0;padding:1.5em;background:#1a202c;color:#f6f3eb;text-align:center;font-family:"Noto Naskh Arabic","Vazirmatn","Noto Sans SC","Noto Sans JP","Noto Sans KR",Georgia,serif;}
 .frame{border:2px solid #c49c56;padding:2.2em 1.2em;min-height:78vh;}
 .series{color:#d8b26e;font-size:0.95em;margin-bottom:0.8em;}
 .rule{width:96px;border:none;border-top:1px solid #c49c56;margin:1.2em auto;}
 .credits{margin-top:3em;font-size:0.85em;color:#d8b26e;}</style></head>
-<body><div class="frame">${fmSeries.isNotEmpty ? '<p class="series">${_xmlEscape(fmSeries)}</p>' : ''}<h1>${_xmlEscape(fmTitle.isNotEmpty ? fmTitle : 'Translated Edition')}</h1><hr class="rule"/>${fmAuthor.isNotEmpty ? '<p>${_xmlEscape(fmAuthor)}</p>' : ''}${(tCred.isNotEmpty || cCred.isNotEmpty) ? '<div class="credits">${tCred.isNotEmpty ? '<p>${_xmlEscape(isRtlBook ? 'ترجمه و ویرایش: $tCred' : 'Translated by: $tCred')}</p>' : ''}${cCred.isNotEmpty ? '<p>${_xmlEscape(cCred)}</p>' : ''}</div>' : ''}</div></body>
+<body><div class="frame">${fmSeries.isNotEmpty ? '<p class="series">${_xmlEscape(fmSeries)}</p>' : ''}<h1>${_xmlEscape(fmTitle.isNotEmpty ? fmTitle : exportLabels.translatedEditionFallback)}</h1><hr class="rule"/>${fmAuthor.isNotEmpty ? '<p>${_xmlEscape(fmAuthor)}</p>' : ''}${(tCred.isNotEmpty || cCred.isNotEmpty) ? '<div class="credits">${tCred.isNotEmpty ? '<p>${_xmlEscape('${exportLabels.translatedByPrefix} $tCred')}</p>' : ''}${cCred.isNotEmpty ? '<p>${_xmlEscape(cCred)}</p>' : ''}</div>' : ''}</div></body>
 </html>''';
       final coverXhtmlBytes = utf8.encode(coverHtml);
       archive.add(
         ArchiveFile('OEBPS/cover.xhtml', coverXhtmlBytes.length, coverXhtmlBytes),
       );
       chapters.add('cover.xhtml');
-      frontSectionTitles.add(isRtlBook ? 'جلد' : 'Cover');
+      frontSectionTitles.add(exportLabels.cover);
     }
 
     if (frontMatter != null) {
-      final dirAttr = isRtlBook ? ' dir="rtl" lang="fa"' : ' lang="en"';
-      final fmSeries = cleanExportText(frontMatter.seriesName, isRtl: isRtlBook);
+      final dirAttr = isRtlBook
+          ? ' dir="rtl" lang="$langCode"'
+          : ' dir="ltr" lang="$langCode"';
+      final fmSeries = cleanExportText(
+        frontMatter.seriesName,
+        isRtl: isRtlBook,
+        targetLang: langCode,
+      );
       final fmTitle = frontMatter.titleTranslated.trim().isNotEmpty
-          ? cleanExportText(frontMatter.titleTranslated, isRtl: isRtlBook)
-          : cleanExportText(layout.title, isRtl: isRtlBook);
+          ? cleanExportText(
+              frontMatter.titleTranslated,
+              isRtl: isRtlBook,
+              targetLang: langCode,
+            )
+          : cleanExportText(layout.title, isRtl: isRtlBook, targetLang: langCode);
       final fmAuthor = frontMatter.authorTranslated.trim().isNotEmpty
-          ? cleanExportText(frontMatter.authorTranslated, isRtl: isRtlBook)
-          : cleanExportText(layout.author, isRtl: isRtlBook);
+          ? cleanExportText(
+              frontMatter.authorTranslated,
+              isRtl: isRtlBook,
+              targetLang: langCode,
+            )
+          : cleanExportText(layout.author, isRtl: isRtlBook, targetLang: langCode);
       final tCred = frontMatter.translatorName.trim();
       final cCred = frontMatter.channelHandle.trim();
 
@@ -4024,7 +4462,7 @@ class LayoutExporter {
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml"$dirAttr>
 <head><title>${_xmlEscape(title)}</title>
-<style>body{font-family:"Noto Naskh Arabic","Vazirmatn",serif;margin:1.5em;line-height:1.85;color:#1f2937;direction:${isRtlBook ? 'rtl' : 'ltr'};}
+<style>body{font-family:"Noto Naskh Arabic","Vazirmatn","Noto Sans SC","Noto Sans JP","Noto Sans KR",Georgia,serif;margin:1.5em;line-height:1.85;color:#1f2937;direction:${isRtlBook ? 'rtl' : 'ltr'};}
 h2{text-align:center;margin:1.2em auto 0.6em;padding-bottom:0.4em;border-bottom:1px solid #ba8a42;width:45%;}
 p{text-align:justify;margin:0.75em 0;}
 table{width:100%;border-collapse:collapse;margin-top:1em;}
@@ -4040,22 +4478,23 @@ th{background:#f6f4ef;width:34%;}</style></head>
       // Title page
       addFrontXhtml(
         'front_title.xhtml',
-        isRtlBook ? 'صفحه عنوان' : 'Title Page',
+        exportLabels.titlePage,
         '<div style="text-align:center;margin-top:20vh;">'
             '${fmSeries.isNotEmpty ? '<p style="text-align:center;color:#5f646e;">${_xmlEscape(fmSeries)}</p>' : ''}'
-            '<h1 style="text-align:center;">${_xmlEscape(fmTitle.isNotEmpty ? fmTitle : 'Translated Edition')}</h1>'
+            '<h1 style="text-align:center;">${_xmlEscape(fmTitle.isNotEmpty ? fmTitle : exportLabels.translatedEditionFallback)}</h1>'
             '<hr style="width:110px;border:none;border-top:1px solid #ba8a42;"/>'
             '${fmAuthor.isNotEmpty ? '<p style="text-align:center;color:#5f646e;">${_xmlEscape(fmAuthor)}</p>' : ''}'
-            '${tCred.isNotEmpty ? '<p style="text-align:center;margin-top:3em;font-size:0.9em;">${_xmlEscape(isRtlBook ? 'ترجمه و ویرایش: $tCred' : 'Translated by: $tCred')}</p>' : ''}'
+            '${tCred.isNotEmpty ? '<p style="text-align:center;margin-top:3em;font-size:0.9em;">${_xmlEscape('${exportLabels.translatedByPrefix} $tCred')}</p>' : ''}'
             '${cCred.isNotEmpty ? '<p style="text-align:center;font-size:0.85em;color:#5f646e;">${_xmlEscape(cCred)}</p>' : ''}'
             '</div>',
       );
 
       // Book Info table
-      final infoTitle = isRtlBook ? 'شناسنامه کتاب' : 'Publication Info';
+      final infoTitle = exportLabels.bookInfo;
       final rows = _buildFrontMatterTableRows(
         frontMatter,
         isRtl: isRtlBook,
+        labels: exportLabels,
         fallbackTitle: fmTitle,
         fallbackAuthor: fmAuthor,
       );
@@ -4072,9 +4511,13 @@ th{background:#f6f4ef;width:34%;}</style></head>
       );
 
       // About Author
-      final aboutAuthor = cleanExportText(frontMatter.aboutAuthor, isRtl: isRtlBook);
+      final aboutAuthor = cleanExportText(
+        frontMatter.aboutAuthor,
+        isRtl: isRtlBook,
+        targetLang: langCode,
+      );
       if (aboutAuthor.isNotEmpty) {
-        final aHead = isRtlBook ? 'درباره نویسنده' : 'About the Author';
+        final aHead = exportLabels.aboutAuthor;
         addFrontXhtml(
           'front_author.xhtml',
           aHead,
@@ -4083,9 +4526,13 @@ th{background:#f6f4ef;width:34%;}</style></head>
       }
 
       // Conditional Translator Note
-      final tNote = cleanExportText(frontMatter.translatorNote, isRtl: isRtlBook);
+      final tNote = cleanExportText(
+        frontMatter.translatorNote,
+        isRtl: isRtlBook,
+        targetLang: langCode,
+      );
       if (tNote.isNotEmpty) {
-        final nHead = isRtlBook ? 'یادداشت مترجم' : "Translator's Note";
+        final nHead = exportLabels.translatorNote;
         addFrontXhtml(
           'front_translator_note.xhtml',
           nHead,
@@ -4098,6 +4545,7 @@ th{background:#f6f4ef;width:34%;}</style></head>
     final exportedChapters = _partitionChaptersForExport(
       layout,
       isRtlBook: isRtlBook,
+      targetLang: langCode,
       includeImages: true,
     );
     final chapterTitles = <String>[];
@@ -4109,18 +4557,33 @@ th{background:#f6f4ef;width:34%;}</style></head>
       final fileName = 'chapter_$chapNum.xhtml';
       final chapTitle = chap.heading.isNotEmpty
           ? chap.heading
-          : (layout.title.isNotEmpty && ci == 0 ? layout.title : 'Page $chapNum');
+          : (layout.title.isNotEmpty && ci == 0
+              ? cleanExportText(
+                  layout.title,
+                  isRtl: isRtlBook,
+                  targetLang: langCode,
+                )
+              : exportLabels.formatPageNumber(chapNum));
       final String? endLabel =
           (frontMatter != null && ci == exportedChapters.length - 1)
-              ? _resolvedEndMarker(frontMatter, isRtl: isRtlBook)
+              ? _resolvedEndMarker(
+                  frontMatter,
+                  isRtl: isRtlBook,
+                  labels: exportLabels,
+                )
               : null;
       final chapHtml = _buildChapterXhtml(
         bookTitle: frontMatter != null
             ? ''
-            : cleanExportText(layout.title, isRtl: isRtlBook),
+            : cleanExportText(
+                layout.title,
+                isRtl: isRtlBook,
+                targetLang: langCode,
+              ),
         chapter: chap,
         chapterNum: chapNum,
         isRtlBook: isRtlBook,
+        targetLang: langCode,
         endMarkerLabel: endLabel,
       );
       final chapBytes = utf8.encode(chapHtml);
@@ -4136,11 +4599,16 @@ th{background:#f6f4ef;width:34%;}</style></head>
         chapter: const _ExportChapter(heading: '', items: [], footnotes: []),
         chapterNum: 1,
         isRtlBook: isRtlBook,
+        targetLang: langCode,
       );
       final bytes = utf8.encode(fallbackHtml);
       archive.add(ArchiveFile('OEBPS/chapter_1.xhtml', bytes.length, bytes));
       chapters.add('chapter_1.xhtml');
-      chapterTitles.add(layout.title.isNotEmpty ? layout.title : 'Page 1');
+      chapterTitles.add(
+        layout.title.isNotEmpty
+            ? layout.title
+            : exportLabels.formatPageNumber(1),
+      );
     }
 
     // OEBPS/nav.xhtml (required for valid EPUB 3 navigation document)
@@ -4148,27 +4616,33 @@ th{background:#f6f4ef;width:34%;}</style></head>
       ...frontSectionTitles,
       ...chapterTitles,
     ];
+    final resolvedBookTitle = frontMatter?.titleTranslated.isNotEmpty == true
+        ? cleanExportText(
+            frontMatter!.titleTranslated,
+            isRtl: isRtlBook,
+            targetLang: langCode,
+          )
+        : cleanExportText(layout.title, isRtl: isRtlBook, targetLang: langCode);
     final navContent = _buildNavXhtml(
-      frontMatter?.titleTranslated.isNotEmpty == true
-          ? frontMatter!.titleTranslated
-          : layout.title,
+      resolvedBookTitle,
       chapters,
       isRtlBook,
       chapterTitles: allNavTitles,
+      labels: exportLabels,
     );
     final navBytes = utf8.encode(navContent);
     archive.add(ArchiveFile('OEBPS/nav.xhtml', navBytes.length, navBytes));
 
     // OEBPS/content.opf
     final opfContent = _buildOpf(
-      frontMatter?.titleTranslated.isNotEmpty == true
-          ? frontMatter!.titleTranslated
-          : layout.title,
+      resolvedBookTitle,
       frontMatter?.authorTranslated.isNotEmpty == true
           ? frontMatter!.authorTranslated
           : layout.author,
       chapters,
       isRtlBook,
+      languageCode: langCode,
+      fallbackTitle: exportLabels.translatedEditionFallback,
       coverHref: epubCoverHref,
       coverMime: epubCoverMime,
     );
@@ -4179,7 +4653,7 @@ th{background:#f6f4ef;width:34%;}</style></head>
     ncxBuffer.writeln('<?xml version="1.0" encoding="UTF-8"?>');
     ncxBuffer.writeln('<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">');
     ncxBuffer.writeln('  <head><meta name="dtb:uid" content="holkimanyus"/></head>');
-    ncxBuffer.writeln('  <docTitle><text>${_xmlEscape(layout.title.isNotEmpty ? layout.title : "Translation")}</text></docTitle>');
+    ncxBuffer.writeln('  <docTitle><text>${_xmlEscape(resolvedBookTitle.isNotEmpty ? resolvedBookTitle : exportLabels.translatedEditionFallback)}</text></docTitle>');
     ncxBuffer.writeln('  <navMap>');
     for (int i = 0; i < chapters.length; i++) {
       final num = i + 1;
@@ -4187,7 +4661,7 @@ th{background:#f6f4ef;width:34%;}</style></head>
           ? frontSectionTitles[i]
           : (i - coverOffset < chapterTitles.length
               ? chapterTitles[i - coverOffset]
-              : 'Page $num');
+              : exportLabels.formatPageNumber(num));
       ncxBuffer.writeln('    <navPoint id="navPoint-$num" playOrder="$num">');
       ncxBuffer.writeln('      <navLabel><text>${_xmlEscape(labelTitle)}</text></navLabel>');
       ncxBuffer.writeln('      <content src="${chapters[i]}"/>');
@@ -4231,9 +4705,13 @@ th{background:#f6f4ef;width:34%;}</style></head>
     List<String> chapters,
     bool isRtl, {
     List<String> chapterTitles = const [],
+    BookExportLabels? labels,
   }) {
-    final dirAttr = isRtl ? ' dir="rtl" lang="fa"' : ' lang="en"';
-    final displayTitle = title.isNotEmpty ? title : 'Translation';
+    final resolved =
+        labels ?? BookExportLabels.forLanguage(isRtl ? 'fa' : 'en');
+    final lang = resolved.languageCode;
+    final dirAttr = isRtl ? ' dir="rtl" lang="$lang"' : ' dir="ltr" lang="$lang"';
+    final displayTitle = title.isNotEmpty ? title : resolved.tableOfContents;
     final buffer = StringBuffer();
     buffer.writeln('<?xml version="1.0" encoding="UTF-8"?>');
     buffer.writeln('<!DOCTYPE html>');
@@ -4248,7 +4726,7 @@ th{background:#f6f4ef;width:34%;}</style></head>
     for (int i = 0; i < chapters.length; i++) {
       final label = i < chapterTitles.length && chapterTitles[i].trim().isNotEmpty
           ? chapterTitles[i]
-          : 'Page ${i + 1}';
+          : resolved.formatPageNumber(i + 1);
       buffer.writeln('      <li><a href="${chapters[i]}">${_xmlEscape(label)}</a></li>');
     }
     buffer.writeln('    </ol>');
@@ -4263,10 +4741,13 @@ th{background:#f6f4ef;width:34%;}</style></head>
     required _ExportChapter chapter,
     required int chapterNum,
     required bool isRtlBook,
+    String targetLang = '',
     String? endMarkerLabel,
   }) {
-    final dirAttr = isRtlBook ? ' dir="rtl"' : '';
-    final langAttr = isRtlBook ? ' lang="fa"' : ' lang="en"';
+    final resolvedLang =
+        targetLang.trim().isNotEmpty ? targetLang.trim().toLowerCase() : (isRtlBook ? 'fa' : 'en');
+    final dirAttr = isRtlBook ? ' dir="rtl"' : ' dir="ltr"';
+    final langAttr = ' lang="$resolvedLang"';
     final buffer = StringBuffer();
     buffer.writeln('<?xml version="1.0" encoding="UTF-8"?>');
     buffer.writeln('<!DOCTYPE html>');
@@ -4277,7 +4758,7 @@ th{background:#f6f4ef;width:34%;}</style></head>
     );
     buffer.writeln('  <style>');
     buffer.writeln(
-      '    body { font-family: "Noto Naskh Arabic", "Vazirmatn", "Noto Sans Arabic", Tahoma, serif; margin: 1.4em; line-height: 1.9; color: #1f2937; direction: ${isRtlBook ? 'rtl' : 'ltr'}; }',
+      '    body { font-family: "Noto Naskh Arabic", "Vazirmatn", "Noto Sans Arabic", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", Tahoma, Georgia, serif; margin: 1.4em; line-height: 1.9; color: #1f2937; direction: ${isRtlBook ? 'rtl' : 'ltr'}; }',
     );
     buffer.writeln('    h1 { text-align: center; margin-bottom: 1.2em; }');
     buffer.writeln(
@@ -4308,7 +4789,7 @@ th{background:#f6f4ef;width:34%;}</style></head>
               ? (paraRtl ? 'right' : 'left')
               : 'justify';
           buffer.writeln(
-            '  <p dir="${paraRtl ? 'rtl' : 'ltr'}" style="text-align:$align">${_renderHtmlInlineFootnotes(_xmlEscape(cleanPara), rtl: paraRtl)}</p>',
+            '  <p dir="${paraRtl ? 'rtl' : 'ltr'}" style="text-align:$align">${_renderHtmlInlineFootnotes(_xmlEscape(cleanPara), rtl: paraRtl, targetLang: resolvedLang)}</p>',
           );
         }
       } else if (item.imgBytes != null && item.imgBytes!.isNotEmpty) {
@@ -4323,7 +4804,7 @@ th{background:#f6f4ef;width:34%;}</style></head>
       buffer.writeln('  <aside class="footnotes">');
       for (final fn in chapter.footnotes) {
         final fnRtl = isRtlBook || _containsRtl(fn);
-        final idMatch = RegExp(r'^([0-9۰-۹]+)\.').firstMatch(fn.trim());
+        final idMatch = RegExp(r'^([0-9۰-۹٠-٩]+)\.').firstMatch(fn.trim());
         final rawDigits = idMatch?.group(1) ?? '';
         final fnIdNum = _parsePlaceholderKey(rawDigits);
         final idAttr = fnIdNum != null ? ' id="fn-$fnIdNum"' : '';
@@ -4348,21 +4829,26 @@ th{background:#f6f4ef;width:34%;}</style></head>
     String author,
     List<String> chapters,
     bool isRtl, {
+    String languageCode = '',
+    String fallbackTitle = 'Translation',
     String? coverHref,
     String? coverMime,
   }) {
+    final opfLang = languageCode.trim().isNotEmpty
+        ? languageCode.trim().toLowerCase()
+        : (isRtl ? 'fa' : 'en');
     final buffer = StringBuffer();
     buffer.writeln('<?xml version="1.0" encoding="UTF-8"?>');
     buffer.writeln('<package xmlns="http://www.idpf.org/2007/opf" unique-identifier="id" version="3.0">');
     buffer.writeln('  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">');
-    buffer.writeln('    <dc:title>${_xmlEscape(title.isNotEmpty ? title : "Translation")}</dc:title>');
+    buffer.writeln('    <dc:title>${_xmlEscape(title.isNotEmpty ? title : fallbackTitle)}</dc:title>');
     if (author.isNotEmpty) {
       buffer.writeln('    <dc:creator>${_xmlEscape(author)}</dc:creator>');
     }
     if (coverHref != null) {
       buffer.writeln('    <meta name="cover" content="cover-image"/>');
     }
-    buffer.writeln('    <dc:language>${isRtl ? "fa" : "en"}</dc:language>');
+    buffer.writeln('    <dc:language>${_xmlEscape(opfLang)}</dc:language>');
     buffer.writeln('    <dc:identifier id="id">holkimanyus-${DateTime.now().millisecondsSinceEpoch}</dc:identifier>');
     buffer.writeln('  </metadata>');
     buffer.writeln('  <manifest>');
@@ -4418,15 +4904,27 @@ th{background:#f6f4ef;width:34%;}</style></head>
     DocumentLayout layout, {
     BookFrontMatter? frontMatter,
   }) {
-    final allText = layout.allTextBlocks.map((b) => b.text).join(' ');
-    final isRtlBook = layout.defaultDirection == 'rtl' || _containsRtl(allText);
-    final chapters = _partitionChaptersForExport(layout, isRtlBook: isRtlBook);
+    final exportLabels = _resolveExportLabels(
+      layout: layout,
+      frontMatter: frontMatter,
+    );
+    final isRtlBook = exportLabels.isRtl;
+    final langCode = exportLabels.languageCode;
+    final chapters = _partitionChaptersForExport(
+      layout,
+      isRtlBook: isRtlBook,
+      targetLang: langCode,
+    );
     final buffer = StringBuffer();
     final headerTitle = frontMatter != null &&
             frontMatter.titleTranslated.trim().isNotEmpty
-        ? cleanExportText(frontMatter.titleTranslated, isRtl: isRtlBook)
+        ? cleanExportText(
+            frontMatter.titleTranslated,
+            isRtl: isRtlBook,
+            targetLang: langCode,
+          )
         : (layout.title.isNotEmpty && !_junkReleaseRegex.hasMatch(layout.title)
-            ? cleanExportText(layout.title, isRtl: isRtlBook)
+            ? cleanExportText(layout.title, isRtl: isRtlBook, targetLang: langCode)
             : '');
     if (headerTitle.isNotEmpty) {
       buffer.writeln('# $headerTitle');
@@ -4436,6 +4934,7 @@ th{background:#f6f4ef;width:34%;}</style></head>
       final rows = _buildFrontMatterTableRows(
         frontMatter,
         isRtl: isRtlBook,
+        labels: exportLabels,
         fallbackTitle: headerTitle,
         fallbackAuthor: layout.author,
       );
@@ -4443,18 +4942,24 @@ th{background:#f6f4ef;width:34%;}</style></head>
         buffer.writeln('- **${r.label}:** ${r.value}');
       }
       if (rows.isNotEmpty) buffer.writeln();
-      final aboutAuthor =
-          cleanExportText(frontMatter.aboutAuthor, isRtl: isRtlBook);
+      final aboutAuthor = cleanExportText(
+        frontMatter.aboutAuthor,
+        isRtl: isRtlBook,
+        targetLang: langCode,
+      );
       if (aboutAuthor.isNotEmpty) {
-        buffer.writeln('## ${isRtlBook ? 'درباره نویسنده' : 'About the Author'}');
+        buffer.writeln('## ${exportLabels.aboutAuthor}');
         buffer.writeln();
         buffer.writeln(aboutAuthor);
         buffer.writeln();
       }
-      final tNote =
-          cleanExportText(frontMatter.translatorNote, isRtl: isRtlBook);
+      final tNote = cleanExportText(
+        frontMatter.translatorNote,
+        isRtl: isRtlBook,
+        targetLang: langCode,
+      );
       if (tNote.isNotEmpty) {
-        buffer.writeln('## ${isRtlBook ? 'یادداشت مترجم' : "Translator's Note"}');
+        buffer.writeln('## ${exportLabels.translatorNote}');
         buffer.writeln();
         buffer.writeln(tNote);
         buffer.writeln();
@@ -4470,20 +4975,32 @@ th{background:#f6f4ef;width:34%;}</style></head>
       for (final item in chap.items) {
         if (item.text != null && item.text!.trim().isNotEmpty) {
           buffer.writeln(
-            _renderPlainInlineFootnotes(item.text!.trim(), rtl: isRtlBook),
+            _renderPlainInlineFootnotes(
+              item.text!.trim(),
+              rtl: isRtlBook,
+              targetLang: langCode,
+            ),
           );
           buffer.writeln();
         }
       }
       if (chap.footnotes.isNotEmpty) {
         for (final fn in chap.footnotes) {
-          buffer.writeln('> ${_renderPlainInlineFootnotes(fn, rtl: isRtlBook)}');
+          buffer.writeln(
+            '> ${_renderPlainInlineFootnotes(fn, rtl: isRtlBook, targetLang: langCode)}',
+          );
         }
         buffer.writeln();
       }
     }
     if (frontMatter != null) {
-      buffer.writeln(_resolvedEndMarker(frontMatter, isRtl: isRtlBook));
+      buffer.writeln(
+        _resolvedEndMarker(
+          frontMatter,
+          isRtl: isRtlBook,
+          labels: exportLabels,
+        ),
+      );
     }
     return buffer.toString().trimRight() + '\n';
   }
@@ -4494,17 +5011,28 @@ th{background:#f6f4ef;width:34%;}</style></head>
     String direction = 'ltr',
     BookFrontMatter? frontMatter,
   }) {
-    final allText = layout.allTextBlocks.map((b) => b.text).join(' ');
-    final isRtlBook = direction == 'rtl' ||
-        layout.defaultDirection == 'rtl' ||
-        _containsRtl(allText);
-    final chapters = _partitionChaptersForExport(layout, isRtlBook: isRtlBook);
+    final exportLabels = _resolveExportLabels(
+      layout: layout,
+      direction: direction,
+      frontMatter: frontMatter,
+    );
+    final isRtlBook = exportLabels.isRtl;
+    final langCode = exportLabels.languageCode;
+    final chapters = _partitionChaptersForExport(
+      layout,
+      isRtlBook: isRtlBook,
+      targetLang: langCode,
+    );
     final buffer = StringBuffer();
     final headerTitle = frontMatter != null &&
             frontMatter.titleTranslated.trim().isNotEmpty
-        ? cleanExportText(frontMatter.titleTranslated, isRtl: isRtlBook)
+        ? cleanExportText(
+            frontMatter.titleTranslated,
+            isRtl: isRtlBook,
+            targetLang: langCode,
+          )
         : (layout.title.isNotEmpty && !_junkReleaseRegex.hasMatch(layout.title)
-            ? cleanExportText(layout.title, isRtl: isRtlBook)
+            ? cleanExportText(layout.title, isRtl: isRtlBook, targetLang: langCode)
             : '');
     if (headerTitle.isNotEmpty) {
       buffer.writeln(headerTitle);
@@ -4514,6 +5042,7 @@ th{background:#f6f4ef;width:34%;}</style></head>
       final rows = _buildFrontMatterTableRows(
         frontMatter,
         isRtl: isRtlBook,
+        labels: exportLabels,
         fallbackTitle: headerTitle,
         fallbackAuthor: layout.author,
       );
@@ -4521,17 +5050,23 @@ th{background:#f6f4ef;width:34%;}</style></head>
         buffer.writeln('${r.label}: ${r.value}');
       }
       if (rows.isNotEmpty) buffer.writeln();
-      final aboutAuthor =
-          cleanExportText(frontMatter.aboutAuthor, isRtl: isRtlBook);
+      final aboutAuthor = cleanExportText(
+        frontMatter.aboutAuthor,
+        isRtl: isRtlBook,
+        targetLang: langCode,
+      );
       if (aboutAuthor.isNotEmpty) {
-        buffer.writeln(isRtlBook ? 'درباره نویسنده' : 'About the Author');
+        buffer.writeln(exportLabels.aboutAuthor);
         buffer.writeln(aboutAuthor);
         buffer.writeln();
       }
-      final tNote =
-          cleanExportText(frontMatter.translatorNote, isRtl: isRtlBook);
+      final tNote = cleanExportText(
+        frontMatter.translatorNote,
+        isRtl: isRtlBook,
+        targetLang: langCode,
+      );
       if (tNote.isNotEmpty) {
-        buffer.writeln(isRtlBook ? 'یادداشت مترجم' : "Translator's Note");
+        buffer.writeln(exportLabels.translatorNote);
         buffer.writeln(tNote);
         buffer.writeln();
       }
@@ -4548,20 +5083,36 @@ th{background:#f6f4ef;width:34%;}</style></head>
       for (final item in chap.items) {
         if (item.text != null && item.text!.trim().isNotEmpty) {
           buffer.writeln(
-            _renderPlainInlineFootnotes(item.text!.trim(), rtl: isRtlBook),
+            _renderPlainInlineFootnotes(
+              item.text!.trim(),
+              rtl: isRtlBook,
+              targetLang: langCode,
+            ),
           );
           buffer.writeln();
         }
       }
       if (chap.footnotes.isNotEmpty) {
         for (final fn in chap.footnotes) {
-          buffer.writeln(_renderPlainInlineFootnotes(fn, rtl: isRtlBook));
+          buffer.writeln(
+            _renderPlainInlineFootnotes(
+              fn,
+              rtl: isRtlBook,
+              targetLang: langCode,
+            ),
+          );
         }
         buffer.writeln();
       }
     }
     if (frontMatter != null) {
-      buffer.writeln(_resolvedEndMarker(frontMatter, isRtl: isRtlBook));
+      buffer.writeln(
+        _resolvedEndMarker(
+          frontMatter,
+          isRtl: isRtlBook,
+          labels: exportLabels,
+        ),
+      );
     }
     return buffer.toString().trimRight();
   }
@@ -4571,20 +5122,29 @@ th{background:#f6f4ef;width:34%;}</style></head>
     DocumentLayout layout, {
     BookFrontMatter? frontMatter,
   }) {
-    final allText = layout.allTextBlocks.map((b) => b.text).join(' ');
-    final bool isRtlBook = layout.defaultDirection == 'rtl' ||
-        _containsRtl(allText) ||
-        (frontMatter != null && _containsRtl(frontMatter.titleTranslated));
+    final exportLabels = _resolveExportLabels(
+      layout: layout,
+      frontMatter: frontMatter,
+    );
+    final bool isRtlBook = exportLabels.isRtl;
+    final String langCode = exportLabels.languageCode;
     final rawTitle = frontMatter != null &&
             frontMatter.titleTranslated.trim().isNotEmpty
-        ? cleanExportText(frontMatter.titleTranslated.trim(), isRtl: isRtlBook)
+        ? cleanExportText(
+            frontMatter.titleTranslated.trim(),
+            isRtl: isRtlBook,
+            targetLang: langCode,
+          )
         : (layout.title.isNotEmpty && !_junkReleaseRegex.hasMatch(layout.title)
-            ? cleanExportText(layout.title, isRtl: isRtlBook)
-            : 'Translated Book');
-    final dirAttr = isRtlBook ? ' dir="rtl" lang="fa"' : ' dir="ltr" lang="en"';
+            ? cleanExportText(layout.title, isRtl: isRtlBook, targetLang: langCode)
+            : exportLabels.translatedEditionFallback);
+    final dirAttr = isRtlBook
+        ? ' dir="rtl" lang="$langCode"'
+        : ' dir="ltr" lang="$langCode"';
     final chapters = _partitionChaptersForExport(
       layout,
       isRtlBook: isRtlBook,
+      targetLang: langCode,
       includeImages: true,
     );
 
@@ -4597,7 +5157,7 @@ th{background:#f6f4ef;width:34%;}</style></head>
     buffer.writeln('  <title>${_xmlEscape(rawTitle)}</title>');
     buffer.writeln('  <style>');
     buffer.writeln('    :root { color-scheme: light; }');
-    buffer.writeln('    body { max-width: 740px; margin: 2rem auto; padding: 0 1.25rem; font-family: "Noto Naskh Arabic", "Vazirmatn", "Noto Sans Arabic", Tahoma, Georgia, serif; font-size: 1.06rem; line-height: 1.9; color: #1b1b1b; background: #fbfaf7; direction: ${isRtlBook ? 'rtl' : 'ltr'}; }');
+    buffer.writeln('    body { max-width: 740px; margin: 2rem auto; padding: 0 1.25rem; font-family: "Noto Naskh Arabic", "Vazirmatn", "Noto Sans Arabic", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", Tahoma, Georgia, serif; font-size: 1.06rem; line-height: 1.9; color: #1b1b1b; background: #fbfaf7; direction: ${isRtlBook ? 'rtl' : 'ltr'}; }');
     buffer.writeln('    header { text-align: center; border-bottom: 1px solid #d8d2c7; padding-bottom: 1.2rem; margin-bottom: 2rem; }');
     buffer.writeln('    h1 { margin: 0 0 0.4rem; font-size: 1.75rem; color: #111; }');
     buffer.writeln('    .author { color: #666; font-size: 0.95rem; margin: 0; }');
@@ -4623,20 +5183,28 @@ th{background:#f6f4ef;width:34%;}</style></head>
     buffer.writeln('<body$dirAttr>');
     buffer.writeln('  <header>');
     if (frontMatter != null && frontMatter.seriesName.trim().isNotEmpty) {
-      buffer.writeln('    <p class="author">${_xmlEscape(cleanExportText(frontMatter.seriesName, isRtl: isRtlBook))}</p>');
+      buffer.writeln(
+        '    <p class="author">${_xmlEscape(cleanExportText(frontMatter.seriesName, isRtl: isRtlBook, targetLang: langCode))}</p>',
+      );
     }
     buffer.writeln('    <h1>${_xmlEscape(rawTitle)}</h1>');
     final displayAuthor = frontMatter != null &&
             frontMatter.authorTranslated.trim().isNotEmpty
-        ? cleanExportText(frontMatter.authorTranslated, isRtl: isRtlBook)
+        ? cleanExportText(
+            frontMatter.authorTranslated,
+            isRtl: isRtlBook,
+            targetLang: langCode,
+          )
         : (layout.author.trim().isNotEmpty && !_junkReleaseRegex.hasMatch(layout.author)
-            ? cleanExportText(layout.author.trim(), isRtl: isRtlBook)
+            ? cleanExportText(layout.author.trim(), isRtl: isRtlBook, targetLang: langCode)
             : '');
     if (displayAuthor.isNotEmpty) {
       buffer.writeln('    <p class="author">${_xmlEscape(displayAuthor)}</p>');
     }
     if (frontMatter != null && frontMatter.translatorName.trim().isNotEmpty) {
-      buffer.writeln('    <p class="author">${_xmlEscape(isRtlBook ? 'ترجمه و ویرایش: ${frontMatter.translatorName.trim()}' : 'Translated by: ${frontMatter.translatorName.trim()}')}</p>');
+      buffer.writeln(
+        '    <p class="author">${_xmlEscape('${exportLabels.translatedByPrefix} ${frontMatter.translatorName.trim()}')}</p>',
+      );
     }
     if (frontMatter != null && frontMatter.channelHandle.trim().isNotEmpty) {
       buffer.writeln('    <p class="author">${_xmlEscape(frontMatter.channelHandle.trim())}</p>');
@@ -4646,12 +5214,13 @@ th{background:#f6f4ef;width:34%;}</style></head>
       final rows = _buildFrontMatterTableRows(
         frontMatter,
         isRtl: isRtlBook,
+        labels: exportLabels,
         fallbackTitle: rawTitle,
         fallbackAuthor: displayAuthor,
       );
       if (rows.isNotEmpty) {
         buffer.writeln('  <section class="front-matter">');
-        buffer.writeln('    <h2 class="chapter-heading">${_xmlEscape(isRtlBook ? 'شناسنامه کتاب' : 'Publication Information')}</h2>');
+        buffer.writeln('    <h2 class="chapter-heading">${_xmlEscape(exportLabels.bookInfo)}</h2>');
         buffer.writeln('    <table class="info-table">');
         for (final r in rows) {
           buffer.writeln('      <tr><th>${_xmlEscape(r.label)}</th><td>${_xmlEscape(r.value)}</td></tr>');
@@ -4659,17 +5228,25 @@ th{background:#f6f4ef;width:34%;}</style></head>
         buffer.writeln('    </table>');
         buffer.writeln('  </section>');
       }
-      final aboutAuthor = cleanExportText(frontMatter.aboutAuthor, isRtl: isRtlBook);
+      final aboutAuthor = cleanExportText(
+        frontMatter.aboutAuthor,
+        isRtl: isRtlBook,
+        targetLang: langCode,
+      );
       if (aboutAuthor.isNotEmpty) {
         buffer.writeln('  <section class="front-matter">');
-        buffer.writeln('    <h2 class="chapter-heading">${_xmlEscape(isRtlBook ? 'درباره نویسنده' : 'About the Author')}</h2>');
+        buffer.writeln('    <h2 class="chapter-heading">${_xmlEscape(exportLabels.aboutAuthor)}</h2>');
         buffer.writeln('    <p>${_xmlEscape(aboutAuthor)}</p>');
         buffer.writeln('  </section>');
       }
-      final tNote = cleanExportText(frontMatter.translatorNote, isRtl: isRtlBook);
+      final tNote = cleanExportText(
+        frontMatter.translatorNote,
+        isRtl: isRtlBook,
+        targetLang: langCode,
+      );
       if (tNote.isNotEmpty) {
         buffer.writeln('  <section class="front-matter">');
-        buffer.writeln('    <h2 class="chapter-heading">${_xmlEscape(isRtlBook ? 'یادداشت مترجم' : "Translator's Note")}</h2>');
+        buffer.writeln('    <h2 class="chapter-heading">${_xmlEscape(exportLabels.translatorNote)}</h2>');
         buffer.writeln('    <p>${_xmlEscape(tNote)}</p>');
         buffer.writeln('  </section>');
       }
@@ -4679,7 +5256,7 @@ th{background:#f6f4ef;width:34%;}</style></head>
       ];
       if (headed.isNotEmpty) {
         buffer.writeln('  <section class="front-matter">');
-        buffer.writeln('    <h2 class="chapter-heading">${_xmlEscape(isRtlBook ? 'فهرست مطالب' : 'Table of Contents')}</h2>');
+        buffer.writeln('    <h2 class="chapter-heading">${_xmlEscape(exportLabels.tableOfContents)}</h2>');
         buffer.writeln('    <ul class="toc-list">');
         for (final h in headed) {
           buffer.writeln('      <li><a href="#${h.id}">${_xmlEscape(h.title)}</a></li>');
@@ -4704,7 +5281,7 @@ th{background:#f6f4ef;width:34%;}</style></head>
                 ? (blockRtl ? 'right' : 'left')
                 : 'justify';
             buffer.writeln(
-              '    <p dir="${blockRtl ? 'rtl' : 'ltr'}" style="text-align:$align">${_renderHtmlInlineFootnotes(_xmlEscape(cleanPara), rtl: blockRtl)}</p>',
+              '    <p dir="${blockRtl ? 'rtl' : 'ltr'}" style="text-align:$align">${_renderHtmlInlineFootnotes(_xmlEscape(cleanPara), rtl: blockRtl, targetLang: langCode)}</p>',
             );
           }
         } else if (item.imgBytes != null && item.imgBytes!.isNotEmpty) {
@@ -4719,7 +5296,7 @@ th{background:#f6f4ef;width:34%;}</style></head>
         buffer.writeln('    <footer class="footnotes">');
         for (final fn in chap.footnotes) {
           final fnRtl = isRtlBook || _containsRtl(fn);
-          final idMatch = RegExp(r'^([0-9۰-۹]+)\.').firstMatch(fn.trim());
+          final idMatch = RegExp(r'^([0-9۰-۹٠-٩]+)\.').firstMatch(fn.trim());
           final rawDigits = idMatch?.group(1) ?? '';
           final fnIdNum = _parsePlaceholderKey(rawDigits);
           final idAttr = fnIdNum != null ? ' id="fn-$fnIdNum"' : '';
@@ -4733,7 +5310,7 @@ th{background:#f6f4ef;width:34%;}</style></head>
     }
     if (frontMatter != null) {
       buffer.writeln(
-        '  <p class="book-end">${_xmlEscape(_resolvedEndMarker(frontMatter, isRtl: isRtlBook))}</p>',
+        '  <p class="book-end">${_xmlEscape(_resolvedEndMarker(frontMatter, isRtl: isRtlBook, labels: exportLabels))}</p>',
       );
     }
     buffer.writeln('</body>');
@@ -4744,8 +5321,12 @@ th{background:#f6f4ef;width:34%;}</style></head>
   static List<_ExportChapter> _partitionChaptersForExport(
     DocumentLayout layout, {
     required bool isRtlBook,
+    String targetLang = '',
     bool includeImages = false,
   }) {
+    final resolvedLang = targetLang.trim().isNotEmpty
+        ? targetLang.trim().toLowerCase()
+        : (isRtlBook ? 'fa' : 'en');
     final flatBlocks = <TextBlock>[
       for (final p in layout.pages)
         for (final el in p.elements)
@@ -4814,15 +5395,24 @@ th{background:#f6f4ef;width:34%;}</style></head>
           text: null,
           imgBytes: im.bytes,
           alt: im.name.isNotEmpty ? im.name : 'Image',
-          caption: cleanExportText(im.caption, isRtl: isRtlBook),
+          caption: cleanExportText(
+            im.caption,
+            isRtl: isRtlBook,
+            targetLang: resolvedLang,
+          ),
         ));
       }
     }
 
     void addTextSegment(String segment, DocItemLabel label) {
+      final segRtl = isRtlBook || _containsRtl(segment);
+      final segLang = targetLang.trim().isNotEmpty
+          ? resolvedLang
+          : (segRtl ? 'fa' : 'en');
       var cleaned = cleanExportText(
         segment.replaceAll(_imagePlaceholderRegex, '').trim(),
-        isRtl: isRtlBook || _containsRtl(segment),
+        isRtl: segRtl,
+        targetLang: segLang,
       );
       final fnRes = _extractFootnotes(
         cleaned,
@@ -4833,10 +5423,20 @@ th{background:#f6f4ef;width:34%;}</style></head>
       cleaned = fnRes.body.trim();
       for (final n in fnRes.notes) {
         final noteRtl = isRtlBook || _containsRtl(n.note);
-        final noteBody = cleanExportText(n.note, isRtl: noteRtl);
+        final noteLang = targetLang.trim().isNotEmpty
+            ? resolvedLang
+            : (noteRtl ? 'fa' : 'en');
+        final noteBody = cleanExportText(
+          n.note,
+          isRtl: noteRtl,
+          targetLang: noteLang,
+        );
         if (noteBody.isNotEmpty) {
-          final labelStr =
-              noteRtl ? formatPdfPageNumber(n.index, rtl: true) : '${n.index}';
+          final labelStr = formatPdfPageNumber(
+            n.index,
+            rtl: noteRtl,
+            targetLang: noteLang,
+          );
           curFootnotes.add('$labelStr. $noteBody');
         }
       }
@@ -4853,7 +5453,11 @@ th{background:#f6f4ef;width:34%;}</style></head>
         if (curHeading.isNotEmpty || curItems.isNotEmpty || curFootnotes.isNotEmpty) {
           flushChapter();
         }
-        curHeading = _renderPlainInlineFootnotes(headingCandidate, rtl: isRtlBook);
+        curHeading = _renderPlainInlineFootnotes(
+          headingCandidate,
+          rtl: isRtlBook,
+          targetLang: resolvedLang,
+        );
         return;
       }
       for (final para in splitDialogueParagraphs(cleaned)) {
@@ -4883,7 +5487,11 @@ th{background:#f6f4ef;width:34%;}</style></head>
                   text: null,
                   imgBytes: matched.bytes,
                   alt: matched.name.isNotEmpty ? matched.name : 'Image',
-                  caption: cleanExportText(matched.caption, isRtl: isRtlBook),
+                  caption: cleanExportText(
+                    matched.caption,
+                    isRtl: isRtlBook,
+                    targetLang: resolvedLang,
+                  ),
                 ));
               }
               pos = m.end;
@@ -4900,7 +5508,11 @@ th{background:#f6f4ef;width:34%;}</style></head>
                 text: null,
                 imgBytes: im.bytes,
                 alt: im.name.isNotEmpty ? im.name : 'Image',
-                caption: cleanExportText(im.caption, isRtl: isRtlBook),
+                caption: cleanExportText(
+                  im.caption,
+                  isRtl: isRtlBook,
+                  targetLang: resolvedLang,
+                ),
               ));
             }
           }
@@ -4926,7 +5538,11 @@ th{background:#f6f4ef;width:34%;}</style></head>
               text: null,
               imgBytes: im.bytes,
               alt: im.name.isNotEmpty ? im.name : 'Image',
-              caption: cleanExportText(im.caption, isRtl: isRtlBook),
+              caption: cleanExportText(
+                im.caption,
+                isRtl: isRtlBook,
+                targetLang: resolvedLang,
+              ),
             ));
           }
         }
@@ -4937,7 +5553,11 @@ th{background:#f6f4ef;width:34%;}</style></head>
             text: null,
             imgBytes: entry.value.bytes,
             alt: entry.value.name.isNotEmpty ? entry.value.name : 'Image',
-            caption: cleanExportText(entry.value.caption, isRtl: isRtlBook),
+            caption: cleanExportText(
+              entry.value.caption,
+              isRtl: isRtlBook,
+              targetLang: resolvedLang,
+            ),
           ));
         }
       }
@@ -5124,6 +5744,7 @@ th{background:#f6f4ef;width:34%;}</style></head>
     required bool isBold,
     required bool isItalic,
     required bool rtl,
+    String targetLang = '',
   }) {
     final buf = StringBuffer();
     String rPrXml({bool sup = false}) {
@@ -5142,7 +5763,11 @@ th{background:#f6f4ef;width:34%;}</style></head>
         buf.writeln('      <w:r>${rPrXml()}<w:t xml:space="preserve">${_xmlEscape(seg)}</w:t></w:r>');
       }
       final numVal = _decodeFnMarker(m.group(1)!) ?? 1;
-      final label = rtl ? formatPdfPageNumber(numVal, rtl: true) : '$numVal';
+      final label = formatPdfPageNumber(
+        numVal,
+        rtl: rtl,
+        targetLang: targetLang,
+      );
       buf.writeln('      <w:r>${rPrXml(sup: true)}<w:t xml:space="preserve">$label</w:t></w:r>');
       cursor = m.end;
     }

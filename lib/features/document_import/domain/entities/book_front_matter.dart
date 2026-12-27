@@ -260,11 +260,11 @@ class BookFrontMatter {
     String channelHandle = '',
     bool includeTranslatorNote = false,
   }) {
-    final bool isRtl = ['fa', 'ar', 'he', 'ur'].contains(
-          targetLang.toLowerCase(),
-        ) ||
-        layout.defaultDirection == 'rtl';
-    final bool isPersian = targetLang.toLowerCase() == 'fa' || isRtl;
+    final String normLang = targetLang.trim().toLowerCase().split(RegExp(r'[-_]')).first;
+    final bool isRtl = normLang.isNotEmpty
+        ? const {'fa', 'ar', 'he', 'ur'}.contains(normLang)
+        : layout.defaultDirection == 'rtl';
+    final bool isPersian = normLang == 'fa' || (normLang.isEmpty && isRtl);
 
     String normalizeMetaTitle(String raw) => raw
         .replaceAll(
@@ -287,8 +287,12 @@ class BookFrontMatter {
         }
       }
     }
-    if (isRtl && resolvedTitle.isNotEmpty) {
-      resolvedTitle = cleanExportText(resolvedTitle, isRtl: true);
+    if (resolvedTitle.isNotEmpty) {
+      resolvedTitle = cleanExportText(
+        resolvedTitle,
+        isRtl: isRtl,
+        targetLang: normLang,
+      );
     }
 
     final cleanOrigTitle = normalizeMetaTitle(originalTitle);
@@ -299,8 +303,12 @@ class BookFrontMatter {
     }
 
     String resolvedAuthor = normalizeMetaTitle(layout.author);
-    if (isRtl && resolvedAuthor.isNotEmpty) {
-      resolvedAuthor = cleanExportText(resolvedAuthor, isRtl: true);
+    if (resolvedAuthor.isNotEmpty) {
+      resolvedAuthor = cleanExportText(
+        resolvedAuthor,
+        isRtl: isRtl,
+        targetLang: normLang,
+      );
     }
     final cleanOrigAuthor = normalizeMetaTitle(originalAuthor);
     final resolvedOrigAuthor = (cleanOrigAuthor.isNotEmpty &&
