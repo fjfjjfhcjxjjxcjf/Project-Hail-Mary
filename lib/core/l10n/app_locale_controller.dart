@@ -126,7 +126,7 @@ class AppLocaleController extends StateNotifier<AppLocaleState> {
     ),
   ];
 
-  static const Set<String> _rtlCodes = {'fa', 'ar', 'he', 'ur'};
+  static const Set<String> _rtlCodes = {'fa', 'ar', 'he', 'ur', 'ps', 'ku'};
 
   SharedPreferences? _prefs;
   final Locale? _overrideDeviceLocale;

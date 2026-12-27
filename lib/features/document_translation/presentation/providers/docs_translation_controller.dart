@@ -1428,7 +1428,7 @@ class DocsTranslationController extends ChangeNotifier {
     notifyListeners();
 
     final targetIsRtl =
-        ['fa', 'ar', 'he', 'ur'].contains(prefs.docsTargetLang.toLowerCase());
+        ['fa', 'ar', 'he', 'ur', 'ps', 'ku'].contains(prefs.docsTargetLang.toLowerCase());
     final snapshotLayout = DocumentLayout(
       pages: [
         for (int i = 0; i < _workingPages.length; i++)
@@ -1521,7 +1521,7 @@ class DocsTranslationController extends ChangeNotifier {
     await refreshSavedCheckpoints();
 
     final targetIsRtl =
-        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase());
+        ['fa', 'ar', 'he', 'ur', 'ps', 'ku'].contains(targetLang.toLowerCase());
     final finalPages = <PageLayout>[
       for (int i = 0; i < _workingPages.length; i++)
         PageLayout(
@@ -1636,7 +1636,7 @@ class DocsTranslationController extends ChangeNotifier {
     }
 
     final isRtlTarget =
-        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase());
+        ['fa', 'ar', 'he', 'ur', 'ps', 'ku'].contains(targetLang.toLowerCase());
     final systemPrompt = SimpleAiClient.buildDefaultSystemPrompt(
       targetLang: targetLang,
       targetName: targetName,
@@ -1952,7 +1952,7 @@ class DocsTranslationController extends ChangeNotifier {
     if (leakedIndices.isEmpty) return blockText;
 
     final isRtlTarget =
-        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase());
+        ['fa', 'ar', 'he', 'ur', 'ps', 'ku'].contains(targetLang.toLowerCase());
     final lines = blockText.split('\n');
     final sysPrompt =
         'Translate every line cleanly into natural $targetName. Keep the exact same line count and order. Never leave English sentences or single English lines untranslated. Output ONLY the translated lines.';
@@ -2096,7 +2096,7 @@ class DocsTranslationController extends ChangeNotifier {
     final targetLang = prefs.docsTargetLang;
     final targetName = Languages.findByCode(targetLang)?.name ?? targetLang;
     final isRtlTarget =
-        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase());
+        ['fa', 'ar', 'he', 'ur', 'ps', 'ku'].contains(targetLang.toLowerCase());
     final isAi = prefs.docsEngine == DocsEngineMode.aiApi;
     final baseStatusText = isAi
         ? 'در حال بازبینی عنوان و خطوط باقیمانده...'
@@ -2220,7 +2220,7 @@ class DocsTranslationController extends ChangeNotifier {
   }) async {
     final cp = _activeCheckpoint!;
     final isRtlTarget =
-        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase());
+        ['fa', 'ar', 'he', 'ur', 'ps', 'ku'].contains(targetLang.toLowerCase());
     final translated = rawTranslated.trim().isEmpty
         ? ''
         : cleanExportText(
@@ -2287,7 +2287,7 @@ class DocsTranslationController extends ChangeNotifier {
   }) async {
     final cp = _activeCheckpoint!;
     final isRtlTarget =
-        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase());
+        ['fa', 'ar', 'he', 'ur', 'ps', 'ku'].contains(targetLang.toLowerCase());
     for (int i = 0; i < batch.refs.length; i++) {
       final ref = batch.refs[i];
       final rawTranslated = i < outputs.length ? outputs[i].trim() : '';

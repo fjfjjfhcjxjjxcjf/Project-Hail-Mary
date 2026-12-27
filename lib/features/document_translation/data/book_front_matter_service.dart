@@ -128,7 +128,7 @@ class BookFrontMatterService {
     final bool wantsNote = includeTranslatorNote || promptWantsNote;
     final int chapterCount = countChapters(translatedLayout);
     final bool isRtlTarget =
-        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase()) ||
+        ['fa', 'ar', 'he', 'ur', 'ps', 'ku'].contains(targetLang.toLowerCase()) ||
             translatedLayout.defaultDirection == 'rtl';
     final String targetName = Languages.findByCode(targetLang)?.name ?? targetLang;
 
@@ -182,7 +182,23 @@ Return ONLY a valid JSON object (no markdown commentary) with these exact string
   "awards": "",
   "edition_summary": "",
   "about_author": "",
-  "translator_note": ""
+  "translator_note": "",
+  "localized_labels": {
+    "toc_title": "",
+    "book_info_title": "",
+    "title_label": "",
+    "original_title_label": "",
+    "series_label": "",
+    "author_label": "",
+    "publication_label": "",
+    "awards_label": "",
+    "edition_label": "",
+    "translator_label": "",
+    "channel_label": "",
+    "about_author_title": "",
+    "translator_note_title": "",
+    "the_end": ""
+  }
 }
 
 Strict Rules:
@@ -193,6 +209,7 @@ Strict Rules:
 5. Keep "about_author" a clear, concise 2-4 sentence literary biography in $targetName.
 6. ${wantsNote ? 'Write a warm, concise 2-4 sentence literary "translator_note" in $targetName (never invent or include any translator name, email, website, or channel handle).' : 'MUST set "translator_note" strictly to "" (empty string).'}
 7. NEVER invent personal translator names, social handles, emails, or Telegram channels anywhere.
+8. Populate every string in "localized_labels" with concise, natural native publishing labels in $targetName.
 ''';
         final userPrompt = '''
 Book Metadata:
@@ -264,6 +281,7 @@ $excerpt
             channelHandle: channelHandle.trim(),
             translatorNoteFromPrompt: promptWantsNote,
             targetLanguage: targetLang,
+            localizedLabels: parsed.localizedLabels,
           );
         }
       } catch (_) {

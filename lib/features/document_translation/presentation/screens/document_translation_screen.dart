@@ -338,7 +338,7 @@ class _DocumentTranslationScreenState
 
     final prefs = ref.read(workspacePrefsProvider);
     final isRtl =
-        ['fa', 'ar', 'he', 'ur'].contains(prefs.docsTargetLang.toLowerCase());
+        ['fa', 'ar', 'he', 'ur', 'ps', 'ku'].contains(prefs.docsTargetLang.toLowerCase());
     final rawBase = (ctrl.fileName ?? 'translation').replaceAll(
       RegExp(r'\.[^.]+$'),
       '',
@@ -1590,7 +1590,7 @@ class _DocumentTranslationScreenState
         ? ctrl.fileExt
         : 'pdf';
     final isTargetRtl =
-        ['fa', 'ar', 'he', 'ur'].contains(prefs.docsTargetLang.toLowerCase());
+        ['fa', 'ar', 'he', 'ur', 'ps', 'ku'].contains(prefs.docsTargetLang.toLowerCase());
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -1738,7 +1738,7 @@ class _DocumentTranslationScreenState
     AppStrings s,
   ) {
     final isTargetRtl =
-        ['fa', 'ar', 'he', 'ur'].contains(prefs.docsTargetLang.toLowerCase());
+        ['fa', 'ar', 'he', 'ur', 'ps', 'ku'].contains(prefs.docsTargetLang.toLowerCase());
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),

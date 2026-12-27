@@ -903,6 +903,216 @@ class AppStrings {
         'ko': '만화에 적용',
         'ru': 'Для манги',
       });
+
+  // ── Background Keep-Alive Notifications ──
+  String get bgTranslatingTitle => _tr(const {
+        'en': 'Holkimanyus • Background translation',
+        'fa': 'Holkimanyus • ترجمه در پس‌زمینه',
+        'ar': 'Holkimanyus • ترجمة في الخلفية',
+        'de': 'Holkimanyus • Hintergrundübersetzung',
+        'fr': 'Holkimanyus • Traduction en arrière-plan',
+        'es': 'Holkimanyus • Traducción en segundo plano',
+        'zh': 'Holkimanyus • 后台翻译',
+        'ja': 'Holkimanyus • バックグラウンド翻訳',
+        'ko': 'Holkimanyus • 백그라운드 번역',
+        'ru': 'Holkimanyus • Фоновый перевод',
+      });
+
+  String bgTranslatingProgress(String done, String total, String pct) => _tr({
+        'en': 'Translating: $done / $total ($pct%)',
+        'fa': 'در حال ترجمه: $done / $total ($pct%)',
+        'ar': 'جارٍ الترجمة: $done / $total ($pct%)',
+        'de': 'Übersetzen: $done / $total ($pct%)',
+        'fr': 'Traduction : $done / $total ($pct%)',
+        'es': 'Traduciendo: $done / $total ($pct%)',
+        'zh': '正在翻译：$done / $total ($pct%)',
+        'ja': '翻訳中: $done / $total ($pct%)',
+        'ko': '번역 중: $done / $total ($pct%)',
+        'ru': 'Перевод: $done / $total ($pct%)',
+      });
+
+  String bgTranslatingBatch(String pct, String done, String total) => _tr({
+        'en': 'Translating: $pct% — batch $done of $total',
+        'fa': 'در حال ترجمه: $pct% — بسته $done از $total',
+        'ar': 'جارٍ الترجمة: $pct% — الدفعة $done من $total',
+        'de': 'Übersetzen: $pct% — Stapel $done von $total',
+        'fr': 'Traduction : $pct% — lot $done sur $total',
+        'es': 'Traduciendo: $pct% — lote $done de $total',
+        'zh': '正在翻译：$pct% — 第 $done/$total 批',
+        'ja': '翻訳中: $pct% — バッチ $done/$total',
+        'ko': '번역 중: $pct% — 배치 $done/$total',
+        'ru': 'Перевод: $pct% — пакет $done из $total',
+      });
+
+  String bgTranslatingPercent(String pct) => _tr({
+        'en': 'Translating: $pct%',
+        'fa': 'در حال ترجمه: $pct%',
+        'ar': 'جارٍ الترجمة: $pct%',
+        'de': 'Übersetzen: $pct%',
+        'fr': 'Traduction : $pct%',
+        'es': 'Traduciendo: $pct%',
+        'zh': '正在翻译：$pct%',
+        'ja': '翻訳中: $pct%',
+        'ko': '번역 중: $pct%',
+        'ru': 'Перевод: $pct%',
+      });
+
+  String get bgRetryLabel => _tr(const {
+        'en': 'Retry',
+        'fa': 'تلاش دوباره',
+        'ar': 'إعادة المحاولة',
+        'de': 'Erneut versuchen',
+        'fr': 'Réessayer',
+        'es': 'Reintentar',
+        'zh': '重试',
+        'ja': '再試行',
+        'ko': '다시 시도',
+        'ru': 'Повторить',
+      });
+
+  String get bgSwitchModelLabel => _tr(const {
+        'en': 'Switch Model',
+        'fa': 'تغییر مدل',
+        'ar': 'تبديل النموذج',
+        'de': 'Modell wechseln',
+        'fr': 'Changer de modèle',
+        'es': 'Cambiar modelo',
+        'zh': '切换模型',
+        'ja': 'モデル切替',
+        'ko': '모델 변경',
+        'ru': 'Сменить модель',
+      });
+
+  // ── Manga Studio Status Lines ──
+  String mangaRestoringMemory(String filename) => _tr({
+        'en': 'Restoring $filename from manga memory...',
+        'fa': 'در حال بازیابی $filename از حافظه مانگا...',
+        'ar': 'جارٍ استعادة $filename من ذاكرة المانغا...',
+        'de': '$filename wird aus dem Manga-Speicher wiederhergestellt...',
+        'fr': 'Restauration de $filename depuis la mémoire manga...',
+        'es': 'Restaurando $filename desde la memoria de manga...',
+        'zh': '正在从漫画缓存恢复 $filename...',
+        'ja': '$filename をマンガメモリから復元中...',
+        'ko': '만화 메모리에서 $filename 복원 중...',
+        'ru': 'Восстановление $filename из памяти манги...',
+      });
+
+  String get mangaMemoryCorruptCleared => _tr(const {
+        'en': 'Manga memory files were incomplete and cleared.',
+        'fa': 'فایل‌های حافظه مانگا ناقص بود و پاک شد.',
+        'ar': 'كانت ملفات ذاكرة المانغا غير مكتملة وتم مسحها.',
+        'de': 'Manga-Speicherdateien waren unvollständig und wurden gelöscht.',
+        'fr': 'Les fichiers mémoire manga étaient incomplets et ont été effacés.',
+        'es': 'Los archivos de memoria de manga estaban incompletos y se borraron.',
+        'zh': '漫画缓存文件不完整，已清除。',
+        'ja': 'マンガメモリが不完全だったため削除しました。',
+        'ko': '만화 메모리 파일이 불완전하여 삭제했습니다.',
+        'ru': 'Файлы памяти манги были повреждены и очищены.',
+      });
+
+  String mangaChapterRestored(int done, int total) => _tr({
+        'en': 'Chapter restored ($done of $total pages completed).',
+        'fa': 'فصل بازیابی شد ($done از $total صفحه تکمیل شده).',
+        'ar': 'تمت استعادة الفصل ($done من $total صفحة مكتملة).',
+        'de': 'Kapitel wiederhergestellt ($done von $total Seiten fertig).',
+        'fr': 'Chapitre restauré ($done sur $total pages terminées).',
+        'es': 'Capítulo restaurado ($done de $total páginas completadas).',
+        'zh': '章节已恢复（已完成 $done/$total 页）。',
+        'ja': 'チャプターを復元しました（$done/$total ページ完了）。',
+        'ko': '챕터가 복원되었습니다 ($done/$total 페이지 완료).',
+        'ru': 'Глава восстановлена (готово $done из $total стр.).',
+      });
+
+  String mangaRestoreError(String error) => _tr({
+        'en': 'Error restoring manga memory: $error',
+        'fa': 'خطا در بازیابی حافظه مانگا: $error',
+        'ar': 'خطأ في استعادة ذاكرة المانغا: $error',
+        'de': 'Fehler beim Wiederherstellen des Manga-Speichers: $error',
+        'fr': 'Erreur lors de la restauration de la mémoire manga : $error',
+        'es': 'Error al restaurar la memoria de manga: $error',
+        'zh': '恢复漫画缓存出错：$error',
+        'ja': 'マンガメモリの復元エラー: $error',
+        'ko': '만화 메모리 복원 오류: $error',
+        'ru': 'Ошибка восстановления памяти манги: $error',
+      });
+
+  String get mangaLoadingPages => _tr(const {
+        'en': 'Loading manga/comic pages...',
+        'fa': 'در حال بارگذاری صفحات مانگا/کمیک...',
+        'ar': 'جارٍ تحميل صفحات المانغا...',
+        'de': 'Manga-/Comic-Seiten werden geladen...',
+        'fr': 'Chargement des pages manga/BD...',
+        'es': 'Cargando páginas de manga/cómic...',
+        'zh': '正在加载漫画页面...',
+        'ja': 'マンガページを読み込み中...',
+        'ko': '만화 페이지 로드 중...',
+        'ru': 'Загрузка страниц манги/комикса...',
+      });
+
+  String mangaPagesReady(int count) => _tr({
+        'en': '$count pages ready to translate.',
+        'fa': '$count صفحه آماده ترجمه است.',
+        'ar': '$count صفحة جاهزة للترجمة.',
+        'de': '$count Seiten bereit zur Übersetzung.',
+        'fr': '$count pages prêtes à être traduites.',
+        'es': '$count páginas listas para traducir.',
+        'zh': '$count 页已就绪，可以翻译。',
+        'ja': '$count ページの翻訳準備ができました。',
+        'ko': '$count 페이지 번역 준비 완료.',
+        'ru': 'Готово к переводу: $count стр.',
+      });
+
+  String mangaDetectingPage(int current, int total, String langCode) => _tr({
+        'en': 'Page $current/$total: Detecting text & translating to $langCode...',
+        'fa': 'صفحه $current/$total: تشخیص متن و ترجمه به $langCode...',
+        'ar': 'الصفحة $current/$total: اكتشاف النص والترجمة إلى $langCode...',
+        'de': 'Seite $current/$total: Text erkennen & nach $langCode übersetzen...',
+        'fr': 'Page $current/$total : détection du texte et traduction en $langCode...',
+        'es': 'Página $current/$total: detectando texto y traduciendo a $langCode...',
+        'zh': '第 $current/$total 页：正在识别文本并翻译为 $langCode...',
+        'ja': '$current/$total ページ: テキスト検出・$langCode へ翻訳中...',
+        'ko': '$current/$total 페이지: 텍스트 감지 및 $langCode 번역 중...',
+        'ru': 'Стр. $current/$total: распознавание и перевод на $langCode...',
+      });
+
+  String mangaQuotaPaused(int done, int total, int nextPage) => _tr({
+        'en': '⏳ Free quota reached — progress ($done of $total pages) saved in manga memory. Resume tomorrow from page $nextPage.',
+        'fa': '⏳ سهمیه رایگان تمام شد — پیشرفت ($done از $total صفحه) در حافظه مانگا ذخیره شد. فردا می‌توانید از صفحه $nextPage ادامه دهید.',
+        'ar': '⏳ تم بلوغ الحصة المجانية — تم حفظ التقدم ($done من $total). يمكنك المتابعة غدًا من الصفحة $nextPage.',
+        'de': '⏳ Gratis-Kontingent erreicht — Fortschritt ($done von $total Seiten) gespeichert. Morgen ab Seite $nextPage fortsetzen.',
+        'fr': '⏳ Quota gratuit atteint — progression ($done/$total pages) sauvegardée. Reprenez demain à la page $nextPage.',
+        'es': '⏳ Cuota gratuita agotada — progreso ($done de $total páginas) guardado. Continúa mañana desde la página $nextPage.',
+        'zh': '⏳ 免费配额已用完 — 进度（$done/$total 页）已保存，明天可从第 $nextPage 页继续。',
+        'ja': '⏳ 無料枠の上限に達しました — 進捗（$done/$total ページ）を保存しました。明日は $nextPage ページ目から再開できます。',
+        'ko': '⏳ 무료 할당량 소진 — 진행률($done/$total 페이지)이 저장되었습니다. 내일 $nextPage페이지부터 이어할 수 있습니다.',
+        'ru': '⏳ Бесплатная квота исчерпана — прогресс ($done из $total стр.) сохранён. Продолжите завтра со стр. $nextPage.',
+      });
+
+  String mangaPreparingExport(String format) => _tr({
+        'en': 'Preparing $format export...',
+        'fa': 'در حال آماده‌سازی خروجی $format...',
+        'ar': 'جارٍ تجهيز تصدير $format...',
+        'de': '$format-Export wird vorbereitet...',
+        'fr': 'Préparation de l’export $format...',
+        'es': 'Preparando exportación $format...',
+        'zh': '正在准备 $format 导出...',
+        'ja': '$format エクスポートを準備中...',
+        'ko': '$format 내보내기 준비 중...',
+        'ru': 'Подготовка экспорта $format...',
+      });
+
+  String mangaBuildingPdfPage(int current, int total) => _tr({
+        'en': 'Building manga PDF: page $current of $total...',
+        'fa': 'ساخت PDF مانگا: صفحه $current از $total...',
+        'ar': 'جارٍ إنشاء PDF المانغا: صفحة $current من $total...',
+        'de': 'Manga-PDF wird erstellt: Seite $current von $total...',
+        'fr': 'Création du PDF manga : page $current sur $total...',
+        'es': 'Creando PDF de manga: página $current de $total...',
+        'zh': '正在生成漫画 PDF：第 $current/$total 页...',
+        'ja': 'マンガ PDF 作成中: $current/$total ページ...',
+        'ko': '만화 PDF 생성 중: $current/$total 페이지...',
+        'ru': 'Создание PDF манги: стр. $current из $total...',
+      });
 }
 
 final appStringsProvider = Provider<AppStrings>((ref) {

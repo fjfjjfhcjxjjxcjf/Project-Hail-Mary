@@ -44,7 +44,9 @@ class MangaLanguages {
         lower == 'hebrew' ||
         lower == 'he' ||
         lower == 'urdu' ||
-        lower == 'ur';
+        lower == 'ur' ||
+        lower == 'ps' ||
+        lower == 'ku';
   }
 
   static String fontFamilyForLanguage(String lang) {

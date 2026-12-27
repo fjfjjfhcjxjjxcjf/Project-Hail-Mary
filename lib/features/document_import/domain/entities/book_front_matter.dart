@@ -23,6 +23,7 @@ class BookFrontMatter {
   final String channelHandle;
   final bool translatorNoteFromPrompt;
   final String targetLanguage;
+  final Map<String, String>? localizedLabels;
 
   const BookFrontMatter({
     this.titleTranslated = '',
@@ -39,6 +40,7 @@ class BookFrontMatter {
     this.channelHandle = '',
     this.translatorNoteFromPrompt = false,
     this.targetLanguage = 'fa',
+    this.localizedLabels,
   });
 
   bool get hasTranslatorNote => translatorNote.trim().isNotEmpty;
@@ -58,6 +60,7 @@ class BookFrontMatter {
     String? channelHandle,
     bool? translatorNoteFromPrompt,
     String? targetLanguage,
+    Map<String, String>? localizedLabels,
   }) {
     return BookFrontMatter(
       titleTranslated: titleTranslated ?? this.titleTranslated,
@@ -75,6 +78,7 @@ class BookFrontMatter {
       translatorNoteFromPrompt:
           translatorNoteFromPrompt ?? this.translatorNoteFromPrompt,
       targetLanguage: targetLanguage ?? this.targetLanguage,
+      localizedLabels: localizedLabels ?? this.localizedLabels,
     );
   }
 
@@ -117,6 +121,33 @@ class BookFrontMatter {
     return s;
   }
 
+  static const List<String> localizedLabelKeys = [
+    'toc_title',
+    'book_info_title',
+    'title_label',
+    'original_title_label',
+    'series_label',
+    'author_label',
+    'publication_label',
+    'awards_label',
+    'edition_label',
+    'translator_label',
+    'channel_label',
+    'about_author_title',
+    'translator_note_title',
+    'the_end',
+  ];
+
+  static Map<String, String>? _cleanLocalizedLabels(dynamic raw) {
+    if (raw is! Map) return null;
+    final out = <String, String>{};
+    for (final key in localizedLabelKeys) {
+      final val = _cleanField(raw[key]);
+      if (val.isNotEmpty) out[key] = val;
+    }
+    return out.isEmpty ? null : out;
+  }
+
   factory BookFrontMatter.fromJson(
     Map<String, dynamic> json, {
     String targetLanguage = 'fa',
@@ -153,6 +184,9 @@ class BookFrontMatter {
                   .isNotEmpty
               ? _cleanField(json['target_language'] ?? json['targetLanguage'])
               : targetLanguage,
+      localizedLabels: _cleanLocalizedLabels(
+        json['localized_labels'] ?? json['localizedLabels'],
+      ),
     );
   }
 
@@ -171,6 +205,8 @@ class BookFrontMatter {
         if (channelHandle.isNotEmpty) 'channel_handle': channelHandle,
         if (translatorNoteFromPrompt) 'translator_note_from_prompt': true,
         'target_language': targetLanguage,
+        if (localizedLabels != null && localizedLabels!.isNotEmpty)
+          'localized_labels': localizedLabels,
       };
 
   /// Parses an LLM response into [BookFrontMatter], tolerating fenced JSON or surrounding prose.
@@ -262,7 +298,7 @@ class BookFrontMatter {
   }) {
     final String normLang = targetLang.trim().toLowerCase().split(RegExp(r'[-_]')).first;
     final bool isRtl = normLang.isNotEmpty
-        ? const {'fa', 'ar', 'he', 'ur'}.contains(normLang)
+        ? const {'fa', 'ar', 'he', 'ur', 'ps', 'ku'}.contains(normLang)
         : layout.defaultDirection == 'rtl';
     final bool isPersian = normLang == 'fa' || (normLang.isEmpty && isRtl);
 

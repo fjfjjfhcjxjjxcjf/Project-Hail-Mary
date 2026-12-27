@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../l10n/app_strings.dart';
+
 /// Bridges Dart background translation execution to Android's native
 /// Foreground Service (`TranslationKeepAliveService`) + Partial WakeLock + Ongoing Notification
 /// + High-Priority Actionable Error Alerts ("تلاش دوباره" / "تغییر مدل").
@@ -60,8 +62,14 @@ class BackgroundKeepAliveService {
     }
   }
 
-  static String _toPersianDigits(int value) {
-    const digits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+  static String _toLocalizedDigits(int value, String uiLanguageCode) {
+    final base = uiLanguageCode.trim().toLowerCase().split(RegExp(r'[-_]')).first;
+    final List<String>? digits = switch (base) {
+      'fa' => const ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'],
+      'ar' => const ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'],
+      _ => null,
+    };
+    if (digits == null) return value.toString();
     return value
         .toString()
         .split('')
@@ -79,25 +87,37 @@ class BackgroundKeepAliveService {
     required int totalBatches,
     int completedBlocks = 0,
     int totalBlocks = 0,
-    String title = 'Holkimanyus • ترجمه در پس‌زمینه',
+    String? title,
+    String uiLanguageCode = 'en',
   }) async {
     if (!Platform.isAndroid) return;
+    final s = AppStrings(uiLanguageCode);
     final clamped = percent.clamp(0, 100);
+    final resolvedTitle =
+        (title != null && title.trim().isNotEmpty) ? title : s.bgTranslatingTitle;
     final String body;
     if (totalBlocks > 0) {
-      body =
-          'در حال ترجمه: ${_toPersianDigits(completedBlocks)} / ${_toPersianDigits(totalBlocks)} (${_toPersianDigits(clamped)}%)';
+      body = s.bgTranslatingProgress(
+        _toLocalizedDigits(completedBlocks, uiLanguageCode),
+        _toLocalizedDigits(totalBlocks, uiLanguageCode),
+        _toLocalizedDigits(clamped, uiLanguageCode),
+      );
     } else if (totalBatches > 0) {
-      body =
-          'در حال ترجمه: ${_toPersianDigits(clamped)}% — بسته ${_toPersianDigits(completedBatches)} از ${_toPersianDigits(totalBatches)}';
+      body = s.bgTranslatingBatch(
+        _toLocalizedDigits(clamped, uiLanguageCode),
+        _toLocalizedDigits(completedBatches, uiLanguageCode),
+        _toLocalizedDigits(totalBatches, uiLanguageCode),
+      );
     } else {
-      body = 'در حال ترجمه: ${_toPersianDigits(clamped)}%';
+      body = s.bgTranslatingPercent(_toLocalizedDigits(clamped, uiLanguageCode));
     }
     try {
       await _channel.invokeMethod<bool>('startOrUpdate', <String, dynamic>{
-        'title': title,
+        'title': resolvedTitle,
         'body': body,
         'progress': clamped,
+        'retryLabel': s.bgRetryLabel,
+        'switchModelLabel': s.bgSwitchModelLabel,
       });
     } on MissingPluginException {
       // Safe no-op in tests or non-Android hosts
@@ -106,16 +126,20 @@ class BackgroundKeepAliveService {
     }
   }
 
-  /// Displays a high-priority notification with "تلاش دوباره" and "تغییر مدل" buttons.
+  /// Displays a high-priority notification with localized Retry and Switch Model actions.
   static Future<void> showErrorAlert({
     required String title,
     required String body,
+    String uiLanguageCode = 'en',
   }) async {
     if (!Platform.isAndroid) return;
+    final s = AppStrings(uiLanguageCode);
     try {
       await _channel.invokeMethod<bool>('showErrorAlert', <String, dynamic>{
         'title': title,
         'body': body,
+        'retryLabel': s.bgRetryLabel,
+        'switchModelLabel': s.bgSwitchModelLabel,
       });
     } on MissingPluginException {
       // Safe no-op in tests or non-Android hosts

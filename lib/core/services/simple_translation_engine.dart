@@ -260,7 +260,7 @@ class GoogleTranslateDirectClient {
         .where((p) => p.isNotEmpty)
         .toList();
 
-    final isRtl = ['fa', 'ar', 'he', 'ur'].contains(tl.toLowerCase());
+    final isRtl = ['fa', 'ar', 'he', 'ur', 'ps', 'ku'].contains(tl.toLowerCase());
     if (paragraphs.length <= 1) {
       final raw = await _translateSingleOrSplitParagraph(
         trimmed,
@@ -358,7 +358,7 @@ class GoogleTranslateDirectClient {
             tl: tl,
             cancelToken: cancelToken,
           );
-          final isRtlTarget = ['fa', 'ar', 'he', 'ur'].contains(tl.toLowerCase());
+          final isRtlTarget = ['fa', 'ar', 'he', 'ur', 'ps', 'ku'].contains(tl.toLowerCase());
           results[idx] = cleanExportText(raw, isRtl: isRtlTarget, targetLang: tl);
           completedCount++;
           onProgress?.call(completedCount, paragraphs.length);
@@ -378,7 +378,7 @@ class GoogleTranslateDirectClient {
             .where((s) => s.isNotEmpty)
             .toList();
 
-        final isRtlTarget = ['fa', 'ar', 'he', 'ur'].contains(tl.toLowerCase());
+        final isRtlTarget = ['fa', 'ar', 'he', 'ur', 'ps', 'ku'].contains(tl.toLowerCase());
         if (splitParts.length == group.length) {
           for (int k = 0; k < group.length; k++) {
             final idx = group[k];
