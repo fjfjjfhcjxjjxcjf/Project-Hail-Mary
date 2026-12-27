@@ -258,6 +258,8 @@ class MainActivity : FlutterActivity() {
                         )
                         val title = call.argument<String>("title") ?: "Translation Alert"
                         val body = call.argument<String>("body") ?: "Model / Server Error"
+                        val retryLabel = call.argument<String>("retryLabel") ?: "Retry"
+                        val switchModelLabel = call.argument<String>("switchModelLabel") ?: "Switch Model"
                         TranslationKeepAliveService.showErrorAlert(
                             applicationContext,
                             title,
