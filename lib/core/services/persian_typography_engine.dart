@@ -1007,6 +1007,17 @@ String sanitizePdfRenderText(String input) {
   );
   // Collapse repeated horizontal spaces per line while preserving line breaks
   t = t.replaceAll(RegExp(r'[ \t]{2,}'), ' ');
+  // Move leading/trailing Persian conjunction "و" outside square brackets
+  // e.g. [و متن] -> و [متن], [متن و] -> [متن] و
+  t = t.replaceAllMapped(
+    RegExp(r'\[\s*(و)\s+([^\[\]]+?)\]'),
+    (m) => '${m[1]} [${m[2]}]',
+  );
+  t = t.replaceAllMapped(
+    RegExp(r'\[([^\[\]]+?)\s+(و)\s*\]'),
+    (m) => '[${m[1]}] ${m[2]}',
+  );
+
   return t.replaceAll(RegExp(r'[ \t]+\n'), '\n').replaceAll(RegExp(r'\n[ \t]+'), '\n');
 }
 
