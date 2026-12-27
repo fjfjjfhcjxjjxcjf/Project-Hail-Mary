@@ -2194,8 +2194,11 @@ class DocsTranslationController extends ChangeNotifier {
         }
         final existing = cp.translatedBlocks[ref.blockIndex];
         if (existing.trim().isEmpty) continue;
-        if (findUntranslatedLatinLineIndices(existing, targetLang: targetLang)
-            .isEmpty) {
+        if (findUntranslatedLatinLineIndices(
+          existing,
+          targetLang: targetLang,
+          sourceText: ref.text,
+        ).isEmpty) {
           continue;
         }
         final rescued = await _rescueBlockLeakedLines(
