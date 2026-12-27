@@ -145,8 +145,8 @@ jobs:
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
             ### Improvements in v${{ steps.version.outputs.version }}
-            - **Real Bottom-of-Page Footnotes Across All Formats (`v2.4.2`):** Parses all `[[FOOTNOTE: ...]]` / `[FOOTNOTE: ...]` (including RTL-inverted or un-numbered gloss tags) cleanly into inline superscript numbers (`¹`, `²`, `³`, ... in PDF; linked `<sup>[n]</sup>` / OOXML superscripts / `[n]` in EPUB, DOCX, HTML, MD, TXT) with zero literal tag leakage, renders same-page bottom footnotes under a `0.5pt` divider rule in PDF, and restricts `SimpleAiClient` from wrapping plain copyright lines or poem titles in `FOOTNOTE` tags.
-            - **Fixed Dropped Persian Glyphs in PDF Headings:** Switched Persian/RTL PDF headings from `NotoSansArabic-Bold.ttf` (whose 628 nested depth-2+ compound glyphs caused Syncfusion subsetting to drop isolated `ن` and `ی` in `میزبانان شید` and `عاشق برای از دست دادن...`) to static, flat `Vazirmatn-Bold.ttf` (`NESTED=0`), and strips stray tatweel/tashkeel diacritics on heading strings prior to PDF shaping.
+            - **Translated Running Headers & Line-Level English Leak Rescue (`v2.4.3`):** Translates source book titles (`The Wind Among The Reeds` → Persian) in `DocsTranslationController` before finalizing exports and suppresses any raw untranslated English running header in RTL PDFs. Adds `findUntranslatedLatinLineIndices` line-by-line auditing across AI and Google engines (excluding parentheticals like `(Aengus)`/`(Sidhe)`, footnotes, URLs, and code) to rescue standalone English lines (`Into The Twilight`, `Heaven`, etc.).
+            - **Intact `8pt` PDF Footnote Glyphs (`آنگوس`):** Uses static `Vazirmatn Regular` (`NotoSansArabic-Regular.ttf`, `NESTED=0`) and unified RTL/LTR line rendering for `8pt` bottom-of-page footnotes so `ن` and `گ` never drop.
             
             ### Files
             - APK: app-release.apk (Android application package)

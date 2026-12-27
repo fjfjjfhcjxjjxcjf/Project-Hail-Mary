@@ -133,7 +133,7 @@ class TranslationCheckpoint {
   final String jobId;
   final String sourceFilename;
   final String sourceFormat;
-  final String title;
+  String title;
   final String author;
   final int totalBlocks;
   int completedBlocks;

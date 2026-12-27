@@ -887,5 +887,70 @@ Ready for launch?
       expect(txt.toUpperCase(), isNot(contains('FOOTNOTE')));
       expect(txt, contains('The Sidhe'));
     });
+
+    test('v2.4.3 preserves آنگوس (ن/گ) glyphs in 8pt footnotes and suppresses raw English running headers', () async {
+      final layout = DocumentLayout(
+        defaultDirection: 'rtl',
+        title: 'The Wind Among The Reeds',
+        author: '',
+        pages: [
+          PageLayout(
+            pageNumber: 1,
+            elements: [
+              DocumentElement.textBlock(
+                text: 'I',
+                label: DocItemLabel.sectionHeader,
+              ),
+              DocumentElement.textBlock(
+                text:
+                    'آنگوس [[FOOTNOTE: آنگوس — خدای جوانی در کنار The Sidhe]] سرود تازه‌ای خواند و بندهای بلند زیر را پدید آورد.',
+              ),
+              for (int k = 0; k < 18; k++)
+                DocumentElement.textBlock(
+                  text:
+                      'در بند شماره‌ی ${k + 1}، باد در میان نی‌ها می‌وزد و یادآور نغمه‌های کهن و پرشکوه شاعر در سرزمین مه و باران است.',
+                ),
+            ],
+          ),
+        ],
+      );
+
+      final pdfBytes = await LayoutExporter.exportPdfBytes(
+        layout: layout,
+        direction: 'rtl',
+      );
+      final parsedPdf = PdfDocument(inputBytes: pdfBytes);
+      expect(parsedPdf.pages.count, greaterThanOrEqualTo(2));
+
+      final extractor = PdfTextExtractor(parsedPdf);
+      // Untranslated English book title must never stamp onto running headers of pages 2+
+      final page2Text = extractor.extractText(startPageIndex: 1, endPageIndex: 1);
+      expect(page2Text, isNot(contains('The Wind Among The Reeds')));
+
+      // Page 1 8pt footnote must keep BOTH ن (U+FEE7) and گ (U+FB95) in آنگوس intact
+      final page1Text = extractor.extractText(startPageIndex: 0, endPageIndex: 0);
+      expect(page1Text, contains('\uFEE7')); // initial ن in آنگوس
+      expect(page1Text, contains('\uFB95')); // medial گ in آنگوس
+      expect(page1Text, contains('The Sidhe'));
+      parsedPdf.dispose();
+
+      // Verify translated Persian title renders cleanly in multi-page running header
+      final translatedTitleLayout = DocumentLayout(
+        defaultDirection: 'rtl',
+        title: 'باد در میان نی‌ها',
+        pages: layout.pages,
+      );
+      final translatedPdfBytes = await LayoutExporter.exportPdfBytes(
+        layout: translatedTitleLayout,
+        direction: 'rtl',
+      );
+      final parsedTranslated = PdfDocument(inputBytes: translatedPdfBytes);
+      expect(parsedTranslated.pages.count, greaterThanOrEqualTo(2));
+      final p2Translated =
+          PdfTextExtractor(parsedTranslated).extractText(startPageIndex: 1, endPageIndex: 1);
+      expect(p2Translated, isNot(contains('The Wind Among The Reeds')));
+      expect(p2Translated, isNotEmpty);
+      parsedTranslated.dispose();
+    });
   });
 }

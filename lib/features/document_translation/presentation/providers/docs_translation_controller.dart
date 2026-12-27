@@ -12,6 +12,7 @@ import '../../../../core/services/persian_typography_engine.dart'
     show
         cleanExportText,
         dehyphenateText,
+        findUntranslatedLatinLineIndices,
         hasExcessiveUntranslatedLatin,
         polishPersianTypography;
 import '../../../../core/services/simple_translation_engine.dart';
@@ -476,6 +477,14 @@ class DocsTranslationController extends ChangeNotifier {
     _rebuildPendingBatchesFromCheckpoint(isAi: isAi);
 
     if (_batches.isEmpty) {
+      final token = CancelToken();
+      await _translateBookTitleAndRescueLeakedLines(
+        prefs: prefs,
+        baseUrl: SimpleAiClient.sanitizeApiKey(baseUrl),
+        apiKey: SimpleAiClient.sanitizeApiKey(apiKey),
+        modelId: modelId.trim(),
+        token: token,
+      );
       await _finalizeCompletedLayout(prefs.docsTargetLang);
       return;
     }
@@ -828,6 +837,14 @@ class DocsTranslationController extends ChangeNotifier {
         await _runGoogleConcurrentLoop(prefs: prefs, token: token);
       }
 
+      if (token.isCancelled) return;
+      await _translateBookTitleAndRescueLeakedLines(
+        prefs: prefs,
+        baseUrl: cleanUrl,
+        apiKey: cleanKey,
+        modelId: cleanModel,
+        token: token,
+      );
       if (token.isCancelled) return;
       await _finalizeCompletedLayout(prefs.docsTargetLang);
     } on DioException catch (e, stackTrace) {
@@ -1206,11 +1223,13 @@ class DocsTranslationController extends ChangeNotifier {
         }
       }
 
-      // Retry once if any translated block still contains >60% untranslated Latin letters
+      // 1. Retry once if any translated block still contains >60% untranslated Latin letters,
+      // 2. Also scan line-by-line (excluding parentheticals/footnotes/URLs/code) to catch
+      // standalone leaked English lines like 'Into The Twilight', 'Heaven', etc.
       for (int i = 0; i < batch.refs.length && i < outputs.length; i++) {
         if (token.isCancelled) return;
         final srcText = batch.refs[i].text;
-        final curOut = outputs[i];
+        var curOut = outputs[i];
         if (hasExcessiveUntranslatedLatin(
           curOut,
           source: srcText,
@@ -1239,10 +1258,28 @@ class DocsTranslationController extends ChangeNotifier {
                   source: srcText,
                   targetLang: targetLang,
                 )) {
-              outputs[i] = polishedRetry;
+              curOut = polishedRetry;
             }
           } catch (_) {}
         }
+
+        if (findUntranslatedLatinLineIndices(curOut, targetLang: targetLang)
+            .isNotEmpty) {
+          curOut = await _rescueBlockLeakedLines(
+            curOut,
+            targetLang: targetLang,
+            targetName: targetName,
+            isAi: true,
+            provider: provider,
+            baseUrl: baseUrl,
+            apiKey: apiKey,
+            model: model,
+            sourceLang: sourceLang,
+            token: token,
+            baseStatusText: baseStatusText,
+          );
+        }
+        outputs[i] = curOut;
       }
 
       if (token.isCancelled) return;
@@ -1256,6 +1293,243 @@ class DocsTranslationController extends ChangeNotifier {
         await _cancellableDelay(SimpleAiClient.interBatchDelay, token);
       }
     }
+  }
+
+  Future<String> _rescueBlockLeakedLines(
+    String blockText, {
+    required String targetLang,
+    required String targetName,
+    required bool isAi,
+    required SimpleProviderType provider,
+    required String baseUrl,
+    required String apiKey,
+    required String model,
+    required String sourceLang,
+    required CancelToken token,
+    required String baseStatusText,
+  }) async {
+    final leakedIndices =
+        findUntranslatedLatinLineIndices(blockText, targetLang: targetLang);
+    if (leakedIndices.isEmpty) return blockText;
+
+    final isRtlTarget =
+        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase());
+    final lines = blockText.split('\n');
+    final sysPrompt =
+        'Translate every line cleanly into natural $targetName. Keep the exact same line count and order. Never leave English sentences or single English lines untranslated. Output ONLY the translated lines.';
+
+    Future<String?> translateLine(String rawLine) async {
+      final cleanedInput = rawLine.trim();
+      if (cleanedInput.isEmpty) return null;
+      try {
+        String out;
+        if (isAi) {
+          out = await _completeAiWithBackoff(
+            provider: provider,
+            baseUrl: baseUrl,
+            apiKey: apiKey,
+            model: model,
+            systemPrompt: sysPrompt,
+            userPrompt:
+                'Translate cleanly into $targetName (output ONLY the translation):\n\n$cleanedInput',
+            token: token,
+            baseStatusText: baseStatusText,
+          );
+        } else {
+          final res = await _googleClient.translateParagraphs(
+            [cleanedInput],
+            sourceLang: sourceLang,
+            targetLang: targetLang,
+            concurrency: 1,
+            cancelToken: token,
+          );
+          out = res.isNotEmpty ? res.first : '';
+        }
+        final formatted = cleanExportText(out, isRtl: isRtlTarget);
+        if (formatted.isNotEmpty &&
+            findUntranslatedLatinLineIndices(formatted, targetLang: targetLang)
+                .isEmpty) {
+          return formatted;
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    if (isAi && leakedIndices.length > 1 && leakedIndices.length <= 8) {
+      try {
+        final payload = leakedIndices.map((idx) => lines[idx].trim()).join('\n');
+        final batchOut = await _completeAiWithBackoff(
+          provider: provider,
+          baseUrl: baseUrl,
+          apiKey: apiKey,
+          model: model,
+          systemPrompt: sysPrompt,
+          userPrompt:
+              'Translate each of the ${leakedIndices.length} lines below cleanly into $targetName (1 input line = 1 output line):\n\n$payload',
+          token: token,
+          baseStatusText: baseStatusText,
+        );
+        final batchLines = batchOut
+            .replaceAll('\r', '')
+            .split('\n')
+            .map((s) => cleanExportText(s, isRtl: isRtlTarget))
+            .where((s) => s.isNotEmpty)
+            .toList();
+        if (batchLines.length == leakedIndices.length) {
+          bool allClean = true;
+          for (int k = 0; k < leakedIndices.length; k++) {
+            final cand = batchLines[k];
+            if (findUntranslatedLatinLineIndices(cand, targetLang: targetLang)
+                .isEmpty) {
+              lines[leakedIndices[k]] = cand;
+            } else {
+              allClean = false;
+            }
+          }
+          if (allClean) {
+            return lines.join('\n');
+          }
+        }
+      } catch (_) {}
+    }
+
+    final remaining = findUntranslatedLatinLineIndices(
+      lines.join('\n'),
+      targetLang: targetLang,
+    );
+    for (final li in remaining.take(8)) {
+      if (token.isCancelled) break;
+      final fixed = await translateLine(lines[li]);
+      if (fixed != null) {
+        lines[li] = fixed;
+      }
+    }
+    return lines.join('\n');
+  }
+
+  /// Translates untranslated Latin book titles (for PDF running headers & cover/EPUB metadata)
+  /// and rescues any remaining leaked English lines across translated blocks before finalizing.
+  Future<void> _translateBookTitleAndRescueLeakedLines({
+    required WorkspacePrefsState prefs,
+    required String baseUrl,
+    required String apiKey,
+    required String modelId,
+    required CancelToken token,
+  }) async {
+    final cp = _activeCheckpoint;
+    if (cp == null) return;
+    final targetLang = prefs.docsTargetLang;
+    final targetName = Languages.findByCode(targetLang)?.name ?? targetLang;
+    final isRtlTarget =
+        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase());
+    final isAi = prefs.docsEngine == DocsEngineMode.aiApi;
+    final baseStatusText = isAi
+        ? 'در حال بازبینی عنوان و خطوط باقیمانده...'
+        : 'در حال بازبینی عنوان کتاب...';
+
+    // 1. Translate English/source book title if target is non-Latin (so running header is Persian)
+    final cleanedTitle = cp.title
+        .replaceAll(
+          RegExp(r'\.(pdf|epub|docx?|txt|md|srt|vtt|cbz|cbr)$', caseSensitive: false),
+          '',
+        )
+        .replaceAll('_', ' ')
+        .trim();
+    if (cleanedTitle.isNotEmpty &&
+        findUntranslatedLatinLineIndices(cleanedTitle, targetLang: targetLang)
+            .isNotEmpty) {
+      try {
+        String rawTranslatedTitle = '';
+        if (isAi && apiKey.isNotEmpty && baseUrl.isNotEmpty && modelId.isNotEmpty) {
+          rawTranslatedTitle = await _completeAiWithBackoff(
+            provider: prefs.docsProvider,
+            baseUrl: baseUrl,
+            apiKey: apiKey,
+            model: modelId,
+            systemPrompt:
+                'Translate the book title cleanly into natural $targetName. Output ONLY the translated book title without quotes or extra text.',
+            userPrompt: cleanedTitle,
+            token: token,
+            baseStatusText: baseStatusText,
+          );
+        } else if (!isAi) {
+          final res = await _googleClient.translateParagraphs(
+            [cleanedTitle],
+            sourceLang: prefs.docsSourceLang,
+            targetLang: targetLang,
+            concurrency: 1,
+            cancelToken: token,
+          );
+          if (res.isNotEmpty) rawTranslatedTitle = res.first;
+        }
+        final finalTitle = cleanExportText(
+          rawTranslatedTitle.replaceAll(RegExp(r'[\r\n]+'), ' '),
+          isRtl: isRtlTarget,
+        ).trim();
+        if (finalTitle.isNotEmpty &&
+            findUntranslatedLatinLineIndices(finalTitle, targetLang: targetLang)
+                .isEmpty) {
+          cp.title = finalTitle;
+        }
+      } catch (_) {}
+    }
+
+    // 2. Final safety scan for any standalone English lines missed inside already-committed blocks
+    final isSrt = cp.sourceFormat == 'srt' || cp.sourceFormat == 'vtt';
+    if (!isSrt &&
+        (!isAi || (apiKey.isNotEmpty && baseUrl.isNotEmpty && modelId.isNotEmpty))) {
+      for (final ref in _allBlockRefs) {
+        if (token.isCancelled || ref.blockIndex >= cp.translatedBlocks.length) {
+          break;
+        }
+        final existing = cp.translatedBlocks[ref.blockIndex];
+        if (existing.trim().isEmpty) continue;
+        if (findUntranslatedLatinLineIndices(existing, targetLang: targetLang)
+            .isEmpty) {
+          continue;
+        }
+        final rescued = await _rescueBlockLeakedLines(
+          existing,
+          targetLang: targetLang,
+          targetName: targetName,
+          isAi: isAi,
+          provider: prefs.docsProvider,
+          baseUrl: baseUrl,
+          apiKey: apiKey,
+          model: modelId,
+          sourceLang: prefs.docsSourceLang,
+          token: token,
+          baseStatusText: baseStatusText,
+        );
+        if (rescued != existing) {
+          final cleanedOut = cleanExportText(rescued, isRtl: isRtlTarget);
+          cp.translatedBlocks[ref.blockIndex] = cleanedOut;
+          final pageElems = _workingPageElements[ref.pageIndex];
+          final origEl = pageElems[ref.elementIndex];
+          if (origEl is TextBlock) {
+            pageElems[ref.elementIndex] = DocumentElement.textBlock(
+              text: cleanedOut,
+              orig: origEl.orig ?? origEl.text,
+              x: origEl.x,
+              y: origEl.y,
+              width: origEl.width,
+              height: origEl.height,
+              fontSize: origEl.fontSize,
+              fontWeight: origEl.fontWeight,
+              fontStyle: origEl.fontStyle,
+              fontFamily: origEl.fontFamily,
+              color: origEl.color,
+              language: targetLang,
+              label: origEl.label,
+              contentLayer: origEl.contentLayer,
+              selfRef: origEl.selfRef,
+              readingOrder: origEl.readingOrder,
+            );
+          }
+        }
+      }
+    }
+    await _memoryService.saveCheckpoint(cp);
   }
 
   Future<void> _commitBatchOutputs({

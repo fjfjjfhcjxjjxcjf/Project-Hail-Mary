@@ -382,6 +382,10 @@ class LayoutExporter {
       'assets/fonts/NotoNaskhArabic-Regular.ttf',
       'assets/fonts/NotoSansArabic-Regular.ttf',
     );
+    // Static Vazirmatn Regular (0 nested compounds, complete آنگوس & Persian/Latin coverage)
+    // avoids 8pt GSUB/overlap drops inside PDF footnotes.
+    final sansRegularData =
+        await _loadSanitizedFontBytes('assets/fonts/NotoSansArabic-Regular.ttf');
     final headingBoldData = await _loadSanitizedFontBytesWithFallback(
       'assets/fonts/Vazirmatn-Bold.ttf',
       'assets/fonts/NotoSansArabic-Regular.ttf',
@@ -430,8 +434,8 @@ class LayoutExporter {
     final headerFont = PdfTrueTypeFont(naskhBodyData, 7.8);
     final captionFontRtl =
         PdfTrueTypeFont(naskhBodyData, 8.5, style: PdfFontStyle.italic);
-    final footnoteFontRtl = PdfTrueTypeFont(naskhBodyData, 8.0);
-    final footerFontRtl = PdfTrueTypeFont(naskhBodyData, 9.0);
+    final footnoteFontRtl = PdfTrueTypeFont(sansRegularData, 8.0);
+    final footerFontRtl = PdfTrueTypeFont(sansRegularData, 9.0);
 
     final latinBodyFont = PdfTrueTypeFont(loraFontData, 10.2);
     final superscriptFont = PdfTrueTypeFont(loraFontData, 9.5);
@@ -467,7 +471,7 @@ class LayoutExporter {
         (cleanBookTitle.isEmpty || !_containsRtl(cleanBookTitle)) &&
         layout.pages.isNotEmpty) {
       final firstBlocks =
-          layout.pages.first.elements.whereType<TextBlock>().take(3);
+          layout.pages.first.elements.whereType<TextBlock>().take(6);
       for (final b in firstBlocks) {
         final rawT = b.text
             .replaceAll(_footnoteRegex, '')
@@ -634,27 +638,158 @@ class LayoutExporter {
       }
     }
 
+    final tokenWidthCache = <PdfFont, Map<String, double>>{};
+    final fontSpaceWidthCache = <PdfFont, double>{};
+    final fontLineHeightCache = <PdfFont, double>{};
+
+    double singleLineHeightFor(PdfFont font) {
+      return fontLineHeightCache.putIfAbsent(font, () {
+        final s = font.measureString(
+          'آزمونAg',
+          format: PdfStringFormat(textDirection: PdfTextDirection.leftToRight),
+        );
+        return math.max(11.0, s.height);
+      });
+    }
+
+    double spaceWidthFor(PdfFont font) {
+      return fontSpaceWidthCache.putIfAbsent(font, () {
+        final fmt = PdfStringFormat(textDirection: PdfTextDirection.leftToRight);
+        final pair = font.measureString('ب ب', format: fmt).width;
+        final single = font.measureString('ب', format: fmt).width;
+        final diff = pair - 2.0 * single;
+        return diff.clamp(1.8, 4.6);
+      });
+    }
+
+    double measureAtomWidth(PdfFont font, String text, {required bool isLtr}) {
+      final cacheKey = '${isLtr ? 'L' : 'R'}:$text';
+      final map = tokenWidthCache.putIfAbsent(font, () => <String, double>{});
+      return map.putIfAbsent(cacheKey, () {
+        final m = font.measureString(
+          text,
+          format: PdfStringFormat(
+            textDirection:
+                isLtr ? PdfTextDirection.leftToRight : PdfTextDirection.rightToLeft,
+          ),
+        );
+        return m.width;
+      });
+    }
+
+    double measureLineSegmentsWidth(
+      List<_PdfVisualSegment> segments,
+      PdfFont font,
+    ) {
+      final sp = spaceWidthFor(font);
+      double total = 0.0;
+      for (final seg in segments) {
+        if (seg.gapBefore) total += sp;
+        final segText = seg.isLtr ? seg.atoms.join(' ') : seg.atoms.first;
+        final segFont = seg.isSuperscript ? superscriptFont : font;
+        total += measureAtomWidth(segFont, segText, isLtr: seg.isLtr);
+      }
+      return total;
+    }
+
+    List<String> wrapLinesForWidth(
+      String text,
+      PdfFont font,
+      double maxWidth, {
+      required bool rtlWrap,
+    }) {
+      final out = <String>[];
+      for (final rawParaLine in text.split('\n')) {
+        final words = rawParaLine
+            .trim()
+            .split(RegExp(r'\s+'))
+            .where((w) => w.isNotEmpty)
+            .expand((w) {
+          final singleW = rtlWrap
+              ? measureLineSegmentsWidth(_buildRtlVisualSegments(w), font)
+              : font
+                  .measureString(
+                    w,
+                    format: PdfStringFormat(
+                      textDirection: PdfTextDirection.leftToRight,
+                    ),
+                  )
+                  .width;
+          if (singleW <= maxWidth - 2.0 || w.length <= 12) {
+            return <String>[w];
+          }
+          final parts = <String>[];
+          var curPart = '';
+          for (final ch in w.split('')) {
+            final cand = '$curPart$ch';
+            final cw = font
+                .measureString(
+                  cand,
+                  format: PdfStringFormat(
+                    textDirection: rtlWrap
+                        ? PdfTextDirection.rightToLeft
+                        : PdfTextDirection.leftToRight,
+                  ),
+                )
+                .width;
+            if (curPart.isEmpty || cw <= maxWidth - 4.0) {
+              curPart = cand;
+            } else {
+              parts.add(curPart);
+              curPart = ch;
+            }
+          }
+          if (curPart.isNotEmpty) parts.add(curPart);
+          return parts;
+        }).toList();
+        if (words.isEmpty) continue;
+        String current = '';
+        for (final word in words) {
+          final candidate = current.isEmpty ? word : '$current $word';
+          final double width;
+          if (rtlWrap) {
+            final segs = _buildRtlVisualSegments(candidate);
+            width = measureLineSegmentsWidth(segs, font);
+          } else {
+            width = font
+                .measureString(
+                  candidate,
+                  format: PdfStringFormat(
+                    textDirection: PdfTextDirection.leftToRight,
+                  ),
+                )
+                .width;
+          }
+          if (current.isEmpty || width <= maxWidth - 1.5) {
+            current = candidate;
+          } else {
+            out.add(current);
+            current = word;
+          }
+        }
+        if (current.isNotEmpty) {
+          out.add(current);
+        }
+      }
+      return out;
+    }
+
     final pageFootnotes = <PdfPage, List<String>>{};
 
     double calcFootnotesReserveForList(List<String>? list) {
       if (list == null || list.isEmpty) return 0.0;
       double total = 10.0; // separator gap + 0.5pt line
       for (final fn in list) {
-        final fnRtl = _containsRtl(fn);
-        final fnFont = fnRtl ? footnoteFontRtl : footnoteFontLtr;
-        final m = fnFont.measureString(
+        final fnHasArabic = _containsRtl(fn);
+        final fnFont = fnHasArabic ? footnoteFontRtl : footnoteFontLtr;
+        final lines = wrapLinesForWidth(
           fn,
-          layoutArea: Size(contentWidth, 240),
-          format: PdfStringFormat(
-            alignment: fnRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
-            textDirection: fnRtl
-                ? PdfTextDirection.rightToLeft
-                : PdfTextDirection.leftToRight,
-            lineSpacing: 3.0,
-            wordWrap: PdfWordWrapType.word,
-          ),
+          fnFont,
+          contentWidth,
+          rtlWrap: fnHasArabic,
         );
-        total += m.height + 2.5;
+        final lineCount = math.max(1, lines.length);
+        total += lineCount * (singleLineHeightFor(fnFont) + 3.0) + 2.5;
       }
       return total + 4.0;
     }
@@ -917,181 +1052,30 @@ class LayoutExporter {
       if (hasRealTitle) cleanBookTitle.replaceAll(RegExp(r'\s+'), ' ').trim(),
     ];
 
-    final tokenWidthCache = <PdfFont, Map<String, double>>{};
-    final fontSpaceWidthCache = <PdfFont, double>{};
-    final fontLineHeightCache = <PdfFont, double>{};
-
-    double singleLineHeightFor(PdfFont font) {
-      return fontLineHeightCache.putIfAbsent(font, () {
-        final s = font.measureString(
-          'آزمونAg',
-          format: PdfStringFormat(textDirection: PdfTextDirection.leftToRight),
-        );
-        return math.max(12.0, s.height);
-      });
-    }
-
-    double spaceWidthFor(PdfFont font) {
-      return fontSpaceWidthCache.putIfAbsent(font, () {
-        final fmt = PdfStringFormat(textDirection: PdfTextDirection.leftToRight);
-        final pair = font.measureString('ب ب', format: fmt).width;
-        final single = font.measureString('ب', format: fmt).width;
-        final diff = pair - 2.0 * single;
-        return diff.clamp(2.2, 4.6);
-      });
-    }
-
-    double measureAtomWidth(PdfFont font, String text, {required bool isLtr}) {
-      final cacheKey = '${isLtr ? 'L' : 'R'}:$text';
-      final map = tokenWidthCache.putIfAbsent(font, () => <String, double>{});
-      return map.putIfAbsent(cacheKey, () {
-        final m = font.measureString(
-          text,
-          format: PdfStringFormat(
-            textDirection:
-                isLtr ? PdfTextDirection.leftToRight : PdfTextDirection.rightToLeft,
-          ),
-        );
-        return m.width;
-      });
-    }
-
-    double measureLineSegmentsWidth(
-      List<_PdfVisualSegment> segments,
-      PdfFont font,
-    ) {
-      final sp = spaceWidthFor(font);
-      double total = 0.0;
-      for (final seg in segments) {
-        if (seg.gapBefore) total += sp;
-        final segText = seg.isLtr ? seg.atoms.join(' ') : seg.atoms.first;
-        final segFont = seg.isSuperscript ? superscriptFont : font;
-        total += measureAtomWidth(segFont, segText, isLtr: seg.isLtr);
-      }
-      return total;
-    }
-
-    List<String> wrapLinesForWidth(
-      String text,
-      PdfFont font,
-      double maxWidth, {
-      required bool rtlWrap,
-    }) {
-      final out = <String>[];
-      for (final rawParaLine in text.split('\n')) {
-        final words = rawParaLine
-            .trim()
-            .split(RegExp(r'\s+'))
-            .where((w) => w.isNotEmpty)
-            .expand((w) {
-          final singleW = rtlWrap
-              ? measureLineSegmentsWidth(_buildRtlVisualSegments(w), font)
-              : font
-                  .measureString(
-                    w,
-                    format: PdfStringFormat(
-                      textDirection: PdfTextDirection.leftToRight,
-                    ),
-                  )
-                  .width;
-          if (singleW <= maxWidth - 2.0 || w.length <= 12) {
-            return <String>[w];
-          }
-          final parts = <String>[];
-          var curPart = '';
-          for (final ch in w.split('')) {
-            final cand = '$curPart$ch';
-            final cw = font
-                .measureString(
-                  cand,
-                  format: PdfStringFormat(
-                    textDirection: rtlWrap
-                        ? PdfTextDirection.rightToLeft
-                        : PdfTextDirection.leftToRight,
-                  ),
-                )
-                .width;
-            if (curPart.isEmpty || cw <= maxWidth - 4.0) {
-              curPart = cand;
-            } else {
-              parts.add(curPart);
-              curPart = ch;
-            }
-          }
-          if (curPart.isNotEmpty) parts.add(curPart);
-          return parts;
-        }).toList();
-        if (words.isEmpty) continue;
-        String current = '';
-        for (final word in words) {
-          final candidate = current.isEmpty ? word : '$current $word';
-          final double width;
-          if (rtlWrap) {
-            final segs = _buildRtlVisualSegments(candidate);
-            width = measureLineSegmentsWidth(segs, font);
-          } else {
-            width = font
-                .measureString(
-                  candidate,
-                  format: PdfStringFormat(
-                    textDirection: PdfTextDirection.leftToRight,
-                  ),
-                )
-                .width;
-          }
-          if (current.isEmpty || width <= maxWidth - 1.5) {
-            current = candidate;
-          } else {
-            out.add(current);
-            current = word;
-          }
-        }
-        if (current.isNotEmpty) {
-          out.add(current);
-        }
-      }
-      return out;
-    }
-
-    void drawSingleRtlOrMixedLine(
-      String lineText, {
+    void paintRtlOrMixedLineAt({
+      required PdfGraphics targetGraphics,
+      required String lineText,
+      required double atY,
       required PdfFont font,
       required PdfBrush brush,
       required bool justified,
       required bool centered,
-      List<String> pendingLineFootnotes = const [],
     }) {
       final double lineH = singleLineHeightFor(font);
-      final double lineAdvance = lineH + bodyLineSpacing;
-      final double projectedBottom = pageHeight -
-          bottomMargin -
-          calcFootnotesReserveWithPending(currentPage, pendingLineFootnotes);
-      if (projectedBottom - yOffset < lineH + 2.0) {
-        currentPage = document.pages.add();
-        graphics = currentPage.graphics;
-        yOffset = topMargin;
-      }
-
       final bool hasSpecialInlineSpan = RegExp(
         r'[A-Za-z\u00B2\u00B3\u00B9\u2070\u2074-\u2079]',
       ).hasMatch(lineText);
       if (!justified && !hasSpecialInlineSpan) {
-        graphics.drawString(
+        targetGraphics.drawString(
           lineText,
           font,
           brush: brush,
-          bounds: Rect.fromLTWH(leftMargin, yOffset, contentWidth, lineH + 4.0),
+          bounds: Rect.fromLTWH(leftMargin, atY, contentWidth, lineH + 4.0),
           format: PdfStringFormat(
             alignment: centered ? PdfTextAlignment.center : PdfTextAlignment.right,
             textDirection: PdfTextDirection.rightToLeft,
           ),
         );
-        yOffset += lineAdvance;
-        if (pendingLineFootnotes.isNotEmpty) {
-          pageFootnotes
-              .putIfAbsent(currentPage, () => [])
-              .addAll(pendingLineFootnotes);
-        }
         return;
       }
 
@@ -1138,13 +1122,13 @@ class LayoutExporter {
           cursorRight -= effectiveGap;
         }
         if (!seg.isLtr) {
-          graphics.drawString(
+          targetGraphics.drawString(
             segText,
             segFont,
             brush: brush,
             bounds: Rect.fromLTWH(
               cursorRight - w - 3.0,
-              yOffset,
+              atY,
               w + 3.0,
               lineH + 4.0,
             ),
@@ -1155,8 +1139,8 @@ class LayoutExporter {
           );
         } else {
           // Cohesive embedded English/Latin or superscript run inside its exact RTL slot
-          final double drawY = seg.isSuperscript ? math.max(0.0, yOffset - 0.5) : yOffset;
-          graphics.drawString(
+          final double drawY = seg.isSuperscript ? math.max(0.0, atY - 0.5) : atY;
+          targetGraphics.drawString(
             segText,
             segFont,
             brush: seg.isSuperscript ? footerBrush : brush,
@@ -1174,6 +1158,36 @@ class LayoutExporter {
         }
         cursorRight -= w;
       }
+    }
+
+    void drawSingleRtlOrMixedLine(
+      String lineText, {
+      required PdfFont font,
+      required PdfBrush brush,
+      required bool justified,
+      required bool centered,
+      List<String> pendingLineFootnotes = const [],
+    }) {
+      final double lineH = singleLineHeightFor(font);
+      final double lineAdvance = lineH + bodyLineSpacing;
+      final double projectedBottom = pageHeight -
+          bottomMargin -
+          calcFootnotesReserveWithPending(currentPage, pendingLineFootnotes);
+      if (projectedBottom - yOffset < lineH + 2.0) {
+        currentPage = document.pages.add();
+        graphics = currentPage.graphics;
+        yOffset = topMargin;
+      }
+
+      paintRtlOrMixedLineAt(
+        targetGraphics: graphics,
+        lineText: lineText,
+        atY: yOffset,
+        font: font,
+        brush: brush,
+        justified: justified,
+        centered: centered,
+      );
 
       yOffset += lineAdvance;
       if (pendingLineFootnotes.isNotEmpty) {
@@ -1890,7 +1904,8 @@ class LayoutExporter {
     final bool suppressRunningHeader = !hasRealTitle ||
         headerDisplayText.isEmpty ||
         headerDisplayText == 'ترجمه کتاب' ||
-        headerDisplayText == 'Translation';
+        headerDisplayText == 'Translation' ||
+        (effectiveRtl && !_containsRtl(headerDisplayText));
     final bool headerIsRtl = effectiveRtl || _containsRtl(headerDisplayText);
     int visiblePageNum = 0;
 
@@ -1945,33 +1960,55 @@ class LayoutExporter {
           final bool fnRtl = effectiveRtl || _containsRtl(fn);
           final bool fnHasArabic = _containsRtl(fn);
           final fnFont = fnHasArabic ? footnoteFontRtl : footnoteFontLtr;
-          final fnFmt = PdfStringFormat(
-            alignment:
-                fnRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
-            textDirection: fnHasArabic
-                ? PdfTextDirection.rightToLeft
-                : PdfTextDirection.leftToRight,
-            lineSpacing: 3.0,
-            wordWrap: PdfWordWrapType.word,
-          );
-          final m = fnFont.measureString(
-            fn,
-            layoutArea: Size(contentWidth, footerNumY - fnY - 6.0),
-            format: fnFmt,
-          );
-          pg.drawString(
-            fn,
-            fnFont,
-            brush: footerBrush,
-            bounds: Rect.fromLTWH(
-              leftMargin,
-              fnY,
+          final double fnLineH = singleLineHeightFor(fnFont);
+          if (fnHasArabic) {
+            final wrappedLines = wrapLinesForWidth(
+              fn,
+              fnFont,
               contentWidth,
-              math.max(12.0, m.height + 2.0),
-            ),
-            format: fnFmt,
-          );
-          fnY += m.height + 2.5;
+              rtlWrap: true,
+            );
+            for (final fLine in wrappedLines) {
+              if (fnY >= footerNumY - 10.0) break;
+              paintRtlOrMixedLineAt(
+                targetGraphics: pg,
+                lineText: fLine,
+                atY: fnY,
+                font: fnFont,
+                brush: footerBrush,
+                justified: false,
+                centered: false,
+              );
+              fnY += fnLineH + 3.0;
+            }
+            fnY += 2.5;
+          } else {
+            final fnFmt = PdfStringFormat(
+              alignment:
+                  fnRtl ? PdfTextAlignment.right : PdfTextAlignment.left,
+              textDirection: PdfTextDirection.leftToRight,
+              lineSpacing: 3.0,
+              wordWrap: PdfWordWrapType.word,
+            );
+            final m = fnFont.measureString(
+              fn,
+              layoutArea: Size(contentWidth, footerNumY - fnY - 6.0),
+              format: fnFmt,
+            );
+            pg.drawString(
+              fn,
+              fnFont,
+              brush: footerBrush,
+              bounds: Rect.fromLTWH(
+                leftMargin,
+                fnY,
+                contentWidth,
+                math.max(12.0, m.height + 2.0),
+              ),
+              format: fnFmt,
+            );
+            fnY += m.height + 2.5;
+          }
         }
       }
 

@@ -460,6 +460,88 @@ bool hasExcessiveUntranslatedLatin(
   return (latinLetters / totalLetters) > 0.60;
 }
 
+/// Strips intentionally untranslated Latin tokens before line-level leak auditing:
+/// parentheticals `(Aengus)` / `(Sidhe)`, bracketed tags `[...]`, `[[FOOTNOTE:...]]`,
+/// `[[IMAGE_N]]`, inline code `` `...` ``, URLs, emails, and standalone Roman numerals.
+String stripIntentionalLatinTokensForAudit(String line) {
+  if (line.isEmpty) return '';
+  var t = line
+      .replaceAll(RegExp(r'`[^`\r\n]+`'), ' ')
+      .replaceAll(RegExp(r'https?://[^\s<>"\)\]]+'), ' ')
+      .replaceAll(RegExp(r'\b[\w.+-]+@[\w-]+\.[\w.-]+\b'), ' ')
+      .replaceAll(
+        RegExp(r'\[\[\s*IMAGE[_\-\s]*[0-9۰-۹٠-٩]+\s*\]\]', caseSensitive: false),
+        ' ',
+      )
+      .replaceAll(
+        RegExp(
+          r'\[\[?\s*FOOTNOTE\s*(?::|：|\-|–|—)?\s*[^\]]*\]?\]?',
+          caseSensitive: false,
+        ),
+        ' ',
+      )
+      .replaceAll(RegExp(r'\([^()\r\n]{1,80}\)'), ' ')
+      .replaceAll(RegExp(r'\[[^\[\]\r\n]{1,80}\]'), ' ')
+      .trim();
+  if (RegExp(
+    r'^(?=[IVXLCDM]{1,7}$)M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$',
+  ).hasMatch(t)) {
+    return '';
+  }
+  return t;
+}
+
+/// Returns 0-based indices of standalone lines in [text] that remain predominantly
+/// untranslated English/Latin (e.g. `'Into The Twilight'`, `'The Polar Dragon slept,'`,
+/// `'Above its cloudy rim;'`, `'Heaven'`) for non-Latin targets, while excluding
+/// parentheticals `(Aengus)` / `(Sidhe)`, footnotes, URLs, code, and Roman numerals.
+List<int> findUntranslatedLatinLineIndices(
+  String text, {
+  required String targetLang,
+}) {
+  const nonLatinTargets = {
+    'fa',
+    'ar',
+    'he',
+    'ur',
+    'ru',
+    'ja',
+    'ko',
+    'zh-cn',
+    'zh',
+    'hi',
+    'bn',
+    'ta',
+    'th',
+  };
+  if (!nonLatinTargets.contains(targetLang.toLowerCase()) || text.isEmpty) {
+    return const [];
+  }
+
+  final lines = text.split('\n');
+  final leaked = <int>[];
+  final nonLatinRegex = RegExp(
+    r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF\u0400-\u04FF\u0590-\u05FF\u0900-\u097F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]',
+  );
+
+  for (int i = 0; i < lines.length; i++) {
+    final cleaned = stripIntentionalLatinTokensForAudit(lines[i]);
+    if (cleaned.isEmpty) continue;
+    final latinLetters = RegExp(r'[A-Za-zÀ-ÿ]').allMatches(cleaned).length;
+    if (latinLetters < 4) continue;
+    final latinWords = RegExp(r'[A-Za-zÀ-ÿ]{2,}').allMatches(cleaned).length;
+    final nonLatinLetters = nonLatinRegex.allMatches(cleaned).length;
+
+    if (nonLatinLetters == 0 && latinWords >= 1) {
+      leaked.add(i);
+    } else if (latinLetters >= 8 &&
+        (latinLetters / (latinLetters + nonLatinLetters)) > 0.65) {
+      leaked.add(i);
+    }
+  }
+  return leaked;
+}
+
 /// Sanitizes extracted PDF/translated text before rendering into Syncfusion PDF:
 /// - Preserves Persian ZWNJ (`\u200C`)
 /// - Replaces exotic/invisible spaces (`\u00A0`, `\u2000`..`\u200B`, `\u202F`, `\u205F`,

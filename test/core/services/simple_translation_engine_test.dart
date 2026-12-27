@@ -1342,6 +1342,22 @@ void main() {
         ),
         isFalse,
       );
+
+      // v2.4.3 line-level English leak check (ignores (Aengus)/(Sidhe)/footnotes/URLs/code/Roman)
+      const mixedPoem =
+          'به سوی روشنای غروب\n'
+          'Into The Twilight\n'
+          'در کنار آنگوس (Aengus) و ارواح (Sidhe) ایستادیم.\n'
+          'The Polar Dragon slept,\n'
+          'Above its cloudy rim;\n'
+          'Heaven\n'
+          'IV\n'
+          'توضیح [[FOOTNOTE: The Sidhe]] و کد `parseLine()` در https://example.com';
+      final leaked = findUntranslatedLatinLineIndices(
+        mixedPoem,
+        targetLang: 'fa',
+      );
+      expect(leaked, [1, 3, 4, 5]);
     });
   });
 }

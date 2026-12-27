@@ -482,6 +482,35 @@ class GoogleTranslateDirectClient {
           }
         } catch (_) {}
       }
+      final leakedLines = findUntranslatedLatinLineIndices(
+        translated,
+        targetLang: tl,
+      );
+      if (leakedLines.isNotEmpty) {
+        final lines = translated.split('\n');
+        for (final li in leakedLines) {
+          if (li < 0 || li >= lines.length) continue;
+          final origLine = lines[li].trim();
+          if (origLine.isEmpty) continue;
+          try {
+            final lineRetry = await _fetchSingleGet(
+              origLine,
+              sl: 'auto',
+              tl: tl,
+              cancelToken: cancelToken,
+            );
+            final cleanRetry = lineRetry.trim();
+            if (cleanRetry.isNotEmpty &&
+                findUntranslatedLatinLineIndices(
+                  cleanRetry,
+                  targetLang: tl,
+                ).isEmpty) {
+              lines[li] = cleanRetry;
+            }
+          } catch (_) {}
+        }
+        translated = lines.join('\n');
+      }
       _verifyNotSilentUntranslated(sub, translated, tl);
       outParts.add(translated);
     }
