@@ -1100,7 +1100,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                     child: Text(
                       hasVisionReady
                           ? '${prefs.mangaProvider.displayName} • $effectiveModel'
-                          : 'کلید و مدل Vision مانگا را اینجا تنظیم کنید',
+                          : ref.read(appStringsProvider).mangaConfigureVisionBanner,
                       style: const TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
@@ -1109,7 +1109,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const Text('تنظیم API', style: TextStyle(fontSize: 11)),
+                  Text(ref.read(appStringsProvider).mangaSetupApiBtn, style: const TextStyle(fontSize: 11)),
                 ],
               ),
             ),
@@ -1123,7 +1123,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                   avatar: const Icon(Icons.translate_rounded, size: 14),
                   label: Text(
                     '${MangaLanguages.shortCode(prefs.mangaSourceLanguage)} ← ${MangaLanguages.shortCode(prefs.mangaTargetLanguage)}'
-                    '${prefs.mangaCustomPrompt.trim().isNotEmpty ? ' • پرامپت' : ''}',
+                    '${prefs.mangaCustomPrompt.trim().isNotEmpty ? ' • ${ref.read(appStringsProvider).mangaPromptTag}' : ''}',
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
@@ -1134,8 +1134,8 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                 ),
                 const SizedBox(width: 6),
                 ChoiceChip(
-                  label: const Text('🇯🇵 مانگا (راست به چپ)',
-                      style: TextStyle(fontSize: 11)),
+                  label: Text(ref.read(appStringsProvider).mangaRtlChipLabel,
+                      style: const TextStyle(fontSize: 11)),
                   selected:
                       prefs.mangaReadingDirection == ReadingDirection.mangaRtl,
                   onSelected: _runningPipeline

@@ -80,6 +80,8 @@ class TranslationKeepAliveService : Service() {
             context: Context,
             title: String,
             body: String,
+            retryLabel: String = "Retry",
+            switchModelLabel: String = "Switch Model",
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 ?: return
@@ -124,8 +126,8 @@ class TranslationKeepAliveService : Service() {
                 .setCategory(NotificationCompat.CATEGORY_ERROR)
                 .setAutoCancel(true)
                 .setContentIntent(contentIntent)
-                .addAction(0, "تلاش دوباره", retryPending)
-                .addAction(0, "تغییر مدل", switchPending)
+                .addAction(0, retryLabel.ifBlank { "Retry" }, retryPending)
+                .addAction(0, switchModelLabel.ifBlank { "Switch Model" }, switchPending)
                 .build()
 
             nm.notify(ALERT_NOTIFICATION_ID, alertNotification)

@@ -1163,7 +1163,7 @@ class _DocumentTranslationScreenState
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          hasCustomValues ? 'فعال' : 'اختیاری',
+                          hasCustomValues ? ref.read(appStringsProvider).badgeActive : ref.read(appStringsProvider).badgeOptional,
                           style: TextStyle(
                             fontSize: 10.5,
                             color: hasCustomValues

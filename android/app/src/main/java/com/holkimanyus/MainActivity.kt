@@ -208,8 +208,8 @@ class MainActivity : FlutterActivity() {
             try {
                 when (call.method) {
                     "startOrUpdate" -> {
-                        val title = call.argument<String>("title") ?: "Holkimanyus • ترجمه در پس‌زمینه"
-                        val body = call.argument<String>("body") ?: "در حال ترجمه..."
+                        val title = call.argument<String>("title") ?: "Holkimanyus • Background translation"
+                        val body = call.argument<String>("body") ?: "Translating..."
                         val progress = call.argument<Int>("progress") ?: 0
                         TranslationKeepAliveService.startOrUpdate(
                             applicationContext,
@@ -220,12 +220,16 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "showErrorAlert" -> {
-                        val title = call.argument<String>("title") ?: "هشدار ترجمه"
-                        val body = call.argument<String>("body") ?: "خطای سرور / مدل"
+                        val title = call.argument<String>("title") ?: "Translation Alert"
+                        val body = call.argument<String>("body") ?: "Server / model error"
+                        val retryLabel = call.argument<String>("retryLabel") ?: "Retry"
+                        val switchModelLabel = call.argument<String>("switchModelLabel") ?: "Switch Model"
                         TranslationKeepAliveService.showErrorAlert(
                             applicationContext,
                             title,
                             body,
+                            retryLabel,
+                            switchModelLabel,
                         )
                         result.success(true)
                     }
