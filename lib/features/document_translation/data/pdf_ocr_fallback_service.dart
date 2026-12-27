@@ -564,9 +564,24 @@ class PdfOcrFallbackService {
           ? origPage.elements.first.readingOrder
           : pIdx * 100;
 
+      final srcLang = prefs.docsSourceLang
+          .trim()
+          .toLowerCase()
+          .split(RegExp(r'[-_]'))
+          .first;
+      final tgtLang = prefs.docsTargetLang
+          .trim()
+          .toLowerCase()
+          .split(RegExp(r'[-_]'))
+          .first;
+      final allowPersianOcrNorm =
+          srcLang == 'fa' || (srcLang == 'auto' && tgtLang == 'fa');
+
       String normalizeOcrText(String raw) {
         var clean = cleanPdfKerning(dehyphenateText(raw.trim()));
-        if (clean.isNotEmpty && PersianTypographyEngine.isPersianText(clean)) {
+        if (allowPersianOcrNorm &&
+            clean.isNotEmpty &&
+            PersianTypographyEngine.isPersianText(clean)) {
           clean = PersianTypographyEngine.normalizeArabicToPersian(clean);
         }
         return clean;

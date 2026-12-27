@@ -11,6 +11,7 @@ import 'core/l10n/app_locale_controller.dart';
 import 'core/l10n/app_strings.dart';
 import 'core/providers/nav_shell_provider.dart';
 import 'core/providers/storage_provider.dart';
+import 'core/services/background_keepalive_service.dart';
 import 'core/services/workspace_prefs_provider.dart';
 import 'core/storage/local_storage_service.dart';
 import 'core/theme/app_theme.dart';
@@ -39,6 +40,10 @@ class DocLingoApp extends ConsumerWidget {
     final textDirection = ref.watch(
       appLocaleControllerProvider.select((s) => s.textDirection),
     );
+    final langCode = ref.watch(
+      appLocaleControllerProvider.select((s) => s.languageCode),
+    );
+    BackgroundKeepAliveService.setUiLanguage(langCode);
     final ThemeMode materialThemeMode = switch (appThemeMode) {
       AppThemeMode.light => ThemeMode.light,
       AppThemeMode.dark => ThemeMode.dark,

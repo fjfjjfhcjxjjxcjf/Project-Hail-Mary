@@ -132,7 +132,7 @@ class MainActivity : FlutterActivity() {
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
-                    startActivity(Intent.createChooser(fallbackIntent, "باز کردن فایل"))
+                    startActivity(Intent.createChooser(fallbackIntent, "Open file"))
                     result.success(true)
                 } catch (inner: Exception) {
                     result.error(
@@ -207,9 +207,34 @@ class MainActivity : FlutterActivity() {
         bgChannel.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
+                    "setLocaleLabels" -> {
+                        TranslationKeepAliveService.updateLocaleLabels(
+                            context = applicationContext,
+                            retry = call.argument<String>("retryLabel"),
+                            switchModel = call.argument<String>("switchModelLabel"),
+                            retryTitle = call.argument<String>("retryingTitle"),
+                            retryBody = call.argument<String>("retryingBody"),
+                            progName = call.argument<String>("progressChannelName"),
+                            progDesc = call.argument<String>("progressChannelDesc"),
+                            alName = call.argument<String>("alertChannelName"),
+                            alDesc = call.argument<String>("alertChannelDesc"),
+                        )
+                        result.success(true)
+                    }
                     "startOrUpdate" -> {
-                        val title = call.argument<String>("title") ?: "Holkimanyus • ترجمه در پس‌زمینه"
-                        val body = call.argument<String>("body") ?: "در حال ترجمه..."
+                        TranslationKeepAliveService.updateLocaleLabels(
+                            context = applicationContext,
+                            retry = call.argument<String>("retryLabel"),
+                            switchModel = call.argument<String>("switchModelLabel"),
+                            retryTitle = call.argument<String>("retryingTitle"),
+                            retryBody = call.argument<String>("retryingBody"),
+                            progName = call.argument<String>("progressChannelName"),
+                            progDesc = call.argument<String>("progressChannelDesc"),
+                            alName = call.argument<String>("alertChannelName"),
+                            alDesc = call.argument<String>("alertChannelDesc"),
+                        )
+                        val title = call.argument<String>("title") ?: "Holkimanyus • Background Translation"
+                        val body = call.argument<String>("body") ?: "Translating..."
                         val progress = call.argument<Int>("progress") ?: 0
                         TranslationKeepAliveService.startOrUpdate(
                             applicationContext,
@@ -220,8 +245,19 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "showErrorAlert" -> {
-                        val title = call.argument<String>("title") ?: "هشدار ترجمه"
-                        val body = call.argument<String>("body") ?: "خطای سرور / مدل"
+                        TranslationKeepAliveService.updateLocaleLabels(
+                            context = applicationContext,
+                            retry = call.argument<String>("retryLabel"),
+                            switchModel = call.argument<String>("switchModelLabel"),
+                            retryTitle = call.argument<String>("retryingTitle"),
+                            retryBody = call.argument<String>("retryingBody"),
+                            progName = call.argument<String>("progressChannelName"),
+                            progDesc = call.argument<String>("progressChannelDesc"),
+                            alName = call.argument<String>("alertChannelName"),
+                            alDesc = call.argument<String>("alertChannelDesc"),
+                        )
+                        val title = call.argument<String>("title") ?: "Translation Alert"
+                        val body = call.argument<String>("body") ?: "Model / Server Error"
                         TranslationKeepAliveService.showErrorAlert(
                             applicationContext,
                             title,

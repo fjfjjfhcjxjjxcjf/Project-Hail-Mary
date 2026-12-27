@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/services/persian_typography_engine.dart';
 import '../../../core/services/simple_translation_engine.dart';
 import '../domain/models/manga_models.dart';
@@ -31,6 +32,7 @@ class MangaVisionService {
     String sourceLanguage = 'Auto Detect',
     String targetLanguage = 'Persian',
     String customPrompt = '',
+    AppStrings strings = const AppStrings('en'),
     void Function(String status)? onStatus,
     CancelToken? cancelToken,
   }) async {
@@ -39,26 +41,20 @@ class MangaVisionService {
     final cleanUrl = SimpleAiClient.normalizeBaseUrl(provider, baseUrl);
 
     if (cleanModel.isEmpty) {
-      throw Exception(
-        'مدل Vision تنظیم نشده است. لطفاً در تنظیمات مانگا یک Vision Model ID وارد کنید یا از تب «مدل‌های رایگان» انتخاب نمایید.',
-      );
+      throw Exception(strings.mangaVisionNotConfiguredErr);
     }
     if (provider != SimpleProviderType.custom && cleanKey.isEmpty) {
-      throw Exception(
-        'کلید Vision API برای ${provider.displayName} وارد نشده است. لطفاً در تنظیمات مانگا کلید خود را وارد کنید.',
-      );
+      throw Exception(strings.mangaVisionKeyMissingErr(provider.displayName));
     }
     final mismatch = SimpleAiClient.validateProviderKeyMismatch(provider, cleanKey);
     if (mismatch != null) {
       throw Exception(mismatch);
     }
     if (provider == SimpleProviderType.custom && cleanUrl.isEmpty) {
-      throw Exception(
-        'آدرس Base URL برای ارائه‌دهنده Custom در تنظیمات مانگا وارد نشده است.',
-      );
+      throw Exception(strings.mangaCustomUrlMissingErr);
     }
 
-    onStatus?.call('آماده‌سازی تصویر برای ارسال به ${provider.displayName}...');
+    onStatus?.call(strings.mangaVisionPreparing(provider.displayName));
     final resizedJpeg = await compute(_resizeForVision, imageBytes);
     final base64Image = base64Encode(resizedJpeg);
 
@@ -70,7 +66,7 @@ class MangaVisionService {
     );
     final sw = Stopwatch()..start();
 
-    onStatus?.call('ارسال تصویر به ${provider.displayName} ($cleanModel)...');
+    onStatus?.call(strings.mangaVisionSending(provider.displayName, cleanModel));
     final rawResponseText = await _aiClient.completeVision(
       provider: provider,
       baseUrl: cleanUrl,
@@ -87,10 +83,9 @@ class MangaVisionService {
     final regions = parseVisionJsonResponse(
       rawResponseText,
       targetLanguage: targetLanguage,
+      strings: strings,
     );
-    onStatus?.call(
-      'تشخیص و ترجمه کامل شد (${secs}s) — ${regions.length} بالن/متن یافت شد.',
-    );
+    onStatus?.call(strings.mangaVisionDone(secs, regions.length));
     return regions;
   }
 
@@ -164,6 +159,7 @@ CRITICAL RULES:
   static List<MangaTextRegion> parseVisionJsonResponse(
     String raw, {
     String targetLanguage = 'Persian',
+    AppStrings strings = const AppStrings('en'),
   }) {
     var cleaned = raw.trim();
     if (cleaned.isEmpty) return <MangaTextRegion>[];
@@ -213,9 +209,7 @@ CRITICAL RULES:
     if (!hadJsonStructure) {
       final preview =
           cleaned.length > 220 ? '${cleaned.substring(0, 220)}...' : cleaned;
-      throw Exception(
-        'پاسخ مدل Vision در قالب JSON معتبر نبود: $preview',
-      );
+      throw Exception(strings.mangaVisionInvalidJson(preview));
     }
 
     List<dynamic> rawList = <dynamic>[];

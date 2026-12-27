@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../data/languages.dart';
+
 /// Persian Typography Engine - auto-corrects Persian/Farsi text issues.
 class PersianTypographyEngine {
   PersianTypographyEngine._();
@@ -749,10 +751,22 @@ String _polishEuropeanTypography(
   return t.trim();
 }
 
+String _polishOtherRtlTypography(String input) {
+  final shielded = _protectExportTokens(input, protectNumericAndAcronyms: true);
+  var t = _stripMalformedBracketArtifacts(shielded.text);
+  t = _stripAiDividersAndUnderscores(t);
+  t = _tightenSuperscripts(t);
+  t = t.replaceAll(RegExp(r'[ \t]{2,}'), ' ');
+  t = _restoreExportTokens(t, shielded.tokens);
+  t = t.replaceAll(RegExp(r'\n{3,}'), '\n\n');
+  return t.trim();
+}
+
 /// Shared post-translation & export prose sanitizer applied across ALL 8 formats
 /// (PDF, EPUB, DOCX, HTML, TXT, MD, SRT, VTT):
 /// - Strips AI-style `---` / `___` dividers & stray underscores `_word_` (preserving URLs/emails/`[[IMAGE_N]]`)
 /// - Strips malformed `[[... :Persian` / stray `[[` / `]]` tokens (preserving valid `[[FOOTNOTE:...]]`)
+/// - Gates Persian (`ك`->`ک`, `ي`->`ی`, ZWNJ) strictly to `fa` and vowel-diacritic stripping strictly to `fa`/`ar`
 /// - Enforces native punctuation, quotation marks, and spacing rules for every target language
 /// - Tightly attaches superscript footnote markers (`¹`, `²`, `³`, ...) across all languages.
 String cleanExportText(
@@ -782,14 +796,17 @@ String cleanExportText(
       (lang.isEmpty && PersianTypographyEngine.isPersianText(t))) {
     formatted = PersianTypographyEngine.isPersianText(t)
         ? polishPersianTypography(t)
-        : _polishEuropeanTypography(t, lang: 'en', isRtl: isRtl);
+        : _polishEuropeanTypography(t, lang: 'en', isRtl: false);
+  } else if (Languages.rtlCodes.contains(lang) ||
+      (lang.isEmpty && isRtl)) {
+    formatted = _polishOtherRtlTypography(t);
   } else if (lang == 'zh' ||
       lang == 'ja' ||
       lang == 'ko' ||
       (lang.isEmpty && _isPredominantlyCjk(t))) {
     formatted = _polishCjkTypography(t, lang: lang);
   } else {
-    formatted = _polishEuropeanTypography(t, lang: lang, isRtl: isRtl);
+    formatted = _polishEuropeanTypography(t, lang: lang, isRtl: false);
   }
 
   if (isSubtitle) {
@@ -813,17 +830,19 @@ bool hasExcessiveUntranslatedLatin(
     'ar',
     'he',
     'ur',
+    'ps',
+    'ku',
     'ru',
     'ja',
     'ko',
-    'zh-cn',
     'zh',
     'hi',
     'bn',
     'ta',
     'th',
   };
-  if (!nonLatinTargets.contains(targetLang.toLowerCase())) return false;
+  final baseLang = targetLang.toLowerCase().split(RegExp(r'[-_]')).first;
+  if (!nonLatinTargets.contains(baseLang)) return false;
 
   final srcStripped = source
       .replaceAll(RegExp(r'\[\[\s*IMAGE[_\-\s]*[0-9۰-۹٠-٩]+\s*\]\]', caseSensitive: false), '')
@@ -897,17 +916,19 @@ List<int> findUntranslatedLatinLineIndices(
     'ar',
     'he',
     'ur',
+    'ps',
+    'ku',
     'ru',
     'ja',
     'ko',
-    'zh-cn',
     'zh',
     'hi',
     'bn',
     'ta',
     'th',
   };
-  if (!nonLatinTargets.contains(targetLang.toLowerCase()) || text.isEmpty) {
+  final baseLang = targetLang.toLowerCase().split(RegExp(r'[-_]')).first;
+  if (!nonLatinTargets.contains(baseLang) || text.isEmpty) {
     return const [];
   }
 

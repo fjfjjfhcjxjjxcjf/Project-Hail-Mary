@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/services/export_storage_helper.dart';
 import '../domain/models/manga_models.dart';
 
@@ -124,6 +125,7 @@ class MangaExportService {
     required List<MangaPageItem> pages,
     required String chapterTitle,
     String? customDirectory,
+    AppStrings strings = const AppStrings('en'),
     void Function(int current, int total)? onProgress,
   }) {
     return _exportArchive(
@@ -131,6 +133,7 @@ class MangaExportService {
       chapterTitle: chapterTitle,
       ext: 'cbz',
       customDirectory: customDirectory,
+      strings: strings,
       onProgress: onProgress,
     );
   }
@@ -140,6 +143,7 @@ class MangaExportService {
     required List<MangaPageItem> pages,
     required String chapterTitle,
     String? customDirectory,
+    AppStrings strings = const AppStrings('en'),
     void Function(int current, int total)? onProgress,
   }) {
     return _exportArchive(
@@ -147,6 +151,7 @@ class MangaExportService {
       chapterTitle: chapterTitle,
       ext: 'zip',
       customDirectory: customDirectory,
+      strings: strings,
       onProgress: onProgress,
     );
   }
@@ -156,6 +161,7 @@ class MangaExportService {
     required String chapterTitle,
     required String ext,
     String? customDirectory,
+    AppStrings strings = const AppStrings('en'),
     void Function(int current, int total)? onProgress,
   }) async {
     final archive = Archive();
@@ -177,7 +183,7 @@ class MangaExportService {
 
     final encoded = ZipEncoder().encode(archive);
     if (encoded == null) {
-      throw Exception('ساخت آرشیو ${ext.toUpperCase()} ناموفق بود.');
+      throw Exception(strings.mangaExportArchiveFailed(ext));
     }
 
     return ExportStorageHelper.saveExportedBytes(

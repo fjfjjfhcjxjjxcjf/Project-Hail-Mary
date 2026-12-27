@@ -337,14 +337,14 @@ class _DocumentTranslationScreenState
     if (layout == null || ctrl.exporting) return;
 
     final prefs = ref.read(workspacePrefsProvider);
-    final isRtl =
-        ['fa', 'ar', 'he', 'ur'].contains(prefs.docsTargetLang.toLowerCase());
+    final isRtl = Languages.isRtlCode(prefs.docsTargetLang);
     final rawBase = (ctrl.fileName ?? 'translation').replaceAll(
       RegExp(r'\.[^.]+$'),
       '',
     );
+    final uiStrings = ref.read(appStringsProvider);
 
-    ctrl.setExporting(true, status: 'در حال ساخت فایل ${fmt.toUpperCase()}...');
+    ctrl.setExporting(true, status: uiStrings.exportBuildingStatus(fmt));
 
     try {
       final blocks = layout.pages
@@ -412,12 +412,14 @@ class _DocumentTranslationScreenState
         final srtContent = SubtitleParser.formatSrt(
           ctrl.activeSubtitleCues,
           fallbackBlocks: blocks,
+          targetLang: prefs.docsTargetLang,
         );
         bytes = Uint8List.fromList(utf8.encode(srtContent));
       } else if (fmt == 'vtt') {
         final vttContent = SubtitleParser.formatVtt(
           ctrl.activeSubtitleCues,
           fallbackBlocks: blocks,
+          targetLang: prefs.docsTargetLang,
         );
         bytes = Uint8List.fromList(utf8.encode(vttContent));
       } else {
@@ -456,7 +458,7 @@ class _DocumentTranslationScreenState
             overflow: TextOverflow.ellipsis,
           ),
           action: SnackBarAction(
-            label: 'باز کردن (Open)',
+            label: s.actionOpen,
             onPressed: () => _openSavedFile(saveRes, fmt),
           ),
         ),
@@ -634,7 +636,7 @@ class _DocumentTranslationScreenState
   ) {
     final pct = (cp.progress * 100).round();
     final isQuota = cp.status == TranslationCheckpointStatus.pausedQuota;
-    final badgeText = isQuota ? 'سهمیه تمام شد' : '$pct%';
+    final badgeText = isQuota ? s.quotaReachedBadge : '$pct%';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -705,14 +707,14 @@ class _DocumentTranslationScreenState
                               prefs.docsIncludeTranslatorNote,
                         ),
                 icon: const Icon(Icons.play_arrow_rounded, size: 17),
-                label: const Text('▶ ادامه', style: TextStyle(fontSize: 12.5)),
+                label: Text(s.actionResume, style: TextStyle(fontSize: 12.5)),
               ),
             ),
             const SizedBox(width: 8),
             OutlinedButton.icon(
               onPressed: () => ctrl.deleteSavedCheckpoint(cp.jobId),
               icon: const Icon(Icons.delete_outline_rounded, size: 17),
-              label: const Text('🗑 حذف', style: TextStyle(fontSize: 12.5)),
+              label: Text(s.actionDelete, style: TextStyle(fontSize: 12.5)),
             ),
           ],
         ),
@@ -1067,7 +1069,7 @@ class _DocumentTranslationScreenState
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(ctx).pop(null),
-                child: const Text('انصراف'),
+                child: Text(s.actionCancel),
               ),
               FilledButton.icon(
                 onPressed: () =>
@@ -1163,7 +1165,7 @@ class _DocumentTranslationScreenState
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          hasCustomValues ? 'فعال' : 'اختیاری',
+                          hasCustomValues ? s.activeBadge : s.optionalBadge,
                           style: TextStyle(
                             fontSize: 10.5,
                             color: hasCustomValues
@@ -1589,8 +1591,7 @@ class _DocumentTranslationScreenState
     final defaultExt = (ctrl.fileExt == 'srt' || ctrl.fileExt == 'vtt')
         ? ctrl.fileExt
         : 'pdf';
-    final isTargetRtl =
-        ['fa', 'ar', 'he', 'ur'].contains(prefs.docsTargetLang.toLowerCase());
+    final isTargetRtl = Languages.isRtlCode(prefs.docsTargetLang);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -1662,7 +1663,7 @@ class _DocumentTranslationScreenState
                       ),
                       icon: const Icon(Icons.folder_open, size: 16),
                       label: const Text(
-                        'باز کردن',
+                        s.actionOpen,
                         style: TextStyle(fontSize: 11.5),
                       ),
                     ),
@@ -1737,8 +1738,7 @@ class _DocumentTranslationScreenState
     ColorScheme colors,
     AppStrings s,
   ) {
-    final isTargetRtl =
-        ['fa', 'ar', 'he', 'ur'].contains(prefs.docsTargetLang.toLowerCase());
+    final isTargetRtl = Languages.isRtlCode(prefs.docsTargetLang);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),

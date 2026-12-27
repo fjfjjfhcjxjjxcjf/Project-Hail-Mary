@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/services/simple_translation_engine.dart';
 import '../domain/models/manga_models.dart';
 
@@ -66,6 +67,7 @@ class MangaCleanerService {
     String inpaintModelId = '',
     SimpleProviderType? visionProvider,
     String visionApiKey = '',
+    AppStrings strings = const AppStrings('en'),
     void Function(String status)? onStatus,
     void Function(MangaInpaintStats stats)? onInpaintStats,
     CancelToken? cancelToken,
@@ -80,6 +82,7 @@ class MangaCleanerService {
       inpaintModelId: inpaintModelId,
       visionProvider: visionProvider,
       visionApiKey: visionApiKey,
+      strings: strings,
       onStatus: onStatus,
       cancelToken: cancelToken,
     );
@@ -96,6 +99,7 @@ class MangaCleanerService {
     String inpaintModelId = '',
     SimpleProviderType? visionProvider,
     String visionApiKey = '',
+    AppStrings strings = const AppStrings('en'),
     CancelToken? cancelToken,
   }) async {
     final effectiveKey = resolveEffectiveInpaintKey(
@@ -107,8 +111,8 @@ class MangaCleanerService {
     if (effectiveKey.isEmpty) {
       throw Exception(
         inpaintEngine == InpaintEngineType.geminiAuto
-            ? 'کلید Inpainting خالی است (در صورت Gemini بودن بینایی می‌توانید خالی بگذارید تا کلید Vision استفاده شود).'
-            : 'لطفاً کلید اختصاصی API بازسازی تصویر را وارد کنید.',
+            ? strings.mangaInpaintKeyMissingGeminiErr
+            : strings.mangaInpaintKeyMissingOtherErr,
       );
     }
     if (inpaintEngine == InpaintEngineType.geminiAuto) {
@@ -120,7 +124,7 @@ class MangaCleanerService {
     }
     if (inpaintEngine == InpaintEngineType.custom &&
         inpaintEndpoint.trim().isEmpty) {
-      throw Exception('برای موتور Custom وارد کردن آدرس Endpoint الزامی است.');
+      throw Exception(strings.mangaInpaintEndpointMissingErr);
     }
 
     final tinyCanvas = img.Image(width: 16, height: 16);
@@ -140,7 +144,7 @@ class MangaCleanerService {
           endpoint: inpaintEndpoint.trim(),
           cancelToken: cancelToken,
         );
-        return '✅ مدل آماده است (ClipDrop Cleanup)';
+        return strings.mangaInpaintModelReady('ClipDrop Cleanup');
       } else if (inpaintEngine == InpaintEngineType.stability) {
         await _inpaintWithStability(
           apiKey: effectiveKey,
@@ -149,7 +153,7 @@ class MangaCleanerService {
           endpoint: inpaintEndpoint.trim(),
           cancelToken: cancelToken,
         );
-        return '✅ مدل آماده است (Stability Inpaint)';
+        return strings.mangaInpaintModelReady('Stability Inpaint');
       } else if (inpaintEngine == InpaintEngineType.custom) {
         await _inpaintWithCustomMultipart(
           apiKey: effectiveKey,
@@ -159,19 +163,21 @@ class MangaCleanerService {
           modelId: customModel,
           cancelToken: cancelToken,
         );
-        final suffix = customModel.isNotEmpty ? ' ($customModel)' : '';
-        return '✅ مدل آماده است$suffix';
+        return strings.mangaInpaintModelReady(
+          customModel.isNotEmpty ? customModel : 'Custom',
+        );
       } else {
         final res = await _inpaintWithGemini(
           apiKey: effectiveKey,
           patchPng: patchPng,
           preferredModel: customModel.isNotEmpty ? customModel : null,
           allowChainFallback: customModel.isEmpty,
+          strings: strings,
           cancelToken: cancelToken,
         );
         final activeModel =
             res?.model ?? (customModel.isNotEmpty ? customModel : geminiImageModels.first);
-        return '✅ مدل آماده است ($activeModel)';
+        return strings.mangaInpaintModelReady(activeModel);
       }
     } on AiHttpException catch (e) {
       final code = e.statusCode;
@@ -180,20 +186,16 @@ class MangaCleanerService {
           (raw.contains('limit: 0') ||
               raw.toLowerCase().contains('limit:0') ||
               raw.toLowerCase().contains('free_tier'))) {
-        throw Exception(
-          '429 limit: 0 — این کلید سهمیه رایگان برای تولید/ویرایش تصویر ندارد و نیاز به فعال‌سازی Billing دارد.\n($raw)',
-        );
+        throw Exception(strings.mangaInpaint429BillingErr(raw));
       }
       if (code == 429) {
-        throw Exception('429 — محدودیت موقت نرخ درخواست (Rate Limit): $raw');
+        throw Exception(strings.mangaInpaint429RateErr(raw));
       }
       if (code == 403) {
-        throw Exception('403 — کلید فاقد مجوز یا دسترسی تصویر است: $raw');
+        throw Exception(strings.mangaInpaint403Err(raw));
       }
       if (code == 404) {
-        throw Exception(
-          '404 — مدل مورد نظر یافت نشد یا در این نسخه در دسترس نیست: $raw',
-        );
+        throw Exception(strings.mangaInpaint404Err(raw));
       }
       throw Exception('${code ?? 'HTTP'} — $raw');
     }
@@ -209,6 +211,7 @@ class MangaCleanerService {
     String inpaintModelId = '',
     SimpleProviderType? visionProvider,
     String visionApiKey = '',
+    AppStrings strings = const AppStrings('en'),
     void Function(String status)? onStatus,
     CancelToken? cancelToken,
   }) async {
@@ -241,7 +244,7 @@ class MangaCleanerService {
 
     // Path A: Instant local median-sampled bubble & narration box cleaning
     // plus tight local feathered backdrop masks for sfx/floating/title when remote inpaint is off.
-    onStatus?.call('کلین هوشمند بالن‌های گفتگو و کادرهای راوی...');
+    onStatus?.call(strings.mangaInpaintCleaningMsg);
     final cleanResult = await compute(
       cleanEnclosedBubblesIsolate,
       _CleanTask(
@@ -269,9 +272,7 @@ class MangaCleanerService {
       for (final r in artRegions) {
         r.needsStrongOutline = true;
       }
-      onStatus?.call(
-        'پاک‌سازی محلی افکت‌ها و عناوین با ماسک پس‌زمینه نرم انجام شد.',
-      );
+      onStatus?.call(strings.mangaInpaintLocalMaskMsg);
       return (
         bytes: workingBytes,
         stats: MangaInpaintStats(
@@ -291,11 +292,9 @@ class MangaCleanerService {
       final reason = geminiKeyMismatch ??
           (inpaintEngine == InpaintEngineType.custom &&
                   inpaintEndpoint.trim().isEmpty
-              ? 'آدرس Endpoint بازسازی Custom وارد نشده است.'
-              : 'کلید Gemini/بازسازی تصویر تنظیم نشده است.');
-      onStatus?.call(
-        '$reason پاک‌سازی نرم محلی اعمال شد (0 AI / ${artRegions.length} محلی).',
-      );
+              ? strings.mangaInpaintNoEndpointLocalMsg
+              : strings.mangaInpaintNoKeyLocalMsg);
+      onStatus?.call(strings.mangaInpaintLocalAppliedMsg(reason, artRegions.length));
       return (
         bytes: workingBytes,
         stats: MangaInpaintStats(
@@ -331,7 +330,7 @@ class MangaCleanerService {
 
     for (int i = 0; i < artRegions.length; i++) {
       if (cancelToken?.isCancelled == true) {
-        throw Exception('عملیات لغو شد.');
+        throw Exception(strings.mangaInpaintCancelledErr);
       }
       final region = artRegions[i];
       if (abortRemainingRemote) {
@@ -343,9 +342,7 @@ class MangaCleanerService {
         continue;
       }
 
-      onStatus?.call(
-        'بازسازی تصویر روی شخصیت (${i + 1}/${artRegions.length})...',
-      );
+      onStatus?.call(strings.mangaInpaintProgress(i + 1, artRegions.length));
 
       final cropSpec = _computePaddedCrop(
         region: region,
@@ -403,6 +400,7 @@ class MangaCleanerService {
             apiKey: effectiveKey,
             patchPng: patchPng,
             preferredModel: preferredGeminiModel,
+            strings: strings,
             cancelToken: cancelToken,
             onStatus: onStatus,
           );
@@ -453,7 +451,7 @@ class MangaCleanerService {
           inpaintedCount++;
           continue;
         }
-        lastInpaintError ??= 'تصویر بازسازی‌شده از سرور قابل رمزگشایی نبود.';
+        lastInpaintError ??= strings.mangaInpaintDecodeErr;
       }
 
       if (_paintFeatheredBackdropForRegion(decoded, region)) {
@@ -464,14 +462,10 @@ class MangaCleanerService {
     }
 
     if (inpaintedCount > 0 && fallbackCount == 0) {
-      onStatus?.call(
-        'بازسازی AI تکمیل شد ($inpaintedCount از ${artRegions.length} ناحیه).',
-      );
+      onStatus?.call(strings.mangaInpaintDoneAiMsg(inpaintedCount, artRegions.length));
     } else if (inpaintedCount > 0 || lastInpaintError != null) {
       final codeSuffix = lastErrorCode != null ? ' • HTTP $lastErrorCode' : '';
-      onStatus?.call(
-        'بازسازی: $inpaintedCount AI / $fallbackCount محلی$codeSuffix',
-      );
+      onStatus?.call(strings.mangaInpaintSummaryMsg(inpaintedCount, fallbackCount, codeSuffix));
     }
 
     return (
@@ -507,6 +501,7 @@ class MangaCleanerService {
     required Uint8List patchPng,
     String? preferredModel,
     bool allowChainFallback = true,
+    AppStrings strings = const AppStrings('en'),
     CancelToken? cancelToken,
     void Function(String status)? onStatus,
   }) async {
@@ -598,15 +593,19 @@ class MangaCleanerService {
             final finishReason = first?['finishReason']?.toString();
             recordError(
               code,
-              'پاسخ Gemini ($model) فاقد تصویر بود'
-              '${finishReason != null ? ' ($finishReason)' : ''}.',
+              strings.mangaInpaintGeminiNoImgErr(
+                model,
+                finishReason != null ? ' ($finishReason)' : '',
+              ),
             );
           } else {
             final blockReason = data['promptFeedback']?['blockReason']?.toString();
             recordError(
               code,
-              'پاسخ Gemini ($model) بدون candidate بود'
-              '${blockReason != null ? ' ($blockReason)' : ''}.',
+              strings.mangaInpaintGeminiNoCandErr(
+                model,
+                blockReason != null ? ' ($blockReason)' : '',
+              ),
             );
           }
         }

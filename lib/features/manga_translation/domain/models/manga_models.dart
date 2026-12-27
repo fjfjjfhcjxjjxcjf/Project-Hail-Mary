@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 import 'dart:ui';
 
+import '../../../../core/data/languages.dart';
+
 /// Supported source & target languages for Manga & Comic Studio.
 class MangaLanguages {
   MangaLanguages._();
@@ -10,6 +12,10 @@ class MangaLanguages {
     'English',
     'Persian',
     'Arabic',
+    'Urdu',
+    'Hebrew',
+    'Pashto',
+    'Kurdish',
     'Japanese',
     'Chinese',
     'Korean',
@@ -24,6 +30,10 @@ class MangaLanguages {
     'Persian',
     'English',
     'Arabic',
+    'Urdu',
+    'Hebrew',
+    'Pashto',
+    'Kurdish',
     'Japanese',
     'Chinese',
     'Korean',
@@ -34,21 +44,11 @@ class MangaLanguages {
     'Turkish',
   ];
 
-  static bool isRtlLanguage(String lang) {
-    final lower = lang.trim().toLowerCase();
-    return lower == 'persian' ||
-        lower == 'fa' ||
-        lower == 'farsi' ||
-        lower == 'arabic' ||
-        lower == 'ar' ||
-        lower == 'hebrew' ||
-        lower == 'he' ||
-        lower == 'urdu' ||
-        lower == 'ur';
-  }
+  static bool isRtlLanguage(String lang) => Languages.isRtlCode(lang);
 
   static String fontFamilyForLanguage(String lang) {
-    switch (lang.trim().toLowerCase()) {
+    final lower = lang.trim().toLowerCase().split(RegExp(r'[-_\s]')).first;
+    switch (lower) {
       case 'persian':
       case 'fa':
       case 'farsi':
@@ -56,7 +56,14 @@ class MangaLanguages {
       case 'ar':
       case 'urdu':
       case 'ur':
+      case 'pashto':
+      case 'ps':
+      case 'kurdish':
+      case 'ku':
         return 'NotoSansArabic';
+      case 'hebrew':
+      case 'he':
+        return 'NotoSansHebrew';
       case 'japanese':
       case 'ja':
         return 'NotoSansJP';
@@ -72,8 +79,23 @@ class MangaLanguages {
   }
 
   static List<String> fallbackFontFamiliesForLanguage(String lang) {
-    if (isRtlLanguage(lang)) return const ['NotoSans', 'Lora'];
-    return const ['Lora', 'NotoSansArabic'];
+    if (isRtlLanguage(lang)) {
+      return const [
+        'NotoSans',
+        'Lora',
+        'NotoSansSC',
+        'NotoSansJP',
+        'NotoSansKR',
+      ];
+    }
+    return const [
+      'Lora',
+      'NotoSans',
+      'NotoSansSC',
+      'NotoSansJP',
+      'NotoSansKR',
+      'NotoSansArabic',
+    ];
   }
 
   static String displayLabel(String lang) {

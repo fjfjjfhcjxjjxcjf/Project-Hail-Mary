@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:dio/dio.dart';
 
 import '../network/response_parser.dart';
+import '../data/languages.dart';
 import 'persian_typography_engine.dart';
 
 /// Supported AI API provider presets for BYOK translation, Vision, and live model discovery.
@@ -106,29 +107,29 @@ enum SimpleProviderType {
   String get finderDescription {
     switch (this) {
       case SimpleProviderType.openrouter:
-        return 'دریافت زنده مدل‌های 100% رایگان (:free) — نیازی به کلید برای لیست مدل‌ها نیست';
+        return 'Live list of 100% free (:free) models — no API key required to browse';
       case SimpleProviderType.gemini:
-        return 'دریافت زنده از Google AI Studio (v1beta/models) — کلید AIza لازم است';
+        return 'Live from Google AI Studio (v1beta/models) — requires AIza key';
       case SimpleProviderType.groq:
-        return 'دریافت زنده مدل‌های فعال Groq — کلید gsk_ لازم است';
+        return 'Live active Groq models — requires gsk_ key';
       case SimpleProviderType.cerebras:
-        return 'دریافت زنده مدل‌های Cerebras — کلید API لازم است';
+        return 'Live Cerebras models — requires API key';
       case SimpleProviderType.huggingface:
-        return 'دریافت زنده از router.huggingface.co/v1/models — توکن hf_ لازم است';
+        return 'Live from router.huggingface.co/v1/models — requires hf_ token';
       case SimpleProviderType.github:
-        return 'دریافت زنده کاتالوگ GitHub Models — توکن GitHub لازم است';
+        return 'Live GitHub Models catalog — requires GitHub token';
       case SimpleProviderType.nvidia:
-        return 'دریافت زنده مدل‌های NVIDIA NIM — کلید nvapi- لازم است';
+        return 'Live NVIDIA NIM models — requires nvapi- key';
       case SimpleProviderType.together:
-        return 'دریافت زنده مدل‌های Together AI — کلید API لازم است';
+        return 'Live Together AI models — requires API key';
       case SimpleProviderType.mistral:
-        return 'دریافت زنده مدل‌های Mistral & Pixtral — کلید API لازم است';
+        return 'Live Mistral & Pixtral models — requires API key';
       case SimpleProviderType.cohere:
-        return 'دریافت زنده مدل‌های Cohere — کلید API لازم است';
+        return 'Live Cohere models — requires API key';
       case SimpleProviderType.deepseek:
-        return 'دریافت زنده مدل‌های DeepSeek — کلید API لازم است';
+        return 'Live DeepSeek models — requires API key';
       case SimpleProviderType.custom:
-        return 'دریافت زنده از هر اندپوینت سازگار با OpenAI (/models)';
+        return 'Live from any OpenAI-compatible endpoint (/models)';
     }
   }
 
@@ -188,7 +189,7 @@ class LiveDiscoveredModel {
     this.contextLength = 0,
   });
 
-  String get modalityLabel => isVision ? '👁 تصویر / مانگا' : '📝 متن';
+  String get modalityLabel => isVision ? '👁 Vision / Manga' : '📝 Text';
 
   String get contextLabel {
     if (contextLength <= 0) return '';
@@ -260,7 +261,7 @@ class GoogleTranslateDirectClient {
         .where((p) => p.isNotEmpty)
         .toList();
 
-    final isRtl = ['fa', 'ar', 'he', 'ur'].contains(tl.toLowerCase());
+    final isRtl = Languages.isRtlCode(tl);
     if (paragraphs.length <= 1) {
       final raw = await _translateSingleOrSplitParagraph(
         trimmed,
@@ -358,7 +359,7 @@ class GoogleTranslateDirectClient {
             tl: tl,
             cancelToken: cancelToken,
           );
-          final isRtlTarget = ['fa', 'ar', 'he', 'ur'].contains(tl.toLowerCase());
+          final isRtlTarget = Languages.isRtlCode(tl);
           results[idx] = cleanExportText(raw, isRtl: isRtlTarget, targetLang: tl);
           completedCount++;
           onProgress?.call(completedCount, paragraphs.length);
@@ -625,7 +626,7 @@ class GoogleTranslateDirectClient {
         final rawErr = decodeRawBodyText(response.data).trim();
         final preview = rawErr.length > 180 ? '${rawErr.substring(0, 180)}...' : rawErr;
         throw Exception(
-          'خطای گوگل ترنسلیت (HTTP $code)${preview.isNotEmpty ? ': $preview' : ''}',
+          'Google Translate error (HTTP $code)${preview.isNotEmpty ? ': $preview' : ''}',
         );
       }
 
@@ -648,12 +649,12 @@ class GoogleTranslateDirectClient {
         if (out.isNotEmpty) return out;
       }
 
-      throw Exception('گوگل ترنسلیت پاسخ معتبری برنگرداند (فرمت JSON نامعتبر).');
+      throw Exception('Google Translate returned an invalid response (malformed JSON).');
     } on TimeoutException {
-      throw Exception('مهلت پاسخ گوگل ترنسلیت تمام شد (Timeout). لطفاً اتصال اینترنت/VPN را بررسی کنید.');
+      throw Exception('Google Translate timed out. Please check your internet/VPN connection.');
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) rethrow;
-      throw Exception('خطای اتصال به گوگل ترنسلیت: ${e.message ?? e.type.name}');
+      throw Exception('Google Translate connection error: ${e.message ?? e.type.name}');
     } finally {
       dio.close();
     }
@@ -667,14 +668,14 @@ class GoogleTranslateDirectClient {
     final cleanSrc = source.trim();
     final cleanOut = translated.trim();
     if (cleanOut.isEmpty) {
-      throw Exception('گوگل ترنسلیت متن خالی برگرداند.');
+      throw Exception('Google Translate returned empty text.');
     }
     if (targetCode != 'en' &&
         cleanSrc.length >= 12 &&
         RegExp(r'[a-zA-Z]{3,}\s+[a-zA-Z]{3,}').hasMatch(cleanSrc) &&
         cleanOut.toLowerCase() == cleanSrc.toLowerCase()) {
       throw Exception(
-        'گوگل ترنسلیت متن انگلیسی را ترجمه نکرد و همان متن اصلی را برگرداند (احتمال محدودیت موقت IP).',
+        'Google Translate returned the original text unchanged (possible temporary IP rate limit).',
       );
     }
   }
@@ -905,16 +906,16 @@ class SimpleAiClient {
   /// Concise Persian notification summary for background failures/overload alerts.
   static String summarizeErrorForNotification(Object error) {
     if (isRateLimitError(error)) {
-      return 'محدودیت تعداد درخواست / سهمیه مدل (429)';
+      return 'Rate limit / quota exceeded (429)';
     }
     if (isContentSafetyError(error)) {
-      return 'بلاک ایمنی محتوا توسط مدل (PROHIBITED_CONTENT)';
+      return 'Content blocked by model safety filter (PROHIBITED_CONTENT)';
     }
     if (isTransientOverloadError(error)) {
-      return 'مدل روی فشار زیاد است یا سرور در دسترس نیست (503 / Timeout)';
+      return 'Model overloaded or server unavailable (503 / Timeout)';
     }
     final raw = error.toString().replaceFirst('Exception: ', '').trim();
-    if (raw.isEmpty) return 'خطای غیرمنتظره در ترجمه';
+    if (raw.isEmpty) return 'Unexpected translation error';
     return raw.length > 110 ? '${raw.substring(0, 110)}...' : raw;
   }
 
@@ -933,14 +934,14 @@ class SimpleAiClient {
 
     if (provider == SimpleProviderType.gemini) {
       if (key.startsWith('sk-or-')) {
-        return 'این کلید مربوط به OpenRouter است! لطفاً ارائه‌دهنده را روی OpenRouter بگذارید یا کلید Gemini (AIza...) وارد کنید.';
+        return 'This key belongs to OpenRouter! Switch provider to OpenRouter or enter a Gemini (AIza...) key.';
       }
       if (key.startsWith('gsk_')) {
-        return 'این کلید مربوط به Groq است! لطفاً ارائه‌دهنده را روی Groq بگذارید یا کلید Gemini (AIza...) وارد کنید.';
+        return 'This key belongs to Groq! Switch provider to Groq or enter a Gemini (AIza...) key.';
       }
     } else if (provider == SimpleProviderType.openrouter) {
       if (key.startsWith('AIza')) {
-        return 'این کلید مربوط به Google Gemini (AIza...) است! لطفاً ارائه‌دهنده را روی Google AI Studio (Gemini) بگذارید یا کلید OpenRouter (sk-or-...) وارد کنید.';
+        return 'This key belongs to Google Gemini (AIza...)! Switch provider to Google AI Studio or enter an OpenRouter (sk-or-...) key.';
       }
     }
     return null;
@@ -1073,22 +1074,22 @@ class SimpleAiClient {
 
     final finalMsg = (serverMsg != null && serverMsg.trim().isNotEmpty)
         ? serverMsg.trim()
-        : (fallbackError?.toString() ?? 'پاسخ خطای نامشخص از سرور');
+        : (fallbackError?.toString() ?? 'Unknown error response from server');
 
     switch (statusCode) {
       case 400:
-        return 'خطای درخواست نامعتبر (400): $finalMsg';
+        return 'Bad request (400): $finalMsg';
       case 401:
-        return 'کلید API نامعتبر یا منقضی است (401): $finalMsg';
+        return 'Invalid or expired API key (401): $finalMsg';
       case 403:
-        return 'دسترسی غیرمجاز یا محدودیت منطقه/کلید (403): $finalMsg';
+        return 'Unauthorized or region/key restricted (403): $finalMsg';
       case 404:
-        return 'مدل یا آدرس API یافت نشد (404): $finalMsg';
+        return 'Model or API endpoint not found (404): $finalMsg';
       case 429:
-        return 'محدودیت تعداد درخواست یا اتمام سهمیه (429): $finalMsg';
+        return 'Rate limit or quota exceeded (429): $finalMsg';
       default:
         if (statusCode != null && statusCode > 0) {
-          return 'خطای سرور ($statusCode): $finalMsg';
+          return 'Server error ($statusCode): $finalMsg';
         }
         return finalMsg;
     }
@@ -1140,13 +1141,13 @@ class SimpleAiClient {
     final cleanBase = normalizeBaseUrl(provider, baseUrl);
 
     if (provider == SimpleProviderType.custom && cleanBase.isEmpty) {
-      throw Exception('برای ارائه‌دهنده Custom لطفاً آدرس Base URL را وارد کنید.');
+      throw Exception('For Custom provider, please enter a Base URL.');
     }
     if (provider != SimpleProviderType.openrouter &&
         provider != SimpleProviderType.custom &&
         cleanKey.isEmpty) {
       throw Exception(
-        'برای دریافت لیست مدل‌های ${provider.displayName} ابتدا کلید API را وارد کنید.',
+        'Enter an API key first to fetch ${provider.displayName} models.',
       );
     }
 
@@ -1229,7 +1230,7 @@ class SimpleAiClient {
 
         if (results.isEmpty) {
           throw Exception(
-            'هیچ مدل رایگانی در فهرست زنده OpenRouter یافت نشد.',
+            'No free models found in the live OpenRouter list.',
           );
         }
         results.sort((a, b) {
@@ -1302,7 +1303,7 @@ class SimpleAiClient {
 
         if (results.isEmpty) {
           throw Exception(
-            'هیچ مدل فعالی با قابلیت generateContent برای این کلید Google AI Studio یافت نشد.',
+            'No active generateContent models found for this Google AI Studio key.',
           );
         }
         results.sort((a, b) => a.id.compareTo(b.id));
@@ -1383,7 +1384,7 @@ class SimpleAiClient {
         }
 
         if (results.isEmpty) {
-          throw Exception('هیچ مدلی از GitHub Models دریافت نشد.');
+          throw Exception('No models received from GitHub Models.');
         }
         return results;
       }
@@ -1543,7 +1544,7 @@ class SimpleAiClient {
 
       if (results.isEmpty) {
         throw Exception(
-          'لیست مدل‌های دریافتی از ${provider.displayName} خالی است (مدل چت فعالی پیدا نشد).',
+          'No active chat models returned by ${provider.displayName}.',
         );
       }
 
@@ -1553,13 +1554,13 @@ class SimpleAiClient {
       });
       return results;
     } on TimeoutException {
-      throw Exception('مهلت دریافت مدل‌ها از ${provider.displayName} تمام شد (Timeout).');
+      throw Exception('Timed out fetching models from ${provider.displayName}.');
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) rethrow;
       if (e.response != null) {
         throw Exception(extractHttpError(e.response?.statusCode, e.response?.data, e.message));
       }
-      throw Exception('خطای شبکه در دریافت مدل‌ها: ${e.message ?? e.type.name}');
+      throw Exception('Network error fetching models: ${e.message ?? e.type.name}');
     } finally {
       dio.close();
     }
@@ -1582,17 +1583,17 @@ class SimpleAiClient {
     final cleanBase = normalizeBaseUrl(provider, baseUrl);
 
     if (cleanModel.isEmpty) {
-      throw Exception('نام مدل (Model ID) وارد نشده است.');
+      throw Exception('Model ID is empty.');
     }
     if (provider != SimpleProviderType.custom && cleanKey.isEmpty) {
-      throw Exception('کلید API برای ${provider.displayName} وارد نشده است.');
+      throw Exception('API key for ${provider.displayName} is missing.');
     }
     final mismatch = validateProviderKeyMismatch(provider, cleanKey);
     if (mismatch != null) {
       throw Exception(mismatch);
     }
     if (provider == SimpleProviderType.custom && cleanBase.isEmpty) {
-      throw Exception('آدرس Base URL برای ارائه‌دهنده Custom وارد نشده است.');
+      throw Exception('Base URL for Custom provider is missing.');
     }
 
     final dio = _createDio();
@@ -1673,7 +1674,7 @@ class SimpleAiClient {
 
       final map = ResponseParser.asMap(response.data);
       if (map == null) {
-        throw Exception('پاسخ خالی یا نامعتبر از سرور دریافت شد.');
+        throw Exception('Empty or invalid response from server.');
       }
 
       final errObj = map['error'];
@@ -1691,11 +1692,11 @@ class SimpleAiClient {
           .trim();
 
       if (extracted.isEmpty) {
-        throw Exception('مدل خروجی متنی خالی برگرداند.');
+        throw Exception('Model returned empty text output.');
       }
       return extracted;
     } on TimeoutException {
-      throw Exception('مهلت پاسخ‌دهی سرور تمام شد (Timeout).');
+      throw Exception('Server response timed out.');
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) rethrow;
       if (e.response != null) {
@@ -1704,7 +1705,7 @@ class SimpleAiClient {
           extractHttpError(e.response?.statusCode, e.response?.data, e.message),
         );
       }
-      throw Exception('خطای شبکه: ${e.message ?? e.type.name}');
+      throw Exception('Network error: ${e.message ?? e.type.name}');
     } finally {
       dio.close();
     }
@@ -1727,17 +1728,17 @@ class SimpleAiClient {
     final cleanBase = normalizeBaseUrl(provider, baseUrl);
 
     if (cleanModel.isEmpty) {
-      throw Exception('مدل Vision انتخاب یا وارد نشده است.');
+      throw Exception('No Vision model selected or entered.');
     }
     if (provider != SimpleProviderType.custom && cleanKey.isEmpty) {
-      throw Exception('کلید Vision API برای ${provider.displayName} وارد نشده است.');
+      throw Exception('Vision API key for ${provider.displayName} is missing.');
     }
     final mismatch = validateProviderKeyMismatch(provider, cleanKey);
     if (mismatch != null) {
       throw Exception(mismatch);
     }
     if (provider == SimpleProviderType.custom && cleanBase.isEmpty) {
-      throw Exception('آدرس Base URL برای ارائه‌دهنده Custom وارد نشده است.');
+      throw Exception('Base URL for Custom provider is missing.');
     }
 
     final dio = _createDio(
@@ -1822,12 +1823,12 @@ class SimpleAiClient {
 
       final map = ResponseParser.asMap(response.data);
       if (map == null) {
-        throw Exception('پاسخ خالی از Vision API دریافت شد.');
+        throw Exception('Empty response from Vision API.');
       }
 
       return ResponseParser.extractContent(map);
     } on TimeoutException {
-      throw Exception('مهلت پاسخ‌دهی Vision API تمام شد (Timeout).');
+      throw Exception('Vision API timed out.');
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) rethrow;
       if (e.response != null) {
@@ -1836,7 +1837,7 @@ class SimpleAiClient {
           extractHttpError(e.response?.statusCode, e.response?.data, e.message),
         );
       }
-      throw Exception('خطای شبکه Vision API: ${e.message ?? e.type.name}');
+      throw Exception('Vision API network error: ${e.message ?? e.type.name}');
     } finally {
       dio.close();
     }

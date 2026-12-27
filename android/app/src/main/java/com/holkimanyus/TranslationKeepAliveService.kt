@@ -18,7 +18,7 @@ import androidx.core.app.NotificationCompat
 /**
  * Android Foreground Service holding a PARTIAL_WAKE_LOCK while document translation runs in
  * the background, plus a high-priority actionable alert notification on overload/errors with
- * interactive "تلاش دوباره" (background Retry) and "تغییر مدل" (Switch Model) actions.
+ * interactive localized Retry and Switch Model actions.
  */
 class TranslationKeepAliveService : Service() {
     companion object {
@@ -36,13 +36,72 @@ class TranslationKeepAliveService : Service() {
         const val EXTRA_BODY = "body"
         const val EXTRA_PROGRESS = "progress"
         const val EXTRA_NOTIFICATION_ACTION = "notification_action"
+        private const val PREFS_NAME = "holkimanyus_keepalive_labels"
         private const val WAKE_LOCK_TIMEOUT_MS = 2L * 60L * 60L * 1000L
+
+        @Volatile var retryLabel: String = "Retry"
+        @Volatile var switchModelLabel: String = "Switch Model"
+        @Volatile var retryingTitle: String = "Holkimanyus • Retrying..."
+        @Volatile var retryingBody: String = "Resuming background translation from last saved checkpoint"
+        @Volatile var progressChannelName: String = "Translation Progress"
+        @Volatile var progressChannelDesc: String = "Shows translation progress while running in background or lock screen"
+        @Volatile var alertChannelName: String = "Translation Alerts & Errors"
+        @Volatile var alertChannelDesc: String = "Alerts on server overload or paused jobs with Retry & Switch Model buttons"
 
         @Volatile
         var actionCallback: ((String) -> Unit)? = null
 
         @Volatile
         var pendingAction: String? = null
+
+        fun updateLocaleLabels(
+            context: Context,
+            retry: String?,
+            switchModel: String?,
+            retryTitle: String?,
+            retryBody: String?,
+            progName: String?,
+            progDesc: String?,
+            alName: String?,
+            alDesc: String?,
+        ) {
+            if (!retry.isNullOrBlank()) retryLabel = retry
+            if (!switchModel.isNullOrBlank()) switchModelLabel = switchModel
+            if (!retryTitle.isNullOrBlank()) retryingTitle = retryTitle
+            if (!retryBody.isNullOrBlank()) retryingBody = retryBody
+            if (!progName.isNullOrBlank()) progressChannelName = progName
+            if (!progDesc.isNullOrBlank()) progressChannelDesc = progDesc
+            if (!alName.isNullOrBlank()) alertChannelName = alName
+            if (!alDesc.isNullOrBlank()) alertChannelDesc = alDesc
+            try {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                    .putString("retryLabel", retryLabel)
+                    .putString("switchModelLabel", switchModelLabel)
+                    .putString("retryingTitle", retryingTitle)
+                    .putString("retryingBody", retryingBody)
+                    .putString("progressChannelName", progressChannelName)
+                    .putString("progressChannelDesc", progressChannelDesc)
+                    .putString("alertChannelName", alertChannelName)
+                    .putString("alertChannelDesc", alertChannelDesc)
+                    .apply()
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                if (nm != null) ensureChannelsStatic(nm, updateExisting = true)
+            } catch (_: Throwable) {}
+        }
+
+        fun loadPersistedLabels(context: Context) {
+            try {
+                val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                p.getString("retryLabel", null)?.takeIf { it.isNotBlank() }?.let { retryLabel = it }
+                p.getString("switchModelLabel", null)?.takeIf { it.isNotBlank() }?.let { switchModelLabel = it }
+                p.getString("retryingTitle", null)?.takeIf { it.isNotBlank() }?.let { retryingTitle = it }
+                p.getString("retryingBody", null)?.takeIf { it.isNotBlank() }?.let { retryingBody = it }
+                p.getString("progressChannelName", null)?.takeIf { it.isNotBlank() }?.let { progressChannelName = it }
+                p.getString("progressChannelDesc", null)?.takeIf { it.isNotBlank() }?.let { progressChannelDesc = it }
+                p.getString("alertChannelName", null)?.takeIf { it.isNotBlank() }?.let { alertChannelName = it }
+                p.getString("alertChannelDesc", null)?.takeIf { it.isNotBlank() }?.let { alertChannelDesc = it }
+            } catch (_: Throwable) {}
+        }
 
         fun dispatchNotificationAction(action: String) {
             val clean = action.trim()
@@ -81,9 +140,10 @@ class TranslationKeepAliveService : Service() {
             title: String,
             body: String,
         ) {
+            loadPersistedLabels(context)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 ?: return
-            ensureChannelsStatic(nm)
+            ensureChannelsStatic(nm, updateExisting = true)
 
             // Stop ongoing foreground progress indicator while awaiting user/background action
             val stopIntent = Intent(context, TranslationKeepAliveService::class.java).apply {
@@ -124,8 +184,8 @@ class TranslationKeepAliveService : Service() {
                 .setCategory(NotificationCompat.CATEGORY_ERROR)
                 .setAutoCancel(true)
                 .setContentIntent(contentIntent)
-                .addAction(0, "تلاش دوباره", retryPending)
-                .addAction(0, "تغییر مدل", switchPending)
+                .addAction(0, retryLabel, retryPending)
+                .addAction(0, switchModelLabel, switchPending)
                 .build()
 
             nm.notify(ALERT_NOTIFICATION_ID, alertNotification)
@@ -145,26 +205,26 @@ class TranslationKeepAliveService : Service() {
             } catch (_: Throwable) {}
         }
 
-        private fun ensureChannelsStatic(nm: NotificationManager) {
+        private fun ensureChannelsStatic(nm: NotificationManager, updateExisting: Boolean = false) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+                if (updateExisting || nm.getNotificationChannel(CHANNEL_ID) == null) {
                     val channel = NotificationChannel(
                         CHANNEL_ID,
-                        "پیشرفت ترجمه اسناد",
+                        progressChannelName,
                         NotificationManager.IMPORTANCE_LOW,
                     ).apply {
-                        description = "نمایش پیشرفت ترجمه هنگام کار در پس‌زمینه یا قفل صفحه"
+                        description = progressChannelDesc
                         setShowBadge(false)
                     }
                     nm.createNotificationChannel(channel)
                 }
-                if (nm.getNotificationChannel(CHANNEL_ALERT_ID) == null) {
+                if (updateExisting || nm.getNotificationChannel(CHANNEL_ALERT_ID) == null) {
                     val alertChannel = NotificationChannel(
                         CHANNEL_ALERT_ID,
-                        "هشدارها و خطای ترجمه",
+                        alertChannelName,
                         NotificationManager.IMPORTANCE_HIGH,
                     ).apply {
-                        description = "اطلاع‌رسانی فوری شلوغی سرور یا توقف ترجمه با دکمه تلاش دوباره و تغییر مدل"
+                        description = alertChannelDesc
                         enableVibration(true)
                     }
                     nm.createNotificationChannel(alertChannel)
@@ -192,6 +252,7 @@ class TranslationKeepAliveService : Service() {
             }
         }
 
+        loadPersistedLabels(this)
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         if (nm != null) {
             ensureChannelsStatic(nm)
@@ -200,9 +261,9 @@ class TranslationKeepAliveService : Service() {
         acquireWakeLock()
 
         val title = intent?.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }
-            ?: "Holkimanyus • ترجمه در پس‌زمینه"
+            ?: "Holkimanyus • Background Translation"
         val body = intent?.getStringExtra(EXTRA_BODY)?.takeIf { it.isNotBlank() }
-            ?: "در حال ترجمه سند..."
+            ?: "Translating document..."
         val progress = intent?.getIntExtra(EXTRA_PROGRESS, 0)?.coerceIn(0, 100) ?: 0
 
         val notification = buildNotification(title, body, progress)

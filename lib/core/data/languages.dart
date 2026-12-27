@@ -1,6 +1,28 @@
 class Languages {
   Languages._();
 
+  /// Canonical RTL language codes supported worldwide (`fa`, `ar`, `ur`, `he`, `ps`, `ku`).
+  static const Set<String> rtlCodes = {'fa', 'ar', 'ur', 'he', 'ps', 'ku'};
+  static const Set<String> _rtlNames = {
+    'persian',
+    'farsi',
+    'arabic',
+    'urdu',
+    'hebrew',
+    'pashto',
+    'kurdish',
+  };
+
+  /// Returns `true` when [codeOrName] identifies an RTL target language
+  /// (`fa`, `ar`, `ur`, `he`, `ps`, `ku`), and `false` for all other languages.
+  static bool isRtlCode(String? codeOrName) {
+    final clean = (codeOrName ?? '').trim().toLowerCase();
+    if (clean.isEmpty) return false;
+    if (_rtlNames.contains(clean)) return true;
+    final base = clean.split(RegExp(r'[-_\s]')).first;
+    return rtlCodes.contains(base) || _rtlNames.contains(base);
+  }
+
   static const List<Language> common = [
     Language(code: 'auto', name: 'Auto Detect', nativeName: 'Auto'),
     Language(code: 'en', name: 'English', nativeName: 'English'),
@@ -16,6 +38,9 @@ class Languages {
     Language(code: 'ar', name: 'Arabic', nativeName: 'العربية'),
     Language(code: 'hi', name: 'Hindi', nativeName: 'हिन्दी'),
     Language(code: 'fa', name: 'Persian', nativeName: 'فارسی'),
+    Language(code: 'ur', name: 'Urdu', nativeName: 'اردو'),
+    Language(code: 'ps', name: 'Pashto', nativeName: 'پښتو'),
+    Language(code: 'ku', name: 'Kurdish', nativeName: 'کوردی / Kurdî'),
     Language(code: 'tr', name: 'Turkish', nativeName: 'Türkçe'),
     Language(code: 'nl', name: 'Dutch', nativeName: 'Nederlands'),
     Language(code: 'pl', name: 'Polish', nativeName: 'Polski'),
@@ -39,11 +64,11 @@ class Languages {
   ];
 
   static Language? findByCode(String code) {
-    try {
-      return common.firstWhere((l) => l.code == code);
-    } catch (_) {
-      return null;
+    final norm = code.trim().toLowerCase();
+    for (final l in common) {
+      if (l.code == norm) return l;
     }
+    return null;
   }
 }
 

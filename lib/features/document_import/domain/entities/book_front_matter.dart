@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../../../core/data/languages.dart';
 import '../../../../core/services/persian_typography_engine.dart'
     show cleanExportText, polishPersianTypography;
 import 'document_element.dart';
@@ -23,6 +24,7 @@ class BookFrontMatter {
   final String channelHandle;
   final bool translatorNoteFromPrompt;
   final String targetLanguage;
+  final Map<String, String> localizedLabels;
 
   const BookFrontMatter({
     this.titleTranslated = '',
@@ -39,6 +41,7 @@ class BookFrontMatter {
     this.channelHandle = '',
     this.translatorNoteFromPrompt = false,
     this.targetLanguage = 'fa',
+    this.localizedLabels = const {},
   });
 
   bool get hasTranslatorNote => translatorNote.trim().isNotEmpty;
@@ -58,6 +61,7 @@ class BookFrontMatter {
     String? channelHandle,
     bool? translatorNoteFromPrompt,
     String? targetLanguage,
+    Map<String, String>? localizedLabels,
   }) {
     return BookFrontMatter(
       titleTranslated: titleTranslated ?? this.titleTranslated,
@@ -75,6 +79,7 @@ class BookFrontMatter {
       translatorNoteFromPrompt:
           translatorNoteFromPrompt ?? this.translatorNoteFromPrompt,
       targetLanguage: targetLanguage ?? this.targetLanguage,
+      localizedLabels: localizedLabels ?? this.localizedLabels,
     );
   }
 
@@ -153,7 +158,23 @@ class BookFrontMatter {
                   .isNotEmpty
               ? _cleanField(json['target_language'] ?? json['targetLanguage'])
               : targetLanguage,
+      localizedLabels: _parseLocalizedLabels(
+        json['localized_labels'] ?? json['localizedLabels'],
+      ),
     );
+  }
+
+  static Map<String, String> _parseLocalizedLabels(dynamic raw) {
+    if (raw is! Map) return const {};
+    final out = <String, String>{};
+    raw.forEach((k, v) {
+      final key = k.toString().trim();
+      final val = _cleanField(v);
+      if (key.isNotEmpty && val.isNotEmpty) {
+        out[key] = val;
+      }
+    });
+    return out.isEmpty ? const {} : Map<String, String>.unmodifiable(out);
   }
 
   Map<String, dynamic> toJson() => {
@@ -171,6 +192,7 @@ class BookFrontMatter {
         if (channelHandle.isNotEmpty) 'channel_handle': channelHandle,
         if (translatorNoteFromPrompt) 'translator_note_from_prompt': true,
         'target_language': targetLanguage,
+        if (localizedLabels.isNotEmpty) 'localized_labels': localizedLabels,
       };
 
   /// Parses an LLM response into [BookFrontMatter], tolerating fenced JSON or surrounding prose.
@@ -262,7 +284,7 @@ class BookFrontMatter {
   }) {
     final String normLang = targetLang.trim().toLowerCase().split(RegExp(r'[-_]')).first;
     final bool isRtl = normLang.isNotEmpty
-        ? const {'fa', 'ar', 'he', 'ur'}.contains(normLang)
+        ? Languages.isRtlCode(normLang)
         : layout.defaultDirection == 'rtl';
     final bool isPersian = normLang == 'fa' || (normLang.isEmpty && isRtl);
 

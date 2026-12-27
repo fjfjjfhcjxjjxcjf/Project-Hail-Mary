@@ -127,9 +127,8 @@ class BookFrontMatterService {
     final bool promptWantsNote = customPromptRequestsNote(customPrompt);
     final bool wantsNote = includeTranslatorNote || promptWantsNote;
     final int chapterCount = countChapters(translatedLayout);
-    final bool isRtlTarget =
-        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase()) ||
-            translatedLayout.defaultDirection == 'rtl';
+    final bool isRtlTarget = Languages.isRtlCode(targetLang) ||
+        translatedLayout.defaultDirection == 'rtl';
     final String targetName = Languages.findByCode(targetLang)?.name ?? targetLang;
 
     final origTitle = originalLayout?.title ?? translatedLayout.title;
@@ -171,7 +170,7 @@ class BookFrontMatterService {
         final ai = _aiClient ?? SimpleAiClient();
         final systemPrompt = '''
 You are a literary book publishing metadata assistant.
-Return ONLY a valid JSON object (no markdown commentary) with these exact string keys:
+Return ONLY a valid JSON object (no markdown commentary) with these exact keys:
 {
   "title_translated": "",
   "title_original": "",
@@ -182,17 +181,48 @@ Return ONLY a valid JSON object (no markdown commentary) with these exact string
   "awards": "",
   "edition_summary": "",
   "about_author": "",
-  "translator_note": ""
+  "translator_note": "",
+  "localized_labels": {
+    "toc_title": "",
+    "book_info_title": "",
+    "title_label": "",
+    "original_title_label": "",
+    "series_label": "",
+    "author_label": "",
+    "publication_label": "",
+    "awards_label": "",
+    "edition_label": "",
+    "translator_label": "",
+    "channel_label": "",
+    "about_author_title": "",
+    "translator_note_title": "",
+    "the_end": ""
+  }
 }
 
 Strict Rules:
 1. Write "title_translated", "series_name", "author_translated", "original_publication", "awards", "edition_summary", and "about_author" in natural $targetName.
-2. Keep "title_original" and "author_original" in their original source script when known; leave "" if identical or unknown.
-3. If "series_name", "original_publication", or "awards" are not reliably known, return "" — do NOT fabricate facts.
-4. Keep "edition_summary" concise (mentioning complete unabridged translation${chapterCount > 0 ? ' and $chapterCount chapters/sections' : ''}).
-5. Keep "about_author" a clear, concise 2-4 sentence literary biography in $targetName.
-6. ${wantsNote ? 'Write a warm, concise 2-4 sentence literary "translator_note" in $targetName (never invent or include any translator name, email, website, or channel handle).' : 'MUST set "translator_note" strictly to "" (empty string).'}
-7. NEVER invent personal translator names, social handles, emails, or Telegram channels anywhere.
+2. Fill EVERY key inside "localized_labels" with its concise, natural publishing/book translation in $targetName matching these English meanings:
+   - toc_title: "Table of Contents"
+   - book_info_title: "Book Information"
+   - title_label: "Title"
+   - original_title_label: "Original Title"
+   - series_label: "Series"
+   - author_label: "Author"
+   - publication_label: "Original Publication"
+   - awards_label: "Awards"
+   - edition_label: "Edition"
+   - translator_label: "Translator"
+   - channel_label: "Channel / Website"
+   - about_author_title: "About the Author"
+   - translator_note_title: "Translator's Note"
+   - the_end: "The End"
+3. Keep "title_original" and "author_original" in their original source script when known; leave "" if identical or unknown.
+4. If "series_name", "original_publication", or "awards" are not reliably known, return "" — do NOT fabricate facts.
+5. Keep "edition_summary" concise (mentioning complete unabridged translation${chapterCount > 0 ? ' and $chapterCount chapters/sections' : ''}).
+6. Keep "about_author" a clear, concise 2-4 sentence literary biography in $targetName.
+7. ${wantsNote ? 'Write a warm, concise 2-4 sentence literary "translator_note" in $targetName (never invent or include any translator name, email, website, or channel handle).' : 'MUST set "translator_note" strictly to "" (empty string).'}
+8. NEVER invent personal translator names, social handles, emails, or Telegram channels anywhere.
 ''';
         final userPrompt = '''
 Book Metadata:
@@ -237,6 +267,10 @@ $excerpt
                   : fallback.translatorNote)
               : '';
 
+          final cleanLocalizedLabels = parsed.localizedLabels.map(
+            (k, v) => MapEntry(k, sanitizeFieldForTarget(v)),
+          )..removeWhere((_, v) => v.isEmpty);
+
           return BookFrontMatter(
             titleTranslated: mergedTitle,
             titleOriginal: parsed.titleOriginal.isNotEmpty
@@ -264,6 +298,7 @@ $excerpt
             channelHandle: channelHandle.trim(),
             translatorNoteFromPrompt: promptWantsNote,
             targetLanguage: targetLang,
+            localizedLabels: cleanLocalizedLabels,
           );
         }
       } catch (_) {

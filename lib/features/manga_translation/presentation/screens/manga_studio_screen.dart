@@ -195,7 +195,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
           actions: [
             FilledButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('متوجه شدم'),
+              child: Text(s.actionGotIt),
             ),
           ],
         ),
@@ -860,7 +860,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('بستن'),
+            child: Text(s.actionClose),
           ),
           if (!res.savedPath.startsWith('content://') &&
               File(res.savedPath).existsSync())
@@ -873,7 +873,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                 );
               },
               icon: const Icon(Icons.share, size: 17),
-              label: const Text('اشتراک‌گذاری'),
+              label: Text(s.actionShare),
             ),
           FilledButton.icon(
             onPressed: () async {
@@ -892,7 +892,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
               }
             },
             icon: const Icon(Icons.folder_open),
-            label: const Text('باز کردن'),
+            label: Text(s.actionOpen),
           ),
         ],
       ),
@@ -986,7 +986,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
               const SizedBox(width: 6),
               const Expanded(
                 child: Text(
-                  'ادامه ترجمه مانگا از حافظه',
+                  s.resumeMangaTitle,
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
                 ),
               ),
@@ -1036,7 +1036,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   visualDensity: VisualDensity.compact,
                 ),
-                child: const Text('▶ ادامه', style: TextStyle(fontSize: 11.5)),
+                child: Text(s.actionResume, style: TextStyle(fontSize: 11.5)),
               ),
               const SizedBox(width: 4),
               OutlinedButton(
@@ -1048,7 +1048,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   visualDensity: VisualDensity.compact,
                 ),
-                child: const Text('🗑 حذف', style: TextStyle(fontSize: 11.5)),
+                child: Text(s.actionDelete, style: TextStyle(fontSize: 11.5)),
               ),
             ],
           ),
@@ -1100,7 +1100,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                     child: Text(
                       hasVisionReady
                           ? '${prefs.mangaProvider.displayName} • $effectiveModel'
-                          : 'کلید و مدل Vision مانگا را اینجا تنظیم کنید',
+                          : s.mangaApiSetupBanner,
                       style: const TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
@@ -1109,7 +1109,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const Text('تنظیم API', style: TextStyle(fontSize: 11)),
+                  Text(s.mangaApiSetupBtn, style: TextStyle(fontSize: 11)),
                 ],
               ),
             ),
@@ -1134,7 +1134,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                 ),
                 const SizedBox(width: 6),
                 ChoiceChip(
-                  label: const Text('🇯🇵 مانگا (راست به چپ)',
+                  label: Text(s.mangaModeRtl,
                       style: TextStyle(fontSize: 11)),
                   selected:
                       prefs.mangaReadingDirection == ReadingDirection.mangaRtl,
@@ -1149,7 +1149,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                 ),
                 const SizedBox(width: 6),
                 ChoiceChip(
-                  label: const Text('🇺🇸 کمیک (چپ به راست)',
+                  label: Text(s.mangaModeLtr,
                       style: TextStyle(fontSize: 11)),
                   selected:
                       prefs.mangaReadingDirection == ReadingDirection.comicLtr,
@@ -1206,7 +1206,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('بستن'),
+            child: Text(s.actionClose),
           ),
         ],
       ),

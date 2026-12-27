@@ -14,8 +14,9 @@ import 'package:share_plus/share_plus.dart';
 import '../entities/book_front_matter.dart';
 import '../entities/document_element.dart';
 import '../entities/document_content.dart';
+import '../../../../core/data/languages.dart';
 import '../../../../core/services/persian_typography_engine.dart'
-    show cleanExportText, polishPersianTypography, sanitizePdfRenderText;
+    show cleanExportText, sanitizePdfRenderText;
 
 /// Localized structural labels, directionality, and digit formatting for exported books
 /// across all supported target languages (`en`, `fa`, `ar`, `es`, `de`, `fr`, `ru`, `zh`, `ja`, `ko`).
@@ -314,13 +315,134 @@ class BookExportLabels {
     ),
   };
 
-  /// Returns localized labels for [targetLang], defaulting cleanly to English
-  /// for any unlisted language code.
+  BookExportLabels copyWith({
+    String? languageCode,
+    bool? isRtl,
+    String? tableOfContents,
+    String? tableOfContentsCont,
+    String? bookInfo,
+    String? title,
+    String? originalTitle,
+    String? series,
+    String? author,
+    String? originalPublication,
+    String? awards,
+    String? edition,
+    String? translator,
+    String? channelWebsite,
+    String? translatedByPrefix,
+    String? aboutAuthor,
+    String? translatorNote,
+    String? theEnd,
+    String? cover,
+    String? titlePage,
+    String? translatedEditionFallback,
+    String? foreword,
+  }) {
+    return BookExportLabels(
+      languageCode: languageCode ?? this.languageCode,
+      isRtl: isRtl ?? this.isRtl,
+      tableOfContents: tableOfContents ?? this.tableOfContents,
+      tableOfContentsCont: tableOfContentsCont ?? this.tableOfContentsCont,
+      bookInfo: bookInfo ?? this.bookInfo,
+      title: title ?? this.title,
+      originalTitle: originalTitle ?? this.originalTitle,
+      series: series ?? this.series,
+      author: author ?? this.author,
+      originalPublication: originalPublication ?? this.originalPublication,
+      awards: awards ?? this.awards,
+      edition: edition ?? this.edition,
+      translator: translator ?? this.translator,
+      channelWebsite: channelWebsite ?? this.channelWebsite,
+      translatedByPrefix: translatedByPrefix ?? this.translatedByPrefix,
+      aboutAuthor: aboutAuthor ?? this.aboutAuthor,
+      translatorNote: translatorNote ?? this.translatorNote,
+      theEnd: theEnd ?? this.theEnd,
+      cover: cover ?? this.cover,
+      titlePage: titlePage ?? this.titlePage,
+      translatedEditionFallback:
+          translatedEditionFallback ?? this.translatedEditionFallback,
+      foreword: foreword ?? this.foreword,
+    );
+  }
+
+  /// Returns localized labels for [targetLang], inferring RTL automatically for
+  /// `fa`, `ar`, `ur`, `he`, `ps`, `ku`, and defaulting cleanly to English for
+  /// unlisted LTR languages.
   factory BookExportLabels.forLanguage(String targetLang) {
     final clean = targetLang.trim().toLowerCase();
     if (clean.isEmpty) return _en;
     final base = clean.split(RegExp(r'[-_]')).first;
-    return _byCode[base] ?? _en;
+    final hit = _byCode[base];
+    if (hit != null) return hit;
+    if (Languages.isRtlCode(base)) {
+      return _en.copyWith(
+        languageCode: base,
+        isRtl: true,
+        theEnd: base == 'ur' ? 'اختتام' : _en.theEnd,
+      );
+    }
+    return _en;
+  }
+
+  /// Resolves export labels prioritizing AI-supplied [localizedLabels] from the
+  /// initial book metadata request first, then falling back to [BookExportLabels.forLanguage].
+  factory BookExportLabels.fromMetadata({
+    required String targetLang,
+    Map<String, String>? localizedLabels,
+  }) {
+    final baseFallback = BookExportLabels.forLanguage(targetLang);
+    final raw = localizedLabels;
+    final clean = targetLang.trim().toLowerCase();
+    final baseCode = clean.split(RegExp(r'[-_]')).first;
+    final bool inferredRtl = Languages.isRtlCode(
+      baseCode.isNotEmpty ? baseCode : baseFallback.languageCode,
+    );
+    if (raw == null || raw.isEmpty) {
+      return inferredRtl && !baseFallback.isRtl
+          ? baseFallback.copyWith(isRtl: true)
+          : baseFallback;
+    }
+
+    String? pick(String key) {
+      final v = raw[key]?.trim();
+      return (v != null && v.isNotEmpty) ? v : null;
+    }
+
+    final toc = pick('toc_title');
+    final tocCont = pick('toc_cont_title') ?? (toc != null ? '$toc (...)' : null);
+    final translatorLbl = pick('translator_label');
+    final translatedBy = pick('translated_by_prefix') ??
+        (translatorLbl != null && !_byCode.containsKey(baseCode)
+            ? '$translatorLbl:'
+            : null);
+
+    final resolvedLang =
+        baseCode.isNotEmpty ? baseCode : baseFallback.languageCode;
+    return baseFallback.copyWith(
+      languageCode: resolvedLang,
+      isRtl: inferredRtl,
+      tableOfContents: toc,
+      tableOfContentsCont: tocCont,
+      bookInfo: pick('book_info_title'),
+      title: pick('title_label'),
+      originalTitle: pick('original_title_label'),
+      series: pick('series_label'),
+      author: pick('author_label'),
+      originalPublication: pick('publication_label'),
+      awards: pick('awards_label'),
+      edition: pick('edition_label'),
+      translator: translatorLbl,
+      channelWebsite: pick('channel_label'),
+      translatedByPrefix: translatedBy,
+      aboutAuthor: pick('about_author_title'),
+      translatorNote: pick('translator_note_title'),
+      theEnd: pick('the_end'),
+      cover: pick('cover_label'),
+      titlePage: pick('title_page_label'),
+      translatedEditionFallback: pick('translated_edition_fallback'),
+      foreword: pick('foreword_title'),
+    );
   }
 
   /// Formats [number] using localized digits (`۰–۹` for `fa`, `٠–٩` for `ar`, ASCII `0–9` for LTR).
@@ -628,7 +750,10 @@ class LayoutExporter {
   }) {
     final explicitLang = frontMatter?.targetLanguage.trim() ?? '';
     if (explicitLang.isNotEmpty) {
-      return BookExportLabels.forLanguage(explicitLang);
+      return BookExportLabels.fromMetadata(
+        targetLang: explicitLang,
+        localizedLabels: frontMatter?.localizedLabels,
+      );
     }
     final allText = layout.allTextBlocks.map((b) => b.text).join(' ');
     final bool isRtlBook = direction == 'rtl' ||
@@ -743,19 +868,27 @@ class LayoutExporter {
     );
     final effectiveRtl = exportLabels.isRtl;
 
-    // Load literary Naskh (Persian/Arabic body), static flat Vazirmatn-Bold (headings),
+    // Load literary Naskh (Arabic-script body) / Hebrew when needed, static flat Vazirmatn-Bold,
     // Lora / NotoSans CJK (LTR body & CJK scripts), and PlayfairDisplay Bold.
     // Every font passes through sanitizeTtfZeroWidthGlyphs so U+200C (ZWNJ) / U+200D never render a vertical bar.
+    final isHebrewTarget = exportLabels.languageCode == 'he';
     final naskhBodyData = await _loadSanitizedFontBytesWithFallback(
-      'assets/fonts/NotoNaskhArabic-Regular.ttf',
+      isHebrewTarget
+          ? 'assets/fonts/NotoSansHebrew.ttf'
+          : 'assets/fonts/NotoNaskhArabic-Regular.ttf',
       'assets/fonts/NotoSansArabic-Regular.ttf',
     );
     // Static Vazirmatn Regular (0 nested compounds, complete آنگوس & Persian/Latin coverage)
     // avoids 8pt GSUB/overlap drops inside PDF footnotes.
-    final sansRegularData =
-        await _loadSanitizedFontBytes('assets/fonts/NotoSansArabic-Regular.ttf');
+    final sansRegularData = await _loadSanitizedFontBytes(
+      isHebrewTarget
+          ? 'assets/fonts/NotoSansHebrew.ttf'
+          : 'assets/fonts/NotoSansArabic-Regular.ttf',
+    );
     final headingBoldData = await _loadSanitizedFontBytesWithFallback(
-      'assets/fonts/Vazirmatn-Bold.ttf',
+      isHebrewTarget
+          ? 'assets/fonts/NotoSansHebrew.ttf'
+          : 'assets/fonts/Vazirmatn-Bold.ttf',
       'assets/fonts/NotoSansArabic-Regular.ttf',
     );
     final loraFontData =
@@ -1259,10 +1392,13 @@ class LayoutExporter {
           final drawW = naturalW * scale;
           final drawH = naturalH * scale;
 
-          String cleanCaption = cleanPdfText(caption.trim());
-          if (effectiveRtl && _containsRtl(cleanCaption)) {
-            cleanCaption = cleanPdfText(polishPersianTypography(cleanCaption));
-          }
+          String cleanCaption = cleanPdfText(
+            cleanExportText(
+              caption.trim(),
+              isRtl: effectiveRtl || _containsRtl(caption),
+              targetLang: exportLabels.languageCode,
+            ),
+          );
           double captionH = 0.0;
           PdfFont? capFont;
           PdfStringFormat? capFmt;
@@ -3855,13 +3991,12 @@ class LayoutExporter {
     required bool isRtl,
     BookExportLabels? labels,
   }) {
+    if (labels != null) return labels.theEnd;
     final code = fm.targetLanguage.trim().toLowerCase();
-    if (code.startsWith('ur')) return 'اختتام';
-    final resolved = labels ??
-        BookExportLabels.forLanguage(
-          code.isNotEmpty ? code : (isRtl ? 'fa' : 'en'),
-        );
-    return resolved.theEnd;
+    return BookExportLabels.fromMetadata(
+      targetLang: code.isNotEmpty ? code : (isRtl ? 'fa' : 'en'),
+      localizedLabels: fm.localizedLabels,
+    ).theEnd;
   }
 
   static List<({String label, String value})> _buildFrontMatterTableRows(

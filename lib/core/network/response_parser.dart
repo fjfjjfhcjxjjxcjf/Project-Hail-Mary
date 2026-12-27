@@ -110,13 +110,13 @@ class ResponseParser {
         }
         final finishReason = firstCandidate['finishReason']?.toString();
         if (finishReason != null && finishReason.isNotEmpty && finishReason != 'STOP') {
-          throw Exception('مدل Gemini خروجی را متوقف کرد ($finishReason).');
+          throw Exception('Gemini stopped generating output ($finishReason).');
         }
       }
     }
     final promptFeedback = body['promptFeedback'];
     if (promptFeedback is Map && promptFeedback['blockReason'] != null) {
-      throw Exception('درخواست توسط فیلتر ایمنی مسدود شد (${promptFeedback['blockReason']}).');
+      throw Exception('Request blocked by safety filter (${promptFeedback['blockReason']}).');
     }
 
     // 2. OpenAI-compatible format: choices[0].message.content

@@ -5,9 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../l10n/app_strings.dart';
+
 /// Bridges Dart background translation execution to Android's native
 /// Foreground Service (`TranslationKeepAliveService`) + Partial WakeLock + Ongoing Notification
-/// + High-Priority Actionable Error Alerts ("تلاش دوباره" / "تغییر مدل").
+/// + High-Priority Actionable Error Alerts ("Retry" / "Switch Model", localized per UI locale).
 class BackgroundKeepAliveService {
   BackgroundKeepAliveService._();
 
@@ -17,6 +19,35 @@ class BackgroundKeepAliveService {
   static bool _permissionAsked = false;
   static FutureOr<void> Function(String action)? _actionHandler;
   static bool _handlerRegistered = false;
+  static AppStrings _activeStrings = const AppStrings('en');
+
+  static AppStrings get activeStrings => _activeStrings;
+
+  /// Updates the active UI strings used for background notifications and Android
+  /// notification action buttons (`Retry` / `Switch Model`).
+  static Future<void> setUiLanguage(String languageCode) async {
+    _activeStrings = AppStrings(languageCode);
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<bool>(
+        'setLocaleLabels',
+        _localeLabelsPayload(_activeStrings),
+      );
+    } on MissingPluginException {
+      // Safe no-op in tests or non-Android hosts
+    } catch (_) {}
+  }
+
+  static Map<String, dynamic> _localeLabelsPayload(AppStrings s) => {
+        'retryLabel': s.notifRetryBtn,
+        'switchModelLabel': s.notifSwitchModelBtn,
+        'retryingTitle': s.notifRetryStartingTitle,
+        'retryingBody': s.notifRetryStartingBody,
+        'progressChannelName': s.notifChannelProgressName,
+        'progressChannelDesc': s.notifChannelProgressDesc,
+        'alertChannelName': s.notifChannelAlertName,
+        'alertChannelDesc': s.notifChannelAlertDesc,
+      };
 
   /// Registers a handler for notification button actions (`retry`, `switch_model`).
   static void setActionHandler(FutureOr<void> Function(String action) handler) {
@@ -60,16 +91,24 @@ class BackgroundKeepAliveService {
     }
   }
 
-  static String _toPersianDigits(int value) {
-    const digits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
-    return value
-        .toString()
-        .split('')
-        .map((c) {
-          final d = int.tryParse(c);
-          return d == null ? c : digits[d];
-        })
-        .join();
+  /// Formats the localized foreground notification body string (pure, testable).
+  static String formatProgressBody({
+    required int percent,
+    required int completedBatches,
+    required int totalBatches,
+    int completedBlocks = 0,
+    int totalBlocks = 0,
+    AppStrings? strings,
+  }) {
+    final s = strings ?? _activeStrings;
+    final clamped = percent.clamp(0, 100);
+    if (totalBlocks > 0) {
+      return s.notifProgressBlocks(completedBlocks, totalBlocks, clamped);
+    }
+    if (totalBatches > 0) {
+      return s.notifProgressBatches(clamped, completedBatches, totalBatches);
+    }
+    return s.notifProgressPct(clamped);
   }
 
   /// Starts or updates the Android Foreground Service, WakeLock, and progress notification.
@@ -79,25 +118,29 @@ class BackgroundKeepAliveService {
     required int totalBatches,
     int completedBlocks = 0,
     int totalBlocks = 0,
-    String title = 'Holkimanyus • ترجمه در پس‌زمینه',
+    String? title,
+    AppStrings? strings,
   }) async {
+    if (strings != null) _activeStrings = strings;
     if (!Platform.isAndroid) return;
+    final s = strings ?? _activeStrings;
     final clamped = percent.clamp(0, 100);
-    final String body;
-    if (totalBlocks > 0) {
-      body =
-          'در حال ترجمه: ${_toPersianDigits(completedBlocks)} / ${_toPersianDigits(totalBlocks)} (${_toPersianDigits(clamped)}%)';
-    } else if (totalBatches > 0) {
-      body =
-          'در حال ترجمه: ${_toPersianDigits(clamped)}% — بسته ${_toPersianDigits(completedBatches)} از ${_toPersianDigits(totalBatches)}';
-    } else {
-      body = 'در حال ترجمه: ${_toPersianDigits(clamped)}%';
-    }
+    final body = formatProgressBody(
+      percent: clamped,
+      completedBatches: completedBatches,
+      totalBatches: totalBatches,
+      completedBlocks: completedBlocks,
+      totalBlocks: totalBlocks,
+      strings: s,
+    );
     try {
       await _channel.invokeMethod<bool>('startOrUpdate', <String, dynamic>{
-        'title': title,
+        'title': (title != null && title.trim().isNotEmpty)
+            ? title
+            : s.notifProgressTitle,
         'body': body,
         'progress': clamped,
+        ..._localeLabelsPayload(s),
       });
     } on MissingPluginException {
       // Safe no-op in tests or non-Android hosts
@@ -106,16 +149,20 @@ class BackgroundKeepAliveService {
     }
   }
 
-  /// Displays a high-priority notification with "تلاش دوباره" and "تغییر مدل" buttons.
+  /// Displays a high-priority notification with localized Retry and Switch Model buttons.
   static Future<void> showErrorAlert({
     required String title,
     required String body,
+    AppStrings? strings,
   }) async {
+    if (strings != null) _activeStrings = strings;
     if (!Platform.isAndroid) return;
+    final s = strings ?? _activeStrings;
     try {
       await _channel.invokeMethod<bool>('showErrorAlert', <String, dynamic>{
         'title': title,
         'body': body,
+        ..._localeLabelsPayload(s),
       });
     } on MissingPluginException {
       // Safe no-op in tests or non-Android hosts

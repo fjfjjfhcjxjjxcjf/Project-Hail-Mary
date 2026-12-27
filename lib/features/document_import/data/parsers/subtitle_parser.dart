@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../../../core/data/languages.dart';
 import '../../../../core/services/persian_typography_engine.dart'
     show PersianTypographyEngine, cleanExportText;
 
@@ -153,21 +154,35 @@ class SubtitleParser {
     return cues;
   }
 
-  /// Cleans subtitle cue dialogue (strips AI dashes/underscores, applies Persian orthography
-  /// & Ezafe normalization, and prefixes Unicode RLM `\u200F` for RTL cues) without ever
+  static bool isRtlTargetLang(String targetLang) =>
+      Languages.isRtlCode(targetLang);
+
+  /// Cleans subtitle cue dialogue (strips AI dashes/underscores, applies target-aware
+  /// typography, and prefixes Unicode RLM `\u200F` ONLY for RTL targets) without ever
   /// altering cue timestamps or VTT headers.
-  static String cleanSubtitleCueText(String raw) {
+  static String cleanSubtitleCueText(
+    String raw, {
+    String targetLang = '',
+  }) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) return '';
-    final isRtl = PersianTypographyEngine.isPersianText(trimmed);
+    final cleanLang = targetLang.trim();
+    final isRtl = cleanLang.isNotEmpty
+        ? isRtlTargetLang(cleanLang)
+        : PersianTypographyEngine.isPersianText(trimmed);
     var cleaned = cleanExportText(
       trimmed,
       isRtl: isRtl,
       isSubtitle: true,
+      targetLang: cleanLang,
     );
     if (cleaned.isEmpty) cleaned = trimmed;
-    if (isRtl && !cleaned.startsWith('\u200F')) {
-      cleaned = '\u200F$cleaned';
+    if (isRtl) {
+      if (!cleaned.startsWith('\u200F')) {
+        cleaned = '\u200F$cleaned';
+      }
+    } else {
+      cleaned = cleaned.replaceAll(RegExp(r'[\u200E\u200F]'), '');
     }
     return cleaned;
   }
@@ -175,6 +190,7 @@ class SubtitleParser {
   static String formatSrt(
     List<SubtitleCue> cues, {
     List<String> fallbackBlocks = const [],
+    String targetLang = '',
   }) {
     final buf = StringBuffer();
     if (cues.isNotEmpty) {
@@ -185,7 +201,7 @@ class SubtitleParser {
         final rawText = cue.translatedText.trim().isNotEmpty
             ? cue.translatedText.trim()
             : cue.text;
-        buf.writeln(cleanSubtitleCueText(rawText));
+        buf.writeln(cleanSubtitleCueText(rawText, targetLang: targetLang));
         buf.writeln();
       }
       return buf.toString();
@@ -198,7 +214,7 @@ class SubtitleParser {
       buf.writeln(
         '${_formatTimestamp(startSec, ',')} --> ${_formatTimestamp(endSec, ',')}',
       );
-      buf.writeln(cleanSubtitleCueText(fallbackBlocks[i]));
+      buf.writeln(cleanSubtitleCueText(fallbackBlocks[i], targetLang: targetLang));
       buf.writeln();
     }
     return buf.toString();
@@ -207,6 +223,7 @@ class SubtitleParser {
   static String formatVtt(
     List<SubtitleCue> cues, {
     List<String> fallbackBlocks = const [],
+    String targetLang = '',
   }) {
     final buf = StringBuffer();
     buf.writeln('WEBVTT');
@@ -221,7 +238,7 @@ class SubtitleParser {
         final rawText = cue.translatedText.trim().isNotEmpty
             ? cue.translatedText.trim()
             : cue.text;
-        buf.writeln(cleanSubtitleCueText(rawText));
+        buf.writeln(cleanSubtitleCueText(rawText, targetLang: targetLang));
         buf.writeln();
       }
       return buf.toString();
@@ -233,7 +250,7 @@ class SubtitleParser {
       buf.writeln(
         '${_formatTimestamp(startSec, '.')} --> ${_formatTimestamp(endSec, '.')}',
       );
-      buf.writeln(cleanSubtitleCueText(fallbackBlocks[i]));
+      buf.writeln(cleanSubtitleCueText(fallbackBlocks[i], targetLang: targetLang));
       buf.writeln();
     }
     return buf.toString();

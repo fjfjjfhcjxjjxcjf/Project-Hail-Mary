@@ -10,6 +10,7 @@ import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sfpdf;
 
+import '../../../core/l10n/app_strings.dart';
 import '../domain/models/manga_models.dart';
 
 /// Thrown when a `.cbr` / `.rar` file uses proprietary RAR compression
@@ -51,7 +52,9 @@ class MangaLoaderService {
   static const int _maxTotalBytes = 150 * 1024 * 1024; // 150 MB safety guard
 
   /// Opens the system file picker and loads selected images, comic archives, or manga PDFs.
-  Future<({String chapterTitle, List<MangaPageItem> pages})?> pickAndLoad() async {
+  Future<({String chapterTitle, List<MangaPageItem> pages})?> pickAndLoad({
+    AppStrings strings = const AppStrings('en'),
+  }) async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: supportedExtensions,
@@ -99,19 +102,17 @@ class MangaLoaderService {
               isRarArchiveBytes(rawArchive)) {
             throw UnsupportedComicArchiveException(
               pf.name,
-              'فایل «${pf.name}» یک آرشیو فشرده RAR است و رمزگشایی مستقیم RAR روی دستگاه پشتیبانی نمی‌شود.\n\n'
-              'راه‌حل سریع:\n'
-              '۱. با برنامه ZArchiver فایل را استخراج کنید و تصاویر را مستقیماً انتخاب نمایید، یا با فرمت ZIP/CBZ ذخیره کنید.\n'
-              '۲. یا فایل PDF / CBZ / تصاویر فصل را وارد کنید.',
+              strings.mangaLoaderRarUnsupported(pf.name),
             );
           } else {
-            throw Exception('فایل آرشیو «${pf.name}» فرمت معتبری ندارد.');
+            throw Exception(strings.mangaLoaderInvalidArchive(pf.name));
           }
         } else if (ext == 'pdf') {
           final pdfPages = await _loadPdfAsImages(
             path,
             pf.name,
             rawBytesOverride: pf.bytes,
+            strings: strings,
           );
           for (final item in pdfPages) {
             totalBytes += item.bytes.length;
@@ -144,7 +145,7 @@ class MangaLoaderService {
     }
 
     if (entries.isEmpty) {
-      throw Exception('هیچ تصویر معتبری در فایل‌های انتخاب‌شده پیدا نشد.');
+      throw Exception(strings.mangaLoaderNoImagesFound);
     }
 
     // Sort naturally across all picked images / archive entries.
@@ -211,6 +212,7 @@ class MangaLoaderService {
     String path,
     String fileName, {
     Uint8List? rawBytesOverride,
+    AppStrings strings = const AppStrings('en'),
   }) async {
     final stem = _stripExtension(fileName);
     String? nativeError;
@@ -303,7 +305,7 @@ class MangaLoaderService {
 
     if (rawBytes == null || rawBytes.isEmpty) {
       throw Exception(
-        'امکان خواندن بایت‌های PDF «$fileName» وجود نداشت.'
+        '${strings.mangaLoaderPdfReadFailed(fileName)}'
         '${nativeError != null ? ' ($nativeError)' : ''}',
       );
     }
@@ -312,7 +314,7 @@ class MangaLoaderService {
     final extracted = await compute(extractEmbeddedImagesFromPdfBytes, rawBytes);
     if (extracted.isEmpty) {
       throw Exception(
-        'امکان استخراج صفحه از PDF «$fileName» وجود نداشت. لطفاً از فایل CBZ/ZIP یا تصاویر استفاده کنید.'
+        '${strings.mangaLoaderPdfExtractFailed(fileName)}'
         '${nativeError != null ? '\n(Native detail: $nativeError)' : ''}',
       );
     }

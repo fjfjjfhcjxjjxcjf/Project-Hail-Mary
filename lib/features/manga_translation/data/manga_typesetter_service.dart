@@ -54,13 +54,15 @@ class MangaTypesetterService {
     canvas.drawImage(baseImage, ui.Offset.zero, ui.Paint());
 
     // 2. Typeset each translated region in reading order
-    final lowerTarget = targetLanguage.trim().toLowerCase();
-    final isArabicTarget = lowerTarget == 'arabic' || lowerTarget == 'ar';
+    final lowerTarget =
+        targetLanguage.trim().toLowerCase().split(RegExp(r'[-_]')).first;
+    final isPersianTarget =
+        lowerTarget == 'persian' || lowerTarget == 'fa' || lowerTarget == 'farsi';
     for (final region in regions) {
       final rawText = region.translatedText.trim();
       if (rawText.isEmpty) continue;
       final text =
-          isArabicTarget ? rawText : normalizePersianCharacters(rawText);
+          isPersianTarget ? normalizePersianCharacters(rawText) : rawText;
 
       final rect = region.toPixelRect(imgW, imgH);
       final isOval = region.type == TextRegionType.bubble;

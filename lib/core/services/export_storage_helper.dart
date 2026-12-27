@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 
 class ExportCancelledException implements Exception {
   final String message;
-  const ExportCancelledException([this.message = 'ذخیره فایل لغو شد']);
+  const ExportCancelledException([this.message = 'File save cancelled']);
   @override
   String toString() => message;
 }
@@ -203,7 +203,7 @@ class ExportStorageHelper {
     try {
       final cleanExt = ext.replaceAll(RegExp(r'^\.+'), '').trim().toLowerCase();
       final pickedPath = await FilePicker.platform.saveFile(
-        dialogTitle: 'انتخاب مسیر ذخیره فایل',
+        dialogTitle: 'Choose save location',
         fileName: cleanName,
         bytes: bytes,
         type: FileType.custom,
@@ -223,7 +223,7 @@ class ExportStorageHelper {
       rethrow;
     } catch (e) {
       throw Exception(
-        'ذخیره فایل ناموفق بود (${errors.join(' | ')} | SAF: $e)',
+        'Failed to save file (${errors.join(' | ')} | SAF: $e)',
       );
     }
   }

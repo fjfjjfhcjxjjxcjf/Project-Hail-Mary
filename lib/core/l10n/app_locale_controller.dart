@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/languages.dart';
 import '../services/workspace_prefs_provider.dart' show sharedPreferencesProvider;
 
 /// Metadata for a supported application UI language.
@@ -126,8 +127,6 @@ class AppLocaleController extends StateNotifier<AppLocaleState> {
     ),
   ];
 
-  static const Set<String> _rtlCodes = {'fa', 'ar', 'he', 'ur'};
-
   SharedPreferences? _prefs;
   final Locale? _overrideDeviceLocale;
   bool _localeOverriddenByUser = false;
@@ -151,11 +150,8 @@ class AppLocaleController extends StateNotifier<AppLocaleState> {
     }
   }
 
-  /// Returns `true` when [code] uses right-to-left UI layout (`fa`, `ar`, etc.).
-  static bool isRtlLanguage(String code) {
-    final base = code.trim().toLowerCase().split(RegExp(r'[-_]')).first;
-    return _rtlCodes.contains(base);
-  }
+  /// Returns `true` when [code] uses right-to-left UI layout (`fa`, `ar`, `ur`, `he`, `ps`, `ku`).
+  static bool isRtlLanguage(String code) => Languages.isRtlCode(code);
 
   /// Normalizes any locale/code string to a supported UI code, defaulting to `'en'`.
   static String normalizeSupportedCode(String? rawCode) {

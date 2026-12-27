@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/data/languages.dart';
+import '../../../../core/l10n/app_locale_controller.dart';
+import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/services/background_keepalive_service.dart';
 import '../../../../core/services/export_storage_helper.dart';
 import '../../../../core/services/persian_typography_engine.dart'
@@ -28,7 +30,16 @@ import '../../data/translation_memory_service.dart';
 
 final docsTranslationControllerProvider =
     ChangeNotifierProvider<DocsTranslationController>((ref) {
-  return DocsTranslationController();
+  final initialLang = ref.read(appLocaleControllerProvider).languageCode;
+  final controller = DocsTranslationController(
+    uiStrings: AppStrings(initialLang),
+  );
+  BackgroundKeepAliveService.setUiLanguage(initialLang);
+  ref.listen<AppStrings>(appStringsProvider, (_, next) {
+    controller.updateUiStrings(next);
+    BackgroundKeepAliveService.setUiLanguage(next.languageCode);
+  });
+  return controller;
 });
 
 class _BlockRef {
@@ -67,11 +78,13 @@ class DocsTranslationController extends ChangeNotifier {
     SimpleAiClient? aiClient,
     BookFrontMatterService? frontMatterService,
     PdfOcrFallbackService? ocrFallbackService,
+    AppStrings? uiStrings,
   })  : _memoryService = memoryService ?? TranslationMemoryService(),
         _googleClient = googleClient ?? GoogleTranslateDirectClient(),
         _aiClient = aiClient ?? SimpleAiClient(),
         _frontMatterService = frontMatterService,
-        _ocrFallbackService = ocrFallbackService ?? PdfOcrFallbackService() {
+        _ocrFallbackService = ocrFallbackService ?? PdfOcrFallbackService(),
+        _uiStrings = uiStrings ?? const AppStrings('en') {
     BackgroundKeepAliveService.setActionHandler(_handleBackgroundNotificationAction);
     refreshSavedCheckpoints();
   }
@@ -81,6 +94,11 @@ class DocsTranslationController extends ChangeNotifier {
   final SimpleAiClient _aiClient;
   final BookFrontMatterService? _frontMatterService;
   final PdfOcrFallbackService _ocrFallbackService;
+  AppStrings _uiStrings;
+
+  void updateUiStrings(AppStrings next) {
+    _uiStrings = next;
+  }
 
   // Imported file state
   String? fileName;
@@ -1108,8 +1126,11 @@ class DocsTranslationController extends ChangeNotifier {
     cp.status = TranslationCheckpointStatus.inProgress;
     cp.lastError = '';
     statusText = isAi
-        ? 'در حال ترجمه با ${prefs.docsProvider.displayName} ($cleanModel)...'
-        : 'در حال ترجمه مستقیم با گوگل ترنسلیت...';
+        ? _uiStrings.docsTranslatingAiStatus(
+            prefs.docsProvider.displayName,
+            cleanModel,
+          )
+        : _uiStrings.docsTranslatingGoogleStatus;
     notifyListeners();
 
     await BackgroundKeepAliveService.clearErrorAlert();
@@ -1120,6 +1141,7 @@ class DocsTranslationController extends ChangeNotifier {
       totalBatches: totalBatches,
       completedBlocks: cp.completedBlocks,
       totalBlocks: cp.totalBlocks,
+      strings: _uiStrings,
     );
 
     try {
@@ -1165,7 +1187,7 @@ class DocsTranslationController extends ChangeNotifier {
         await refreshSavedCheckpoints();
         translating = false;
         statusText =
-            'ترجمه متوقف شد — پیشرفت (${cp.completedBlocks} از ${cp.totalBlocks}) در حافظه ذخیره شد.';
+            _uiStrings.docsPausedSavedStatus(cp.completedBlocks, cp.totalBlocks);
         notifyListeners();
         return;
       }
@@ -1177,7 +1199,7 @@ class DocsTranslationController extends ChangeNotifier {
         await refreshSavedCheckpoints();
         translating = false;
         statusText =
-            'ترجمه متوقف شد — پیشرفت (${cp.completedBlocks} از ${cp.totalBlocks}) در حافظه ذخیره شد.';
+            _uiStrings.docsPausedSavedStatus(cp.completedBlocks, cp.totalBlocks);
         notifyListeners();
         return;
       }
@@ -1203,18 +1225,24 @@ class DocsTranslationController extends ChangeNotifier {
     if (isQuota) {
       cp.status = TranslationCheckpointStatus.pausedQuota;
       final msg =
-          '⏳ سهمیه رایگان تمام شد — پیشرفت (${cp.completedBlocks} از ${cp.totalBlocks}) در حافظه ذخیره شد. فردا با «ادامه از حافظه» یا تغییر مدل ادامه دهید.';
+          _uiStrings.docsQuotaPausedStatus(cp.completedBlocks, cp.totalBlocks);
       cp.lastError = msg;
       await _memoryService.saveCheckpoint(cp);
       await refreshSavedCheckpoints();
       await BackgroundKeepAliveService.showErrorAlert(
-        title: 'توقف ترجمه • اتمام سهمیه (429)',
-        body:
-            '$summary • پیشرفت ذخیره شد: ${_toPersianDigits(cp.completedBlocks)} / ${_toPersianDigits(cp.totalBlocks)} (${_toPersianDigits(pct)}%)',
+        title: _uiStrings.notifErrorQuotaTitle,
+        body: _uiStrings.notifErrorSavedBody(
+          summary,
+          cp.completedBlocks,
+          cp.totalBlocks,
+          pct,
+        ),
+        strings: _uiStrings,
       );
       translating = false;
       errorMessage = msg;
-      statusText = 'متوقف در انتظار تجدید سهمیه (${cp.completedBlocks}/${cp.totalBlocks})';
+      statusText =
+          _uiStrings.docsQuotaShortStatus(cp.completedBlocks, cp.totalBlocks);
       notifyListeners();
       return;
     }
@@ -1236,17 +1264,21 @@ class DocsTranslationController extends ChangeNotifier {
 
     await BackgroundKeepAliveService.showErrorAlert(
       title: SimpleAiClient.isTransientOverloadError(error)
-          ? 'هشدار ترجمه • شلوغی / خطای سرور'
-          : 'توقف ترجمه • خطای پردازش مدل',
-      body:
-          '$summary • ذخیره: ${_toPersianDigits(cp.completedBlocks)} / ${_toPersianDigits(cp.totalBlocks)} (${_toPersianDigits(pct)}%)',
+          ? _uiStrings.notifErrorOverloadTitle
+          : _uiStrings.notifErrorModelTitle,
+      body: _uiStrings.notifErrorSavedBody(
+        summary,
+        cp.completedBlocks,
+        cp.totalBlocks,
+        pct,
+      ),
+      strings: _uiStrings,
     );
 
     translating = false;
     errorMessage =
         firstFrame.isNotEmpty ? '$readable\n($firstFrame)' : readable;
-    statusText =
-        'ترجمه در بخش ${completedBatches + 1} متوقف شد — پیشرفت در حافظه ذخیره شد.';
+    statusText = _uiStrings.docsStoppedBatchStatus(completedBatches + 1);
     notifyListeners();
   }
 
@@ -1427,8 +1459,7 @@ class DocsTranslationController extends ChangeNotifier {
     statusText = 'در حال آماده‌سازی جلد، شناسنامه و فهرست کتاب...';
     notifyListeners();
 
-    final targetIsRtl =
-        ['fa', 'ar', 'he', 'ur'].contains(prefs.docsTargetLang.toLowerCase());
+    final targetIsRtl = Languages.isRtlCode(prefs.docsTargetLang);
     final snapshotLayout = DocumentLayout(
       pages: [
         for (int i = 0; i < _workingPages.length; i++)
@@ -1520,8 +1551,7 @@ class DocsTranslationController extends ChangeNotifier {
     await _memoryService.saveCheckpoint(cp);
     await refreshSavedCheckpoints();
 
-    final targetIsRtl =
-        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase());
+    final targetIsRtl = Languages.isRtlCode(targetLang);
     final finalPages = <PageLayout>[
       for (int i = 0; i < _workingPages.length; i++)
         PageLayout(
@@ -1635,8 +1665,7 @@ class DocsTranslationController extends ChangeNotifier {
       }
     }
 
-    final isRtlTarget =
-        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase());
+    final isRtlTarget = Languages.isRtlCode(targetLang);
     final systemPrompt = SimpleAiClient.buildDefaultSystemPrompt(
       targetLang: targetLang,
       targetName: targetName,
@@ -1645,7 +1674,7 @@ class DocsTranslationController extends ChangeNotifier {
           aiInlineByBlock.isNotEmpty || aiPreStoryByBlock0.isNotEmpty,
     );
     final baseStatusText =
-        'در حال ترجمه با ${provider.displayName} ($model)...';
+        _uiStrings.docsTranslatingAiStatus(provider.displayName, model);
 
     for (int bIdx = 0; bIdx < _batches.length; bIdx++) {
       if (token.isCancelled) return;
@@ -1951,8 +1980,7 @@ class DocsTranslationController extends ChangeNotifier {
         findUntranslatedLatinLineIndices(blockText, targetLang: targetLang);
     if (leakedIndices.isEmpty) return blockText;
 
-    final isRtlTarget =
-        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase());
+    final isRtlTarget = Languages.isRtlCode(targetLang);
     final lines = blockText.split('\n');
     final sysPrompt =
         'Translate every line cleanly into natural $targetName. Keep the exact same line count and order. Never leave English sentences or single English lines untranslated. Output ONLY the translated lines.';
@@ -2095,8 +2123,7 @@ class DocsTranslationController extends ChangeNotifier {
     if (cp == null) return;
     final targetLang = prefs.docsTargetLang;
     final targetName = Languages.findByCode(targetLang)?.name ?? targetLang;
-    final isRtlTarget =
-        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase());
+    final isRtlTarget = Languages.isRtlCode(targetLang);
     final isAi = prefs.docsEngine == DocsEngineMode.aiApi;
     final baseStatusText = isAi
         ? 'در حال بازبینی عنوان و خطوط باقیمانده...'
@@ -2219,8 +2246,7 @@ class DocsTranslationController extends ChangeNotifier {
     required bool isSrt,
   }) async {
     final cp = _activeCheckpoint!;
-    final isRtlTarget =
-        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase());
+    final isRtlTarget = Languages.isRtlCode(targetLang);
     final translated = rawTranslated.trim().isEmpty
         ? ''
         : cleanExportText(
@@ -2286,8 +2312,7 @@ class DocsTranslationController extends ChangeNotifier {
     required String targetLang,
   }) async {
     final cp = _activeCheckpoint!;
-    final isRtlTarget =
-        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase());
+    final isRtlTarget = Languages.isRtlCode(targetLang);
     for (int i = 0; i < batch.refs.length; i++) {
       final ref = batch.refs[i];
       final rawTranslated = i < outputs.length ? outputs[i].trim() : '';
@@ -2414,8 +2439,8 @@ class DocsTranslationController extends ChangeNotifier {
             ? const [4, 10, 20][retry]
             : backoffSeconds[retry];
         statusText = isOverload
-            ? '⏳ مدل روی فشار زیاد است / خطای موقت سرور — صبر برای ${_toPersianDigits(waitSec)} ثانیه و تلاش مجدد...'
-            : '⏳ محدودیت سرعت موقت (429) — صبر برای ${_toPersianDigits(waitSec)} ثانیه و ادامه خودکار...';
+            ? _uiStrings.docsWaitOverloadStatus(waitSec)
+            : _uiStrings.docsWaitRateLimitStatus(waitSec);
         notifyListeners();
         final cpCur = _activeCheckpoint;
         if (cpCur != null) {
@@ -2426,8 +2451,9 @@ class DocsTranslationController extends ChangeNotifier {
             completedBlocks: cpCur.completedBlocks,
             totalBlocks: cpCur.totalBlocks,
             title: isOverload
-                ? 'Holkimanyus • انتظار برای خلوت شدن سرور...'
-                : 'Holkimanyus • محدودیت موقت سرعت (429)',
+                ? _uiStrings.notifWaitOverloadTitle
+                : _uiStrings.notifWaitRateLimitTitle,
+            strings: _uiStrings,
           );
         }
         await _cancellableDelay(Duration(seconds: waitSec), token);
@@ -2469,18 +2495,6 @@ class DocsTranslationController extends ChangeNotifier {
           : 'Translate $srcHint to $targetName:\n\n$cleanSrc';
     }
     return 'Translate all $paragraphCount paragraphs (including any German/French/Italian quotes) to $targetName; keep blank lines:\n\n$cleanSrc';
-  }
-
-  static String _toPersianDigits(int value) {
-    const digits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
-    return value
-        .toString()
-        .split('')
-        .map((ch) {
-          final n = int.tryParse(ch);
-          return n == null ? ch : digits[n];
-        })
-        .join();
   }
 
   static String _firstStackFrame(StackTrace stackTrace) {
