@@ -28,6 +28,7 @@ class WorkspacePrefsState {
   final String docsTranslatorName;
   final String docsChannelHandle;
   final bool docsIncludeTranslatorNote;
+  final bool docsSkipDuplicateSourceToc;
   final Map<String, String> docsKeys;
 
   // Manga tab independent Vision, Language & Inpaint config
@@ -62,6 +63,7 @@ class WorkspacePrefsState {
     this.docsTranslatorName = '',
     this.docsChannelHandle = '',
     this.docsIncludeTranslatorNote = false,
+    this.docsSkipDuplicateSourceToc = true,
     this.docsKeys = const {},
     this.mangaProvider = SimpleProviderType.openrouter,
     this.mangaBaseUrl = 'https://openrouter.ai/api/v1',
@@ -93,6 +95,7 @@ class WorkspacePrefsState {
     String? docsTranslatorName,
     String? docsChannelHandle,
     bool? docsIncludeTranslatorNote,
+    bool? docsSkipDuplicateSourceToc,
     Map<String, String>? docsKeys,
     SimpleProviderType? mangaProvider,
     String? mangaBaseUrl,
@@ -124,6 +127,8 @@ class WorkspacePrefsState {
       docsChannelHandle: docsChannelHandle ?? this.docsChannelHandle,
       docsIncludeTranslatorNote:
           docsIncludeTranslatorNote ?? this.docsIncludeTranslatorNote,
+      docsSkipDuplicateSourceToc:
+          docsSkipDuplicateSourceToc ?? this.docsSkipDuplicateSourceToc,
       docsKeys: docsKeys ?? this.docsKeys,
       mangaProvider: mangaProvider ?? this.mangaProvider,
       mangaBaseUrl: mangaBaseUrl ?? this.mangaBaseUrl,
@@ -167,6 +172,7 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
   static const _kDocsTranslatorName = 'v2_docs_translator_name';
   static const _kDocsChannelHandle = 'v2_docs_channel_handle';
   static const _kDocsIncludeTranslatorNote = 'v2_docs_include_translator_note';
+  static const _kDocsSkipDuplicateSourceToc = 'v2_docs_skip_duplicate_toc';
 
   static const _kMangaProvider = 'v2_manga_provider';
   static const _kMangaBaseUrl = 'v2_manga_base_url';
@@ -272,6 +278,8 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
       docsChannelHandle: p.getString(_kDocsChannelHandle) ?? '',
       docsIncludeTranslatorNote:
           p.getBool(_kDocsIncludeTranslatorNote) ?? false,
+      docsSkipDuplicateSourceToc:
+          p.getBool(_kDocsSkipDuplicateSourceToc) ?? true,
       docsKeys: docsKeyMap,
       mangaProvider: mangaProv,
       mangaBaseUrl: (p.getString(_kMangaBaseUrl) ?? mangaProv.defaultBaseUrl).trim(),
@@ -355,11 +363,13 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
     String? translatorName,
     String? channelHandle,
     bool? includeTranslatorNote,
+    bool? skipDuplicateSourceToc,
   }) async {
     state = state.copyWith(
       docsTranslatorName: translatorName?.trim(),
       docsChannelHandle: channelHandle?.trim(),
       docsIncludeTranslatorNote: includeTranslatorNote,
+      docsSkipDuplicateSourceToc: skipDuplicateSourceToc,
     );
     final p = await _ensurePrefs();
     if (translatorName != null) {
@@ -372,6 +382,12 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
       await p.setBool(
         _kDocsIncludeTranslatorNote,
         state.docsIncludeTranslatorNote,
+      );
+    }
+    if (skipDuplicateSourceToc != null) {
+      await p.setBool(
+        _kDocsSkipDuplicateSourceToc,
+        state.docsSkipDuplicateSourceToc,
       );
     }
   }

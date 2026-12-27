@@ -69,6 +69,7 @@ class DocsTranslationController extends ChangeNotifier {
         _googleClient = googleClient ?? GoogleTranslateDirectClient(),
         _aiClient = aiClient ?? SimpleAiClient(),
         _frontMatterService = frontMatterService {
+    BackgroundKeepAliveService.setActionHandler(_handleBackgroundNotificationAction);
     refreshSavedCheckpoints();
   }
 
@@ -114,8 +115,134 @@ class DocsTranslationController extends ChangeNotifier {
   List<String> livePreviewBlocks = <String>[];
   ExportSaveResult? lastSavedResult;
   String? lastSavedExt;
+  bool switchModelRequested = false;
+
+  WorkspacePrefsState? _lastRunPrefs;
+  String _lastRunBaseUrl = '';
+  String _lastRunApiKey = '';
+  String _lastRunModelId = '';
+  String _lastRunCustomPrompt = '';
+  String _lastRunTranslatorName = '';
+  String _lastRunChannelHandle = '';
+  bool _lastRunIncludeTranslatorNote = false;
 
   List<TranslationCheckpoint> savedCheckpoints = <TranslationCheckpoint>[];
+
+  void clearSwitchModelRequest() {
+    if (switchModelRequested) {
+      switchModelRequested = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> checkPendingNotificationAction() async {
+    final action = await BackgroundKeepAliveService.consumePendingAction();
+    if (action != null && action.isNotEmpty) {
+      await _handleBackgroundNotificationAction(action);
+    }
+  }
+
+  Future<void> _handleBackgroundNotificationAction(String action) async {
+    if (action == 'retry') {
+      await retryLastOrSavedFromBackground();
+    } else if (action == 'switch_model') {
+      switchModelRequested = true;
+      notifyListeners();
+    }
+  }
+
+  /// Retries translation directly from the background notification "تلاش دوباره"
+  /// without forcing the Activity into the foreground.
+  Future<void> retryLastOrSavedFromBackground() async {
+    if (translating) return;
+    final runPrefs = _lastRunPrefs;
+    if (runPrefs == null) return;
+    await BackgroundKeepAliveService.clearErrorAlert();
+
+    if (_activeCheckpoint != null) {
+      await startOrContinue(
+        prefs: runPrefs,
+        baseUrl: _lastRunBaseUrl,
+        apiKey: _lastRunApiKey,
+        modelId: _lastRunModelId,
+        customPrompt: _lastRunCustomPrompt,
+        requestedStartPage: rangeStart,
+        requestedEndPage: rangeEnd,
+        resumeActive: true,
+        translatorName: _lastRunTranslatorName,
+        channelHandle: _lastRunChannelHandle,
+        includeTranslatorNote: _lastRunIncludeTranslatorNote,
+      );
+      return;
+    }
+
+    if (savedCheckpoints.isNotEmpty) {
+      await resumeFromSavedCheckpoint(
+        checkpoint: savedCheckpoints.first,
+        prefs: runPrefs,
+        baseUrl: _lastRunBaseUrl,
+        apiKey: _lastRunApiKey,
+        modelId: _lastRunModelId,
+        customPrompt: _lastRunCustomPrompt,
+        translatorName: _lastRunTranslatorName,
+        channelHandle: _lastRunChannelHandle,
+        includeTranslatorNote: _lastRunIncludeTranslatorNote,
+      );
+    }
+  }
+
+  /// Swaps model from quick dialog / notification deep-link and resumes immediately.
+  Future<void> applyNewModelAndResume({
+    required WorkspacePrefsState prefs,
+    required String baseUrl,
+    required String apiKey,
+    required String newModelId,
+    required String customPrompt,
+    String? translatorName,
+    String? channelHandle,
+    bool? includeTranslatorNote,
+  }) async {
+    switchModelRequested = false;
+    notifyListeners();
+    if (translating) return;
+    await BackgroundKeepAliveService.clearErrorAlert();
+
+    final effectivePrefs = prefs.copyWith(
+      docsEngine: DocsEngineMode.aiApi,
+      docsModelId: newModelId.trim(),
+    );
+
+    if (_activeCheckpoint != null) {
+      await startOrContinue(
+        prefs: effectivePrefs,
+        baseUrl: baseUrl,
+        apiKey: apiKey,
+        modelId: newModelId.trim(),
+        customPrompt: customPrompt,
+        requestedStartPage: rangeStart,
+        requestedEndPage: rangeEnd,
+        resumeActive: true,
+        translatorName: translatorName,
+        channelHandle: channelHandle,
+        includeTranslatorNote: includeTranslatorNote,
+      );
+      return;
+    }
+
+    if (savedCheckpoints.isNotEmpty) {
+      await resumeFromSavedCheckpoint(
+        checkpoint: savedCheckpoints.first,
+        prefs: effectivePrefs,
+        baseUrl: baseUrl,
+        apiKey: apiKey,
+        modelId: newModelId.trim(),
+        customPrompt: customPrompt,
+        translatorName: translatorName,
+        channelHandle: channelHandle,
+        includeTranslatorNote: includeTranslatorNote,
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -547,8 +674,14 @@ class DocsTranslationController extends ChangeNotifier {
     rangeStart = start;
     rangeEnd = end;
 
-    final selectedPages =
+    final rawSelectedPages =
         List<PageLayout>.from(pages.sublist(start - 1, end), growable: true);
+    final bool isSubtitleDoc = fileExt == 'srt' || fileExt == 'vtt';
+    final List<PageLayout> selectedPages =
+        (!isSubtitleDoc && prefs.docsSkipDuplicateSourceToc)
+            ? PdfLayoutParser.filterDuplicateTocPages(rawSelectedPages)
+            : rawSelectedPages;
+
     _workingPageElements = selectedPages
         .map((p) => List<DocumentElement>.from(p.elements, growable: true))
         .toList(growable: true);
@@ -562,48 +695,14 @@ class DocsTranslationController extends ChangeNotifier {
         ),
     ];
 
-    // Slice extracted images accurately to the selected page range
-    final slicedImages = <ExtractedImage>[];
-    if (start == 1 && end == total) {
-      slicedImages.addAll(originalLayout!.extractedImages);
-    } else {
-      int skippedPrefixBlocks = 0;
-      for (int p = 0; p < (start - 1).clamp(0, total); p++) {
-        skippedPrefixBlocks +=
-            pages[p].elements.whereType<TextBlock>().length;
-      }
-      int selectedBlockCount = 0;
-      for (final wp in _workingPages) {
-        selectedBlockCount += wp.elements.whereType<TextBlock>().length;
-      }
-      for (int idx = 0; idx < originalLayout!.extractedImages.length; idx++) {
-        final img = originalLayout!.extractedImages[idx];
-        if (img.isCover) {
-          if (start == 1) slicedImages.add(img);
-          continue;
-        }
-        final shifted = img.afterBlockIndex - skippedPrefixBlocks;
-        if (shifted >= -1 && shifted < selectedBlockCount) {
-          slicedImages.add(
-            ExtractedImage(
-              bytes: img.bytes,
-              isCover: false,
-              afterBlockIndex: shifted,
-              mimeType: img.mimeType,
-              name: img.name,
-              width: img.width,
-              height: img.height,
-              id: img.resolvedId(idx),
-              pageIndex: img.pageIndex >= 0
-                  ? (img.pageIndex - (start - 1)).clamp(0, _workingPages.length - 1)
-                  : -1,
-              caption: img.caption,
-              tempFilePath: img.tempFilePath,
-            ),
-          );
-        }
-      }
-    }
+    // Slice & remap extracted images accurately across page-range and duplicate-TOC filtering
+    final slicedImages = _remapImagesAfterPageSelection(
+      originalPages: pages,
+      filteredSelectedPages: selectedPages,
+      originalImages: originalLayout!.extractedImages,
+      startPage1Based: start,
+      endPage1Based: end,
+    );
     _workingImages = slicedImages;
 
     final sourceBlocks = <String>[];
@@ -835,6 +934,15 @@ class DocsTranslationController extends ChangeNotifier {
     final cleanModel = modelId.trim();
     final cleanUrl = baseUrl.trim();
 
+    _lastRunPrefs = prefs;
+    _lastRunBaseUrl = cleanUrl;
+    _lastRunApiKey = cleanKey;
+    _lastRunModelId = cleanModel;
+    _lastRunCustomPrompt = customPrompt;
+    _lastRunTranslatorName = translatorName;
+    _lastRunChannelHandle = channelHandle;
+    _lastRunIncludeTranslatorNote = includeTranslatorNote;
+
     _cancelToken?.cancel('Restarted');
     final token = CancelToken();
     _cancelToken = token;
@@ -848,6 +956,7 @@ class DocsTranslationController extends ChangeNotifier {
 
     translating = true;
     errorMessage = null;
+    switchModelRequested = false;
     cp.status = TranslationCheckpointStatus.inProgress;
     cp.lastError = '';
     statusText = isAi
@@ -855,11 +964,14 @@ class DocsTranslationController extends ChangeNotifier {
         : 'در حال ترجمه مستقیم با گوگل ترنسلیت...';
     notifyListeners();
 
+    await BackgroundKeepAliveService.clearErrorAlert();
     await BackgroundKeepAliveService.ensureNotificationPermission();
     await BackgroundKeepAliveService.startOrUpdate(
       percent: (cp.progress * 100).round(),
       completedBatches: 0,
       totalBatches: totalBatches,
+      completedBlocks: cp.completedBlocks,
+      totalBlocks: cp.totalBlocks,
     );
 
     try {
@@ -937,13 +1049,21 @@ class DocsTranslationController extends ChangeNotifier {
   ) async {
     cp.recountCompleted();
     final isQuota = SimpleAiClient.isRateLimitError(error);
+    final summary = SimpleAiClient.summarizeErrorForNotification(error);
+    final pct = (cp.progress * 100).round();
+
     if (isQuota) {
       cp.status = TranslationCheckpointStatus.pausedQuota;
       final msg =
-          '⏳ سهمیه رایگان تمام شد — پیشرفت (${cp.completedBlocks} از ${cp.totalBlocks}) در حافظه ذخیره شد. فردا با «ادامه از حافظه» ادامه دهید.';
+          '⏳ سهمیه رایگان تمام شد — پیشرفت (${cp.completedBlocks} از ${cp.totalBlocks}) در حافظه ذخیره شد. فردا با «ادامه از حافظه» یا تغییر مدل ادامه دهید.';
       cp.lastError = msg;
       await _memoryService.saveCheckpoint(cp);
       await refreshSavedCheckpoints();
+      await BackgroundKeepAliveService.showErrorAlert(
+        title: 'توقف ترجمه • اتمام سهمیه (429)',
+        body:
+            '$summary • پیشرفت ذخیره شد: ${_toPersianDigits(cp.completedBlocks)} / ${_toPersianDigits(cp.totalBlocks)} (${_toPersianDigits(pct)}%)',
+      );
       translating = false;
       errorMessage = msg;
       statusText = 'متوقف در انتظار تجدید سهمیه (${cp.completedBlocks}/${cp.totalBlocks})';
@@ -966,12 +1086,133 @@ class DocsTranslationController extends ChangeNotifier {
     await _memoryService.saveCheckpoint(cp);
     await refreshSavedCheckpoints();
 
+    await BackgroundKeepAliveService.showErrorAlert(
+      title: SimpleAiClient.isTransientOverloadError(error)
+          ? 'هشدار ترجمه • شلوغی / خطای سرور'
+          : 'توقف ترجمه • خطای پردازش مدل',
+      body:
+          '$summary • ذخیره: ${_toPersianDigits(cp.completedBlocks)} / ${_toPersianDigits(cp.totalBlocks)} (${_toPersianDigits(pct)}%)',
+    );
+
     translating = false;
     errorMessage =
         firstFrame.isNotEmpty ? '$readable\n($firstFrame)' : readable;
     statusText =
         'ترجمه در بخش ${completedBatches + 1} متوقف شد — پیشرفت در حافظه ذخیره شد.';
     notifyListeners();
+  }
+
+  List<ExtractedImage> _remapImagesAfterPageSelection({
+    required List<PageLayout> originalPages,
+    required List<PageLayout> filteredSelectedPages,
+    required List<ExtractedImage> originalImages,
+    required int startPage1Based,
+    required int endPage1Based,
+  }) {
+    final bool unchanged = startPage1Based == 1 &&
+        endPage1Based == originalPages.length &&
+        filteredSelectedPages.length == originalPages.length;
+    if (unchanged) {
+      int origBlocks = 0;
+      int filtBlocks = 0;
+      for (int i = 0; i < originalPages.length; i++) {
+        origBlocks += originalPages[i].elements.whereType<TextBlock>().length;
+        filtBlocks +=
+            filteredSelectedPages[i].elements.whereType<TextBlock>().length;
+      }
+      if (origBlocks == filtBlocks) return originalImages;
+    }
+
+    // Build mapping from original global block index -> original 1-based page number & offset
+    final blockToOrigPageNum = <int>[];
+    final origPageStartBlock = <int, int>{};
+    int cursor = 0;
+    for (final op in originalPages) {
+      origPageStartBlock[op.pageNumber] = cursor;
+      final cnt = op.elements.whereType<TextBlock>().length;
+      for (int k = 0; k < cnt; k++) {
+        blockToOrigPageNum.add(op.pageNumber);
+      }
+      cursor += cnt;
+    }
+
+    final keptPageStartBlock = <int, int>{};
+    final keptPageBlockCount = <int, int>{};
+    final keptPageIndexByNum = <int, int>{};
+    int keptCursor = 0;
+    for (int fi = 0; fi < filteredSelectedPages.length; fi++) {
+      final fp = filteredSelectedPages[fi];
+      final cnt = fp.elements.whereType<TextBlock>().length;
+      keptPageIndexByNum[fp.pageNumber] = fi;
+      keptPageStartBlock[fp.pageNumber] = keptCursor;
+      keptPageBlockCount[fp.pageNumber] = cnt;
+      keptCursor += cnt;
+    }
+
+    final out = <ExtractedImage>[];
+    for (int idx = 0; idx < originalImages.length; idx++) {
+      final img = originalImages[idx];
+      if (img.isCover) {
+        if (startPage1Based == 1) out.add(img);
+        continue;
+      }
+      final int origPageIdx = img.pageIndex >= 0 && img.pageIndex < originalPages.length
+          ? img.pageIndex
+          : (img.afterBlockIndex >= 0 &&
+                  img.afterBlockIndex < blockToOrigPageNum.length
+              ? (originalPages.indexWhere(
+                  (p) => p.pageNumber == blockToOrigPageNum[img.afterBlockIndex],
+                ))
+              : 0);
+      final int origPageNum = (origPageIdx >= 0 && origPageIdx < originalPages.length)
+          ? originalPages[origPageIdx].pageNumber
+          : 1;
+      if (origPageNum < startPage1Based || origPageNum > endPage1Based) {
+        continue;
+      }
+
+      int remappedAfter = -1;
+      int remappedPageIdx = -1;
+      if (keptPageStartBlock.containsKey(origPageNum)) {
+        final origBase = origPageStartBlock[origPageNum] ?? 0;
+        final keptBase = keptPageStartBlock[origPageNum] ?? 0;
+        final keptCnt = keptPageBlockCount[origPageNum] ?? 0;
+        final offset = math.max(0, img.afterBlockIndex - origBase);
+        remappedAfter = keptCnt == 0
+            ? keptBase - 1
+            : keptBase + offset.clamp(0, keptCnt - 1);
+        remappedPageIdx = keptPageIndexByNum[origPageNum] ?? -1;
+      } else {
+        // Source page (e.g. duplicate TOC) was filtered out; anchor right before next kept page
+        int nearestEnd = -1;
+        for (final fp in filteredSelectedPages) {
+          if (fp.pageNumber < origPageNum) {
+            final startB = keptPageStartBlock[fp.pageNumber] ?? 0;
+            final cnt = keptPageBlockCount[fp.pageNumber] ?? 0;
+            nearestEnd = startB + cnt - 1;
+            remappedPageIdx = keptPageIndexByNum[fp.pageNumber] ?? -1;
+          }
+        }
+        remappedAfter = nearestEnd;
+      }
+
+      out.add(
+        ExtractedImage(
+          bytes: img.bytes,
+          isCover: false,
+          afterBlockIndex: remappedAfter,
+          mimeType: img.mimeType,
+          name: img.name,
+          width: img.width,
+          height: img.height,
+          id: img.resolvedId(idx),
+          pageIndex: remappedPageIdx,
+          caption: img.caption,
+          tempFilePath: img.tempFilePath,
+        ),
+      );
+    }
+    return out;
   }
 
   /// Resolves book front-matter right before export, reflecting latest optional user credits.
@@ -1356,7 +1597,7 @@ class DocsTranslationController extends ChangeNotifier {
               .map((s) => targetLang == 'fa' ? polishPersianTypography(s) : s)
               .toList();
         } else {
-          outputs = <String>[];
+          outputs = List<String>.filled(inputs.length, '', growable: true);
           for (int cueIdx = 0; cueIdx < inputs.length; cueIdx++) {
             if (token.isCancelled) return;
             await _cancellableDelay(SimpleAiClient.interBatchDelay, token);
@@ -1376,8 +1617,19 @@ class DocsTranslationController extends ChangeNotifier {
               token: token,
               baseStatusText: baseStatusText,
             );
-            outputs.add(targetLang == 'fa' ? polishPersianTypography(one) : one);
+            final polishedOne =
+                targetLang == 'fa' ? polishPersianTypography(one) : one;
+            outputs[cueIdx] = polishedOne;
+            // Save checkpoint after every individual chunk in fallback mode
+            await _persistSingleBlockOutput(
+              ref: batch.refs[cueIdx],
+              rawTranslated: polishedOne,
+              targetLang: targetLang,
+              isSrt: true,
+            );
           }
+          completedBatches++;
+          continue;
         }
       } else {
         final joined = inputs.join('\n\n');
@@ -1481,13 +1733,22 @@ class DocsTranslationController extends ChangeNotifier {
           );
         }
         outputs[i] = curOut;
+        await _persistSingleBlockOutput(
+          ref: batch.refs[i],
+          rawTranslated: curOut,
+          targetLang: targetLang,
+          isSrt: batch.isSrt,
+        );
       }
 
       if (token.isCancelled) return;
-      await _commitBatchOutputs(
-        batch: batch,
-        outputs: outputs,
-        targetLang: targetLang,
+      completedBatches++;
+      await BackgroundKeepAliveService.startOrUpdate(
+        percent: (progress * 100).round(),
+        completedBatches: completedBatches,
+        totalBatches: totalBatches,
+        completedBlocks: completedBlocksCount,
+        totalBlocks: totalBlocksCount,
       );
 
       if (bIdx + 1 < _batches.length && !token.isCancelled) {
@@ -1598,9 +1859,31 @@ class DocsTranslationController extends ChangeNotifier {
       lines.join('\n'),
       targetLang: targetLang,
     );
-    for (final li in remaining.take(8)) {
+    for (final li in remaining.take(20)) {
       if (token.isCancelled) break;
-      final fixed = await translateLine(lines[li]);
+      var fixed = await translateLine(lines[li]);
+      if (fixed == null && isAi) {
+        final cleanedIn = lines[li].trim();
+        if (cleanedIn.isNotEmpty) {
+          try {
+            final res = await _googleClient.translateParagraphs(
+              [cleanedIn],
+              sourceLang: sourceLang,
+              targetLang: targetLang,
+              concurrency: 1,
+              cancelToken: token,
+            );
+            if (res.isNotEmpty) {
+              final fmt = cleanExportText(res.first, isRtl: isRtlTarget);
+              if (fmt.isNotEmpty &&
+                  findUntranslatedLatinLineIndices(fmt, targetLang: targetLang)
+                      .isEmpty) {
+                fixed = fmt;
+              }
+            }
+          } catch (_) {}
+        }
+      }
       if (fixed != null) {
         lines[li] = fixed;
       }
@@ -1733,6 +2016,73 @@ class DocsTranslationController extends ChangeNotifier {
     await _memoryService.saveCheckpoint(cp);
   }
 
+  Future<void> _persistSingleBlockOutput({
+    required _BlockRef ref,
+    required String rawTranslated,
+    required String targetLang,
+    required bool isSrt,
+  }) async {
+    final cp = _activeCheckpoint!;
+    final isRtlTarget =
+        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase());
+    final translated = rawTranslated.trim().isEmpty
+        ? ''
+        : cleanExportText(
+            rawTranslated.trim(),
+            isRtl: isRtlTarget,
+            isSubtitle: isSrt,
+          );
+    final finalOut = translated.isNotEmpty ? translated : '[ ]';
+
+    if (ref.blockIndex < cp.translatedBlocks.length) {
+      cp.translatedBlocks[ref.blockIndex] = translated;
+    }
+    if (ref.srtIndex != null && ref.srtIndex! < _workingSubtitleCues.length) {
+      _workingSubtitleCues[ref.srtIndex!].translatedText = finalOut;
+    }
+    final pageElems = _workingPageElements[ref.pageIndex];
+    final origEl = pageElems[ref.elementIndex];
+    if (origEl is TextBlock) {
+      pageElems[ref.elementIndex] = DocumentElement.textBlock(
+        text: translated.isNotEmpty ? translated : origEl.text,
+        orig: origEl.orig ?? origEl.text,
+        x: origEl.x,
+        y: origEl.y,
+        width: origEl.width,
+        height: origEl.height,
+        fontSize: 11.0,
+        fontWeight: origEl.fontWeight == 'bold' &&
+                (origEl.label == DocItemLabel.title ||
+                    origEl.label == DocItemLabel.sectionHeader)
+            ? 'bold'
+            : 'normal',
+        fontStyle: origEl.fontStyle,
+        fontFamily: origEl.fontFamily,
+        color: origEl.color,
+        language: targetLang,
+        label: origEl.label,
+        contentLayer: origEl.contentLayer,
+        selfRef: origEl.selfRef,
+        readingOrder: origEl.readingOrder,
+      );
+    }
+    cp.recountCompleted();
+    completedBlocksCount = cp.completedBlocks;
+    totalBlocksCount = cp.totalBlocks;
+    progress = cp.progress;
+    _rebuildLivePreview();
+
+    await _memoryService.saveCheckpoint(cp);
+    await BackgroundKeepAliveService.startOrUpdate(
+      percent: (progress * 100).round(),
+      completedBatches: completedBatches,
+      totalBatches: totalBatches,
+      completedBlocks: completedBlocksCount,
+      totalBlocks: totalBlocksCount,
+    );
+    notifyListeners();
+  }
+
   Future<void> _commitBatchOutputs({
     required _TranslationBatch batch,
     required List<String> outputs,
@@ -1802,6 +2152,8 @@ class DocsTranslationController extends ChangeNotifier {
       percent: (progress * 100).round(),
       completedBatches: completedBatches,
       totalBatches: totalBatches,
+      completedBlocks: completedBlocksCount,
+      totalBlocks: totalBlocksCount,
     );
     notifyListeners();
   }
@@ -1853,15 +2205,33 @@ class DocsTranslationController extends ChangeNotifier {
           cancelToken: token,
         );
       } catch (error) {
+        final bool isRate = SimpleAiClient.isRateLimitError(error);
+        final bool isOverload = SimpleAiClient.isTransientOverloadError(error);
         if (token.isCancelled ||
             retry >= backoffSeconds.length ||
-            !SimpleAiClient.isRateLimitError(error)) {
+            (!isRate && !isOverload)) {
           rethrow;
         }
-        final waitSec = backoffSeconds[retry];
-        statusText =
-            '⏳ محدودیت سرعت موقت (429) — صبر برای ${_toPersianDigits(waitSec)} ثانیه و ادامه خودکار...';
+        final waitSec = isOverload
+            ? const [4, 10, 20][retry]
+            : backoffSeconds[retry];
+        statusText = isOverload
+            ? '⏳ مدل روی فشار زیاد است / خطای موقت سرور — صبر برای ${_toPersianDigits(waitSec)} ثانیه و تلاش مجدد...'
+            : '⏳ محدودیت سرعت موقت (429) — صبر برای ${_toPersianDigits(waitSec)} ثانیه و ادامه خودکار...';
         notifyListeners();
+        final cpCur = _activeCheckpoint;
+        if (cpCur != null) {
+          await BackgroundKeepAliveService.startOrUpdate(
+            percent: (cpCur.progress * 100).round(),
+            completedBatches: completedBatches,
+            totalBatches: totalBatches,
+            completedBlocks: cpCur.completedBlocks,
+            totalBlocks: cpCur.totalBlocks,
+            title: isOverload
+                ? 'Holkimanyus • انتظار برای خلوت شدن سرور...'
+                : 'Holkimanyus • محدودیت موقت سرعت (429)',
+          );
+        }
         await _cancellableDelay(Duration(seconds: waitSec), token);
         if (token.isCancelled) {
           throw DioException.requestCancelled(

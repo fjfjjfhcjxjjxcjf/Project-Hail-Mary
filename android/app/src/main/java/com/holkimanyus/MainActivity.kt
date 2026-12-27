@@ -29,11 +29,39 @@ class MainActivity : FlutterActivity() {
 
     private val pdfExecutor = Executors.newSingleThreadExecutor()
 
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        handleNotificationIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationIntent(intent)
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        val actionExtra = intent?.getStringExtra(
+            TranslationKeepAliveService.EXTRA_NOTIFICATION_ACTION,
+        ) ?: when (intent?.action) {
+            TranslationKeepAliveService.ACTION_SWITCH_MODEL -> "switch_model"
+            TranslationKeepAliveService.ACTION_RETRY_TRANSLATION -> "retry"
+            else -> null
+        }
+        if (!actionExtra.isNullOrBlank()) {
+            TranslationKeepAliveService.clearErrorAlert(applicationContext)
+            TranslationKeepAliveService.dispatchNotificationAction(actionExtra)
+        }
+    }
+
     override fun onDestroy() {
         pdfExecutor.shutdownNow()
-        try {
-            TranslationKeepAliveService.stop(applicationContext)
-        } catch (_: Throwable) {}
+        TranslationKeepAliveService.actionCallback = null
+        if (isFinishing) {
+            try {
+                TranslationKeepAliveService.stop(applicationContext)
+            } catch (_: Throwable) {}
+        }
         super.onDestroy()
     }
 
@@ -165,10 +193,18 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        MethodChannel(
+        val bgChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             BACKGROUND_KEEPALIVE_CHANNEL
-        ).setMethodCallHandler { call, result ->
+        )
+        TranslationKeepAliveService.actionCallback = { action ->
+            runOnUiThread {
+                try {
+                    bgChannel.invokeMethod("onNotificationAction", action)
+                } catch (_: Throwable) {}
+            }
+        }
+        bgChannel.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
                     "startOrUpdate" -> {
@@ -182,6 +218,25 @@ class MainActivity : FlutterActivity() {
                             progress,
                         )
                         result.success(true)
+                    }
+                    "showErrorAlert" -> {
+                        val title = call.argument<String>("title") ?: "هشدار ترجمه"
+                        val body = call.argument<String>("body") ?: "خطای سرور / مدل"
+                        TranslationKeepAliveService.showErrorAlert(
+                            applicationContext,
+                            title,
+                            body,
+                        )
+                        result.success(true)
+                    }
+                    "clearErrorAlert" -> {
+                        TranslationKeepAliveService.clearErrorAlert(applicationContext)
+                        result.success(true)
+                    }
+                    "consumePendingAction" -> {
+                        val pending = TranslationKeepAliveService.pendingAction
+                        TranslationKeepAliveService.pendingAction = null
+                        result.success(pending)
                     }
                     "stop" -> {
                         TranslationKeepAliveService.stop(applicationContext)

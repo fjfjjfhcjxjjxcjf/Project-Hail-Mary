@@ -108,6 +108,242 @@ class PdfLayoutParser implements LayoutParser {
     caseSensitive: false,
   );
 
+  static final RegExp _copyrightMirrorBoilerplateRegex = RegExp(
+    r'(blackmask\s+online|www\.blackmask\.com|http://[^\s]*blackmask[^\s]*|'
+    r'project\s+gutenberg|archive\.org|sacred-texts\.com|manybooks\.net|'
+    r'^\s*(?:https?://|www\.)\S+\s*$|'
+    r'^\s*(?:copyright\s*(?:©|\(c\))?|©)\s*(?:19|20)\d{2}\b.{0,90}$|'
+    r'^\s*(?:etext|e-text|prepared|produced|transcribed|digitized)\s+by\b.{0,90}$|'
+    r'^\s*all\s+rights\s+reserved\.?\s*$)',
+    caseSensitive: false,
+  );
+
+  static final RegExp _explicitTocHeadingRegex = RegExp(
+    r'^(?:table\s+of\s+contents|contents|list\s+of\s+(?:poems|plates|illustrations|figures|chapters)|index|فهرست\s*مطالب|فهرست)\s*[:\-–—]?$',
+    caseSensitive: false,
+  );
+
+  static final RegExp _tocLineEndingPageRegex = RegExp(
+    r'(?:\.{3,}|…{2,}|(?:\s{2,}|\t)(?:[ivxlcdmIVXLCDM]{1,7}|\d{1,4})(?:\s*[-–,]\s*\d{1,4})?\s*$)',
+  );
+
+  static bool isCopyrightMirrorBoilerplate(String line) {
+    final t = line.trim();
+    if (t.isEmpty || t.length > 180) return false;
+    return _pdfPromoSpamRegex.hasMatch(t) ||
+        _copyrightMirrorBoilerplateRegex.hasMatch(t);
+  }
+
+  static String _normalizeTocMatchKey(String s) => s
+      .toLowerCase()
+      .replaceAll(RegExp(r'^[-•▪◦*\d۰-۹.)\s]+'), '')
+      .replaceAll(RegExp(r'[\.\s…]+(?:\d+|[ivxlcdm]+)\s*$', caseSensitive: false), '')
+      .replaceAll(RegExp(r'[^\w\u0600-\u06FF]+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  /// Conservative content-aware detector for duplicate TOC / mirror copyright pages.
+  /// ALWAYS returns `false` (preserves page) when substantial literary prose
+  /// (forewords, introductions, prefaces, essays) is present.
+  static bool isDuplicateTocPage(
+    List<DocumentElement> pageElements, {
+    Set<String> documentChapterTitles = const {},
+  }) {
+    final lines = <String>[];
+    bool hasRealProse = false;
+    int narrativeSentenceCount = 0;
+    int totalProseWords = 0;
+
+    for (final el in pageElements) {
+      if (el is! TextBlock) continue;
+      final block = el.text.trim();
+      if (block.isEmpty) continue;
+      final blockLines = block
+          .split(RegExp(r'\r?\n+'))
+          .map((l) => l.trim())
+          .where((l) => l.isNotEmpty)
+          .toList();
+
+      // Prose protection: long paragraphs with narrative punctuation are NEVER TOC pages.
+      final bool looksLikeMultiSentenceProse = block.length >= 160 &&
+          RegExp(r'[.!?؟؛]').allMatches(block).length >= 2 &&
+          !_tocLineEndingPageRegex.hasMatch(block);
+      if (looksLikeMultiSentenceProse) {
+        hasRealProse = true;
+      }
+
+      for (final line in blockLines) {
+        lines.add(line);
+        if (isCopyrightMirrorBoilerplate(line)) continue;
+        final words = line.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+        if (!isTocOrIndexLine(line) &&
+            words >= 10 &&
+            RegExp(r'[.!?؟؛]\s*$').hasMatch(line)) {
+          narrativeSentenceCount++;
+        }
+        if (!_tocLineEndingPageRegex.hasMatch(line)) {
+          totalProseWords += words;
+        }
+      }
+    }
+
+    if (hasRealProse ||
+        narrativeSentenceCount >= 2 ||
+        (totalProseWords >= 160 &&
+            !lines.any((l) => _explicitTocHeadingRegex.hasMatch(l)))) {
+      return false;
+    }
+
+    final nonBoilerplate =
+        lines.where((l) => !isCopyrightMirrorBoilerplate(l)).toList();
+    final boilerplateCount = lines.length - nonBoilerplate.length;
+    if (lines.isNotEmpty && nonBoilerplate.length <= 2 && boilerplateCount >= 1) {
+      final hasNonBoilerplateNonTocHeader = nonBoilerplate.any(
+        (l) => !_explicitTocHeadingRegex.hasMatch(l) && l.length > 50,
+      );
+      if (!hasNonBoilerplateNonTocHeader) {
+        return true;
+      }
+    }
+
+    final hasExplicitHeading =
+        nonBoilerplate.any((l) => _explicitTocHeadingRegex.hasMatch(l));
+    final listEntries = nonBoilerplate
+        .where((l) => !_explicitTocHeadingRegex.hasMatch(l))
+        .toList();
+    if (listEntries.isEmpty) {
+      return hasExplicitHeading;
+    }
+
+    int tocEntryHits = 0;
+    int chapterMatchHits = 0;
+    for (final entry in listEntries) {
+      final bool isBulletedOrShort = entry.startsWith(RegExp(r'^[-•▪◦*]\s+')) ||
+          isTocOrIndexLine(entry);
+      if (_tocLineEndingPageRegex.hasMatch(entry) ||
+          (hasExplicitHeading && isBulletedOrShort && entry.length <= 95)) {
+        tocEntryHits++;
+      }
+      if (documentChapterTitles.isNotEmpty) {
+        final key = _normalizeTocMatchKey(entry);
+        if (key.length >= 3 && documentChapterTitles.contains(key)) {
+          chapterMatchHits++;
+        }
+      }
+    }
+
+    final double pageNumRatio = tocEntryHits / listEntries.length;
+    final double combinedRatio =
+        (tocEntryHits > chapterMatchHits ? tocEntryHits : chapterMatchHits) /
+            listEntries.length;
+    final double unionHitsRatio = () {
+      int hits = 0;
+      for (final entry in listEntries) {
+        final key = _normalizeTocMatchKey(entry);
+        final matchesChapter =
+            key.length >= 3 && documentChapterTitles.contains(key);
+        final looksToc = _tocLineEndingPageRegex.hasMatch(entry) ||
+            (hasExplicitHeading &&
+                (entry.startsWith(RegExp(r'^[-•▪◦*]\s+')) ||
+                    isTocOrIndexLine(entry)) &&
+                entry.length <= 95);
+        if (matchesChapter || looksToc) hits++;
+      }
+      return hits / listEntries.length;
+    }();
+
+    if (listEntries.length >= 3 && pageNumRatio > 0.60) return true;
+    if (hasExplicitHeading && listEntries.length >= 2 && unionHitsRatio >= 0.50) {
+      return true;
+    }
+    if (documentChapterTitles.isNotEmpty &&
+        listEntries.length >= 3 &&
+        combinedRatio > 0.60) {
+      return true;
+    }
+    return false;
+  }
+
+  /// Removes duplicate source TOC pages and mirror copyright boilerplate blocks from [pages]
+  /// while preserving introductions, forewords, essays, and images.
+  static List<PageLayout> filterDuplicateTocPages(List<PageLayout> pages) {
+    if (pages.isEmpty) return pages;
+
+    final titleToPageIndices = <String, Set<int>>{};
+    for (int p = 0; p < pages.length; p++) {
+      for (final el in pages[p].elements) {
+        if (el is! TextBlock) continue;
+        final t = el.text.trim();
+        if (t.isEmpty || t.length > 90 || t.contains('\n')) continue;
+        if (el.label == DocItemLabel.sectionHeader ||
+            el.label == DocItemLabel.title ||
+            (el.fontWeight == 'bold' && !RegExp(r'[.!?؟؛]\s*$').hasMatch(t))) {
+          final key = _normalizeTocMatchKey(t);
+          if (key.length >= 3) {
+            titleToPageIndices.putIfAbsent(key, () => <int>{}).add(p);
+          }
+        }
+      }
+    }
+
+    final filtered = <PageLayout>[];
+    for (int p = 0; p < pages.length; p++) {
+      final page = pages[p];
+      final otherPageTitles = <String>{
+        for (final entry in titleToPageIndices.entries)
+          if (entry.value.any((idx) => idx != p)) entry.key,
+      };
+      if (isDuplicateTocPage(
+        page.elements,
+        documentChapterTitles: otherPageTitles,
+      )) {
+        continue;
+      }
+
+      final cleanedElements = <DocumentElement>[];
+      for (final el in page.elements) {
+        if (el is TextBlock) {
+          final keptLines = el.text
+              .split(RegExp(r'\r?\n'))
+              .where((line) => !isCopyrightMirrorBoilerplate(line))
+              .join('\n')
+              .trim();
+          if (keptLines.isEmpty) continue;
+          if (keptLines != el.text.trim()) {
+            cleanedElements.add(
+              DocumentElement.textBlock(
+                text: keptLines,
+                orig: el.orig,
+                x: el.x,
+                y: el.y,
+                width: el.width,
+                height: el.height,
+                fontSize: el.fontSize,
+                fontWeight: el.fontWeight,
+                fontStyle: el.fontStyle,
+                fontFamily: el.fontFamily,
+                color: el.color,
+                language: el.language,
+                label: el.label,
+                contentLayer: el.contentLayer,
+                selfRef: el.selfRef,
+                readingOrder: el.readingOrder,
+              ),
+            );
+          } else {
+            cleanedElements.add(el);
+          }
+        } else {
+          cleanedElements.add(el);
+        }
+      }
+      if (cleanedElements.isNotEmpty) {
+        filtered.add(page.copyWith(elements: cleanedElements));
+      }
+    }
+    return filtered.isEmpty ? pages : filtered;
+  }
+
   static bool isStandaloneRomanNumeral(String line) {
     final t = line.trim();
     if (t.isEmpty || t.length > 6) return false;

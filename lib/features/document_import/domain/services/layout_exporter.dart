@@ -26,7 +26,7 @@ class LayoutExporter {
     caseSensitive: false,
   );
   static final RegExp _malformedFootnoteRegex = RegExp(
-    r'(?:\[\[?\s*FOOTNOTE\b[^\n\]]*\]?\]?|\]?\]?\s*FOOTNOTE\b[^\n\[]*\[?\[?)',
+    r'(?:\[\[?\s*FOOTNOTE\b[^\n\]]*\]?\]?|\]?\]?\s*FOOTNOTE\b[^\n\[]*\[?\[?|\[\[?\s*[^\]\[\r\n]{1,120}?\s*:\s*(?:Persian|Farsi|English|Arabic|Target|Source|Note|ترجمه|پاورقی)\b[^\]\[\r\n]*\]?\]?)',
     caseSensitive: false,
   );
   static final RegExp _inlineFootnoteTokenRegex = RegExp(

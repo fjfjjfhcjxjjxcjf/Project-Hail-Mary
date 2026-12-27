@@ -145,8 +145,9 @@ jobs:
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
             ### Improvements in v${{ steps.version.outputs.version }}
-            - **Professional Book Front-Matter & Auto-TOC (`v2.5.0`):** Adds complete print-grade A5 book structure before Chapter 1 across PDF (plus EPUB/DOCX/HTML): auto-generated dark/gold minimalist typographic cover (when no source cover exists), internal title page, bordered 2-column metadata/copyright table, about-the-author page, conditional translator's note, two-pass real Auto-TOC (`فهرست مطالب`) with exact final page numbers and dotted leaders, and bottom-corner `پایان` / `The End` book ending.
-            - **Blank-by-Default Optional Book Credits:** Adds collapsible zero-lag optional Translator/Editor, Channel/Website, and Translator's Note controls in Docs Studio (all blank/omitted unless explicitly provided by the user).
+            - **Smart Duplicate-TOC Filter (`v2.6.0`):** Content-aware detector strips duplicate source `Table of Contents`, dot-leader/bulleted poem index lists, and mirror copyright boilerplate (`Blackmask Online`, `http://...`, `copyright 2001`) while strictly preserving genuine prose introductions, forewords, and essays (with an optional toggle enabled by default).
+            - **Resilient Android Background Translation & Interactive Alerts:** Saves per-chunk checkpoints, backs off automatically on `429` / `503` / `overloaded` errors, and surfaces high-priority actionable notifications with **«تلاش دوباره»** (background retry without interrupting other apps) and **«تغییر مدل»** (deep-link into Docs Studio model switcher).
+            - **Footnote & English Leak Polish:** Cleans malformed `[[... :Persian` / unmatched `[[` / `]]` bracket artifacts and catches standalone/numbered leaked English headings (`Heaven`, `IV. Heaven`).
             
             ### Files
             - APK: app-release.apk (Android application package)

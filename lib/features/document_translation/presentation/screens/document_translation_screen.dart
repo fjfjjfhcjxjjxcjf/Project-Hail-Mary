@@ -44,7 +44,7 @@ class DocumentTranslationScreen extends ConsumerStatefulWidget {
 
 class _DocumentTranslationScreenState
     extends ConsumerState<DocumentTranslationScreen>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, WidgetsBindingObserver {
   @override
   bool get wantKeepAlive => true;
 
@@ -63,13 +63,30 @@ class _DocumentTranslationScreenState
   bool _obscureKey = true;
   bool _showPromptField = false;
   bool _showBookCredits = false;
+  bool _switchDialogOpen = false;
   Timer? _creditsSaveDebounce;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _translatorFocus.addListener(_onCreditFocusChange);
     _channelFocus.addListener(_onCreditFocusChange);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref
+          .read(docsTranslationControllerProvider)
+          .checkPendingNotificationAction();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      ref
+          .read(docsTranslationControllerProvider)
+          .checkPendingNotificationAction();
+    }
   }
 
   void _onCreditFocusChange() {
@@ -104,6 +121,7 @@ class _DocumentTranslationScreenState
   void dispose() {
     // Intentionally DO NOT cancel DocsTranslationController here so background
     // translation keeps running smoothly across navigation or minimize.
+    WidgetsBinding.instance.removeObserver(this);
     _creditsSaveDebounce?.cancel();
     _translatorFocus
       ..removeListener(_onCreditFocusChange)
@@ -457,6 +475,20 @@ class _DocumentTranslationScreenState
     final prefs = ref.watch(workspacePrefsProvider);
     final ctrl = ref.watch(docsTranslationControllerProvider);
     _syncControllersFromPrefs(prefs);
+
+    if (ctrl.switchModelRequested && !_switchDialogOpen) {
+      _switchDialogOpen = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) {
+          _switchDialogOpen = false;
+          return;
+        }
+        ref.read(navigationIndexProvider.notifier).setState(0);
+        ctrl.clearSwitchModelRequest();
+        await _openQuickSwitchModelDialog(prefs, ctrl);
+        _switchDialogOpen = false;
+      });
+    }
 
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -948,6 +980,114 @@ class _DocumentTranslationScreenState
     );
   }
 
+  Future<void> _openQuickSwitchModelDialog(
+    WorkspacePrefsState prefs,
+    DocsTranslationController ctrl,
+  ) async {
+    final modelInputCtrl = TextEditingController(text: _modelIdCtrl.text.trim());
+    try {
+      final result = await showDialog<String>(
+        context: context,
+        builder: (ctx) {
+          return AlertDialog(
+            title: const Text(
+              'تغییر مدل و ادامه ترجمه',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (ctrl.errorMessage != null &&
+                      ctrl.errorMessage!.trim().isNotEmpty) ...[
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        ctrl.errorMessage!,
+                        style: const TextStyle(fontSize: 11.5),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  TextField(
+                    controller: modelInputCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'نام مدل جدید (Model ID)',
+                      hintText: 'مثلاً gemini-2.5-flash یا نام مدل از تب مدل‌های رایگان',
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: () {
+                        Navigator.of(ctx).pop('__PICK_FREE__');
+                      },
+                      icon: const Icon(Icons.auto_awesome, size: 16),
+                      label: const Text(
+                        'انتخاب از تب مدل‌های رایگان',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(null),
+                child: const Text('انصراف'),
+              ),
+              FilledButton.icon(
+                onPressed: () =>
+                    Navigator.of(ctx).pop(modelInputCtrl.text.trim()),
+                icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                label: const Text('ذخیره و ادامه ترجمه'),
+              ),
+            ],
+          );
+        },
+      );
+
+      if (!mounted || result == null) return;
+      if (result == '__PICK_FREE__') {
+        await ref
+            .read(workspacePrefsProvider.notifier)
+            .setDocsEngine(DocsEngineMode.aiApi);
+        ref.read(navigationIndexProvider.notifier).setState(2);
+        return;
+      }
+      if (result.isEmpty) return;
+
+      _modelIdCtrl.text = result;
+      await ref
+          .read(workspacePrefsProvider.notifier)
+          .setDocsEngine(DocsEngineMode.aiApi);
+      await ref.read(workspacePrefsProvider.notifier).setDocsModelId(result);
+      final latestPrefs = ref.read(workspacePrefsProvider);
+      await ctrl.applyNewModelAndResume(
+        prefs: latestPrefs,
+        baseUrl: _baseUrlCtrl.text.trim(),
+        apiKey: _apiKeyCtrl.text.trim(),
+        newModelId: result,
+        customPrompt: _customPromptCtrl.text.trim(),
+        translatorName: _translatorNameCtrl.text.trim(),
+        channelHandle: _channelHandleCtrl.text.trim(),
+        includeTranslatorNote: latestPrefs.docsIncludeTranslatorNote,
+      );
+    } finally {
+      modelInputCtrl.dispose();
+    }
+  }
+
   Widget _buildOptionalBookCreditsCard(
     WorkspacePrefsState prefs,
     DocsTranslationController ctrl,
@@ -1082,6 +1222,29 @@ class _DocumentTranslationScreenState
                           await ref
                               .read(workspacePrefsProvider.notifier)
                               .setDocsBookCredits(includeTranslatorNote: v);
+                        },
+                ),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text(
+                    'حذف خودکار فهرست مطالب و شناسنامه‌ی تکراری نسخه اصلی',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+                  ),
+                  subtitle: Text(
+                    'صفحات فهرست و لینک‌های تکراری منبع را حذف می‌کند؛ مقدمه و پیشگفتار نویسنده حفظ می‌شود.',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  value: prefs.docsSkipDuplicateSourceToc,
+                  onChanged: ctrl.translating
+                      ? null
+                      : (v) async {
+                          await ref
+                              .read(workspacePrefsProvider.notifier)
+                              .setDocsBookCredits(skipDuplicateSourceToc: v);
                         },
                 ),
               ],

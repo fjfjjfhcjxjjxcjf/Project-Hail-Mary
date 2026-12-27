@@ -1265,4 +1265,135 @@ Here is the JSON:
       expect(html, contains('پایان'));
     });
   });
+
+  group('v2.6.0 Duplicate-TOC Filter & Malformed Footnote Sanitization', () {
+    test('skips duplicate source TOC & Blackmask copyright pages while preserving real prose introductions', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final sp = await SharedPreferences.getInstance();
+      final prefsNotifier = WorkspacePrefsNotifier(sp);
+      expect(prefsNotifier.state.docsSkipDuplicateSourceToc, isTrue);
+
+      final dotLeaderTocPage = PageLayout(
+        pageNumber: 1,
+        elements: [
+          DocumentElement.textBlock(
+            text: 'Table of Contents',
+            label: DocItemLabel.sectionHeader,
+          ),
+          DocumentElement.textBlock(text: 'The Hosting of the Sidhe .... 3'),
+          DocumentElement.textBlock(text: 'The Everlasting Voices .... 5'),
+          DocumentElement.textBlock(text: 'He Wishes His Beloved Were Dead .... 9'),
+        ],
+      );
+
+      final bulletedMirrorTocPage = PageLayout(
+        pageNumber: 2,
+        elements: [
+          DocumentElement.textBlock(text: 'Blackmask Online'),
+          DocumentElement.textBlock(text: 'http://www.blackmask.com/yeats.htm'),
+          DocumentElement.textBlock(text: 'Copyright 2001 by Blackmask Online'),
+          DocumentElement.textBlock(text: 'Contents'),
+          DocumentElement.textBlock(text: '- The Hosting of the Sidhe'),
+          DocumentElement.textBlock(text: '- He Wishes His Beloved Were Dead'),
+        ],
+      );
+
+      final realIntroductionPage = PageLayout(
+        pageNumber: 3,
+        elements: [
+          DocumentElement.textBlock(
+            text: 'Introduction',
+            label: DocItemLabel.sectionHeader,
+          ),
+          DocumentElement.textBlock(
+            text:
+                'This volume brings together lyrical poems first composed during the twilight of the nineteenth century. Readers will notice recurring motifs of folklore, memory, and longing woven carefully throughout every section.',
+          ),
+          DocumentElement.textBlock(text: 'Blackmask Online'),
+        ],
+      );
+
+      final bodyPoem1Page = PageLayout(
+        pageNumber: 4,
+        elements: [
+          DocumentElement.textBlock(
+            text: 'The Hosting of the Sidhe',
+            label: DocItemLabel.sectionHeader,
+          ),
+          DocumentElement.textBlock(
+            text: 'The host is riding from Knocknarea and over the grave of Clooth-na-Bare.',
+          ),
+        ],
+      );
+
+      final bodyPoem2Page = PageLayout(
+        pageNumber: 5,
+        elements: [
+          DocumentElement.textBlock(
+            text: 'He Wishes His Beloved Were Dead',
+            label: DocItemLabel.sectionHeader,
+          ),
+          DocumentElement.textBlock(
+            text: 'Were you but lying cold and dead, and lights were paling out of the West.',
+          ),
+        ],
+      );
+
+      final filtered = PdfLayoutParser.filterDuplicateTocPages([
+        dotLeaderTocPage,
+        bulletedMirrorTocPage,
+        realIntroductionPage,
+        bodyPoem1Page,
+        bodyPoem2Page,
+      ]);
+
+      // Only the 2 duplicate TOC/mirror pages are dropped; Introduction + both poems remain!
+      expect(filtered.length, 3);
+      expect(filtered[0].pageNumber, 3);
+      final introTexts = filtered[0]
+          .elements
+          .whereType<TextBlock>()
+          .map((e) => e.text)
+          .join('\n');
+      expect(introTexts, contains('Introduction'));
+      expect(introTexts, contains('nineteenth century'));
+      expect(introTexts, isNot(contains('Blackmask Online')));
+      expect(filtered[1].pageNumber, 4);
+      expect(filtered[2].pageNumber, 5);
+    });
+
+    test('strips malformed [[... :Persian and stray brackets while rendering valid footnotes cleanly', () async {
+      final layout = DocumentLayout(
+        defaultDirection: 'rtl',
+        title: 'سرودهای کهن',
+        pages: [
+          PageLayout(
+            pageNumber: 1,
+            elements: [
+              DocumentElement.textBlock(
+                text: 'فصل اول: جهان دیگر',
+                label: DocItemLabel.sectionHeader,
+              ),
+              DocumentElement.textBlock(
+                text:
+                    'در سرزمین تیر نا اوگ [[Tir na nóg :Persian آرامش جاودان حکم‌فرما بود و ]] نشانه‌ای [[ دیگر از رنج نبود. [[FOOTNOTE: تیر نا اوگ نام سرزمین اساطیری جوانی است.]]',
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final pdfBytes = await LayoutExporter.exportPdfBytes(
+        layout: layout,
+        direction: 'rtl',
+      );
+      final doc = PdfDocument(inputBytes: pdfBytes);
+      final text = PdfTextExtractor(doc).extractText();
+      doc.dispose();
+      expect(text, isNot(contains('[[')));
+      expect(text, isNot(contains(']]')));
+      expect(text, isNot(contains(':Persian')));
+      expect(text, contains('¹'));
+    });
+  });
 }

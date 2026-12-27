@@ -167,6 +167,23 @@ String polishPersianTypography(String text) {
   // Normalize Arabic Kaf/Yeh/Ta-Marbuta/Alef-Maksura to standard Persian
   t = PersianTypographyEngine.normalizeArabicToPersian(t);
 
+  // Protect valid [[FOOTNOTE: ...]] / [FOOTNOTE: ...] tags before stripping malformed brackets
+  final validFootnotes = <String>[];
+  t = t.replaceAllMapped(
+    RegExp(
+      r'\[\[\s*FOOTNOTE\s*(?::|：|\-|–|—)\s*[\s\S]{1,800}?\s*\]\]|\[\s*FOOTNOTE\s*(?::|：|\-|–|—)\s*[^\]\[]{1,800}?\s*\]',
+      caseSensitive: false,
+    ),
+    (m) {
+      final slot = '\uFFF0FNRAW_${alphaSlotId(validFootnotes.length)}\uFFF1';
+      validFootnotes.add(m.group(0)!);
+      return slot;
+    },
+  );
+
+  // Strip malformed footnote/gloss artifacts like '[[Tir na nóg :Persian' and stray '[[' / ']]'
+  t = _stripMalformedBracketArtifacts(t);
+
   // Protect URLs and emails from dash/underscore/punctuation rewriting
   final protectedUrls = <String>[];
   t = t.replaceAllMapped(
@@ -299,6 +316,9 @@ String polishPersianTypography(String text) {
   }
 
   t = t.replaceAll(RegExp(r'[ \t]{2,}'), ' ');
+  for (int i = 0; i < validFootnotes.length; i++) {
+    t = t.replaceAll('\uFFF0FNRAW_${alphaSlotId(i)}\uFFF1', validFootnotes[i]);
+  }
   for (int i = 0; i < imagePlaceholders.length; i++) {
     t = t.replaceAll('\uFFF0IMGPH_${alphaSlotId(i)}\uFFF1', imagePlaceholders[i]);
   }
@@ -338,9 +358,32 @@ String _stripAiDividersAndUnderscores(String input) {
   return t;
 }
 
+/// Strips malformed footnote/gloss artifacts such as `[[Tir na nóg :Persian` or
+/// `[[FOOTNOTE` without closing braces, plus any leftover unbalanced `[[` / `]]`.
+String _stripMalformedBracketArtifacts(String input) {
+  var t = input;
+  t = t.replaceAll(
+    RegExp(
+      r'\[\[?\s*[^\]\[\r\n]{1,120}?\s*:\s*(?:Persian|Farsi|English|Arabic|Target|Source|Note|ترجمه|پاورقی)\b[^\]\[\r\n]*(?:\]?\]?)',
+      caseSensitive: false,
+    ),
+    '',
+  );
+  t = t.replaceAll(
+    RegExp(
+      r'(?:\[\[?\s*FOOTNOTE\b[^\n\]]*\]?\]?|\]?\]?\s*FOOTNOTE\b[^\n\[]*\[?\[?)',
+      caseSensitive: false,
+    ),
+    '',
+  );
+  t = t.replaceAll('[[', '').replaceAll(']]', '');
+  return t;
+}
+
 /// Shared post-translation & export prose sanitizer applied across ALL 8 formats
 /// (PDF, EPUB, DOCX, HTML, TXT, MD, SRT, VTT):
 /// - Strips AI-style `---` / `___` dividers & stray underscores `_word_` (preserving URLs/emails/`[[IMAGE_N]]`)
+/// - Strips malformed `[[... :Persian` / stray `[[` / `]]` tokens (preserving valid `[[FOOTNOTE:...]]`)
 /// - Replaces overused em-dashes / spaced en-dashes with natural punctuation
 /// - Applies full Persian orthography, Ezafe normalization, and ZWNJ polishing when Persian is present.
 String cleanExportText(
@@ -368,7 +411,7 @@ String cleanExportText(
     return t;
   }
 
-  // Non-Persian cleanup: preserve URLs, emails, and [[IMAGE_N]] tokens
+  // Non-Persian cleanup: preserve URLs, emails, valid [[FOOTNOTE:...]], and [[IMAGE_N]] tokens
   String alphaSlot(int index) => index
       .toString()
       .codeUnits
@@ -377,7 +420,7 @@ String cleanExportText(
   final protected = <String>[];
   t = t.replaceAllMapped(
     RegExp(
-      r'(?:\[\[\s*IMAGE[_\-\s]*[0-9۰-۹٠-٩]+\s*\]\]|https?://[^\s<>"\)\]]+|\b[\w.+-]+@[\w-]+\.[\w.-]+\b)',
+      r'(?:\[\[\s*IMAGE[_\-\s]*[0-9۰-۹٠-٩]+\s*\]\]|\[\[\s*FOOTNOTE\s*(?::|：|\-|–|—)\s*[\s\S]{1,800}?\s*\]\]|\[\s*FOOTNOTE\s*(?::|：|\-|–|—)\s*[^\]\[]{1,800}?\s*\]|https?://[^\s<>"\)\]]+|\b[\w.+-]+@[\w-]+\.[\w.-]+\b)',
       caseSensitive: false,
     ),
     (m) {
@@ -387,6 +430,7 @@ String cleanExportText(
     },
   );
 
+  t = _stripMalformedBracketArtifacts(t);
   t = _stripAiDividersAndUnderscores(t);
 
   // Replace overused em/en dashes with commas/colons while leaving numeric ranges like 1933–1945 intact
@@ -478,6 +522,7 @@ String stripIntentionalLatinTokensForAudit(String line) {
       )
       .replaceAll(RegExp(r'\([^()\r\n]{1,80}\)'), ' ')
       .replaceAll(RegExp(r'\[[^\[\]\r\n]{1,80}\]'), ' ')
+      .replaceAll(RegExp(r'^(?:[IVXLCDM]{1,6}|[\d۰-۹]{1,3})[.\)]\s+'), '')
       .trim();
   if (RegExp(
     r'^(?=[IVXLCDM]{1,7}$)M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$',
@@ -524,7 +569,7 @@ List<int> findUntranslatedLatinLineIndices(
     final cleaned = stripIntentionalLatinTokensForAudit(lines[i]);
     if (cleaned.isEmpty) continue;
     final latinLetters = RegExp(r'[A-Za-zÀ-ÿ]').allMatches(cleaned).length;
-    if (latinLetters < 4) continue;
+    if (latinLetters < 3) continue;
     final latinWords = RegExp(r'[A-Za-zÀ-ÿ]{2,}').allMatches(cleaned).length;
     final nonLatinLetters = nonLatinRegex.allMatches(cleaned).length;
 

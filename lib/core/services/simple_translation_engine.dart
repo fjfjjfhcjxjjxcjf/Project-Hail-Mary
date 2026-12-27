@@ -835,6 +835,62 @@ class SimpleAiClient {
         lower.contains('too many requests');
   }
 
+  /// Detects temporary server overload (`503` / `502` / `504` / `529`), "overloaded",
+  /// or transient socket/timeout errors that should back off cleanly before alerting the user.
+  static bool isTransientOverloadError(Object error) {
+    if (error is AiHttpException) {
+      const transientCodes = {502, 503, 504, 529};
+      if (transientCodes.contains(error.statusCode)) return true;
+    }
+    if (error is DioException) {
+      const transientCodes = {502, 503, 504, 529};
+      if (transientCodes.contains(error.response?.statusCode)) return true;
+      if (error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.receiveTimeout ||
+          error.type == DioExceptionType.sendTimeout ||
+          error.type == DioExceptionType.connectionError) {
+        return true;
+      }
+    }
+    final lower = error.toString().toLowerCase();
+    return lower.contains('(503)') ||
+        lower.contains('(502)') ||
+        lower.contains('(504)') ||
+        lower.contains('(529)') ||
+        lower.contains('overloaded') ||
+        lower.contains('service unavailable') ||
+        lower.contains('temporarily unavailable') ||
+        lower.contains('high demand') ||
+        lower.contains('timeout') ||
+        lower.contains('خطای شبکه') ||
+        lower.contains('اتصال');
+  }
+
+  static bool isContentSafetyError(Object error) {
+    final lower = error.toString().toLowerCase();
+    return lower.contains('prohibited_content') ||
+        lower.contains('safety') ||
+        lower.contains('recitation') ||
+        lower.contains('blocklist') ||
+        lower.contains('فیلتر ایمنی');
+  }
+
+  /// Concise Persian notification summary for background failures/overload alerts.
+  static String summarizeErrorForNotification(Object error) {
+    if (isRateLimitError(error)) {
+      return 'محدودیت تعداد درخواست / سهمیه مدل (429)';
+    }
+    if (isContentSafetyError(error)) {
+      return 'بلاک ایمنی محتوا توسط مدل (PROHIBITED_CONTENT)';
+    }
+    if (isTransientOverloadError(error)) {
+      return 'مدل روی فشار زیاد است یا سرور در دسترس نیست (503 / Timeout)';
+    }
+    final raw = error.toString().replaceFirst('Exception: ', '').trim();
+    if (raw.isEmpty) return 'خطای غیرمنتظره در ترجمه';
+    return raw.length > 110 ? '${raw.substring(0, 110)}...' : raw;
+  }
+
   /// Removes stray whitespace/newlines from pasted API keys.
   static String sanitizeApiKey(String rawKey) {
     return rawKey.replaceAll(RegExp(r'[\r\n\t\s]+'), '').trim();

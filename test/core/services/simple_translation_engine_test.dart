@@ -1370,6 +1370,29 @@ void main() {
       expect(zwnjChecked, contains('سهام'));
       expect(zwnjChecked, contains('رفته\u200Cام'));
       expect(zwnjChecked, contains('دیده\u200Cای'));
+
+      // v2.6.0 malformed footnote artifact cleanup + overload/safety classification + numbered English leaks
+      final cleanedGloss = polishPersianTypography(
+        'در افسانه‌ی [[Tir na nóg :Persian یا ]] و متن [[FOOTNOTE: توضیح درست]] و [[IMAGE_0]]',
+      );
+      expect(cleanedGloss, isNot(contains(':Persian')));
+      expect(cleanedGloss, isNot(contains('[[Tir')));
+      expect(cleanedGloss, contains('[[FOOTNOTE: توضیح درست]]'));
+      expect(cleanedGloss, contains('[[IMAGE_0]]'));
+      expect(cleanedGloss.replaceAll('[[FOOTNOTE: توضیح درست]]', '').replaceAll('[[IMAGE_0]]', ''), isNot(contains('[[')));
+      expect(cleanedGloss.replaceAll('[[FOOTNOTE: توضیح درست]]', '').replaceAll('[[IMAGE_0]]', ''), isNot(contains(']]')));
+
+      const numberedLeaks = 'IV. Heaven\n1. God\nسلام دنیا';
+      expect(findUntranslatedLatinLineIndices(numberedLeaks, targetLang: 'fa'), [0, 1]);
+
+      expect(
+        SimpleAiClient.isTransientOverloadError(const AiHttpException(503, 'Model overloaded')),
+        isTrue,
+      );
+      expect(
+        SimpleAiClient.isContentSafetyError(Exception('مدل Gemini خروجی را متوقف کرد (PROHIBITED_CONTENT).')),
+        isTrue,
+      );
     });
   });
 }
