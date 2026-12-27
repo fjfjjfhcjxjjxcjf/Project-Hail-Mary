@@ -2025,7 +2025,7 @@ class DocsTranslationController extends ChangeNotifier {
           targetLang: targetLang,
         );
         if (formatted.isNotEmpty &&
-            findUntranslatedLatinLineIndices(formatted, targetLang: targetLang)
+            findUntranslatedLatinLineIndices(formatted, targetLang: targetLang, sourceText: cleanedInput)
                 .isEmpty) {
           return formatted;
         }
@@ -2063,7 +2063,7 @@ class DocsTranslationController extends ChangeNotifier {
           bool allClean = true;
           for (int k = 0; k < leakedIndices.length; k++) {
             final cand = batchLines[k];
-            if (findUntranslatedLatinLineIndices(cand, targetLang: targetLang)
+            if (findUntranslatedLatinLineIndices(cand, targetLang: targetLang, sourceText: lines[leakedIndices[k]].trim())
                 .isEmpty) {
               lines[leakedIndices[k]] = cand;
             } else {
@@ -2080,6 +2080,7 @@ class DocsTranslationController extends ChangeNotifier {
     final remaining = findUntranslatedLatinLineIndices(
       lines.join('\n'),
       targetLang: targetLang,
+      sourceText: blockText,
     );
     for (final li in remaining.take(20)) {
       if (token.isCancelled) break;
@@ -2102,7 +2103,7 @@ class DocsTranslationController extends ChangeNotifier {
                 targetLang: targetLang,
               );
               if (fmt.isNotEmpty &&
-                  findUntranslatedLatinLineIndices(fmt, targetLang: targetLang)
+                  findUntranslatedLatinLineIndices(fmt, targetLang: targetLang, sourceText: cleanedIn)
                       .isEmpty) {
                 fixed = fmt;
               }
