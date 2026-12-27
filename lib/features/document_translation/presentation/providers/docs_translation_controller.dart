@@ -2215,9 +2215,33 @@ class DocsTranslationController extends ChangeNotifier {
           token: token,
           baseStatusText: baseStatusText,
         );
-        if (rescued != existing) {
+        String finalRescued = rescued;
+        // Fallback: if a short/title block is still untranslated, force one direct Google Translate pass
+        if (finalRescued == existing &&
+            existing.trim().length <= 120 &&
+            findUntranslatedLatinLineIndices(
+              existing,
+              targetLang: targetLang,
+              sourceText: ref.text,
+            ).isNotEmpty) {
+          try {
+            final gRes = await _googleClient.translateParagraphs(
+              [existing.trim()],
+              sourceLang: prefs.docsSourceLang,
+              targetLang: targetLang,
+              concurrency: 1,
+              cancelToken: token,
+            );
+            if (gRes.isNotEmpty &&
+                gRes.first.trim().isNotEmpty &&
+                gRes.first.trim().toLowerCase() != existing.trim().toLowerCase()) {
+              finalRescued = gRes.first.trim();
+            }
+          } catch (_) {}
+        }
+        if (finalRescued != existing) {
           final cleanedOut = cleanExportText(
-            rescued,
+            finalRescued,
             isRtl: isRtlTarget,
             targetLang: targetLang,
           );
