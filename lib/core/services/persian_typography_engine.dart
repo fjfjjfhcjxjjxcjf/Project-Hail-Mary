@@ -293,7 +293,7 @@ String polishPersianTypography(String text) {
   t = t.replaceAllMapped(RegExp(r'\s+([،؛.؟!…»])'), (m) => m.group(1)!);
   t = t.replaceAllMapped(RegExp(r'([«])\s+'), (m) => m.group(1)!);
   t = t.replaceAllMapped(
-    RegExp(r'([،؛؟!…»:])(?=[\u0600-\u06FF«])'),
+    RegExp(r'([،؛؟!…»:])(?![،؛؟])(?=[\u0600-\u06FF«])'),
     (m) => '${m.group(1)} ',
   );
 
@@ -478,7 +478,7 @@ String polishArabicTypography(String text) {
   t = t.replaceAllMapped(RegExp(r'\s+([،؛.؟!…»])'), (m) => m.group(1)!);
   t = t.replaceAllMapped(RegExp(r'([«])\s+'), (m) => m.group(1)!);
   t = t.replaceAllMapped(
-    RegExp(r'([،؛؟!…»:])(?=[\u0600-\u06FF«])'),
+    RegExp(r'([،؛؟!…»:])(?![،؛؟])(?=[\u0600-\u06FF«])'),
     (m) => '${m.group(1)} ',
   );
 
