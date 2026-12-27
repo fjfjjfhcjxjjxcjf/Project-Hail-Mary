@@ -2495,7 +2495,7 @@ class DocsTranslationController extends ChangeNotifier {
   }) {
     final cleanSrc = dehyphenateText(text);
     final srcHint =
-        sourceLang == 'auto' ? '' : 'all text (including foreign quotes)';
+        'all text (including foreign quotes)';
     if (paragraphCount <= 1) {
       return srcHint.isEmpty
           ? cleanSrc

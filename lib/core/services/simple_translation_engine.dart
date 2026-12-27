@@ -549,12 +549,9 @@ class GoogleTranslateDirectClient {
       'ta',
       'th',
     };
-    if (!nonLatinTargets.contains(tl.toLowerCase())) {
-      return out;
-    }
-
-    // Whole-block unchanged while source is non-ASCII Latin (German/French/Italian) or sl != 'auto'
-    if (sl != 'auto' && out.toLowerCase() == cleanSrc.toLowerCase()) {
+    // Whole-block unchanged: retry even on auto-detect or Latin targets
+    if (out.toLowerCase() == cleanSrc.toLowerCase() &&
+        RegExp(r'[A-Za-zÀ-ÿ]{3,}').hasMatch(cleanSrc)) {
       try {
         out = await _fetchSingleGet(
           cleanSrc,
