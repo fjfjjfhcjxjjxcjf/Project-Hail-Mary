@@ -94,7 +94,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
     if (_runningPipeline) return;
     setState(() {
       _loadingFiles = true;
-      _statusLine = 'در حال بازیابی ${cp.sourceFilename} از حافظه مانگا...';
+      _statusLine = ref.read(appStringsProvider).mangaRestoringMemory(cp.sourceFilename);
     });
     try {
       final loadedPages = await _memoryService.loadCheckpointPages(cp);
@@ -104,7 +104,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
         await _refreshSavedCheckpoints();
         setState(() {
           _loadingFiles = false;
-          _statusLine = 'فایل‌های حافظه مانگا ناقص بود و پاک شد.';
+          _statusLine = ref.read(appStringsProvider).mangaMemoryCorruptCleared;
         });
         return;
       }
@@ -125,7 +125,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
         _runInpaintStats = const MangaInpaintStats();
         _loadingFiles = false;
         _statusLine =
-            'فصل بازیابی شد (${cp.completedPages} از ${cp.totalPages} صفحه تکمیل شده).';
+            ref.read(appStringsProvider).mangaChapterRestored(cp.completedPages, cp.totalPages);
       });
       if (_pageController.hasClients) {
         _pageController.jumpToPage(jumpIdx);
@@ -136,7 +136,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
       if (!mounted) return;
       setState(() {
         _loadingFiles = false;
-        _statusLine = 'خطا در بازیابی حافظه مانگا: $e';
+        _statusLine = ref.read(appStringsProvider).mangaRestoreError('$e');
       });
     }
   }
@@ -153,7 +153,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
     if (_runningPipeline) return;
     setState(() {
       _loadingFiles = true;
-      _statusLine = 'در حال بارگذاری صفحات مانگا/کمیک...';
+      _statusLine = ref.read(appStringsProvider).mangaLoadingPages;
     });
     try {
       final loaded = await _loader.pickAndLoad();
@@ -176,7 +176,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
         _activeStage = '';
         _runInpaintStats = const MangaInpaintStats();
         _loadingFiles = false;
-        _statusLine = '${loaded.pages.length} صفحه آماده ترجمه است.';
+        _statusLine = ref.read(appStringsProvider).mangaPagesReady(loaded.pages.length);
       });
       if (_pageController.hasClients) {
         _pageController.jumpToPage(0);
@@ -334,7 +334,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             page.errorMessage = null;
             _activeStage = MangaPageStatus.detecting;
             _statusLine =
-                'صفحه ${i + 1}/${_pages.length}: تشخیص متن و ترجمه به ${MangaLanguages.shortCode(targetLanguage)}...';
+                ref.read(appStringsProvider).mangaDetectingPage(i + 1, _pages.length, MangaLanguages.shortCode(targetLanguage));
           });
           if (_pageController.hasClients && _currentPageIndex != i) {
             _pageController.animateToPage(
@@ -443,7 +443,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
               final completedPages = _activeCheckpoint!.completedPages;
               final totalPages = _activeCheckpoint!.totalPages;
               final quotaMsg =
-                  '⏳ سهمیه رایگان تمام شد — پیشرفت ($completedPages از $totalPages صفحه) در حافظه مانگا ذخیره شد. فردا می‌توانید از صفحه ${completedPages + 1} ادامه دهید.';
+                  ref.read(appStringsProvider).mangaQuotaPaused(completedPages, totalPages, completedPages + 1);
               _activeCheckpoint!.lastError = quotaMsg;
               await _memoryService.saveCheckpoint(_activeCheckpoint!);
               await _refreshSavedCheckpoints();
@@ -456,7 +456,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
               }
             } else {
               final quotaMsg =
-                  '⏳ سهمیه رایگان تمام شد — پیشرفت ($_processedCount از ${_pages.length} صفحه) در حافظه مانگا ذخیره شد. فردا می‌توانید از صفحه ${_processedCount + 1} ادامه دهید.';
+                  ref.read(appStringsProvider).mangaQuotaPaused(_processedCount, _pages.length, _processedCount + 1);
               page.errorMessage = quotaMsg;
               if (mounted) setState(() => _statusLine = quotaMsg);
             }
@@ -744,7 +744,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
     final customDir = ref.read(exportDirectoryProvider);
     setState(() {
       _exporting = true;
-      _statusLine = 'در حال آماده‌سازی خروجی ${mode.toUpperCase()}...';
+      _statusLine = ref.read(appStringsProvider).mangaPreparingExport(mode.toUpperCase());
     });
 
     try {
@@ -791,7 +791,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
           onProgress: (cur, total) {
             if (mounted) {
               setState(
-                () => _statusLine = 'ساخت PDF مانگا: صفحه $cur از $total...',
+                () => _statusLine = ref.read(appStringsProvider).mangaBuildingPdfPage(cur, total),
               );
             }
           },
@@ -1123,7 +1123,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                   avatar: const Icon(Icons.translate_rounded, size: 14),
                   label: Text(
                     '${MangaLanguages.shortCode(prefs.mangaSourceLanguage)} ← ${MangaLanguages.shortCode(prefs.mangaTargetLanguage)}'
-                    '${prefs.mangaCustomPrompt.trim().isNotEmpty ? ' • پرامپت' : ''}',
+                    '${prefs.mangaCustomPrompt.trim().isNotEmpty ? ' • ${ref.read(appStringsProvider).mangaPromptTag}' : ''}',
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,

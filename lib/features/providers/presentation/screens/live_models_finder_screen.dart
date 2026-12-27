@@ -113,7 +113,7 @@ class _LiveModelsFinderScreenState
         if (mounted) {
           setState(() {
             _loading = false;
-            _errorMessage = 'درخواست لغو شد.';
+            _errorMessage = ref.read(appStringsProvider).liveModelsRequestCancelled;
           });
         }
         return;
@@ -143,7 +143,7 @@ class _LiveModelsFinderScreenState
     ref.read(navigationIndexProvider.notifier).setState(0);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('✅ مدل ${model.id} به بخش اسناد ارسال شد'),
+        content: Text(ref.read(appStringsProvider).liveModelsSentToDocs(model.id)),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -155,7 +155,7 @@ class _LiveModelsFinderScreenState
     ref.read(navigationIndexProvider.notifier).setState(1);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('✅ مدل ${model.id} به استودیو مانگا ارسال شد'),
+        content: Text(ref.read(appStringsProvider).liveModelsSentToManga(model.id)),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -342,7 +342,7 @@ class _LiveModelsFinderScreenState
                     controller: _searchController,
                     decoration: InputDecoration(
                       hintText:
-                          'جستجو در ${_models.length} مدل زنده (مثلاً flash, gemma, llama, vl)...',
+                          ref.read(appStringsProvider).liveModelsSearchHint(_models.length),
                       isDense: true,
                       prefixIcon: const Icon(Icons.search, size: 18),
                       suffixIcon: _searchQuery.isNotEmpty
@@ -363,7 +363,7 @@ class _LiveModelsFinderScreenState
                     child: Row(
                       children: [
                         ChoiceChip(
-                          label: Text('همه (${_models.length})'),
+                          label: Text(ref.read(appStringsProvider).liveModelsFilterAll(_models.length)),
                           selected:
                               _modalityFilter == _ModelModalityFilter.all,
                           onSelected: (_) => setState(
@@ -372,7 +372,7 @@ class _LiveModelsFinderScreenState
                         ),
                         const SizedBox(width: 8),
                         ChoiceChip(
-                          label: Text('👁 تصویر / مانگا ($visionCount)'),
+                          label: Text(ref.read(appStringsProvider).liveModelsFilterVision(visionCount)),
                           selected:
                               _modalityFilter == _ModelModalityFilter.vision,
                           onSelected: (_) => setState(
@@ -382,7 +382,7 @@ class _LiveModelsFinderScreenState
                         ),
                         const SizedBox(width: 8),
                         ChoiceChip(
-                          label: Text('📝 متن ($textCount)'),
+                          label: Text(ref.read(appStringsProvider).liveModelsFilterText(textCount)),
                           selected:
                               _modalityFilter == _ModelModalityFilter.text,
                           onSelected: (_) => setState(
@@ -403,8 +403,8 @@ class _LiveModelsFinderScreenState
                 : _models.isEmpty
                     ? _buildEmptyView()
                     : filteredModels.isEmpty
-                        ? const Center(
-                            child: Text('مدلی مطابق فیلتر جستجو یافت نشد.'),
+                        ? Center(
+                            child: Text(ref.read(appStringsProvider).liveModelsNoMatch),
                           )
                         : ListView.separated(
                             padding: const EdgeInsets.fromLTRB(14, 6, 14, 18),
@@ -466,13 +466,13 @@ class _LiveModelsFinderScreenState
                 const SizedBox(width: 8),
                 IconButton(
                   icon: const Icon(Icons.copy_rounded, size: 17),
-                  tooltip: 'کپی شناسه مدل',
+                  tooltip: ref.read(appStringsProvider).liveModelsCopyTooltip,
                   visualDensity: VisualDensity.compact,
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: model.id));
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text('شناسه ${model.id} کپی شد'),
+                        content: Text(ref.read(appStringsProvider).liveModelsCopied(model.id)),
                         duration: const Duration(seconds: 1),
                       ),
                     );
@@ -569,9 +569,9 @@ class _LiveModelsFinderScreenState
                   size: 36,
                 ),
                 const SizedBox(height: 10),
-                const Text(
-                  'خطا در دریافت لیست زنده مدل‌ها',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                Text(
+                  ref.read(appStringsProvider).liveModelsFetchError,
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
                 const SizedBox(height: 8),
                 SelectableText(
@@ -601,14 +601,14 @@ class _LiveModelsFinderScreenState
               color: colors.primary.withOpacity(0.65),
             ),
             const SizedBox(height: 12),
-            const Text(
-              'فهرست زنده و لحظه‌ای مدل‌های فعال',
+            Text(
+              ref.read(appStringsProvider).liveModelsEmptyTitle,
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 6),
             Text(
-              'هیچ لیست از‌پیش‌نوشته یا مدل پولی قدیمی نمایش داده نمی‌شود.\nسرویس‌دهنده و کلید را انتخاب کنید و «پیدا کردن مدل‌های رایگان» را بزنید.',
+              ref.read(appStringsProvider).liveModelsEmptyDesc,
               style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
               textAlign: TextAlign.center,
             ),

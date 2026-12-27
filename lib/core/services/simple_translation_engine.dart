@@ -379,7 +379,7 @@ class GoogleTranslateDirectClient {
             .where((s) => s.isNotEmpty)
             .toList();
 
-        final isRtlTarget = ['fa', 'ar', 'he', 'ur'].contains(tl.toLowerCase());
+        final isRtlTarget = ['fa', 'ar', 'he', 'ur', 'ps', 'ku'].contains(tl.toLowerCase());
         if (splitParts.length == group.length) {
           for (int k = 0; k < group.length; k++) {
             final idx = group[k];

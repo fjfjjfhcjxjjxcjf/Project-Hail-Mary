@@ -262,6 +262,8 @@ class MainActivity : FlutterActivity() {
                             applicationContext,
                             title,
                             body,
+                            retryLabel,
+                            switchModelLabel,
                         )
                         result.success(true)
                     }

@@ -139,6 +139,8 @@ class TranslationKeepAliveService : Service() {
             context: Context,
             title: String,
             body: String,
+            retryLabel: String = "Retry",
+            switchModelLabel: String = "Switch Model",
         ) {
             loadPersistedLabels(context)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager

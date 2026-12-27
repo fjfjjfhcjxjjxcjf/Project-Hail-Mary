@@ -122,6 +122,33 @@ class BookFrontMatter {
     return s;
   }
 
+  static const List<String> localizedLabelKeys = [
+    'toc_title',
+    'book_info_title',
+    'title_label',
+    'original_title_label',
+    'series_label',
+    'author_label',
+    'publication_label',
+    'awards_label',
+    'edition_label',
+    'translator_label',
+    'channel_label',
+    'about_author_title',
+    'translator_note_title',
+    'the_end',
+  ];
+
+  static Map<String, String>? _cleanLocalizedLabels(dynamic raw) {
+    if (raw is! Map) return null;
+    final out = <String, String>{};
+    for (final key in localizedLabelKeys) {
+      final val = _cleanField(raw[key]);
+      if (val.isNotEmpty) out[key] = val;
+    }
+    return out.isEmpty ? null : out;
+  }
+
   factory BookFrontMatter.fromJson(
     Map<String, dynamic> json, {
     String targetLanguage = 'fa',

@@ -445,6 +445,40 @@ class BookExportLabels {
     );
   }
 
+  /// Returns a copy with any non-empty values from metadata `localized_labels` applied.
+  BookExportLabels withOverrides(Map<String, String>? overrides) {
+    if (overrides == null || overrides.isEmpty) return this;
+    String pick(String key, String fallback) {
+      final v = overrides[key]?.trim() ?? '';
+      return v.isNotEmpty ? v : fallback;
+    }
+
+    return BookExportLabels(
+      languageCode: languageCode,
+      isRtl: isRtl,
+      tableOfContents: pick('toc_title', tableOfContents),
+      tableOfContentsCont: tableOfContentsCont,
+      bookInfo: pick('book_info_title', bookInfo),
+      title: pick('title_label', title),
+      originalTitle: pick('original_title_label', originalTitle),
+      series: pick('series_label', series),
+      author: pick('author_label', author),
+      originalPublication: pick('publication_label', originalPublication),
+      awards: pick('awards_label', awards),
+      edition: pick('edition_label', edition),
+      translator: pick('translator_label', translator),
+      channelWebsite: pick('channel_label', channelWebsite),
+      translatedByPrefix: translatedByPrefix,
+      aboutAuthor: pick('about_author_title', aboutAuthor),
+      translatorNote: pick('translator_note_title', translatorNote),
+      theEnd: pick('the_end', theEnd),
+      cover: cover,
+      titlePage: titlePage,
+      translatedEditionFallback: translatedEditionFallback,
+      foreword: foreword,
+    );
+  }
+
   /// Formats [number] using localized digits (`۰–۹` for `fa`, `٠–٩` for `ar`, ASCII `0–9` for LTR).
   String formatPageNumber(int number) {
     final ascii = '$number';
@@ -749,19 +783,14 @@ class LayoutExporter {
     String? aiForeword,
   }) {
     final explicitLang = frontMatter?.targetLanguage.trim() ?? '';
+    final BookExportLabels base;
     if (explicitLang.isNotEmpty) {
       return BookExportLabels.fromMetadata(
         targetLang: explicitLang,
         localizedLabels: frontMatter?.localizedLabels,
       );
     }
-    final allText = layout.allTextBlocks.map((b) => b.text).join(' ');
-    final bool isRtlBook = direction == 'rtl' ||
-        layout.defaultDirection == 'rtl' ||
-        _containsRtl(allText) ||
-        (aiForeword != null && _containsRtl(aiForeword)) ||
-        (frontMatter != null && _containsRtl(frontMatter.titleTranslated));
-    return BookExportLabels.forLanguage(isRtlBook ? 'fa' : 'en');
+    return base.withOverrides(frontMatter?.localizedLabels);
   }
 
   /// Strict text sanitizer applied right before drawing ANY string into Syncfusion PDF.
