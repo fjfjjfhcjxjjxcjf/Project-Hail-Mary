@@ -910,6 +910,7 @@ String stripIntentionalLatinTokensForAudit(String line) {
 List<int> findUntranslatedLatinLineIndices(
   String text, {
   required String targetLang,
+  String? sourceText,
 }) {
   const nonLatinTargets = {
     'fa',
@@ -928,8 +929,21 @@ List<int> findUntranslatedLatinLineIndices(
     'th',
   };
   final baseLang = targetLang.toLowerCase().split(RegExp(r'[-_]')).first;
-  if (!nonLatinTargets.contains(baseLang) || text.isEmpty) {
-    return const [];
+  if (text.isEmpty) return const [];
+  if (!nonLatinTargets.contains(baseLang)) {
+    if (sourceText == null || sourceText.trim().isEmpty) return const [];
+    final outLines = text.split('\n');
+    final srcLines = sourceText.split('\n').map((l) => l.trim()).toSet();
+    final leaked = <int>[];
+    for (int i = 0; i < outLines.length; i++) {
+      final t = outLines[i].trim();
+      if (t.length >= 4 &&
+          srcLines.contains(t) &&
+          RegExp(r'[A-Za-zÀ-ÿ]{3,}').hasMatch(t)) {
+        leaked.add(i);
+      }
+    }
+    return leaked;
   }
 
   final lines = text.split('\n');
