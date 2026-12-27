@@ -683,6 +683,48 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
 
   Future<bool> _showApiSettingsModal({String? initialError}) async {
     final prefs = ref.read(workspacePrefsProvider);
+    final modalNav = Navigator.of(context);
+    final settingsSheet = RepaintBoundary(
+      child: _MangaApiSettingsSheet(
+        initialPrefs: prefs,
+        initialError: initialError,
+        cleaner: _cleaner,
+        onOpenFreeModels: () {
+          modalNav.pop(false);
+          ref.read(navigationIndexProvider.notifier).setState(2);
+        },
+        onSavePrefs: ({
+          required SimpleProviderType provider,
+          required String baseUrl,
+          required String visionApiKey,
+          required String visionModelId,
+          required String sourceLanguage,
+          required String targetLanguage,
+          required String customPrompt,
+          required bool enableAiInpainting,
+          required InpaintEngineType inpaintEngine,
+          required String inpaintApiKey,
+          required String inpaintModelId,
+          required String inpaintEndpoint,
+        }) async {
+          await ref.read(workspacePrefsProvider.notifier).saveMangaSettings(
+                provider: provider,
+                baseUrl: baseUrl,
+                visionApiKey: visionApiKey,
+                visionModelId: visionModelId,
+                sourceLanguage: sourceLanguage,
+                targetLanguage: targetLanguage,
+                customPrompt: customPrompt,
+                enableAiInpainting: enableAiInpainting,
+                inpaintEngine: inpaintEngine,
+                inpaintApiKey: inpaintApiKey,
+                inpaintModelId: inpaintModelId,
+                inpaintEndpoint: inpaintEndpoint,
+              );
+          modalNav.pop(true);
+        },
+      ),
+    );
     final didSave = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -691,47 +733,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => RepaintBoundary(
-        child: _MangaApiSettingsSheet(
-          initialPrefs: prefs,
-          initialError: initialError,
-          cleaner: _cleaner,
-          onOpenFreeModels: () {
-            Navigator.pop(ctx, false);
-            ref.read(navigationIndexProvider.notifier).setState(2);
-          },
-          onSavePrefs: ({
-            required SimpleProviderType provider,
-            required String baseUrl,
-            required String visionApiKey,
-            required String visionModelId,
-            required String sourceLanguage,
-            required String targetLanguage,
-            required String customPrompt,
-            required bool enableAiInpainting,
-            required InpaintEngineType inpaintEngine,
-            required String inpaintApiKey,
-            required String inpaintModelId,
-            required String inpaintEndpoint,
-          }) async {
-            await ref.read(workspacePrefsProvider.notifier).saveMangaSettings(
-                  provider: provider,
-                  baseUrl: baseUrl,
-                  visionApiKey: visionApiKey,
-                  visionModelId: visionModelId,
-                  sourceLanguage: sourceLanguage,
-                  targetLanguage: targetLanguage,
-                  customPrompt: customPrompt,
-                  enableAiInpainting: enableAiInpainting,
-                  inpaintEngine: inpaintEngine,
-                  inpaintApiKey: inpaintApiKey,
-                  inpaintModelId: inpaintModelId,
-                  inpaintEndpoint: inpaintEndpoint,
-                );
-            if (ctx.mounted) Navigator.pop(ctx, true);
-          },
-        ),
-      ),
+      builder: (_) => _KeyboardInsetContainer(child: settingsSheet),
     );
     return didSave == true;
   }
@@ -1646,9 +1648,7 @@ class _KeyboardInsetContainer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inset = MediaQuery.viewInsetsOf(context).bottom;
-    return AnimatedPadding(
-      duration: const Duration(milliseconds: 90),
-      curve: Curves.easeOut,
+    return Padding(
       padding: EdgeInsets.fromLTRB(18, 18, 18, inset + 20),
       child: child,
     );
@@ -1702,6 +1702,15 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
   late final TextEditingController _inpaintModelCtrl;
   late final TextEditingController _inpaintEndpointCtrl;
 
+  late final ScrollController _scrollCtrl;
+  late final FocusNode _baseUrlFocus;
+  late final FocusNode _visionKeyFocus;
+  late final FocusNode _visionModelFocus;
+  late final FocusNode _customPromptFocus;
+  late final FocusNode _inpaintKeyFocus;
+  late final FocusNode _inpaintModelFocus;
+  late final FocusNode _inpaintEndpointFocus;
+
   final ValueNotifier<bool> _obscureVisionNotifier = ValueNotifier<bool>(true);
   final ValueNotifier<bool> _obscureInpaintNotifier = ValueNotifier<bool>(true);
   final ValueNotifier<bool> _testingVisionNotifier = ValueNotifier<bool>(false);
@@ -1745,6 +1754,14 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
         TextEditingController(text: prefs.mangaInpaintModelId.trim());
     _inpaintEndpointCtrl =
         TextEditingController(text: prefs.mangaInpaintEndpoint.trim());
+    _scrollCtrl = ScrollController();
+    _baseUrlFocus = FocusNode();
+    _visionKeyFocus = FocusNode();
+    _visionModelFocus = FocusNode();
+    _customPromptFocus = FocusNode();
+    _inpaintKeyFocus = FocusNode();
+    _inpaintModelFocus = FocusNode();
+    _inpaintEndpointFocus = FocusNode();
     _statusNotifier = ValueNotifier<({String? error, String? success})>((
       error: widget.initialError,
       success: null,
@@ -1755,6 +1772,14 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
   void dispose() {
     _visionTestToken?.cancel('Modal closed');
     _inpaintTestToken?.cancel('Modal closed');
+    _scrollCtrl.dispose();
+    _baseUrlFocus.dispose();
+    _visionKeyFocus.dispose();
+    _visionModelFocus.dispose();
+    _customPromptFocus.dispose();
+    _inpaintKeyFocus.dispose();
+    _inpaintModelFocus.dispose();
+    _inpaintEndpointFocus.dispose();
     _baseUrlCtrl.dispose();
     _visionKeyCtrl.dispose();
     _visionModelCtrl.dispose();
@@ -1936,8 +1961,9 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final formChild = SingleChildScrollView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+    return SingleChildScrollView(
+      controller: _scrollCtrl,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
       child: RepaintBoundary(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -2002,6 +2028,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
             const SizedBox(height: 10),
             TextField(
               controller: _baseUrlCtrl,
+              focusNode: _baseUrlFocus,
               decoration: InputDecoration(
                 labelText: 'Base URL',
                 hintText: _provider.defaultBaseUrl,
@@ -2014,6 +2041,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
               valueListenable: _obscureVisionNotifier,
               builder: (_, obscure, __) => TextField(
                 controller: _visionKeyCtrl,
+                focusNode: _visionKeyFocus,
                 obscureText: obscure,
                 decoration: InputDecoration(
                   labelText: 'Vision API Key (ذخیره مستقل)',
@@ -2041,6 +2069,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                 Expanded(
                   child: TextField(
                     controller: _visionModelCtrl,
+                    focusNode: _visionModelFocus,
                     decoration: InputDecoration(
                       labelText: 'Vision Model ID (هر مدل دلخواه)',
                       hintText: _provider.defaultVisionModelId.isNotEmpty
@@ -2136,7 +2165,9 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
             const SizedBox(height: 10),
             TextField(
               controller: _customPromptCtrl,
+              focusNode: _customPromptFocus,
               maxLines: 2,
+              scrollPadding: const EdgeInsets.only(bottom: 96),
               decoration: const InputDecoration(
                 labelText: 'پرامپت دلخواه مانگا (Custom Prompt — اختیاری)',
                 hintText:
@@ -2190,7 +2221,9 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                 valueListenable: _obscureInpaintNotifier,
                 builder: (_, obscure, __) => TextField(
                   controller: _inpaintKeyCtrl,
+                  focusNode: _inpaintKeyFocus,
                   obscureText: obscure,
+                  scrollPadding: const EdgeInsets.only(bottom: 96),
                   decoration: InputDecoration(
                     labelText: 'کلید API بازسازی تصویر (اختیاری)',
                     hintText: _inpaintEngine == InpaintEngineType.geminiAuto
@@ -2219,6 +2252,8 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                   Expanded(
                     child: TextField(
                       controller: _inpaintModelCtrl,
+                      focusNode: _inpaintModelFocus,
+                      scrollPadding: const EdgeInsets.only(bottom: 96),
                       decoration: InputDecoration(
                         labelText: 'Inpainting Model ID (هر مدل دلخواه)',
                         hintText:
@@ -2259,6 +2294,8 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                 const SizedBox(height: 10),
                 TextField(
                   controller: _inpaintEndpointCtrl,
+                  focusNode: _inpaintEndpointFocus,
+                  scrollPadding: const EdgeInsets.only(bottom: 96),
                   decoration: const InputDecoration(
                     labelText: 'آدرس Endpoint بازسازی (اختیاری)',
                     hintText: 'https://clipdrop-api.co/cleanup/v1',
@@ -2339,7 +2376,5 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
         ),
       ),
     );
-
-    return _KeyboardInsetContainer(child: formChild);
   }
 }

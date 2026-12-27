@@ -148,6 +148,7 @@ jobs:
             - **Smart Duplicate-TOC Filter (`v2.6.0`):** Content-aware detector strips duplicate source `Table of Contents`, dot-leader/bulleted poem index lists, and mirror copyright boilerplate (`Blackmask Online`, `http://...`, `copyright 2001`) while strictly preserving genuine prose introductions, forewords, and essays (with an optional toggle enabled by default).
             - **Resilient Android Background Translation & Interactive Alerts:** Saves per-chunk checkpoints, backs off automatically on `429` / `503` / `overloaded` errors, and surfaces high-priority actionable notifications with **«تلاش دوباره»** (background retry without interrupting other apps) and **«تغییر مدل»** (deep-link into Docs Studio model switcher).
             - **Footnote & English Leak Polish:** Cleans malformed `[[... :Persian` / unmatched `[[` / `]]` bracket artifacts and catches standalone/numbered leaked English headings (`Heaven`, `IV. Heaven`).
+            - **Manga Settings Keyboard Stability Fix:** Moves inset padding outside `_MangaApiSettingsSheet` with persistent `FocusNode`s and `ScrollViewKeyboardDismissBehavior.manual` so the soft keyboard stays open reliably on all inputs including Inpainting API Key & Model ID.
             
             ### Files
             - APK: app-release.apk (Android application package)
