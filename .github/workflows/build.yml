@@ -145,8 +145,8 @@ jobs:
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
             ### Improvements in v${{ steps.version.outputs.version }}
-            - **Translated Running Headers & Line-Level English Leak Rescue (`v2.4.3`):** Translates source book titles (`The Wind Among The Reeds` → Persian) in `DocsTranslationController` before finalizing exports and suppresses any raw untranslated English running header in RTL PDFs. Adds `findUntranslatedLatinLineIndices` line-by-line auditing across AI and Google engines (excluding parentheticals like `(Aengus)`/`(Sidhe)`, footnotes, URLs, and code) to rescue standalone English lines (`Into The Twilight`, `Heaven`, etc.).
-            - **Intact `8pt` PDF Footnote Glyphs (`آنگوس`):** Uses static `Vazirmatn Regular` (`NotoSansArabic-Regular.ttf`, `NESTED=0`) and unified RTL/LTR line rendering for `8pt` bottom-of-page footnotes so `ن` and `گ` never drop.
+            - **Professional Book Front-Matter & Auto-TOC (`v2.5.0`):** Adds complete print-grade A5 book structure before Chapter 1 across PDF (plus EPUB/DOCX/HTML): auto-generated dark/gold minimalist typographic cover (when no source cover exists), internal title page, bordered 2-column metadata/copyright table, about-the-author page, conditional translator's note, two-pass real Auto-TOC (`فهرست مطالب`) with exact final page numbers and dotted leaders, and bottom-corner `پایان` / `The End` book ending.
+            - **Blank-by-Default Optional Book Credits:** Adds collapsible zero-lag optional Translator/Editor, Channel/Website, and Translator's Note controls in Docs Studio (all blank/omitted unless explicitly provided by the user).
             
             ### Files
             - APK: app-release.apk (Android application package)

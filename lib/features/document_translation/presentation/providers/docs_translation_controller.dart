@@ -20,7 +20,9 @@ import '../../../../core/services/workspace_prefs_provider.dart';
 import '../../../document_import/data/parsers/pdf_layout_parser.dart'
     show PdfLayoutParser, cleanPdfKerning;
 import '../../../document_import/data/parsers/subtitle_parser.dart';
+import '../../../document_import/domain/entities/book_front_matter.dart';
 import '../../../document_import/domain/entities/document_element.dart';
+import '../../data/book_front_matter_service.dart';
 import '../../data/translation_memory_service.dart';
 
 final docsTranslationControllerProvider =
@@ -62,15 +64,18 @@ class DocsTranslationController extends ChangeNotifier {
     TranslationMemoryService? memoryService,
     GoogleTranslateDirectClient? googleClient,
     SimpleAiClient? aiClient,
+    BookFrontMatterService? frontMatterService,
   })  : _memoryService = memoryService ?? TranslationMemoryService(),
         _googleClient = googleClient ?? GoogleTranslateDirectClient(),
-        _aiClient = aiClient ?? SimpleAiClient() {
+        _aiClient = aiClient ?? SimpleAiClient(),
+        _frontMatterService = frontMatterService {
     refreshSavedCheckpoints();
   }
 
   final TranslationMemoryService _memoryService;
   final GoogleTranslateDirectClient _googleClient;
   final SimpleAiClient _aiClient;
+  final BookFrontMatterService? _frontMatterService;
 
   // Imported file state
   String? fileName;
@@ -105,6 +110,7 @@ class DocsTranslationController extends ChangeNotifier {
   List<ExtractedImage> _workingImages = <ExtractedImage>[];
 
   DocumentLayout? translatedLayout;
+  BookFrontMatter? generatedFrontMatter;
   List<String> livePreviewBlocks = <String>[];
   ExportSaveResult? lastSavedResult;
   String? lastSavedExt;
@@ -177,6 +183,7 @@ class DocsTranslationController extends ChangeNotifier {
     originalLayout = layout;
     subtitleCues = List<SubtitleCue>.from(loadedSubtitleCues, growable: true);
     translatedLayout = null;
+    generatedFrontMatter = null;
     _activeCheckpoint = null;
     _allBlockRefs = <_BlockRef>[];
     _batches = <_TranslationBatch>[];
@@ -211,6 +218,7 @@ class DocsTranslationController extends ChangeNotifier {
     originalLayout = null;
     subtitleCues = <SubtitleCue>[];
     translatedLayout = null;
+    generatedFrontMatter = null;
     _activeCheckpoint = null;
     _allBlockRefs = <_BlockRef>[];
     _batches = <_TranslationBatch>[];
@@ -276,6 +284,9 @@ class DocsTranslationController extends ChangeNotifier {
     required int requestedStartPage,
     required int requestedEndPage,
     bool resumeActive = false,
+    String? translatorName,
+    String? channelHandle,
+    bool? includeTranslatorNote,
   }) async {
     if (translating) return;
     if (originalLayout == null && !resumeActive) return;
@@ -317,6 +328,10 @@ class DocsTranslationController extends ChangeNotifier {
       apiKey: apiKey,
       modelId: modelId,
       customPrompt: customPrompt,
+      translatorName: translatorName ?? prefs.docsTranslatorName,
+      channelHandle: channelHandle ?? prefs.docsChannelHandle,
+      includeTranslatorNote:
+          includeTranslatorNote ?? prefs.docsIncludeTranslatorNote,
     );
   }
 
@@ -328,6 +343,9 @@ class DocsTranslationController extends ChangeNotifier {
     required String apiKey,
     required String modelId,
     required String customPrompt,
+    String? translatorName,
+    String? channelHandle,
+    bool? includeTranslatorNote,
   }) async {
     if (translating) return;
 
@@ -350,6 +368,7 @@ class DocsTranslationController extends ChangeNotifier {
     rangeStart = checkpoint.rangeStart;
     rangeEnd = checkpoint.rangeEnd;
     translatedLayout = null;
+    generatedFrontMatter = checkpoint.frontMatter;
     lastSavedResult = null;
     lastSavedExt = null;
     errorMessage = null;
@@ -480,9 +499,21 @@ class DocsTranslationController extends ChangeNotifier {
       final token = CancelToken();
       await _translateBookTitleAndRescueLeakedLines(
         prefs: prefs,
-        baseUrl: SimpleAiClient.sanitizeApiKey(baseUrl),
+        baseUrl: baseUrl.trim(),
         apiKey: SimpleAiClient.sanitizeApiKey(apiKey),
         modelId: modelId.trim(),
+        token: token,
+      );
+      await _generateAndAttachBookFrontMatter(
+        prefs: prefs,
+        baseUrl: baseUrl.trim(),
+        apiKey: SimpleAiClient.sanitizeApiKey(apiKey),
+        modelId: modelId.trim(),
+        customPrompt: customPrompt,
+        translatorName: translatorName ?? prefs.docsTranslatorName,
+        channelHandle: channelHandle ?? prefs.docsChannelHandle,
+        includeTranslatorNote:
+            includeTranslatorNote ?? prefs.docsIncludeTranslatorNote,
         token: token,
       );
       await _finalizeCompletedLayout(prefs.docsTargetLang);
@@ -495,6 +526,10 @@ class DocsTranslationController extends ChangeNotifier {
       apiKey: apiKey,
       modelId: modelId,
       customPrompt: customPrompt,
+      translatorName: translatorName ?? prefs.docsTranslatorName,
+      channelHandle: channelHandle ?? prefs.docsChannelHandle,
+      includeTranslatorNote:
+          includeTranslatorNote ?? prefs.docsIncludeTranslatorNote,
     );
   }
 
@@ -716,6 +751,7 @@ class DocsTranslationController extends ChangeNotifier {
 
     livePreviewBlocks = <String>[];
     translatedLayout = null;
+    generatedFrontMatter = null;
     lastSavedResult = null;
     lastSavedExt = null;
     elapsedSeconds = 0;
@@ -789,6 +825,9 @@ class DocsTranslationController extends ChangeNotifier {
     required String apiKey,
     required String modelId,
     required String customPrompt,
+    required String translatorName,
+    required String channelHandle,
+    required bool includeTranslatorNote,
   }) async {
     final cp = _activeCheckpoint!;
     final isAi = prefs.docsEngine == DocsEngineMode.aiApi;
@@ -843,6 +882,18 @@ class DocsTranslationController extends ChangeNotifier {
         baseUrl: cleanUrl,
         apiKey: cleanKey,
         modelId: cleanModel,
+        token: token,
+      );
+      if (token.isCancelled) return;
+      await _generateAndAttachBookFrontMatter(
+        prefs: prefs,
+        baseUrl: cleanUrl,
+        apiKey: cleanKey,
+        modelId: cleanModel,
+        customPrompt: customPrompt,
+        translatorName: translatorName,
+        channelHandle: channelHandle,
+        includeTranslatorNote: includeTranslatorNote,
         token: token,
       );
       if (token.isCancelled) return;
@@ -921,6 +972,156 @@ class DocsTranslationController extends ChangeNotifier {
     statusText =
         'ترجمه در بخش ${completedBatches + 1} متوقف شد — پیشرفت در حافظه ذخیره شد.';
     notifyListeners();
+  }
+
+  /// Resolves book front-matter right before export, reflecting latest optional user credits.
+  /// Returns `null` for subtitle files (`srt` / `vtt`) or before translation completes.
+  BookFrontMatter? resolveFrontMatterForExport({
+    required String targetLang,
+    String translatorName = '',
+    String channelHandle = '',
+    bool includeTranslatorNote = false,
+  }) {
+    final layout = translatedLayout;
+    if (layout == null) return null;
+    final fmt = (fileExt.isNotEmpty ? fileExt : layout.sourceFormat).toLowerCase();
+    if (fmt == 'srt' || fmt == 'vtt') return null;
+
+    final base = generatedFrontMatter ??
+        BookFrontMatter.fallbackFromLayout(
+          layout,
+          originalTitle: originalLayout?.title ?? layout.title,
+          originalAuthor: originalLayout?.author ?? layout.author,
+          targetLang: targetLang,
+          chapterCount: BookFrontMatterService.countChapters(layout),
+          translatorName: translatorName,
+          channelHandle: channelHandle,
+          includeTranslatorNote: includeTranslatorNote,
+        );
+
+    var resolved = base.withUserCredits(
+      translatorName: translatorName,
+      channelHandle: channelHandle,
+      includeTranslatorNote: includeTranslatorNote,
+    );
+    if (includeTranslatorNote && !resolved.hasTranslatorNote) {
+      final fallbackNote = BookFrontMatter.fallbackFromLayout(
+        layout,
+        originalTitle: originalLayout?.title ?? layout.title,
+        originalAuthor: originalLayout?.author ?? layout.author,
+        targetLang: targetLang,
+        chapterCount: BookFrontMatterService.countChapters(layout),
+        translatorName: translatorName,
+        channelHandle: channelHandle,
+        includeTranslatorNote: true,
+      ).translatorNote;
+      resolved = resolved.copyWith(translatorNote: fallbackNote);
+    }
+    return resolved;
+  }
+
+  Future<void> _generateAndAttachBookFrontMatter({
+    required WorkspacePrefsState prefs,
+    required String baseUrl,
+    required String apiKey,
+    required String modelId,
+    required String customPrompt,
+    required String translatorName,
+    required String channelHandle,
+    required bool includeTranslatorNote,
+    required CancelToken token,
+  }) async {
+    final cp = _activeCheckpoint;
+    if (cp == null || token.isCancelled) return;
+    if (cp.sourceFormat == 'srt' || cp.sourceFormat == 'vtt') return;
+
+    statusText = 'در حال آماده‌سازی جلد، شناسنامه و فهرست کتاب...';
+    notifyListeners();
+
+    final targetIsRtl =
+        ['fa', 'ar', 'he', 'ur'].contains(prefs.docsTargetLang.toLowerCase());
+    final snapshotLayout = DocumentLayout(
+      pages: [
+        for (int i = 0; i < _workingPages.length; i++)
+          PageLayout(
+            pageNumber: _workingPages[i].pageNumber,
+            elements: List<DocumentElement>.from(_workingPageElements[i]),
+            pageWidth: _workingPages[i].pageWidth,
+            pageHeight: _workingPages[i].pageHeight,
+          ),
+      ],
+      title: cp.title,
+      author: cp.author,
+      sourceFormat: cp.sourceFormat,
+      defaultDirection: targetIsRtl ? 'rtl' : 'ltr',
+      extractedImages: List<ExtractedImage>.from(_workingImages),
+    );
+
+    final fmService = _frontMatterService ??
+        BookFrontMatterService(
+          aiClient: _aiClient,
+          googleClient: _googleClient,
+        );
+    final bool promptWantsNote =
+        BookFrontMatterService.customPromptRequestsNote(customPrompt);
+    final bool wantsNote = includeTranslatorNote || promptWantsNote;
+
+    if (cp.frontMatter != null &&
+        (!wantsNote || cp.frontMatter!.hasTranslatorNote)) {
+      final updated = cp.frontMatter!.withUserCredits(
+        translatorName: translatorName,
+        channelHandle: channelHandle,
+        includeTranslatorNote: includeTranslatorNote,
+      );
+      cp.frontMatter = updated;
+      generatedFrontMatter = updated;
+      await _memoryService.saveCheckpoint(cp);
+      return;
+    }
+
+    try {
+      final generated = await fmService.generate(
+        translatedLayout: snapshotLayout,
+        originalLayout: originalLayout,
+        engine: prefs.docsEngine,
+        provider: prefs.docsProvider,
+        baseUrl: baseUrl,
+        apiKey: apiKey,
+        modelId: modelId,
+        customPrompt: customPrompt,
+        sourceLang: prefs.docsSourceLang,
+        targetLang: prefs.docsTargetLang,
+        translatorName: translatorName,
+        channelHandle: channelHandle,
+        includeTranslatorNote: includeTranslatorNote,
+        cancelToken: token,
+      );
+      cp.frontMatter = generated;
+      generatedFrontMatter = generated;
+      if ((cp.title.trim().isEmpty ||
+              findUntranslatedLatinLineIndices(
+                cp.title,
+                targetLang: prefs.docsTargetLang,
+              ).isNotEmpty) &&
+          generated.titleTranslated.trim().isNotEmpty) {
+        cp.title = generated.titleTranslated.trim();
+      }
+      await _memoryService.saveCheckpoint(cp);
+    } catch (_) {
+      final fallback = BookFrontMatter.fallbackFromLayout(
+        snapshotLayout,
+        originalTitle: originalLayout?.title ?? cp.title,
+        originalAuthor: originalLayout?.author ?? cp.author,
+        targetLang: prefs.docsTargetLang,
+        chapterCount: BookFrontMatterService.countChapters(snapshotLayout),
+        translatorName: translatorName,
+        channelHandle: channelHandle,
+        includeTranslatorNote: wantsNote,
+      );
+      cp.frontMatter = fallback;
+      generatedFrontMatter = fallback;
+      await _memoryService.saveCheckpoint(cp);
+    }
   }
 
   Future<void> _finalizeCompletedLayout(String targetLang) async {

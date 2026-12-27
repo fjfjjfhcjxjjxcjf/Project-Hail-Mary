@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../document_import/domain/entities/book_front_matter.dart';
 import '../../document_import/domain/entities/document_element.dart';
 
 /// Persisted metadata for reconstructing a single translated text block or subtitle cue on resume.
@@ -152,6 +153,7 @@ class TranslationCheckpoint {
   String status;
   String lastError;
   DateTime updatedAt;
+  BookFrontMatter? frontMatter;
 
   TranslationCheckpoint({
     required this.jobId,
@@ -176,6 +178,7 @@ class TranslationCheckpoint {
     this.status = TranslationCheckpointStatus.inProgress,
     this.lastError = '',
     DateTime? updatedAt,
+    this.frontMatter,
   })  : sourceBlocks = List<String>.from(sourceBlocks, growable: true),
         translatedBlocks = List<String>.from(
           _normalizeTranslatedLength(translatedBlocks, sourceBlocks.length),
@@ -229,6 +232,14 @@ class TranslationCheckpoint {
             .toList() ??
         <CheckpointImageRef>[];
 
+    final rawFrontMatter = json['frontMatter'];
+    final parsedFrontMatter = rawFrontMatter is Map
+        ? BookFrontMatter.fromJson(
+            Map<String, dynamic>.from(rawFrontMatter),
+            targetLanguage: json['targetLang']?.toString() ?? 'fa',
+          )
+        : null;
+
     final cp = TranslationCheckpoint(
       jobId: json['jobId']?.toString() ?? '',
       sourceFilename: json['sourceFilename']?.toString() ?? 'document',
@@ -254,6 +265,7 @@ class TranslationCheckpoint {
       lastError: json['lastError']?.toString() ?? '',
       updatedAt: DateTime.tryParse(json['updatedAt']?.toString() ?? '') ??
           DateTime.now(),
+      frontMatter: parsedFrontMatter,
     );
     cp.recountCompleted();
     return cp;
@@ -282,6 +294,7 @@ class TranslationCheckpoint {
         'status': status,
         'lastError': lastError,
         'updatedAt': updatedAt.toIso8601String(),
+        if (frontMatter != null) 'frontMatter': frontMatter!.toJson(),
       };
 }
 

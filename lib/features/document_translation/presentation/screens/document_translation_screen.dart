@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -51,21 +52,71 @@ class _DocumentTranslationScreenState
   final _apiKeyCtrl = TextEditingController();
   final _modelIdCtrl = TextEditingController();
   final _customPromptCtrl = TextEditingController();
+  final _translatorNameCtrl = TextEditingController();
+  final _channelHandleCtrl = TextEditingController();
+  final _translatorFocus = FocusNode();
+  final _channelFocus = FocusNode();
   final _startPageCtrl = TextEditingController(text: '1');
   final _endPageCtrl = TextEditingController(text: '1');
 
   bool _syncedControllers = false;
   bool _obscureKey = true;
   bool _showPromptField = false;
+  bool _showBookCredits = false;
+  Timer? _creditsSaveDebounce;
+
+  @override
+  void initState() {
+    super.initState();
+    _translatorFocus.addListener(_onCreditFocusChange);
+    _channelFocus.addListener(_onCreditFocusChange);
+  }
+
+  void _onCreditFocusChange() {
+    if (!_translatorFocus.hasFocus && !_channelFocus.hasFocus) {
+      _flushCreditsToPrefs();
+    }
+  }
+
+  void _scheduleCreditsSave() {
+    _creditsSaveDebounce?.cancel();
+    _creditsSaveDebounce = Timer(const Duration(milliseconds: 400), () {
+      _flushCreditsToPrefs();
+    });
+  }
+
+  Future<void> _flushCreditsToPrefs() async {
+    _creditsSaveDebounce?.cancel();
+    if (!mounted) return;
+    final prefs = ref.read(workspacePrefsProvider);
+    final tName = _translatorNameCtrl.text.trim();
+    final cHandle = _channelHandleCtrl.text.trim();
+    if (tName != prefs.docsTranslatorName ||
+        cHandle != prefs.docsChannelHandle) {
+      await ref.read(workspacePrefsProvider.notifier).setDocsBookCredits(
+            translatorName: tName,
+            channelHandle: cHandle,
+          );
+    }
+  }
 
   @override
   void dispose() {
     // Intentionally DO NOT cancel DocsTranslationController here so background
     // translation keeps running smoothly across navigation or minimize.
+    _creditsSaveDebounce?.cancel();
+    _translatorFocus
+      ..removeListener(_onCreditFocusChange)
+      ..dispose();
+    _channelFocus
+      ..removeListener(_onCreditFocusChange)
+      ..dispose();
     _baseUrlCtrl.dispose();
     _apiKeyCtrl.dispose();
     _modelIdCtrl.dispose();
     _customPromptCtrl.dispose();
+    _translatorNameCtrl.dispose();
+    _channelHandleCtrl.dispose();
     _startPageCtrl.dispose();
     _endPageCtrl.dispose();
     super.dispose();
@@ -78,6 +129,8 @@ class _DocumentTranslationScreenState
       _apiKeyCtrl.text = prefs.docsApiKey;
       _modelIdCtrl.text = prefs.docsModelId;
       _customPromptCtrl.text = prefs.docsCustomPrompt;
+      _translatorNameCtrl.text = prefs.docsTranslatorName;
+      _channelHandleCtrl.text = prefs.docsChannelHandle;
     }
   }
 
@@ -96,6 +149,14 @@ class _DocumentTranslationScreenState
     }
     if (_customPromptCtrl.text != next.docsCustomPrompt) {
       _customPromptCtrl.text = next.docsCustomPrompt;
+    }
+    if (!_translatorFocus.hasFocus &&
+        _translatorNameCtrl.text.trim() != next.docsTranslatorName) {
+      _translatorNameCtrl.text = next.docsTranslatorName;
+    }
+    if (!_channelFocus.hasFocus &&
+        _channelHandleCtrl.text.trim() != next.docsChannelHandle) {
+      _channelHandleCtrl.text = next.docsChannelHandle;
     }
   }
 
@@ -267,28 +328,51 @@ class _DocumentTranslationScreenState
           .where((t) => t.isNotEmpty)
           .toList();
 
+      await _flushCreditsToPrefs();
+      final frontMatter = ctrl.resolveFrontMatterForExport(
+        targetLang: prefs.docsTargetLang,
+        translatorName: _translatorNameCtrl.text.trim(),
+        channelHandle: _channelHandleCtrl.text.trim(),
+        includeTranslatorNote: prefs.docsIncludeTranslatorNote,
+      );
+
       late Uint8List bytes;
       if (fmt == 'pdf') {
         bytes = await LayoutExporter.exportPdfBytes(
           layout: layout,
           direction: isRtl ? 'rtl' : 'ltr',
+          frontMatter: frontMatter,
         );
       } else if (fmt == 'epub') {
-        bytes = await LayoutExporter.exportEpubBytes(layout: layout);
+        bytes = await LayoutExporter.exportEpubBytes(
+          layout: layout,
+          frontMatter: frontMatter,
+        );
       } else if (fmt == 'docx') {
         bytes = await LayoutExporter.exportDocxBytes(
           layout: layout,
           direction: isRtl ? 'rtl' : 'ltr',
+          frontMatter: frontMatter,
         );
       } else if (fmt == 'html') {
-        final html = LayoutExporter.toHtml(layout);
+        final html = LayoutExporter.toHtml(
+          layout,
+          frontMatter: frontMatter,
+        );
         bytes = Uint8List.fromList(utf8.encode(html));
       } else if (fmt == 'txt') {
-        final text = LayoutExporter.toPlainText(layout, direction: isRtl ? 'rtl' : 'ltr');
+        final text = LayoutExporter.toPlainText(
+          layout,
+          direction: isRtl ? 'rtl' : 'ltr',
+          frontMatter: frontMatter,
+        );
         final content = isRtl && !text.startsWith('\u200F') ? '\u200F$text' : text;
         bytes = Uint8List.fromList(utf8.encode(content));
       } else if (fmt == 'md') {
-        final md = LayoutExporter.toMarkdown(layout);
+        final md = LayoutExporter.toMarkdown(
+          layout,
+          frontMatter: frontMatter,
+        );
         bytes = Uint8List.fromList(utf8.encode(md));
       } else if (fmt == 'srt') {
         final srtContent = SubtitleParser.formatSrt(
@@ -416,6 +500,10 @@ class _DocumentTranslationScreenState
 
             // 2. Language Selection Bar
             _buildLanguageCard(prefs, ctrl),
+            const SizedBox(height: 12),
+
+            // 2b. Optional Book Metadata / Credits (blank by default, zero keyboard lag)
+            _buildOptionalBookCreditsCard(prefs, ctrl, theme, colors),
             const SizedBox(height: 12),
 
             // 3. File Import & Optional Page Range
@@ -558,6 +646,10 @@ class _DocumentTranslationScreenState
                           apiKey: _apiKeyCtrl.text.trim(),
                           modelId: _modelIdCtrl.text.trim(),
                           customPrompt: _customPromptCtrl.text.trim(),
+                          translatorName: _translatorNameCtrl.text.trim(),
+                          channelHandle: _channelHandleCtrl.text.trim(),
+                          includeTranslatorNote:
+                              prefs.docsIncludeTranslatorNote,
                         ),
                 icon: const Icon(Icons.play_arrow_rounded, size: 17),
                 label: const Text('▶ ادامه', style: TextStyle(fontSize: 12.5)),
@@ -856,6 +948,150 @@ class _DocumentTranslationScreenState
     );
   }
 
+  Widget _buildOptionalBookCreditsCard(
+    WorkspacePrefsState prefs,
+    DocsTranslationController ctrl,
+    ThemeData theme,
+    ColorScheme colors,
+  ) {
+    final bool hasCustomValues = _translatorNameCtrl.text.trim().isNotEmpty ||
+        _channelHandleCtrl.text.trim().isNotEmpty ||
+        prefs.docsIncludeTranslatorNote;
+    return RepaintBoundary(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () =>
+                    setState(() => _showBookCredits = !_showBookCredits),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.menu_book_outlined,
+                        size: 18,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'مشخصات اختیاری کتاب / جلد',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: hasCustomValues
+                              ? colors.primary.withOpacity(0.14)
+                              : colors.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          hasCustomValues ? 'فعال' : 'اختیاری',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            color: hasCustomValues
+                                ? colors.primary
+                                : colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        _showBookCredits
+                            ? Icons.keyboard_arrow_up
+                            : Icons.keyboard_arrow_down,
+                        size: 20,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (_showBookCredits) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'در صورت خالی گذاشتن، هیچ نام یا شناسه‌ای در جلد، صفحه عنوان و شناسنامه کتاب درج نمی‌شود.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _translatorNameCtrl,
+                  focusNode: _translatorFocus,
+                  enabled: !ctrl.translating,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'نام مترجم / ویراستار (اختیاری)',
+                    hintText: 'خالی به صورت پیش‌فرض',
+                    isDense: true,
+                    prefixIcon: Icon(Icons.person_outline, size: 18),
+                  ),
+                  onChanged: (_) => _scheduleCreditsSave(),
+                  onEditingComplete: _flushCreditsToPrefs,
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _channelHandleCtrl,
+                  focusNode: _channelFocus,
+                  enabled: !ctrl.translating,
+                  textInputAction: TextInputAction.done,
+                  decoration: const InputDecoration(
+                    labelText: 'کانال / وب‌سایت / نشانی (اختیاری)',
+                    hintText: 'مثلاً آدرس سایت یا شناسه دلخواه',
+                    isDense: true,
+                    prefixIcon: Icon(Icons.link_outlined, size: 18),
+                  ),
+                  onChanged: (_) => _scheduleCreditsSave(),
+                  onEditingComplete: _flushCreditsToPrefs,
+                ),
+                const SizedBox(height: 4),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text(
+                    'تولید یادداشت مترجم',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+                  ),
+                  subtitle: Text(
+                    'در صورت خاموش بودن، صفحه یادداشت مترجم تولید و چاپ نمی‌شود.',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  value: prefs.docsIncludeTranslatorNote,
+                  onChanged: ctrl.translating
+                      ? null
+                      : (v) async {
+                          await _flushCreditsToPrefs();
+                          await ref
+                              .read(workspacePrefsProvider.notifier)
+                              .setDocsBookCredits(includeTranslatorNote: v);
+                        },
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildImportCard(
     DocsTranslationController ctrl,
     ThemeData theme,
@@ -1073,6 +1309,9 @@ class _DocumentTranslationScreenState
                     requestedStartPage: startVal,
                     requestedEndPage: endVal,
                     resumeActive: false,
+                    translatorName: _translatorNameCtrl.text.trim(),
+                    channelHandle: _channelHandleCtrl.text.trim(),
+                    includeTranslatorNote: prefs.docsIncludeTranslatorNote,
                   ),
                   icon: const Icon(Icons.play_arrow_rounded),
                   label: Text(
@@ -1092,6 +1331,9 @@ class _DocumentTranslationScreenState
                     requestedStartPage: startVal,
                     requestedEndPage: endVal,
                     resumeActive: true,
+                    translatorName: _translatorNameCtrl.text.trim(),
+                    channelHandle: _channelHandleCtrl.text.trim(),
+                    includeTranslatorNote: prefs.docsIncludeTranslatorNote,
                   ),
                   icon: const Icon(Icons.fast_forward_rounded),
                   label: Text(

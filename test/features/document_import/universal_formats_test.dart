@@ -8,13 +8,17 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holkimanyus/core/services/export_storage_helper.dart';
 import 'package:holkimanyus/core/services/simple_translation_engine.dart';
+import 'package:holkimanyus/core/services/workspace_prefs_provider.dart';
 import 'package:holkimanyus/features/document_import/data/parsers/pdf_layout_parser.dart';
 import 'package:holkimanyus/features/document_import/data/parsers/subtitle_parser.dart';
+import 'package:holkimanyus/features/document_import/domain/entities/book_front_matter.dart';
 import 'package:holkimanyus/features/document_import/domain/entities/document_element.dart';
 import 'package:holkimanyus/features/document_import/domain/services/layout_exporter.dart';
+import 'package:holkimanyus/features/document_translation/data/book_front_matter_service.dart';
 import 'package:holkimanyus/features/document_translation/data/translation_memory_service.dart';
 import 'package:holkimanyus/features/manga_translation/data/manga_loader_service.dart';
 import 'package:image/image.dart' as img;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 void main() {
@@ -958,6 +962,307 @@ Ready for launch?
       expect(p2Translated, isNot(contains('The Wind Among The Reeds')));
       expect(p2Translated, isNotEmpty);
       parsedTranslated.dispose();
+    });
+  });
+
+  group('v2.5.0 Book Front Matter, Typographic Cover, Two-Pass TOC & End Marker', () {
+    String normalizePdfPersianForms(String input) {
+      const formMap = <int, String>{
+        0xFE81: 'آ', 0xFE82: 'آ',
+        0xFE83: 'أ', 0xFE84: 'أ',
+        0xFE85: 'ؤ', 0xFE86: 'ؤ',
+        0xFE87: 'إ', 0xFE88: 'إ',
+        0xFE89: 'ئ', 0xFE8A: 'ئ', 0xFE8B: 'ئ', 0xFE8C: 'ئ',
+        0xFE8D: 'ا', 0xFE8E: 'ا',
+        0xFE8F: 'ب', 0xFE90: 'ب', 0xFE91: 'ب', 0xFE92: 'ب',
+        0xFE93: 'ة', 0xFE94: 'ة',
+        0xFE95: 'ت', 0xFE96: 'ت', 0xFE97: 'ت', 0xFE98: 'ت',
+        0xFE99: 'ث', 0xFE9A: 'ث', 0xFE9B: 'ث', 0xFE9C: 'ث',
+        0xFE9D: 'ج', 0xFE9E: 'ج', 0xFE9F: 'ج', 0xFEA0: 'ج',
+        0xFEA1: 'ح', 0xFEA2: 'ح', 0xFEA3: 'ح', 0xFEA4: 'ح',
+        0xFEA5: 'خ', 0xFEA6: 'خ', 0xFEA7: 'خ', 0xFEA8: 'خ',
+        0xFEA9: 'د', 0xFEAA: 'د',
+        0xFEAB: 'ذ', 0xFEAC: 'ذ',
+        0xFEAD: 'ر', 0xFEAE: 'ر',
+        0xFEAF: 'ز', 0xFEB0: 'ز',
+        0xFEB1: 'س', 0xFEB2: 'س', 0xFEB3: 'س', 0xFEB4: 'س',
+        0xFEB5: 'ش', 0xFEB6: 'ش', 0xFEB7: 'ش', 0xFEB8: 'ش',
+        0xFEB9: 'ص', 0xFEBA: 'ص', 0xFEBB: 'ص', 0xFEBC: 'ص',
+        0xFEBD: 'ض', 0xFEBE: 'ض', 0xFEBF: 'ض', 0xFEC0: 'ض',
+        0xFEC1: 'ط', 0xFEC2: 'ط', 0xFEC3: 'ط', 0xFEC4: 'ط',
+        0xFEC5: 'ظ', 0xFEC6: 'ظ', 0xFEC7: 'ظ', 0xFEC8: 'ظ',
+        0xFEC9: 'ع', 0xFECA: 'ع', 0xFECB: 'ع', 0xFECC: 'ع',
+        0xFECD: 'غ', 0xFECE: 'غ', 0xFECF: 'غ', 0xFED0: 'غ',
+        0xFED1: 'ف', 0xFED2: 'ف', 0xFED3: 'ف', 0xFED4: 'ف',
+        0xFED5: 'ق', 0xFED6: 'ق', 0xFED7: 'ق', 0xFED8: 'ق',
+        0xFED9: 'ک', 0xFEDA: 'ک', 0xFEDB: 'ک', 0xFEDC: 'ک',
+        0xFEDD: 'ل', 0xFEDE: 'ل', 0xFEDF: 'ل', 0xFEE0: 'ل',
+        0xFEE1: 'م', 0xFEE2: 'م', 0xFEE3: 'م', 0xFEE4: 'م',
+        0xFEE5: 'ن', 0xFEE6: 'ن', 0xFEE7: 'ن', 0xFEE8: 'ن',
+        0xFEE9: 'ه', 0xFEEA: 'ه', 0xFEEB: 'ه', 0xFEEC: 'ه',
+        0xFEED: 'و', 0xFEEE: 'و',
+        0xFEEF: 'ی', 0xFEF0: 'ی', 0xFEF1: 'ی', 0xFEF2: 'ی', 0xFEF3: 'ی', 0xFEF4: 'ی',
+        0xFB56: 'پ', 0xFB57: 'پ', 0xFB58: 'پ', 0xFB59: 'پ',
+        0xFB7A: 'چ', 0xFB7B: 'چ', 0xFB7C: 'چ', 0xFB7D: 'چ',
+        0xFB8A: 'ژ', 0xFB8B: 'ژ',
+        0xFB8E: 'ک', 0xFB8F: 'ک', 0xFB90: 'ک', 0xFB91: 'ک',
+        0xFB92: 'گ', 0xFB93: 'گ', 0xFB94: 'گ', 0xFB95: 'گ',
+        0xFBFC: 'ی', 0xFBFD: 'ی', 0xFBFE: 'ی', 0xFBFF: 'ی',
+        0xFEF5: 'لآ', 0xFEF6: 'لآ', 0xFEF7: 'لأ', 0xFEF8: 'لأ',
+        0xFEF9: 'لإ', 0xFEFA: 'لإ', 0xFEFB: 'لا', 0xFEFC: 'لا',
+      };
+      final out = StringBuffer();
+      for (final rune in input.runes) {
+        out.write(formMap[rune] ?? String.fromCharCode(rune));
+      }
+      return out.toString().replaceAll('\u200C', '').replaceAll('\u200F', '');
+    }
+
+    bool containsVisualOrLogical(String rawPdfText, String expectedWord) {
+      final normText = normalizePdfPersianForms(rawPdfText)
+          .replaceAll(RegExp(r'\s+'), ' ');
+      final normTarget = normalizePdfPersianForms(expectedWord);
+      final reversedTarget = normTarget.split('').reversed.join();
+      return normText.contains(normTarget) || normText.contains(reversedTarget);
+    }
+
+    test('optional book credits are strictly blank by default across prefs and metadata fallback', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final sp = await SharedPreferences.getInstance();
+      final notifier = WorkspacePrefsNotifier(sp);
+
+      expect(notifier.state.docsTranslatorName, isEmpty);
+      expect(notifier.state.docsChannelHandle, isEmpty);
+      expect(notifier.state.docsIncludeTranslatorNote, isFalse);
+
+      final layout = DocumentLayout(
+        defaultDirection: 'rtl',
+        title: 'باد در میان نی‌زارها',
+        author: 'ویلیام باتلر ییتس',
+        pages: [
+          PageLayout(
+            pageNumber: 1,
+            elements: [
+              DocumentElement.textBlock(
+                text: 'فصل اول: آغاز',
+                label: DocItemLabel.sectionHeader,
+              ),
+              DocumentElement.textBlock(text: 'بند نخست کتاب.'),
+            ],
+          ),
+        ],
+      );
+
+      final fmNoNote = BookFrontMatter.fallbackFromLayout(
+        layout,
+        originalTitle: 'The Wind Among The Reeds',
+        targetLang: 'fa',
+        chapterCount: 1,
+      );
+      expect(fmNoNote.translatorName, isEmpty);
+      expect(fmNoNote.channelHandle, isEmpty);
+      expect(fmNoNote.hasTranslatorNote, isFalse);
+      expect(fmNoNote.translatorNote, isEmpty);
+      expect(fmNoNote.aboutAuthor, isNotEmpty);
+
+      final parsedLlm = BookFrontMatter.tryParseLlmJson('''
+Here is the JSON:
+```json
+{
+  "title_translated": "آخرین مسیحا",
+  "title_original": "The Last Messiah",
+  "series_name": "N/A",
+  "author_translated": "پیتر وسل زاپفه",
+  "author_original": "Peter Wessel Zapffe",
+  "original_publication": "1933",
+  "awards": "null",
+  "edition_summary": "ترجمه کامل و بدون حذفیات",
+  "about_author": "فیلسوف نروژی سده بیستم.",
+  "translator_note": ""
+}
+```
+''');
+      expect(parsedLlm, isNotNull);
+      expect(parsedLlm!.titleTranslated, 'آخرین مسیحا');
+      expect(parsedLlm.seriesName, isEmpty);
+      expect(parsedLlm.awards, isEmpty);
+      expect(parsedLlm.translatorName, isEmpty);
+      expect(parsedLlm.channelHandle, isEmpty);
+      expect(parsedLlm.hasTranslatorNote, isFalse);
+      expect(
+        BookFrontMatterService.customPromptRequestsNote('با یادداشت مترجم لطفا'),
+        isTrue,
+      );
+    });
+
+    test('renders auto typographic cover, front-matter order, conditional translator note, two-pass multi-page TOC, and پایان marker', () async {
+      // 24 universal chapters force the TOC to wrap onto 2 A5 pages so Pass 2 shifts final page numbers!
+      final chapters = <DocumentElement>[];
+      for (int c = 1; c <= 24; c++) {
+        chapters.add(
+          DocumentElement.textBlock(
+            text: 'فصل $c: داستان سفر شماره $c',
+            label: DocItemLabel.sectionHeader,
+          ),
+        );
+        chapters.add(
+          DocumentElement.textBlock(
+            text:
+                'در آغاز فصل $c، مسافر در سپیده‌دم از دشت عبور کرد و باد در میان درختان پیچید.',
+          ),
+        );
+      }
+
+      final layout = DocumentLayout(
+        defaultDirection: 'rtl',
+        title: 'سفر بزرگ',
+        author: 'نویسنده نمونه',
+        pages: [
+          PageLayout(pageNumber: 1, elements: chapters),
+        ],
+      );
+
+      final fmWithoutNote = const BookFrontMatter(
+        titleTranslated: 'سفر بزرگ',
+        titleOriginal: 'The Great Journey',
+        seriesName: 'مجموعه ادبیات کلاسیک',
+        authorTranslated: 'نویسنده نمونه',
+        authorOriginal: 'Sample Author',
+        originalPublication: '1933',
+        awards: 'جایزه ادبی نمونه',
+        editionSummary: 'ترجمه کامل و بدون حذفیات (۲۴ فصل)',
+        aboutAuthor: 'نویسنده نمونه از نویسندگان برجسته ادبیات داستانی بود.',
+        translatorNote: '',
+        translatorName: '',
+        channelHandle: '',
+        targetLanguage: 'fa',
+      );
+
+      final pdfNoNote = await LayoutExporter.exportPdfBytes(
+        layout: layout,
+        direction: 'rtl',
+        frontMatter: fmWithoutNote,
+      );
+      final docNoNote = PdfDocument(inputBytes: pdfNoNote);
+      final extNoNote = PdfTextExtractor(docNoNote);
+
+      // Cover(1) + Title(2) + Info(3) + AboutAuthor(4) + TOC(5..6 = 2 pages!) + 24 Chapters(7..30) = 30 pages
+      expect(docNoNote.pages.count, greaterThanOrEqualTo(30));
+
+      // Verify Page 1 typographic cover has title/series/author and ZERO page number/header or empty credit labels
+      final p0 = extNoNote.extractText(startPageIndex: 0, endPageIndex: 0);
+      expect(p0, contains('The Great Journey'));
+      expect(containsVisualOrLogical(p0, 'ترجمه'), isFalse);
+
+      // Verify NO page number or running header on Cover(0), Title(1), Info(2), Author(3), TOC(4,5)
+      for (int fi = 0; fi < 6; fi++) {
+        final lines = extNoNote.extractTextLines(
+          startPageIndex: fi,
+          endPageIndex: fi,
+        );
+        final headerOrFooter = lines.where(
+          (l) => l.bounds.top < 36.0 || l.bounds.top > 555.0,
+        );
+        expect(
+          headerOrFooter,
+          isEmpty,
+          reason: 'Front-matter page ${fi + 1} must not have header or page number',
+        );
+      }
+
+      // Page 3 (index 2): Copyright Info Table has 1933 and omits empty translator/channel rows
+      final p2 = extNoNote.extractText(startPageIndex: 2, endPageIndex: 2);
+      expect(p2, contains('1933'));
+      expect(containsVisualOrLogical(p2, 'کانال'), isFalse);
+
+      // Page 5-6 (indices 4-5): Multi-page Two-Pass Auto-TOC shows dotted leaders and real Chapter 1 page = ۷ (page 7)
+      final p4 = extNoNote.extractText(startPageIndex: 4, endPageIndex: 4);
+      final p5 = extNoNote.extractText(startPageIndex: 5, endPageIndex: 5);
+      expect(p4, contains('. .'));
+      expect(p4, contains('۷'));
+      expect(p5.contains('۳۰') || p5.contains('۰۳'), isTrue);
+
+      // Chapter 1 really lives at index 6 (Page 7) and Chapter 24 at index 29 (Page 30)!
+      final ch1Page = extNoNote.extractText(startPageIndex: 6, endPageIndex: 6);
+      expect(ch1Page, contains('۷'));
+      final int noNoteCount = docNoNote.pages.count;
+      final lastPage = extNoNote.extractText(
+        startPageIndex: noNoteCount - 1,
+        endPageIndex: noNoteCount - 1,
+      );
+      expect(containsVisualOrLogical(lastPage, 'پایان'), isTrue);
+      docNoNote.dispose();
+
+      // Conditional Translator's Note ON + explicit optional user credits: adds 1 extra front-matter page,
+      // shifting Chapter 1 from Page 7 to Page 8 (۸) across BOTH TOC and Chapter 1 footer!
+      final fmWithNoteAndCredits = fmWithoutNote.copyWith(
+        translatorNote: 'این یادداشت اختیاری مترجم است.',
+        translatorName: 'مترجم آزمایشی',
+        channelHandle: '@sample_handle',
+      );
+      final pdfWithNote = await LayoutExporter.exportPdfBytes(
+        layout: layout,
+        direction: 'rtl',
+        frontMatter: fmWithNoteAndCredits,
+      );
+      final docWithNote = PdfDocument(inputBytes: pdfWithNote);
+      expect(docWithNote.pages.count, noNoteCount + 1);
+      final extWithNote = PdfTextExtractor(docWithNote);
+      expect(
+        extWithNote.extractText(startPageIndex: 0, endPageIndex: 0),
+        contains('@sample_handle'),
+      );
+      expect(
+        extWithNote.extractText(startPageIndex: 2, endPageIndex: 2),
+        contains('@sample_handle'),
+      );
+      // TOC now at index 5 shows Chapter 1 at page ۸ and Chapter 24 at page ۳۱
+      final shiftedToc = extWithNote.extractText(startPageIndex: 5, endPageIndex: 6);
+      expect(shiftedToc, contains('۸'));
+      expect(shiftedToc.contains('۳۱') || shiftedToc.contains('۱۳'), isTrue);
+      docWithNote.dispose();
+
+      // Verify EPUB, DOCX, HTML, MD, and TXT include front matter, omit note when empty, and end cleanly
+      final epubBytes = await LayoutExporter.exportEpubBytes(
+        layout: layout,
+        frontMatter: fmWithNoteAndCredits,
+      );
+      final epubZip = ZipDecoder().decodeBytes(epubBytes);
+      expect(epubZip.any((f) => f.name == 'OEBPS/cover.xhtml'), isTrue);
+      expect(epubZip.any((f) => f.name == 'OEBPS/front_title.xhtml'), isTrue);
+      expect(epubZip.any((f) => f.name == 'OEBPS/front_info.xhtml'), isTrue);
+      expect(epubZip.any((f) => f.name == 'OEBPS/front_author.xhtml'), isTrue);
+      expect(
+        epubZip.any((f) => f.name == 'OEBPS/front_translator_note.xhtml'),
+        isTrue,
+      );
+      final lastChapEpub = utf8.decode(
+        epubZip.firstWhere((f) => f.name == 'OEBPS/chapter_24.xhtml').content
+            as List<int>,
+      );
+      expect(lastChapEpub, contains('پایان'));
+
+      final docxBytes = await LayoutExporter.exportDocxBytes(
+        layout: layout,
+        direction: 'rtl',
+        frontMatter: fmWithoutNote,
+      );
+      final docxXml = utf8.decode(
+        ZipDecoder()
+            .decodeBytes(docxBytes)
+            .firstWhere((f) => f.name == 'word/document.xml')
+            .content as List<int>,
+      );
+      expect(docxXml, contains('شناسنامه کتاب'));
+      expect(docxXml, contains('درباره نویسنده'));
+      expect(docxXml, isNot(contains('یادداشت مترجم')));
+      expect(docxXml, contains('پایان'));
+
+      final html = LayoutExporter.toHtml(layout, frontMatter: fmWithoutNote);
+      expect(html, contains('فهرست مطالب'));
+      expect(html, contains('شناسنامه کتاب'));
+      expect(html, isNot(contains('یادداشت مترجم')));
+      expect(html, contains('پایان'));
     });
   });
 }

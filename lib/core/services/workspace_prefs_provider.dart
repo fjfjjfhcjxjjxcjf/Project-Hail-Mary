@@ -25,6 +25,9 @@ class WorkspacePrefsState {
   final String docsCustomPrompt;
   final String docsSourceLang;
   final String docsTargetLang;
+  final String docsTranslatorName;
+  final String docsChannelHandle;
+  final bool docsIncludeTranslatorNote;
   final Map<String, String> docsKeys;
 
   // Manga tab independent Vision, Language & Inpaint config
@@ -56,6 +59,9 @@ class WorkspacePrefsState {
     this.docsCustomPrompt = '',
     this.docsSourceLang = 'auto',
     this.docsTargetLang = 'fa',
+    this.docsTranslatorName = '',
+    this.docsChannelHandle = '',
+    this.docsIncludeTranslatorNote = false,
     this.docsKeys = const {},
     this.mangaProvider = SimpleProviderType.openrouter,
     this.mangaBaseUrl = 'https://openrouter.ai/api/v1',
@@ -84,6 +90,9 @@ class WorkspacePrefsState {
     String? docsCustomPrompt,
     String? docsSourceLang,
     String? docsTargetLang,
+    String? docsTranslatorName,
+    String? docsChannelHandle,
+    bool? docsIncludeTranslatorNote,
     Map<String, String>? docsKeys,
     SimpleProviderType? mangaProvider,
     String? mangaBaseUrl,
@@ -111,6 +120,10 @@ class WorkspacePrefsState {
       docsCustomPrompt: docsCustomPrompt ?? this.docsCustomPrompt,
       docsSourceLang: docsSourceLang ?? this.docsSourceLang,
       docsTargetLang: docsTargetLang ?? this.docsTargetLang,
+      docsTranslatorName: docsTranslatorName ?? this.docsTranslatorName,
+      docsChannelHandle: docsChannelHandle ?? this.docsChannelHandle,
+      docsIncludeTranslatorNote:
+          docsIncludeTranslatorNote ?? this.docsIncludeTranslatorNote,
       docsKeys: docsKeys ?? this.docsKeys,
       mangaProvider: mangaProvider ?? this.mangaProvider,
       mangaBaseUrl: mangaBaseUrl ?? this.mangaBaseUrl,
@@ -151,6 +164,9 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
   static const _kDocsCustomPrompt = 'v2_docs_custom_prompt';
   static const _kDocsSourceLang = 'v2_docs_source_lang';
   static const _kDocsTargetLang = 'v2_docs_target_lang';
+  static const _kDocsTranslatorName = 'v2_docs_translator_name';
+  static const _kDocsChannelHandle = 'v2_docs_channel_handle';
+  static const _kDocsIncludeTranslatorNote = 'v2_docs_include_translator_note';
 
   static const _kMangaProvider = 'v2_manga_provider';
   static const _kMangaBaseUrl = 'v2_manga_base_url';
@@ -252,6 +268,10 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
       docsCustomPrompt: p.getString(_kDocsCustomPrompt) ?? '',
       docsSourceLang: p.getString(_kDocsSourceLang) ?? 'auto',
       docsTargetLang: p.getString(_kDocsTargetLang) ?? 'fa',
+      docsTranslatorName: p.getString(_kDocsTranslatorName) ?? '',
+      docsChannelHandle: p.getString(_kDocsChannelHandle) ?? '',
+      docsIncludeTranslatorNote:
+          p.getBool(_kDocsIncludeTranslatorNote) ?? false,
       docsKeys: docsKeyMap,
       mangaProvider: mangaProv,
       mangaBaseUrl: (p.getString(_kMangaBaseUrl) ?? mangaProv.defaultBaseUrl).trim(),
@@ -329,6 +349,31 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
     final p = await _ensurePrefs();
     await p.setString(_kDocsSourceLang, source);
     await p.setString(_kDocsTargetLang, target);
+  }
+
+  Future<void> setDocsBookCredits({
+    String? translatorName,
+    String? channelHandle,
+    bool? includeTranslatorNote,
+  }) async {
+    state = state.copyWith(
+      docsTranslatorName: translatorName?.trim(),
+      docsChannelHandle: channelHandle?.trim(),
+      docsIncludeTranslatorNote: includeTranslatorNote,
+    );
+    final p = await _ensurePrefs();
+    if (translatorName != null) {
+      await p.setString(_kDocsTranslatorName, state.docsTranslatorName);
+    }
+    if (channelHandle != null) {
+      await p.setString(_kDocsChannelHandle, state.docsChannelHandle);
+    }
+    if (includeTranslatorNote != null) {
+      await p.setBool(
+        _kDocsIncludeTranslatorNote,
+        state.docsIncludeTranslatorNote,
+      );
+    }
   }
 
   Future<void> saveMangaSettings({
