@@ -258,10 +258,6 @@ String polishPersianTypography(String text) {
     RegExp(r'([\u0600-\u06FF]ه)\s+(ام|ای|است|ایم|اید|اند)(\s|[.,!؟؛«»…\-–]|$)'),
     (m) => '${m.group(1)}$zwnj${m.group(2)}${m.group(3)}',
   );
-  t = t.replaceAllMapped(
-    RegExp(r'([\u0600-\u06FF]ه)(ام|ای|است|ایم|اید|اند)(\s|[.,!؟؛«»…\-–]|$)'),
-    (m) => '${m.group(1)}$zwnj${m.group(2)}${m.group(3)}',
-  );
 
   // 9. Fix reversed/duplicated dialogue colons (:گفتم: -> گفتم:) & clean punctuation spacing
   t = t.replaceAll(RegExp(r':{2,}'), ':');

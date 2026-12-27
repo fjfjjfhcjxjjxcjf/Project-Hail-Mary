@@ -836,7 +836,14 @@ Ready for launch?
       expect(extractedAll, contains('¹'));
       expect(extractedAll, contains('²'));
       expect(extractedAll, contains('³'));
-      expect(extractedAll, contains('The Sidhe'));
+      expect(
+        extractedAll.replaceAll('،', '').replaceAll(RegExp(r'\s+'), ' '),
+        contains('The Sidhe'),
+      );
+      // Verify 'آواهای' was NOT falsely split by ZWNJ into 'آواه‌اﯼ'
+      expect(extractedAll, isNot(contains('\uFEE9\u200C\uFE8D')));
+      expect(extractedAll, isNot(contains('\u0647\u200C\u0627')));
+      expect(extractedAll, contains('\uFEEB\uFE8E'));
       // Verify Page 1 has isolated ن (U+FEE5 in میزبانان) & chapter 2 keeps isolated ی (U+FBFC in برای) + ن (U+FEE5 in دادن)
       final p0Text = extractor.extractText(startPageIndex: 0, endPageIndex: 0);
       expect(p0Text, contains('\uFEE5')); // isolated ن in میزبانان (must NEVER become میزبانا)

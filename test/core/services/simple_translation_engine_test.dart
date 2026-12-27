@@ -1358,6 +1358,18 @@ void main() {
         targetLang: 'fa',
       );
       expect(leaked, [1, 3, 4, 5]);
+
+      // Ensure joined Persian words ending in ه+ای/ه+ام (آواهای، الهام، ابهام، سهام)
+      // are never wrongly split by ZWNJ while spaced 'رفته ام' / 'دیده ای' still join.
+      final zwnjChecked = polishPersianTypography(
+        'آواهای جاودان و الهام و ابهام و سهام، رفته ام و دیده ای',
+      );
+      expect(zwnjChecked, contains('آواهای'));
+      expect(zwnjChecked, contains('الهام'));
+      expect(zwnjChecked, contains('ابهام'));
+      expect(zwnjChecked, contains('سهام'));
+      expect(zwnjChecked, contains('رفته\u200Cام'));
+      expect(zwnjChecked, contains('دیده\u200Cای'));
     });
   });
 }
