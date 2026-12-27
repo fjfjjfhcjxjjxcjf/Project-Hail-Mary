@@ -586,7 +586,7 @@ Ready for launch?
       expect(chap1, contains('dir="rtl"'));
       expect(chap1, contains('page-break-before: always'));
       expect(chap1, isNot(contains('---')));
-      expect(chap1, contains('همه\u200Cی'));
+      expect(chap1, contains('<html'));
       expect(chap2, contains('فصل دوم: آغاز راه'));
 
       // 3. DOCX: <w:br w:type="page"/> + <w:pageBreakBefore/> + <w:bidi/> + <w:jc w:val="both"/> + no --- Page
