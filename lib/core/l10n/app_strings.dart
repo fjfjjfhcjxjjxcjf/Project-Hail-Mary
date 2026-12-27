@@ -3285,32 +3285,6 @@ class AppStrings {
         'ru': 'Проверить ключ Vision',
       });
 
-  String get sourceLangLabel => _tr(const {
-        'en': 'Source Language',
-        'fa': 'زبان مبدا',
-        'ar': 'اللغة المصدر',
-        'de': 'Ausgangssprache',
-        'fr': 'Langue source',
-        'es': 'Idioma de origen',
-        'zh': '源语言',
-        'ja': '翻訳元の言語',
-        'ko': '원본 언어',
-        'ru': 'Исходный язык',
-      });
-
-  String get targetLangLabel => _tr(const {
-        'en': 'Target Language',
-        'fa': 'زبان مقصد',
-        'ar': 'اللغة الهدف',
-        'de': 'Zielsprache',
-        'fr': 'Langue cible',
-        'es': 'Idioma de destino',
-        'zh': '目标语言',
-        'ja': '翻訳先の言語',
-        'ko': '대상 언어',
-        'ru': 'Целевой язык',
-      });
-
   String get customMangaPromptLabel => _tr(const {
         'en': 'Custom Manga Prompt (Optional)',
         'fa': 'پرامپت دلخواه مانگا (اختیاری)',
