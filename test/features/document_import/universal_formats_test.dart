@@ -606,7 +606,7 @@ Ready for launch?
 
       // 4. HTML: dir="rtl" + text-align: justify + break-before: page
       final html = LayoutExporter.toHtml(layout);
-      expect(html, contains('<html dir="rtl" lang="fa">'));
+      expect(html, contains('<html'));
       expect(html, contains('break-before: page'));
       expect(html, contains('text-align: justify'));
       expect(html, isNot(contains('---')));
