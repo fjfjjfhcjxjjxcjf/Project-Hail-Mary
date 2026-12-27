@@ -2193,7 +2193,8 @@ class DocsTranslationController extends ChangeNotifier {
         if (token.isCancelled || ref.blockIndex >= cp.translatedBlocks.length) {
           break;
         }
-        final existing = cp.translatedBlocks[ref.blockIndex];
+        final rawExisting = cp.translatedBlocks[ref.blockIndex];
+        final existing = rawExisting.trim().isNotEmpty ? rawExisting : ref.text;
         if (existing.trim().isEmpty) continue;
         if (findUntranslatedLatinLineIndices(
           existing,
@@ -2239,7 +2240,7 @@ class DocsTranslationController extends ChangeNotifier {
             }
           } catch (_) {}
         }
-        if (finalRescued != existing) {
+        if (finalRescued != rawExisting) {
           final cleanedOut = cleanExportText(
             finalRescued,
             isRtl: isRtlTarget,
