@@ -1886,13 +1886,19 @@ class DocsTranslationController extends ChangeNotifier {
         if (token.isCancelled) return;
         final srcText = batch.refs[i].text;
         var curOut = outputs[i];
-        if (hasExcessiveUntranslatedLatin(
-          curOut,
-          source: srcText,
-          targetLang: targetLang,
-        )) {
+        for (int attempt = 1; attempt <= 3; attempt++) {
+          if (!hasExcessiveUntranslatedLatin(
+                curOut,
+                source: srcText,
+                targetLang: targetLang,
+              )) {
+            break;
+          }
           try {
-            await _cancellableDelay(SimpleAiClient.interBatchDelay, token);
+            await _cancellableDelay(
+              SimpleAiClient.interBatchDelay * attempt,
+              token,
+            );
             if (token.isCancelled) return;
             final retriedRaw = await _completeAiWithBackoff(
               provider: provider,
@@ -1918,6 +1924,7 @@ class DocsTranslationController extends ChangeNotifier {
                   targetLang: targetLang,
                 )) {
               curOut = polishedRetry;
+              break;
             }
           } catch (_) {}
         }
