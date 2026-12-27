@@ -985,7 +985,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                 color: isQuota ? Colors.orange.shade800 : colors.primary,
               ),
               const SizedBox(width: 6),
-              const Expanded(
+              Expanded(
                 child: Text(
                   s.resumeMangaTitle,
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),

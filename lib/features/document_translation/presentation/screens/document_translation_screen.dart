@@ -1662,8 +1662,8 @@ class _DocumentTranslationScreenState
                         ctrl.lastSavedResult!,
                         ctrl.lastSavedExt!,
                       ),
-                      icon: const Icon(Icons.folder_open, size: 16),
-                      label: const Text(
+                      icon: Icon(Icons.folder_open, size: 16),
+                      label: Text(
                         s.actionOpen,
                         style: TextStyle(fontSize: 11.5),
                       ),
