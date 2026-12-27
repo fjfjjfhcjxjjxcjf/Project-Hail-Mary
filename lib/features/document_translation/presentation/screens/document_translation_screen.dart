@@ -190,7 +190,7 @@ class _DocumentTranslationScreenState
   Future<void> _pickAndImportFile() async {
     final ctrl = ref.read(docsTranslationControllerProvider);
     if (ctrl.translating || ctrl.importing) return;
-    ctrl.setImporting(true, status: 'در حال باز کردن و تحلیل فایل...');
+    ctrl.setImporting(true, status: 'Opening and analyzing file...');
 
     try {
       final result = await FilePicker.platform.pickFiles(
@@ -213,7 +213,7 @@ class _DocumentTranslationScreenState
       final file = result.files.first;
       final path = file.path;
       if (path == null || path.isEmpty) {
-        throw Exception('مسیر فایل انتخاب‌شده قابل خواندن نیست.');
+        throw Exception('Selected file path is not readable.');
       }
 
       final ext = file.name.toLowerCase().split('.').last;
@@ -224,7 +224,7 @@ class _DocumentTranslationScreenState
         final cues = SubtitleParser.parse(decoded, ext: ext);
         if (cues.isEmpty) {
           throw Exception(
-            'هیچ زیرنویس معتبری در فایل ${ext.toUpperCase()} پیدا نشد.',
+            'No valid subtitles found in ${ext.toUpperCase()} file.',
           );
         }
 
@@ -281,7 +281,7 @@ class _DocumentTranslationScreenState
       };
       if (parser == null) {
         throw Exception(
-          'فرمت .$ext پشتیبانی نمی‌شود. فرمت‌های مجاز: PDF, EPUB, DOCX, TXT, MD, SRT, VTT',
+          'Format .$ext is not supported. Allowed: PDF, EPUB, DOCX, TXT, MD, SRT, VTT',
         );
       }
 
@@ -290,7 +290,7 @@ class _DocumentTranslationScreenState
           ? PdfOcrFallbackService.ensurePagesForTotal(parsedLayout)
           : parsedLayout;
       if (layout.pages.isEmpty) {
-        throw Exception('فایل انتخاب‌شده هیچ صفحه یا متنی ندارد.');
+        throw Exception('Selected file has no pages or text.');
       }
 
       ctrl.applyLoadedDocument(
@@ -324,7 +324,7 @@ class _DocumentTranslationScreenState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('خطا در باز کردن فایل: $e'),
+            content: Text('Error opening file: $e'),
             backgroundColor: Colors.red,
           ),
         );
@@ -424,7 +424,7 @@ class _DocumentTranslationScreenState
         );
         bytes = Uint8List.fromList(utf8.encode(vttContent));
       } else {
-        throw Exception('فرمت نامعتبر: $fmt');
+        throw Exception('Invalid format: $fmt');
       }
 
       if (shareOnly) {
@@ -434,7 +434,7 @@ class _DocumentTranslationScreenState
         final outFile = File('${tempDir.path}/$cleanName');
         await outFile.writeAsBytes(bytes, flush: true);
         await Share.shareXFiles([XFile(outFile.path)], subject: cleanName);
-        ctrl.setExporting(false, status: 'فایل برای اشتراک‌گذاری آماده شد.');
+        ctrl.setExporting(false, status: 'File ready to share.');
         return;
       }
 
@@ -454,7 +454,7 @@ class _DocumentTranslationScreenState
         SnackBar(
           duration: const Duration(seconds: 7),
           content: Text(
-            '✅ فایل ذخیره شد:\n${saveRes.displayPath}',
+            '✅ File saved:\n${saveRes.displayPath}',
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
           ),
@@ -476,7 +476,7 @@ class _DocumentTranslationScreenState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('خطا در ساخت یا ذخیره خروجی: $e'),
+            content: Text('Error building or saving output: $e'),
             backgroundColor: Colors.red,
           ),
         );
@@ -673,7 +673,7 @@ class _DocumentTranslationScreenState
         ),
         const SizedBox(height: 4),
         Text(
-          'پیشرفت: ${cp.completedBlocks} از ${cp.totalBlocks} پاراگراف • ${cp.modelId.isNotEmpty ? cp.modelId : 'Google Free'}',
+          'Progress: ${cp.completedBlocks}/${cp.totalBlocks} blocks • ${cp.modelId.isNotEmpty ? cp.modelId : 'Google Free'}',
           style: theme.textTheme.bodySmall?.copyWith(
             color: colors.onSurfaceVariant,
           ),
@@ -833,7 +833,7 @@ class _DocumentTranslationScreenState
                       enabled: !ctrl.translating,
                       decoration: const InputDecoration(
                         labelText: 'Model ID',
-                        hintText: 'نام مدل یا انتخاب از تب مدل‌های رایگان',
+                        hintText: 'Model ID or pick from Free Models tab',
                         isDense: true,
                       ),
                       onChanged: (v) => ref
@@ -893,7 +893,7 @@ class _DocumentTranslationScreenState
                   enabled: !ctrl.translating,
                   maxLines: 2,
                   decoration: const InputDecoration(
-                    hintText: 'مثال: با لحن ادبی و محاوره روان ترجمه کن...',
+                    hintText: 'Example: Natural, literary tone...',
                     isDense: true,
                   ),
                   onChanged: (v) => ref
@@ -1017,7 +1017,7 @@ class _DocumentTranslationScreenState
         builder: (ctx) {
           return AlertDialog(
             title: const Text(
-              'تغییر مدل و ادامه ترجمه',
+              'Switch Model & Resume',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             content: SingleChildScrollView(
@@ -1045,8 +1045,8 @@ class _DocumentTranslationScreenState
                   TextField(
                     controller: modelInputCtrl,
                     decoration: const InputDecoration(
-                      labelText: 'نام مدل جدید (Model ID)',
-                      hintText: 'مثلاً gemini-2.5-flash یا نام مدل از تب مدل‌های رایگان',
+                      labelText: 'New Model ID',
+                      hintText: 'e.g. gemini-2.5-flash or pick from Free Models',
                       isDense: true,
                     ),
                   ),
@@ -1059,7 +1059,7 @@ class _DocumentTranslationScreenState
                       },
                       icon: const Icon(Icons.auto_awesome, size: 16),
                       label: const Text(
-                        'انتخاب از تب مدل‌های رایگان',
+                        'Pick from Free Models',
                         style: TextStyle(fontSize: 12),
                       ),
                     ),
@@ -1076,7 +1076,7 @@ class _DocumentTranslationScreenState
                 onPressed: () =>
                     Navigator.of(ctx).pop(modelInputCtrl.text.trim()),
                 icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                label: const Text('ذخیره و ادامه ترجمه'),
+                label: const Text('Save & Resume'),
               ),
             ],
           );
@@ -1190,7 +1190,7 @@ class _DocumentTranslationScreenState
               if (_showBookCredits) ...[
                 const SizedBox(height: 6),
                 Text(
-                  'در صورت خالی گذاشتن، هیچ نام یا شناسه‌ای در جلد، صفحه عنوان و شناسنامه کتاب درج نمی‌شود.',
+                  'If left blank, no name or handle will appear on the cover, title page, or credits.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontSize: 11,
                     color: colors.onSurfaceVariant,
@@ -1203,8 +1203,8 @@ class _DocumentTranslationScreenState
                   enabled: !ctrl.translating,
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(
-                    labelText: 'نام مترجم / ویراستار (اختیاری)',
-                    hintText: 'خالی به صورت پیش‌فرض',
+                    labelText: 'Translator / Editor Name (Optional)',
+                    hintText: 'Blank by default',
                     isDense: true,
                     prefixIcon: Icon(Icons.person_outline, size: 18),
                   ),
@@ -1218,8 +1218,8 @@ class _DocumentTranslationScreenState
                   enabled: !ctrl.translating,
                   textInputAction: TextInputAction.done,
                   decoration: const InputDecoration(
-                    labelText: 'کانال / وب‌سایت / نشانی (اختیاری)',
-                    hintText: 'مثلاً آدرس سایت یا شناسه دلخواه',
+                    labelText: 'Channel / Website / Handle (Optional)',
+                    hintText: 'e.g. website URL or handle',
                     isDense: true,
                     prefixIcon: Icon(Icons.link_outlined, size: 18),
                   ),
@@ -1231,11 +1231,11 @@ class _DocumentTranslationScreenState
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   title: const Text(
-                    'تولید یادداشت مترجم',
+                    'Generate Translator Note',
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
                   ),
                   subtitle: Text(
-                    'در صورت خاموش بودن، صفحه یادداشت مترجم تولید و چاپ نمی‌شود.',
+                    'When off, the translator note page will not be generated.',
                     style: TextStyle(
                       fontSize: 11,
                       color: colors.onSurfaceVariant,
@@ -1255,11 +1255,11 @@ class _DocumentTranslationScreenState
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   title: const Text(
-                    'حذف خودکار فهرست مطالب و شناسنامه‌ی تکراری نسخه اصلی',
+                    'Auto-remove duplicate source TOC & credits',
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
                   ),
                   subtitle: Text(
-                    'صفحات فهرست و لینک‌های تکراری منبع را حذف می‌کند؛ مقدمه و پیشگفتار نویسنده حفظ می‌شود.',
+                    'Removes duplicate source TOC and links while keeping the author’s foreword.',
                     style: TextStyle(
                       fontSize: 11,
                       color: colors.onSurfaceVariant,
@@ -1364,7 +1364,7 @@ class _DocumentTranslationScreenState
               if (totalPages > 1) ...[
                 const SizedBox(height: 12),
                 Text(
-                  'محدوده صفحات اختیاری (کل: $totalPages)',
+                  'Optional page range (Total: $totalPages)',
                   style: theme.textTheme.labelMedium,
                 ),
                 const SizedBox(height: 8),
@@ -1376,7 +1376,7 @@ class _DocumentTranslationScreenState
                         enabled: !ctrl.translating,
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(
-                          labelText: 'از صفحه',
+                          labelText: 'From page',
                           isDense: true,
                         ),
                       ),
@@ -1388,7 +1388,7 @@ class _DocumentTranslationScreenState
                         enabled: !ctrl.translating,
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(
-                          labelText: 'تا صفحه',
+                          labelText: 'To page',
                           isDense: true,
                         ),
                       ),
@@ -1434,7 +1434,7 @@ class _DocumentTranslationScreenState
                     children: [
                       Expanded(
                         child: Text(
-                          ctrl.statusText ?? 'در حال ترجمه...',
+                          ctrl.statusText ?? 'Translating...',
                           style: const TextStyle(fontWeight: FontWeight.w600),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -1462,11 +1462,11 @@ class _DocumentTranslationScreenState
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'درخواست ${ctrl.completedBatches} از ${ctrl.totalBatches} • پاراگراف ${ctrl.completedBlocksCount}/${ctrl.totalBlocksCount}',
+                        'Batch ${ctrl.completedBatches}/${ctrl.totalBatches} • Block ${ctrl.completedBlocksCount}/${ctrl.totalBlocksCount}',
                         style: theme.textTheme.bodySmall,
                       ),
                       Text(
-                        'زمان: ${_formatElapsed(ctrl.elapsedSeconds)}',
+                        'Time: ${_formatElapsed(ctrl.elapsedSeconds)}',
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -1531,7 +1531,7 @@ class _DocumentTranslationScreenState
                   ),
                   icon: const Icon(Icons.fast_forward_rounded),
                   label: Text(
-                    'ادامه از حافظه (${ctrl.completedBlocksCount}/${ctrl.totalBlocksCount})',
+                    'Resume (${ctrl.completedBlocksCount}/${ctrl.totalBlocksCount})',
                   ),
                 ),
               ],

@@ -186,12 +186,12 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
       if (!mounted) return;
       setState(() {
         _loadingFiles = false;
-        _statusLine = 'فرمت آرشیو RAR (.cbr) پشتیبانی نمی‌شود.';
+        _statusLine = 'RAR archive (.cbr) is not supported.';
       });
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text('آرشیو RAR پشتیبانی نمی‌شود (${e.fileName})'),
+          title: Text('RAR archive not supported (${e.fileName})'),
           content: Text(e.message),
           actions: [
             FilledButton(
@@ -205,11 +205,11 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
       if (!mounted) return;
       setState(() {
         _loadingFiles = false;
-        _statusLine = 'خطا در ایمپورت: $e';
+        _statusLine = 'Import error: $e';
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('خطا در بارگذاری فایل: $e'),
+          content: Text('Error loading file: $e'),
           backgroundColor: AppTheme.error,
         ),
       );
@@ -311,8 +311,8 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
       _processedCount = initialDoneCount;
       _activeStage = MangaPageStatus.detecting;
       _statusLine = resume && initialDoneCount > 0
-          ? 'ادامه پردازش از صفحه ${initialDoneCount + 1}/${_pages.length}...'
-          : 'شروع پردازش با ${provider.displayName} ($modelId)...';
+          ? 'Resuming from page ${initialDoneCount + 1}/${_pages.length}...'
+          : 'Starting with ${provider.displayName} ($modelId)...';
     });
 
     bool pausedByQuota = false;
@@ -358,7 +358,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             cancelToken: token,
             onStatus: (msg) {
               if (!mounted || _isCancelled) return;
-              setState(() => _statusLine = 'صفحه ${i + 1}: $msg');
+              setState(() => _statusLine = 'Page ${i + 1}: $msg');
             },
           );
           page.regions = regions;
@@ -371,7 +371,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                 ? MangaPageStatus.inpainting
                 : MangaPageStatus.cleaning;
             _activeStage = page.status;
-            _statusLine = 'صفحه ${i + 1}/${_pages.length}: پاک‌سازی بالن‌ها...';
+            _statusLine = 'Page ${i + 1}/${_pages.length}: Cleaning balloons...';
           });
 
           final cleaned = await _cleaner.cleanPage(
@@ -387,7 +387,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             cancelToken: token,
             onStatus: (msg) {
               if (!mounted || _isCancelled) return;
-              setState(() => _statusLine = 'صفحه ${i + 1}: $msg');
+              setState(() => _statusLine = 'Page ${i + 1}: $msg');
             },
             onInpaintStats: (pageStats) {
               page.inpaintStats = pageStats;
@@ -405,7 +405,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             page.status = MangaPageStatus.typesetting;
             _activeStage = MangaPageStatus.typesetting;
             _statusLine =
-                'صفحه ${i + 1}/${_pages.length}: حروف‌چینی در رزولوشن اصلی...';
+                'Page ${i + 1}/${_pages.length}: Typesetting at full resolution...';
           });
 
           final rendered = await _typesetter.renderPage(
@@ -480,7 +480,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             await _refreshSavedCheckpoints();
           }
           if (mounted) {
-            setState(() => _statusLine = 'خطا در صفحه ${i + 1}: $readable');
+            setState(() => _statusLine = 'Error on page ${i + 1}: $readable');
           }
         }
       }
@@ -509,8 +509,8 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             _processedCount =
                 _pages.where((p) => p.status == MangaPageStatus.done).length;
             _statusLine = _isCancelled
-                ? 'پردازش متوقف شد — پیشرفت در حافظه ذخیره شد.'
-                : 'پایان پردازش $_processedCount از ${_pages.length} صفحه.';
+                ? 'Stopped — progress saved.'
+                : 'Finished $_processedCount/${_pages.length} pages.';
           }
         });
       }
@@ -630,14 +630,14 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                   ),
                   decoration: InputDecoration(
                     labelText:
-                        'متن بالن (${MangaLanguages.shortCode(targetLanguage)})',
+                        'Balloon text (${MangaLanguages.shortCode(targetLanguage)})',
                   ),
                 ),
               ),
               const SizedBox(height: 12),
               Row(
                 children: [
-                  const Text('اندازه فونت:', style: TextStyle(fontSize: 12)),
+                  const Text('Font size:', style: TextStyle(fontSize: 12)),
                   const Spacer(),
                   IconButton.filledTonal(
                     onPressed: () {
@@ -673,7 +673,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                   await _rerenderPage(page);
                 },
                 icon: const Icon(Icons.check),
-                label: const Text('اعمال و بازرندر فوری'),
+                label: const Text('Apply & Re-render'),
               ),
             ],
           ),
@@ -755,7 +755,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
           _chapterTitle,
         );
         if (mounted) {
-          setState(() => _statusLine = 'صفحه جاری آماده اشتراک‌گذاری شد.');
+          setState(() => _statusLine = 'Current page ready to share.');
         }
         return;
       }
@@ -768,7 +768,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
           customDirectory: customDir,
           onProgress: (cur, total) {
             if (mounted) {
-              setState(() => _statusLine = 'ذخیره تصویر $cur از $total...');
+              setState(() => _statusLine = 'Saving image $cur/$total...');
             }
           },
         );
@@ -779,7 +779,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '✅ ${savedList.length} تصویر ${mode.toUpperCase()} در پوشه ذخیره شد:\n$folderDisplay',
+              '✅ Saved ${savedList.length} ${mode.toUpperCase()} images:\n$folderDisplay',
             ),
             backgroundColor: AppTheme.success,
           ),
@@ -807,7 +807,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
           onProgress: (cur, total) {
             if (mounted) {
               setState(
-                () => _statusLine = 'ساخت آرشیو CBZ: صفحه $cur از $total...',
+                () => _statusLine = 'Building CBZ: page $cur/$total...',
               );
             }
           },
@@ -822,7 +822,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
           onProgress: (cur, total) {
             if (mounted) {
               setState(
-                () => _statusLine = 'ساخت آرشیو ZIP: صفحه $cur از $total...',
+                () => _statusLine = 'Building ZIP: page $cur/$total...',
               );
             }
           },
@@ -840,7 +840,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('خطا در خروجی: $e'),
+            content: Text('Export error: $e'),
             backgroundColor: AppTheme.error,
           ),
         );
@@ -854,9 +854,9 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('فایل با موفقیت ذخیره شد ✅'),
+        title: const Text('File saved successfully ✅'),
         content: Text(
-          'نام: ${res.fileName}\nمسیر: ${res.displayPath}\nحجم: ${ExportStorageHelper.formatFileSize(res.sizeBytes)}',
+          'Name: ${res.fileName}\nPath: ${res.displayPath}\nSize: ${ExportStorageHelper.formatFileSize(res.sizeBytes)}',
         ),
         actions: [
           TextButton(
@@ -885,7 +885,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('خطا در باز کردن فایل: $e'),
+                      content: Text('Error opening file: $e'),
                       backgroundColor: AppTheme.error,
                     ),
                   );
@@ -992,7 +992,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                 ),
               ),
               Text(
-                '${cp.completedPages} از ${cp.totalPages} صفحه',
+                '${cp.completedPages}/${cp.totalPages} pages',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
@@ -1189,19 +1189,19 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text(
-          'گزارش مرحله ۳: بازسازی تصویر',
+          'Stage 3 Report: Inpainting',
           style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
         ),
         content: SelectableText(
-          'موتور: ${prefs.mangaInpaintEngine.labelFa}\n'
-          'مدل سفارشی: ${prefs.mangaInpaintModelId.trim().isNotEmpty ? prefs.mangaInpaintModelId.trim() : 'پیش‌فرض (${MangaCleanerService.geminiImageModels.first})'}\n'
-          'مدل‌های Gemini: ${MangaCleanerService.geminiImageModels.join(' -> ')}\n'
-          'کل نواحی SFX / شناور / عنوان: ${stats.totalArtRegions}\n'
-          'موفق با AI: ${stats.aiSucceeded}\n'
-          'فالبک نرم محلی: ${stats.localFallback}'
-          '${stats.modelUsed != null ? '\nمدل استفاده‌شده: ${stats.modelUsed}' : ''}'
-          '${stats.lastErrorCode != null ? '\nآخرین کد خطا: HTTP ${stats.lastErrorCode}' : ''}'
-          '${stats.lastErrorMessage?.isNotEmpty == true ? '\nجزئیات: ${stats.lastErrorMessage}' : ''}',
+          'Engine: ${prefs.mangaInpaintEngine.labelFa}\n'
+          'Custom model: ${prefs.mangaInpaintModelId.trim().isNotEmpty ? prefs.mangaInpaintModelId.trim() : 'Default (${MangaCleanerService.geminiImageModels.first})'}\n'
+          'Gemini models: ${MangaCleanerService.geminiImageModels.join(' -> ')}\n'
+          'Total SFX / Floating / Title regions: ${stats.totalArtRegions}\n'
+          'AI succeeded: ${stats.aiSucceeded}\n'
+          'Local fallback: ${stats.localFallback}'
+          '${stats.modelUsed != null ? '\nModel used: ${stats.modelUsed}' : ''}'
+          '${stats.lastErrorCode != null ? '\nLast error code: HTTP ${stats.lastErrorCode}' : ''}'
+          '${stats.lastErrorMessage?.isNotEmpty == true ? '\nDetails: ${stats.lastErrorMessage}' : ''}',
           style: const TextStyle(fontSize: 12.5, height: 1.5),
         ),
         actions: [
@@ -1218,12 +1218,12 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
     if (stats.aiSucceeded > 0 && stats.localFallback == 0) {
       return '${stats.aiSucceeded} AI';
     }
-    final base = '${stats.aiSucceeded} AI / ${stats.localFallback} محلی';
+    final base = '${stats.aiSucceeded} AI / ${stats.localFallback} local';
     if (stats.lastErrorCode != null) {
       return '$base • ${stats.lastErrorCode}';
     }
     if (stats.skippedNoKey) {
-      return '$base • بدون کلید';
+      return '$base • No key';
     }
     return base;
   }
@@ -1231,10 +1231,10 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
   Widget _buildPipelineTracker() {
     final colors = Theme.of(context).colorScheme;
     final stages = [
-      (MangaPageStatus.detecting, '۱. Vision OCR و ترجمه'),
-      (MangaPageStatus.cleaning, '۲. پاک‌سازی بالن'),
-      (MangaPageStatus.inpainting, '۳. بازسازی تصویر'),
-      (MangaPageStatus.typesetting, '۴. حروف‌چینی فارسی'),
+      (MangaPageStatus.detecting, '1. Vision OCR & Translate'),
+      (MangaPageStatus.cleaning, '2. Balloon Cleaning'),
+      (MangaPageStatus.inpainting, '3. AI Inpainting'),
+      (MangaPageStatus.typesetting, '4. Typesetting'),
     ];
     final hasInpaintSummary = _runInpaintStats.totalArtRegions > 0;
     final hasInpaintWarn = _runInpaintStats.lastErrorCode != null ||
@@ -1370,7 +1370,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                     visualDensity: VisualDensity.compact,
                     foregroundColor: Colors.redAccent,
                   ),
-                  child: const Text('لغو', style: TextStyle(fontSize: 11)),
+                  child: const Text('Cancel', style: TextStyle(fontSize: 11)),
                 ),
             ],
           ),
@@ -1465,7 +1465,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             ),
             child: Text(
               '${_currentPageIndex + 1} / ${_pages.length}'
-              '${_showOriginal ? ' • اصلی' : ''}',
+              '${_showOriginal ? ' • Original' : ''}',
               style: const TextStyle(color: Colors.white, fontSize: 11),
             ),
           ),
@@ -1495,7 +1495,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                         size: 15, color: Colors.white),
                     SizedBox(width: 5),
                     Text(
-                      'نگه‌دار برای مقایسه',
+                      'Hold to compare',
                       style: TextStyle(color: Colors.white, fontSize: 11),
                     ),
                   ],
@@ -1822,13 +1822,13 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
     }
 
     if (_provider == SimpleProviderType.custom && cleanUrl.isEmpty) {
-      _setStatus(error: 'آدرس Base URL برای ارائه‌دهنده Custom الزامی است.');
+      _setStatus(error: 'Base URL is required for Custom provider.');
       return;
     }
     if (_provider != SimpleProviderType.custom && cleanKey.isEmpty) {
       _setStatus(
         error:
-            'لطفاً کلید Vision API برای ${_provider.displayName} را وارد کنید.',
+            'Please enter a Vision API key for ${_provider.displayName}.',
       );
       return;
     }
@@ -1842,7 +1842,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
     }
     if (testedModel.isEmpty) {
       _setStatus(
-        error: 'لطفاً شناسه مدل بینایی (Vision Model ID) را وارد کنید.',
+        error: 'Please enter a Vision Model ID.',
       );
       return;
     }
@@ -1868,7 +1868,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
       if (!mounted) return;
       _testingVisionNotifier.value = false;
       _setStatus(
-        success: '✅ کلید و مدل ($testedModel) معتبر هستند و پاسخ دادند!',
+        success: '✅ Key and model ($testedModel) are valid and responded!',
       );
     } catch (e) {
       if (!mounted || (_visionTestToken?.isCancelled ?? false)) return;
@@ -1919,13 +1919,13 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
     }
 
     if (_provider == SimpleProviderType.custom && cleanUrl.isEmpty) {
-      _setStatus(error: 'آدرس Base URL برای ارائه‌دهنده Custom الزامی است.');
+      _setStatus(error: 'Base URL is required for Custom provider.');
       return;
     }
     if (_provider != SimpleProviderType.custom && cleanKey.isEmpty) {
       _setStatus(
         error:
-            'لطفاً کلید Vision API برای ${_provider.displayName} را وارد کنید.',
+            'Please enter a Vision API key for ${_provider.displayName}.',
       );
       return;
     }
@@ -1939,7 +1939,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
     }
     if (cleanModel.isEmpty) {
       _setStatus(
-        error: 'لطفاً شناسه مدل بینایی (Vision Model ID) را وارد کنید.',
+        error: 'Please enter a Vision Model ID.',
       );
       return;
     }
@@ -1976,7 +1976,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
               children: [
                 const Expanded(
                   child: Text(
-                    'تنظیمات API و زبان استودیو مانگا',
+                    'Manga Studio API & Language Settings',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -1987,7 +1987,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                   onPressed: widget.onOpenFreeModels,
                   icon: const Icon(Icons.search, size: 16),
                   label: const Text(
-                    'مدل‌های رایگان',
+                    'Free Models',
                     style: TextStyle(fontSize: 11),
                   ),
                 ),
@@ -1998,7 +1998,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
               value: _provider,
               isExpanded: true,
               decoration: const InputDecoration(
-                labelText: 'ارائه‌دهنده بینایی (Any Provider)',
+                labelText: 'Vision Provider (Any Provider)',
                 isDense: true,
               ),
               items: SimpleProviderType.values
@@ -2047,7 +2047,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                 focusNode: _visionKeyFocus,
                 obscureText: obscure,
                 decoration: InputDecoration(
-                  labelText: 'Vision API Key (ذخیره مستقل)',
+                  labelText: 'Vision API Key (Stored Separately)',
                   hintText: _provider.keyHint,
                   isDense: true,
                   prefixIcon: const Icon(Icons.key_outlined, size: 18),
@@ -2074,10 +2074,10 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                     controller: _visionModelCtrl,
                     focusNode: _visionModelFocus,
                     decoration: InputDecoration(
-                      labelText: 'Vision Model ID (هر مدل دلخواه)',
+                      labelText: 'Vision Model ID (Any Model)',
                       hintText: _provider.defaultVisionModelId.isNotEmpty
                           ? _provider.defaultVisionModelId
-                          : 'مثال: google/gemma-3-27b-it:free یا gemini-2.5-flash',
+                          : 'e.g. google/gemma-3-27b-it:free or gemini-2.5-flash',
                       isDense: true,
                     ),
                     onChanged: (_) => _clearStatusIfVisible(),
@@ -2102,7 +2102,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                           )
                         : const Icon(Icons.verified_user_outlined, size: 16),
                     label: const Text(
-                      'تست کلید Vision',
+                      'Test Vision Key',
                       style: TextStyle(fontSize: 11.5),
                     ),
                   ),
@@ -2117,7 +2117,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                     value: _sourceLang,
                     isExpanded: true,
                     decoration: const InputDecoration(
-                      labelText: 'زبان مبدا (Source)',
+                      labelText: 'Source Language',
                       isDense: true,
                     ),
                     items: MangaLanguages.sourceOptions
@@ -2143,7 +2143,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                     value: _targetLang,
                     isExpanded: true,
                     decoration: const InputDecoration(
-                      labelText: 'زبان مقصد (Target)',
+                      labelText: 'Target Language',
                       isDense: true,
                     ),
                     items: MangaLanguages.targetOptions
@@ -2172,9 +2172,9 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
               maxLines: 2,
               scrollPadding: const EdgeInsets.only(bottom: 96),
               decoration: const InputDecoration(
-                labelText: 'پرامپت دلخواه مانگا (Custom Prompt — اختیاری)',
+                labelText: 'Custom Manga Prompt (Optional)',
                 hintText:
-                    'مثال: لحن محاوره‌ای، بدون سانسور، نام شخصیت‌ها انگلیسی بماند...',
+                    'e.g. Casual tone, uncensored, keep character names in English...',
                 isDense: true,
               ),
             ),
@@ -2182,13 +2182,13 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text(
-                'بازسازی تصویر با AI (AI Inpainting)',
+                'AI Inpainting',
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
               subtitle: Text(
                 _inpaintEngine == InpaintEngineType.geminiAuto
-                    ? 'مدل پیش‌فرض Gemini Image Edit (${MangaCleanerService.geminiImageModels.first}). در نبود کلید یا خطای رایگان/سهمیه، خودکار به پاک‌سازی نرم محلی می‌رود.'
-                    : 'در صورت خاموش بودن یا نبود کلید اختصاصی، پاک‌سازی نرم محلی + حاشیه پرکنتراست اعمال می‌شود.',
+                    ? 'Default: Gemini Image Edit (${MangaCleanerService.geminiImageModels.first}). Falls back to local soft cleaning if no key or quota limit.'
+                    : 'When off or without a dedicated key, local soft cleaning + high-contrast outline is used.',
                 style: const TextStyle(fontSize: 11),
               ),
               value: _enableInpaint,
@@ -2200,7 +2200,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                 value: _inpaintEngine,
                 isExpanded: true,
                 decoration: const InputDecoration(
-                  labelText: 'موتور بازسازی تصویر',
+                  labelText: 'Inpainting Engine',
                   isDense: true,
                 ),
                 items: InpaintEngineType.values
@@ -2228,10 +2228,10 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                   obscureText: obscure,
                   scrollPadding: const EdgeInsets.only(bottom: 96),
                   decoration: InputDecoration(
-                    labelText: 'کلید API بازسازی تصویر (اختیاری)',
+                    labelText: 'Inpainting API Key (Optional)',
                     hintText: _inpaintEngine == InpaintEngineType.geminiAuto
-                        ? 'خالی بماند = استفاده خودکار از کلید Gemini بینایی'
-                        : 'کلید اختصاصی موتور انتخاب‌شده',
+                        ? 'Leave blank = auto-use Vision Gemini key'
+                        : 'Dedicated key for selected engine',
                     isDense: true,
                     prefixIcon: const Icon(Icons.auto_fix_high, size: 18),
                     suffixIcon: IconButton(
@@ -2258,9 +2258,9 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                       focusNode: _inpaintModelFocus,
                       scrollPadding: const EdgeInsets.only(bottom: 96),
                       decoration: InputDecoration(
-                        labelText: 'Inpainting Model ID (هر مدل دلخواه)',
+                        labelText: 'Inpainting Model ID (Any Model)',
                         hintText:
-                            'خالی = ${MangaCleanerService.geminiImageModels.first}',
+                            'Blank = ${MangaCleanerService.geminiImageModels.first}',
                         isDense: true,
                       ),
                       onChanged: (_) => _clearStatusIfVisible(),
@@ -2286,7 +2286,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                             )
                           : const Icon(Icons.brush_outlined, size: 16),
                       label: const Text(
-                        'تست کلید Inpainting',
+                        'Test Inpainting Key',
                         style: TextStyle(fontSize: 11.5),
                       ),
                     ),
@@ -2300,7 +2300,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                   focusNode: _inpaintEndpointFocus,
                   scrollPadding: const EdgeInsets.only(bottom: 96),
                   decoration: const InputDecoration(
-                    labelText: 'آدرس Endpoint بازسازی (اختیاری)',
+                    labelText: 'Inpainting Endpoint URL (Optional)',
                     hintText: 'https://clipdrop-api.co/cleanup/v1',
                     isDense: true,
                   ),
@@ -2373,7 +2373,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
             FilledButton.icon(
               onPressed: _handleSave,
               icon: const Icon(Icons.save),
-              label: const Text('ذخیره تنظیمات'),
+              label: const Text('Save Settings'),
             ),
           ],
         ),

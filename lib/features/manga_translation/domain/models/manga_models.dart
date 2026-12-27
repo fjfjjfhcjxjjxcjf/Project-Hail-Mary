@@ -101,29 +101,29 @@ class MangaLanguages {
   static String displayLabel(String lang) {
     switch (lang) {
       case 'Auto Detect':
-        return 'Auto Detect (تشخیص خودکار)';
+        return 'Auto Detect';
       case 'Persian':
-        return 'Persian (فارسی)';
+        return 'Persian';
       case 'English':
-        return 'English (انگلیسی)';
+        return 'English';
       case 'Arabic':
-        return 'Arabic (عربی)';
+        return 'Arabic';
       case 'Japanese':
-        return 'Japanese (ژاپنی)';
+        return 'Japanese';
       case 'Chinese':
-        return 'Chinese (چینی)';
+        return 'Chinese';
       case 'Korean':
-        return 'Korean (کره‌ای)';
+        return 'Korean';
       case 'French':
-        return 'French (فرانسوی)';
+        return 'French';
       case 'German':
-        return 'German (آلمانی)';
+        return 'German';
       case 'Spanish':
-        return 'Spanish (اسپانیایی)';
+        return 'Spanish';
       case 'Russian':
-        return 'Russian (روسی)';
+        return 'Russian';
       case 'Turkish':
-        return 'Turkish (ترکی)';
+        return 'Turkish';
       default:
         return lang;
     }
@@ -132,29 +132,29 @@ class MangaLanguages {
   static String shortCode(String lang) {
     switch (lang) {
       case 'Auto Detect':
-        return 'خودکار';
+        return 'Auto';
       case 'Persian':
-        return 'فارسی';
+        return 'Persian';
       case 'English':
-        return 'انگلیسی';
+        return 'English';
       case 'Arabic':
-        return 'عربی';
+        return 'Arabic';
       case 'Japanese':
-        return 'ژاپنی';
+        return 'Japanese';
       case 'Chinese':
-        return 'چینی';
+        return 'Chinese';
       case 'Korean':
-        return 'کره‌ای';
+        return 'Korean';
       case 'French':
-        return 'فرانسوی';
+        return 'French';
       case 'German':
-        return 'آلمانی';
+        return 'German';
       case 'Spanish':
-        return 'اسپانیایی';
+        return 'Spanish';
       case 'Russian':
-        return 'روسی';
+        return 'Russian';
       case 'Turkish':
-        return 'ترکی';
+        return 'Turkish';
       default:
         return lang;
     }
@@ -167,8 +167,8 @@ enum ReadingDirection {
   comicLtr;
 
   String get labelFa => this == mangaRtl
-      ? 'مانگا (راست به چپ)'
-      : 'کمیک (چپ به راست)';
+      ? 'Manga (RTL)'
+      : 'Comic (LTR)';
 
   String get promptRule => this == mangaRtl
       ? 'Right-to-Left, Top-to-Bottom (Japanese Manga reading order)'
@@ -268,13 +268,13 @@ enum InpaintEngineType {
   String get labelFa {
     switch (this) {
       case InpaintEngineType.geminiAuto:
-        return 'Gemini Native Image Edit (خودکار)';
+        return 'Gemini Native Image Edit (Auto)';
       case InpaintEngineType.clipdrop:
         return 'ClipDrop Cleanup API (LaMa)';
       case InpaintEngineType.stability:
         return 'Stability AI Inpaint API';
       case InpaintEngineType.custom:
-        return 'اندپوینت سفارشی (Custom)';
+        return 'Custom Endpoint';
     }
   }
 }
