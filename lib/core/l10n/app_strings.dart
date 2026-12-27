@@ -3042,6 +3042,78 @@ class AppStrings {
         'ru': 'Продолжить перевод манги',
       });
 
+
+  // ── Auto-added missing i18n members for v1.0.3 APK build ──
+  String mangaRestoringMemory(String name) => _tr(const {
+        'en': 'Restoring session...',
+        'fa': 'در حال بازیابی حافظه...',
+      }).replaceAll('...', ': $name');
+
+  String get mangaMemoryCorruptCleared => _tr(const {
+        'en': 'Corrupt session cleared.',
+        'fa': 'حافظه آسیب‌دیده پاک‌سازی شد.',
+      });
+
+  String mangaChapterRestored(int done, int total) =>
+      'Restored ($done/$total)';
+
+  String mangaRestoreError(String err) => 'Restore error: $err';
+
+  String get mangaLoadingPages => _tr(const {
+        'en': 'Loading pages...',
+        'fa': 'در حال بارگذاری صفحات...',
+      });
+
+  String mangaPagesReady(int count) => '$count pages ready';
+
+  String mangaDetectingPage(int cur, int total, String lang) =>
+      'Page $cur/$total ($lang)...';
+
+  String mangaQuotaPaused(int done, int total, int next) =>
+      'Quota paused at $done/$total (next: $next)';
+
+  String mangaBuildingPdfPage(int cur, int total) =>
+      'Building PDF page $cur/$total...';
+
+  String get liveModelsRequestCancelled => _tr(const {
+        'en': 'Request cancelled.',
+        'fa': 'درخواست لغو شد.',
+      });
+
+  String liveModelsSentToDocs(String id) => 'Sent $id to Docs';
+  String liveModelsSentToManga(String id) => 'Sent $id to Manga';
+  String liveModelsSearchHint(int count) => 'Search $count models...';
+  String liveModelsFilterAll(int count) => 'All ($count)';
+  String liveModelsFilterVision(int count) => 'Vision ($count)';
+  String liveModelsFilterText(int count) => 'Text ($count)';
+
+  String get liveModelsNoMatch => _tr(const {
+        'en': 'No matching models.',
+        'fa': 'مدلی یافت نشد.',
+      });
+
+  String get liveModelsCopyTooltip => _tr(const {
+        'en': 'Copy model ID',
+        'fa': 'کپی شناسه مدل',
+      });
+
+  String liveModelsCopied(String id) => 'Copied $id';
+
+  String get liveModelsFetchError => _tr(const {
+        'en': 'Failed to load models.',
+        'fa': 'خطا در دریافت لیست مدل‌ها.',
+      });
+
+  String get liveModelsEmptyTitle => _tr(const {
+        'en': 'No models loaded',
+        'fa': 'مدلی بارگذاری نشده است',
+      });
+
+  String get liveModelsEmptyDesc => _tr(const {
+        'en': 'Enter your API key and refresh to fetch live models.',
+        'fa': 'کلید API را وارد کرده و رفرش کنید.',
+      });
+
 }
 
 final appStringsProvider = Provider<AppStrings>((ref) {
