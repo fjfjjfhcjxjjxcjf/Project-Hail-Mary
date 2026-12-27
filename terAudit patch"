@@ -1,0 +1,264 @@
+[1mdiff --cc lib/core/l10n/app_strings.dart[m
+[1mindex 82f0323,b0ec919..0000000[m
+[1m--- a/lib/core/l10n/app_strings.dart[m
+[1m+++ b/lib/core/l10n/app_strings.dart[m
+[36m@@@ -1113,6 -1113,256 +1113,259 @@@[m [mclass AppStrings [m
+          'ko': '만화 PDF 생성 중: $current/$total 페이지...',[m
+          'ru': 'Создание PDF манги: стр. $current из $total...',[m
+        });[m
+[32m++<<<<<<< ours[m
+[32m++=======[m
+[32m+ [m
+[32m+   // ── Manga Studio Top Banner & Chips ──[m
+[32m+   String get mangaConfigureVisionBanner => _tr(const {[m
+[32m+         'en': 'Configure manga Vision API key & model here',[m
+[32m+         'fa': 'کلید و مدل Vision مانگا را اینجا تنظیم کنید',[m
+[32m+         'ar': 'اضبط مفتاح ونموذج Vision للمانغا هنا',[m
+[32m+         'de': 'Manga-Vision-API-Schlüssel & Modell hier einrichten',[m
+[32m+         'fr': 'Configurer la clé et le modèle Vision manga ici',[m
+[32m+         'es': 'Configura la clave y el modelo Vision de manga aquí',[m
+[32m+         'zh': '在此配置漫画 Vision API 密钥与模型',[m
+[32m+         'ja': 'マンガ Vision API キーとモデルをここで設定',[m
+[32m+         'ko': '만화 Vision API 키 및 모델 설정',[m
+[32m+         'ru': 'Настройте ключ и модель Vision для манги',[m
+[32m+       });[m
+[32m+ [m
+[32m+   String get mangaSetupApiBtn => _tr(const {[m
+[32m+         'en': 'API Setup',[m
+[32m+         'fa': 'تنظیم API',[m
+[32m+         'ar': 'إعداد API',[m
+[32m+         'de': 'API-Setup',[m
+[32m+         'fr': 'Config API',[m
+[32m+         'es': 'Config API',[m
+[32m+         'zh': '设置 API',[m
+[32m+         'ja': 'API設定',[m
+[32m+         'ko': 'API 설정',[m
+[32m+         'ru': 'Настройка API',[m
+[32m+       });[m
+[32m+ [m
+[32m+   String get mangaPromptTag => _tr(const {[m
+[32m+         'en': 'Prompt',[m
+[32m+         'fa': 'پرامپت',[m
+[32m+         'ar': 'توجيه',[m
+[32m+         'de': 'Prompt',[m
+[32m+         'fr': 'Prompt',[m
+[32m+         'es': 'Prompt',[m
+[32m+         'zh': '提示词',[m
+[32m+         'ja': 'プロンプト',[m
+[32m+         'ko': '프롬프트',[m
+[32m+         'ru': 'Промпт',[m
+[32m+       });[m
+[32m+ [m
+[32m+   String get mangaRtlChipLabel => _tr(const {[m
+[32m+         'en': '🇯🇵 Manga (RTL)',[m
+[32m+         'fa': '🇯🇵 مانگا (راست به چپ)',[m
+[32m+         'ar': '🇯🇵 مانغا (من اليمين لليسار)',[m
+[32m+         'de': '🇯🇵 Manga (RTL)',[m
+[32m+         'fr': '🇯🇵 Manga (RTL)',[m
+[32m+         'es': '🇯🇵 Manga (RTL)',[m
+[32m+         'zh': '🇯🇵 漫画（右→左）',[m
+[32m+         'ja': '🇯🇵 マンガ (右→左)',[m
+[32m+         'ko': '🇯🇵 만화 (오른쪽→왼쪽)',[m
+[32m+         'ru': '🇯🇵 Манга (RTL)',[m
+[32m+       });[m
+[32m+ [m
+[32m+   // ── Docs Studio Optional Badge ──[m
+[32m+   String get badgeActive => _tr(const {[m
+[32m+         'en': 'Active',[m
+[32m+         'fa': 'فعال',[m
+[32m+         'ar': 'مفعّل',[m
+[32m+         'de': 'Aktiv',[m
+[32m+         'fr': 'Actif',[m
+[32m+         'es': 'Activo',[m
+[32m+         'zh': '已启用',[m
+[32m+         'ja': '有効',[m
+[32m+         'ko': '활성',[m
+[32m+         'ru': 'Активно',[m
+[32m+       });[m
+[32m+ [m
+[32m+   String get badgeOptional => _tr(const {[m
+[32m+         'en': 'Optional',[m
+[32m+         'fa': 'اختیاری',[m
+[32m+         'ar': 'اختياري',[m
+[32m+         'de': 'Optional',[m
+[32m+         'fr': 'Optionnel',[m
+[32m+         'es': 'Opcional',[m
+[32m+         'zh': '可选',[m
+[32m+         'ja': '任意',[m
+[32m+         'ko': '선택 사항',[m
+[32m+         'ru': 'Необязательно',[m
+[32m+       });[m
+[32m+ [m
+[32m+   // ── Live Free Models Finder ──[m
+[32m+   String get liveModelsEmptyTitle => _tr(const {[m
+[32m+         'en': 'Live list of currently active free models',[m
+[32m+         'fa': 'فهرست زنده و لحظه‌ای مدل‌های فعال',[m
+[32m+         'ar': 'قائمة مباشرة للنماذج المجانية النشطة',[m
+[32m+         'de': 'Live-Liste aktiver kostenloser Modelle',[m
+[32m+         'fr': 'Liste en direct des modèles gratuits actifs',[m
+[32m+         'es': 'Lista en vivo de modelos gratuitos activos',[m
+[32m+         'zh': '当前活跃免费模型实时列表',[m
+[32m+         'ja': '現在利用可能な無料モデルのライブ一覧',[m
+[32m+         'ko': '현재 활성 무료 모델 실시간 목록',[m
+[32m+         'ru': 'Актуальный список бесплатных моделей',[m
+[32m+       });[m
+[32m+ [m
+[32m+   String get liveModelsEmptyDesc => _tr(const {[m
+[32m+         'en': 'No hardcoded or outdated paid models are shown.\nSelect a provider and API key, then tap "Find Free Models".',[m
+[32m+         'fa': 'هیچ لیست از‌پیش‌نوشته یا مدل پولی قدیمی نمایش داده نمی‌شود.\nسرویس‌دهنده و کلید را انتخاب کنید و «پیدا کردن مدل‌های رایگان» را بزنید.',[m
+[32m+         'ar': 'لا يتم عرض قوائم مسبقة أو نماذج مدفوعة قديمة.\nاختر المزوّد والمفتاح ثم اضغط على البحث عن النماذج المجانية.',[m
+[32m+         'de': 'Keine statischen oder veralteten Bezahlmodelle.\nAnbieter und Schlüssel wählen und auf Suche tippen.',[m
+[32m+         'fr': 'Aucun modèle préconfiguré ou payant obsolète.\nChoisissez un fournisseur et une clé puis lancez la recherche.',[m
+[32m+         'es': 'No se muestran listas fijas ni modelos de pago antiguos.\nElige proveedor y clave y pulsa buscar.',[m
+[32m+         'zh': '不显示预置列表或过时付费模型。\n选择提供商和密钥后点击查找免费模型。',[m
+[32m+         'ja': '固定リストや古い有料モデルは表示しません。\nプロバイダとキーを選び検索を押してください。',[m
+[32m+         'ko': '고정 목록이나 구형 유료 모델은 표시하지 않습니다.\n제공자와 키를 선택하고 검색을 누르세요.',[m
+[32m+         'ru': 'Устаревшие платные или статические списки не отображаются.\nВыберите провайдера и ключ, затем нажмите поиск.',[m
+[32m+       });[m
+[32m+ [m
+[32m+   String liveModelsSearchHint(int count) => _tr({[m
+[32m+         'en': 'Search $count live models (e.g. flash, gemma, llama, vl)...',[m
+[32m+         'fa': 'جستجو در $count مدل زنده (مثلاً flash, gemma, llama, vl)...',[m
+[32m+         'ar': 'ابحث في $count نموذج مباشر...',[m
+[32m+         'de': 'In $count Live-Modellen suchen...',[m
+[32m+         'fr': 'Rechercher dans $count modèles en direct...',[m
+[32m+         'es': 'Buscar en $count modelos en vivo...',[m
+[32m+         'zh': '在 $count 个实时模型中搜索...',[m
+[32m+         'ja': '$count 件のライブモデルを検索...',[m
+[32m+         'ko': '$count개 실시간 모델 검색...',[m
+[32m+         'ru': 'Поиск среди $count моделей...',[m
+[32m+       });[m
+[32m+ [m
+[32m+   String liveModelsFilterAll(int count) => _tr({[m
+[32m+         'en': 'All ($count)',[m
+[32m+         'fa': 'همه ($count)',[m
+[32m+         'ar': 'الكل ($count)',[m
+[32m+         'de': 'Alle ($count)',[m
+[32m+         'fr': 'Tous ($count)',[m
+[32m+         'es': 'Todos ($count)',[m
+[32m+         'zh': '全部 ($count)',[m
+[32m+         'ja': 'すべて ($count)',[m
+[32m+         'ko': '전체 ($count)',[m
+[32m+         'ru': 'Все ($count)',[m
+[32m+       });[m
+[32m+ [m
+[32m+   String liveModelsFilterVision(int count) => _tr({[m
+[32m+         'en': '👁 Vision / Manga ($count)',[m
+[32m+         'fa': '👁 تصویر / مانگا ($count)',[m
+[32m+         'ar': '👁 رؤية / مانغا ($count)',[m
+[32m+         'de': '👁 Vision / Manga ($count)',[m
+[32m+         'fr': '👁 Vision / Manga ($count)',[m
+[32m+         'es': '👁 Visión / Manga ($count)',[m
+[32m+         'zh': '👁 视觉 / 漫画 ($count)',[m
+[32m+         'ja': '👁 画像 / マンガ ($count)',[m
+[32m+         'ko': '👁 비전 / 만화 ($count)',[m
+[32m+         'ru': '👁 Vision / Манга ($count)',[m
+[32m+       });[m
+[32m+ [m
+[32m+   String liveModelsFilterText(int count) => _tr({[m
+[32m+         'en': '📝 Text ($count)',[m
+[32m+         'fa': '📝 متن ($count)',[m
+[32m+         'ar': '📝 نص ($count)',[m
+[32m+         'de': '📝 Text ($count)',[m
+[32m+         'fr': '📝 Texte ($count)',[m
+[32m+         'es': '📝 Texto ($count)',[m
+[32m+         'zh': '📝 文本 ($count)',[m
+[32m+         'ja': '📝 テキスト ($count)',[m
+[32m+         'ko': '📝 텍스트 ($count)',[m
+[32m+         'ru': '📝 Текст ($count)',[m
+[32m+       });[m
+[32m+ [m
+[32m+   String get liveModelsNoMatch => _tr(const {[m
+[32m+         'en': 'No models match your search filter.',[m
+[32m+         'fa': 'مدلی مطابق فیلتر جستجو یافت نشد.',[m
+[32m+         'ar': 'لم يتم العثور على نماذج مطابقة للبحث.',[m
+[32m+         'de': 'Keine Modelle entsprechen dem Suchfilter.',[m
+[32m+         'fr': 'Aucun modèle ne correspond à la recherche.',[m
+[32m+         'es': 'Ningún modelo coincide con la búsqueda.',[m
+[32m+         'zh': '未找到匹配的模型。',[m
+[32m+         'ja': '条件に一致するモデルが見つかりません。',[m
+[32m+         'ko': '검색 필터와 일치하는 모델이 없습니다.',[m
+[32m+         'ru': 'Подходящих моделей не найдено.',[m
+[32m+       });[m
+[32m+ [m
+[32m+   String get liveModelsCopyTooltip => _tr(const {[m
+[32m+         'en': 'Copy model ID',[m
+[32m+         'fa': 'کپی شناسه مدل',[m
+[32m+         'ar': 'نسخ معرّف النموذج',[m
+[32m+         'de': 'Modell-ID kopieren',[m
+[32m+         'fr': 'Copier l’ID du modèle',[m
+[32m+         'es': 'Copiar ID del modelo',[m
+[32m+         'zh': '复制模型 ID',[m
+[32m+         'ja': 'モデル ID をコピー',[m
+[32m+         'ko': '모델 ID 복사',[m
+[32m+         'ru': 'Копировать ID модели',[m
+[32m+       });[m
+[32m+ [m
+[32m+   String liveModelsCopied(String id) => _tr({[m
+[32m+         'en': 'Copied $id',[m
+[32m+         'fa': 'شناسه $id کپی شد',[m
+[32m+         'ar': 'تم نسخ $id',[m
+[32m+         'de': '$id kopiert',[m
+[32m+         'fr': '$id copié',[m
+[32m+         'es': '$id copiado',[m
+[32m+         'zh': '已复制 $id',[m
+[32m+         'ja': '$id をコピーしました',[m
+[32m+         'ko': '$id 복사됨',[m
+[32m+         'ru': 'Скопировано: $id',[m
+[32m+       });[m
+[32m+ [m
+[32m+   String liveModelsSentToDocs(String id) => _tr({[m
+[32m+         'en': '✅ Sent $id to Docs Studio',[m
+[32m+         'fa': '✅ مدل $id به بخش اسناد ارسال شد',[m
+[32m+         'ar': '✅ تم إرسال $id إلى المستندات',[m
+[32m+         'de': '✅ $id an Dokumente gesendet',[m
+[32m+         'fr': '✅ $id envoyé vers Docs',[m
+[32m+         'es': '✅ $id enviado a Docs',[m
+[32m+         'zh': '✅ 已将 $id 发送到文档工作室',[m
+[32m+         'ja': '✅ $id を文書スタジオへ送信しました',[m
+[32m+         'ko': '✅ $id 를 문서 스튜디오로 전송함',[m
+[32m+         'ru': '✅ $id отправлена в Документы',[m
+[32m+       });[m
+[32m+ [m
+[32m+   String liveModelsSentToManga(String id) => _tr({[m
+[32m+         'en': '✅ Sent $id to Manga Studio',[m
+[32m+         'fa': '✅ مدل $id به استودیو مانگا ارسال شد',[m
+[32m+         'ar': '✅ تم إرسال $id إلى استوديو المانغا',[m
+[32m+         'de': '✅ $id an Manga-Studio gesendet',[m
+[32m+         'fr': '✅ $id envoyé vers Manga',[m
+[32m+         'es': '✅ $id enviado a Manga',[m
+[32m+         'zh': '✅ 已将 $id 发送到漫画工作室',[m
+[32m+         'ja': '✅ $id をマンガスタジオへ送信しました',[m
+[32m+         'ko': '✅ $id 를 만화 스튜디오로 전송함',[m
+[32m+         'ru': '✅ $id отправлена в студию манги',[m
+[32m+       });[m
+[32m+ [m
+[32m+   String get liveModelsFetchError => _tr(const {[m
+[32m+         'en': 'Failed to fetch live model list',[m
+[32m+         'fa': 'خطا در دریافت لیست زنده مدل‌ها',[m
+[32m+         'ar': 'تعذر جلب قائمة النماذج المباشرة',[m
+[32m+         'de': 'Live-Modellliste konnte nicht geladen werden',[m
+[32m+         'fr': 'Échec de récupération des modèles en direct',[m
+[32m+         'es': 'Error al obtener la lista de modelos',[m
+[32m+         'zh': '获取实时模型列表失败',[m
+[32m+         'ja': 'ライブモデル一覧の取得に失敗しました',[m
+[32m+         'ko': '실시간 모델 목록 가져오기 실패',[m
+[32m+         'ru': 'Не удалось загрузить список моделей',[m
+[32m+       });[m
+[32m+ [m
+[32m+   String get liveModelsRequestCancelled => _tr(const {[m
+[32m+         'en': 'Request cancelled.',[m
+[32m+         'fa': 'درخواست لغو شد.',[m
+[32m+         'ar': 'تم إلغاء الطلب.',[m
+[32m+         'de': 'Anfrage abgebrochen.',[m
+[32m+         'fr': 'Requête annulée.',[m
+[32m+         'es': 'Solicitud cancelada.',[m
+[32m+         'zh': '请求已取消。',[m
+[32m+         'ja': 'リクエストがキャンセルされました。',[m
+[32m+         'ko': '요청이 취소되었습니다.',[m
+[32m+         'ru': 'Запрос отменён.',[m
+[32m+       });[m
+[32m++>>>>>>> theirs[m
+  }[m
+  [m
+  final appStringsProvider = Provider<AppStrings>((ref) {[m

@@ -403,7 +403,7 @@ class _LiveModelsFinderScreenState
                 : _models.isEmpty
                     ? _buildEmptyView()
                     : filteredModels.isEmpty
-                        ? const Center(
+                        ? Center(
                             child: Text(ref.read(appStringsProvider).liveModelsNoMatch),
                           )
                         : ListView.separated(
@@ -569,9 +569,9 @@ class _LiveModelsFinderScreenState
                   size: 36,
                 ),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   ref.read(appStringsProvider).liveModelsFetchError,
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
                 const SizedBox(height: 8),
                 SelectableText(
