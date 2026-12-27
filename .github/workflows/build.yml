@@ -145,10 +145,10 @@ jobs:
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
             ### Improvements in v${{ steps.version.outputs.version }}
-            - **Smart Vision OCR Fallback for Scanned PDFs (Docs Studio):** Automatically detects scanned or non-extractable PDF pages (`< 20` readable characters), transcribes text via configured Vision AI models in any language while preserving reading order and captions, preserves genuine illustrations (`[[IMAGE_N]]`) without duplicating text-only scan plates, and shows clear actionable Vision-key guidance when unconfigured.
-            - **Persian Vowel Diacritic Cleanup (`\u064E` `\u064F` `\u0650` `\u0652`):** Removes stray misplaced vowel marks across Persian body text, headings, and footnotes while keeping essential orthography (`ک`, `ی`, `آ`, `ZWNJ`, `ّ`) intact.
-            - **Universal Target-Language Punctuation & Tight Footnotes:** Enforces target-language natural grammar and punctuation across all target languages (`Persian`, `French`, `German`, `Japanese`, etc.) and eliminates spacing gaps next to superscript footnote markers (`¹`, `²`, `³`).
-            - Includes all `v2.5.0` & `v2.6.0` enhancements: auto book front-matter & two-pass TOC, duplicate-TOC filter preserving genuine forewords, Android Foreground Service with retry/switch notifications, and stable Manga settings keyboard input.
+            - **Smart Illustration Cropping on Scanned PDFs:** Vision OCR now returns tight normalized `[ymin, xmin, ymax, xmax]` bounding boxes strictly for real illustrations/diagrams/photos and crops page images to those bounds before saving `[[IMAGE_N]]` assets. Text-only scanned pages emit zero images, eliminating full-page scanned text duplicates while keeping captions cleanly placed beneath each cropped figure.
+            - **Post-OCR Contextual Spellcheck & Proper-Noun Consistency:** Instructs OCR and translation passes to fix visually similar letter/homoglyph confusions from context while preserving consistent proper nouns and mythological/technical terms across pages.
+            - **Global Onboarding Intro & App UI i18n (10 Languages):** First-launch language picker (auto-detects device locale) + 4 intro slides including a strictly English closing dedication slide (`With love, jellybean`), plus live RTL/LTR directionality and a persistent language switcher in Settings.
+            - **Universal Multilingual Punctuation & Typography Care:** Extends `cleanExportText` and `SimpleAiClient.buildDefaultSystemPrompt` for `fa`, `ar`, `en`, `de`, `fr`, `es`, `ru`, `zh`, `ja`, and `ko` with native quotation marks, spacing, CJK full-width punctuation, Arabic preservation, and tightly attached superscript footnotes.
             
             ### Files
             - APK: app-release.apk (Android application package)

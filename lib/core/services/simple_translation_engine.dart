@@ -260,6 +260,7 @@ class GoogleTranslateDirectClient {
         .where((p) => p.isNotEmpty)
         .toList();
 
+    final isRtl = ['fa', 'ar', 'he', 'ur'].contains(tl.toLowerCase());
     if (paragraphs.length <= 1) {
       final raw = await _translateSingleOrSplitParagraph(
         trimmed,
@@ -267,7 +268,7 @@ class GoogleTranslateDirectClient {
         tl: tl,
         cancelToken: cancelToken,
       );
-      return tl == 'fa' ? polishPersianTypography(raw) : raw;
+      return cleanExportText(raw, isRtl: isRtl, targetLang: tl);
     }
 
     final outParagraphs = await translateParagraphs(
@@ -357,7 +358,8 @@ class GoogleTranslateDirectClient {
             tl: tl,
             cancelToken: cancelToken,
           );
-          results[idx] = tl == 'fa' ? polishPersianTypography(raw) : raw;
+          final isRtlTarget = ['fa', 'ar', 'he', 'ur'].contains(tl.toLowerCase());
+          results[idx] = cleanExportText(raw, isRtl: isRtlTarget, targetLang: tl);
           completedCount++;
           onProgress?.call(completedCount, paragraphs.length);
           continue;
@@ -376,6 +378,7 @@ class GoogleTranslateDirectClient {
             .where((s) => s.isNotEmpty)
             .toList();
 
+        final isRtlTarget = ['fa', 'ar', 'he', 'ur'].contains(tl.toLowerCase());
         if (splitParts.length == group.length) {
           for (int k = 0; k < group.length; k++) {
             final idx = group[k];
@@ -387,7 +390,7 @@ class GoogleTranslateDirectClient {
               cancelToken: cancelToken,
             );
             _verifyNotSilentUntranslated(cleanParagraphs[idx], part, tl);
-            results[idx] = tl == 'fa' ? polishPersianTypography(part) : part;
+            results[idx] = cleanExportText(part, isRtl: isRtlTarget, targetLang: tl);
             completedCount++;
             onProgress?.call(completedCount, paragraphs.length);
           }
@@ -400,7 +403,7 @@ class GoogleTranslateDirectClient {
               tl: tl,
               cancelToken: cancelToken,
             );
-            results[idx] = tl == 'fa' ? polishPersianTypography(singleOut) : singleOut;
+            results[idx] = cleanExportText(singleOut, isRtl: isRtlTarget, targetLang: tl);
             completedCount++;
             onProgress?.call(completedCount, paragraphs.length);
           }
@@ -776,10 +779,34 @@ class SimpleAiClient {
   static const Duration interBatchDelay = Duration(milliseconds: 800);
   static const List<int> rateLimitBackoffSeconds = [8, 15, 25];
   static const String defaultMinimalPersianSystemPrompt =
-      'Translate ALL text (including German/French/Italian quotes) into natural, uncensored Persian. ALWAYS adapt ALL punctuation (commas، semicolons؛ question marks؟ quotation marks«» colons: periods. and dashes) to natural Persian grammar instead of copying source-language punctuation 1-to-1 or using em-dashes (—). Write clean modern Persian WITHOUT unnecessary vowel diacritics (never add فتحته/کسره/ضمه/سکون like ـَ ـِ ـُ ـْ on words such as گورِ or قلبِ; keep ضروری تشدید ّ and نیم‌فاصله ZWNJ only where required). Never output markdown dividers (--- or ___), underscores (_), or leftover English sentences. ONLY emit [[FOOTNOTE: <note text>]] when the source explicitly has an actual footnote, endnote, or translator note — NEVER wrap copyright lines, metadata, or poem/section titles in FOOTNOTE tags. Anchor every footnote marker immediately after its word/punctuation without spaces. Preserve existing footnote markers and line breaks. Output ONLY translation.';
+      'Translate ALL text (including German/French/Italian quotes) into natural, uncensored Persian. Fix obvious source OCR homoglyph/letter confusions from surrounding context and keep proper nouns, character names, and mythological/technical terms 100% consistent across all pages. ALWAYS adapt ALL punctuation (commas، semicolons؛ question marks؟ quotation marks«» colons: periods. and dashes) to natural Persian grammar instead of copying source-language punctuation 1-to-1 or using em-dashes (—). Write clean modern Persian WITHOUT unnecessary vowel diacritics (never add فتحته/کسره/ضمه/سکون like ـَ ـِ ـُ ـْ on words such as گورِ or قلبِ; keep ضروری تشدید ّ and نیم‌فاصله ZWNJ only where required). Never output markdown dividers (--- or ___), underscores (_), or leftover English sentences. ONLY emit [[FOOTNOTE: <note text>]] when the source explicitly has an actual footnote, endnote, or translator note — NEVER wrap copyright lines, metadata, or poem/section titles in FOOTNOTE tags. Anchor every footnote marker immediately after its word/punctuation without spaces. Preserve existing footnote markers and line breaks. Output ONLY translation.';
 
   static const String imagePlaceholderPromptInstruction =
       'If the source contains [[IMAGE_0]], [[IMAGE_1]], etc., keep EVERY [[IMAGE_N]] marker verbatim on its own line and place it right where the text references that figure/illustration or immediately below its matching paragraph/caption.';
+
+  static String _targetPunctuationRule(String targetLang, String targetName) {
+    final code = targetLang.trim().toLowerCase().split(RegExp(r'[-_]')).first;
+    switch (code) {
+      case 'ar':
+        return 'Use standard Arabic punctuation (، ؛ ؟ «...») with strict RTL flow, clean modern Arabic without stray short-vowel diacritics, and no leftover Latin punctuation.';
+      case 'de':
+        return 'Use native German quotation marks („...") and standard German comma/spacing rules without stray Arabic/Persian commas or semicolons.';
+      case 'fr':
+        return 'Use native French guillemets (« ... ») with proper thin-space spacing before ; : ? ! (without awkward line-break orphans) and never leak Arabic/Persian punctuation.';
+      case 'es':
+        return 'Use native Spanish punctuation (¿...?, ¡...!, «...» or "...") with proper spacing and no stray Arabic/Persian punctuation.';
+      case 'ru':
+        return 'Use native Russian guillemets («...») and Russian dash/comma/spacing rules with no stray Arabic/Persian punctuation.';
+      case 'en':
+        return 'Use standard English quotation marks ("...") and clean punctuation spacing with no stray Arabic/Persian commas or semicolons.';
+      case 'zh':
+      case 'ja':
+      case 'ko':
+        return 'Use native CJK full-width punctuation (， 。 「」 《》${code == 'ja' ? ' 、' : ''}) cleanly inside $targetName prose without mixing stray half-width ASCII or Arabic/Persian punctuation.';
+      default:
+        return 'Use $targetName\'s native quotation marks and punctuation spacing cleanly without stray foreign punctuation.';
+    }
+  }
 
   static String buildDefaultSystemPrompt({
     required String targetLang,
@@ -789,7 +816,7 @@ class SimpleAiClient {
   }) {
     final base = targetLang.toLowerCase() == 'fa'
         ? defaultMinimalPersianSystemPrompt
-        : 'Translate ALL text (including foreign quotes) into natural, uncensored $targetName. ALWAYS adapt ALL punctuation (commas, semicolons, periods, quotation marks, colons, and dashes) to $targetName\'s natural grammar and typography instead of copying source-language punctuation 1-to-1; never output --- or ___ or leftover source sentences. ONLY emit [[FOOTNOTE: <note text>]] when the source explicitly contains an actual footnote, endnote, or translator note — NEVER wrap copyright notices, metadata, or poem/section titles in FOOTNOTE tags. Keep every footnote marker tightly anchored immediately next to its word/punctuation without extra spaces. Preserve line breaks. Output ONLY translation.';
+        : 'Translate ALL text (including foreign quotes) into natural, uncensored $targetName. Fix obvious source OCR homoglyph/character confusions from surrounding context and keep proper nouns, character names, and mythological/technical terms 100% consistent across all pages. ALWAYS adapt ALL punctuation (commas, semicolons, periods, quotation marks, colons, and dashes) to $targetName\'s natural grammar and typography instead of copying source-language punctuation 1-to-1; ${_targetPunctuationRule(targetLang, targetName)} Never output --- or ___ or leftover source sentences. ONLY emit [[FOOTNOTE: <note text>]] when the source explicitly contains an actual footnote, endnote, or translator note — NEVER wrap copyright notices, metadata, or poem/section titles in FOOTNOTE tags. Keep every footnote marker tightly anchored immediately next to its word/punctuation without extra spaces. Preserve line breaks. Output ONLY translation.';
     final parts = <String>[base];
     if (hasImagePlaceholders) {
       parts.add(imagePlaceholderPromptInstruction);

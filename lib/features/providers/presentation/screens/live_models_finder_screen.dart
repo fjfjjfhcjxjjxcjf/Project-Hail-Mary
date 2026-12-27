@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/providers/nav_shell_provider.dart';
 import '../../../../core/services/simple_translation_engine.dart';
 import '../../../../core/services/workspace_prefs_provider.dart';
@@ -168,6 +169,7 @@ class _LiveModelsFinderScreenState
 
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final s = ref.watch(appStringsProvider);
 
     final filteredModels = _models.where((m) {
       if (_modalityFilter == _ModelModalityFilter.vision && !m.isVision) {
@@ -189,11 +191,11 @@ class _LiveModelsFinderScreenState
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('مدل‌های رایگان (زنده)'),
+        title: Text(s.providersScreenTitle),
         actions: [
           IconButton(
             icon: const Icon(Icons.settings_outlined),
-            tooltip: 'تنظیمات پوشه خروجی و تم',
+            tooltip: s.settingsTooltip,
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
@@ -216,8 +218,8 @@ class _LiveModelsFinderScreenState
                     DropdownButtonFormField<SimpleProviderType>(
                       value: _selectedProvider,
                       isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'انتخاب سرویس‌دهنده (Provider)',
+                      decoration: InputDecoration(
+                        labelText: s.providerLabel,
                         isDense: true,
                       ),
                       items: SimpleProviderType.values
@@ -309,8 +311,8 @@ class _LiveModelsFinderScreenState
                                 : const Icon(Icons.search_rounded),
                             label: Text(
                               _loading
-                                  ? 'در حال دریافت لیست زنده...'
-                                  : 'پیدا کردن مدل‌های رایگان',
+                                  ? s.fetchingModelsBtn
+                                  : s.findFreeModelsBtn,
                             ),
                           ),
                         ),
@@ -319,7 +321,7 @@ class _LiveModelsFinderScreenState
                           OutlinedButton(
                             onPressed: () =>
                                 _cancelToken?.cancel('Cancelled by user'),
-                            child: const Text('لغو'),
+                            child: Text(s.cancelBtn),
                           ),
                         ],
                       ],
@@ -410,7 +412,7 @@ class _LiveModelsFinderScreenState
                             separatorBuilder: (_, __) =>
                                 const SizedBox(height: 8),
                             itemBuilder: (_, idx) =>
-                                _buildModelCard(filteredModels[idx]),
+                                _buildModelCard(filteredModels[idx], s),
                           ),
           ),
         ],
@@ -418,9 +420,10 @@ class _LiveModelsFinderScreenState
     );
   }
 
-  Widget _buildModelCard(LiveDiscoveredModel model) {
+  Widget _buildModelCard(LiveDiscoveredModel model, AppStrings s) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final s = ref.watch(appStringsProvider);
     final isDark = theme.brightness == Brightness.dark;
     final badgeBg = model.isVision
         ? colors.primary.withOpacity(0.16)
@@ -520,9 +523,9 @@ class _LiveModelsFinderScreenState
                   child: OutlinedButton.icon(
                     onPressed: () => _useInDocs(model),
                     icon: const Icon(Icons.description_outlined, size: 16),
-                    label: const Text(
-                      'استفاده در اسناد',
-                      style: TextStyle(fontSize: 12),
+                    label: Text(
+                      s.useInDocsBtn,
+                      style: const TextStyle(fontSize: 12),
                     ),
                   ),
                 ),
@@ -531,9 +534,9 @@ class _LiveModelsFinderScreenState
                   child: FilledButton.tonalIcon(
                     onPressed: () => _useInManga(model),
                     icon: const Icon(Icons.auto_stories_outlined, size: 16),
-                    label: const Text(
-                      'استفاده در مانگا',
-                      style: TextStyle(fontSize: 12),
+                    label: Text(
+                      s.useInMangaBtn,
+                      style: const TextStyle(fontSize: 12),
                     ),
                   ),
                 ),

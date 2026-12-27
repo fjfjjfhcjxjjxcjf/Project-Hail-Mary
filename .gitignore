@@ -38,10 +38,24 @@ ios/Runner.xcworkspace/xcshareddata/
 .DS_Store
 *.log
 *.tmp
+*.bak
+*.orig
+*.patch
 .env
 .env.*
+*.secret
+*secrets*.json
+*credentials*.json
+ci_logs/
+debug_output/
+release-apk/
+dist/
+coverage/
+temp/
+tmp/
 
-# Termux-specific (should never be committed)
+# Termux-specific & binary outputs (should never be committed)
 android/local.properties.termux
 *.apk
 *.aab
+*.zip

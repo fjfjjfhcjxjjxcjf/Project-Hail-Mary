@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 
 import '../../../core/services/persian_typography_engine.dart'
-    show dehyphenateText;
+    show PersianTypographyEngine, dehyphenateText;
 import '../../../core/services/simple_translation_engine.dart';
 import '../../../core/services/workspace_prefs_provider.dart';
 import '../../document_import/data/parsers/pdf_layout_parser.dart'
@@ -77,22 +77,51 @@ class PdfOcrResult {
   });
 }
 
-class _OcrParsedBlock {
+class OcrIllustrationBox {
+  /// Normalized `[ymin, xmin, ymax, xmax]` in `0..1000` page coordinates.
+  final List<int> box2d;
+  final String caption;
+
+  const OcrIllustrationBox({
+    required this.box2d,
+    this.caption = '',
+  });
+}
+
+class OcrParsedBlock {
   final DocItemLabel label;
   final String text;
 
-  const _OcrParsedBlock({required this.label, required this.text});
+  const OcrParsedBlock({required this.label, required this.text});
 }
 
-class _OcrParsedPage {
+class OcrParsedPage {
   final bool hasIllustration;
   final String illustrationCaption;
-  final List<_OcrParsedBlock> blocks;
+  final List<OcrIllustrationBox> illustrations;
+  final List<OcrParsedBlock> blocks;
 
-  const _OcrParsedPage({
+  const OcrParsedPage({
     required this.hasIllustration,
     required this.illustrationCaption,
+    this.illustrations = const <OcrIllustrationBox>[],
     required this.blocks,
+  });
+}
+
+class _CroppedOcrIllustration {
+  final Uint8List bytes;
+  final int width;
+  final int height;
+  final List<int> box2d;
+  final String caption;
+
+  const _CroppedOcrIllustration({
+    required this.bytes,
+    required this.width,
+    required this.height,
+    required this.box2d,
+    required this.caption,
   });
 }
 
@@ -435,8 +464,10 @@ class PdfOcrFallbackService {
       pageBytesMap.addAll(rendered);
     }
 
-    final parsedByPage = <int, _OcrParsedPage>{};
+    final parsedByPage = <int, OcrParsedPage>{};
     final renderedForArtByPage = <int, Uint8List>{};
+    final sourceArtBytesByPage = <int, Uint8List>{};
+    final croppedByPage = <int, List<_CroppedOcrIllustration>>{};
     final failedPageNumbers = <int>[];
     int extractedBlocks = 0;
 
@@ -464,6 +495,7 @@ class PdfOcrFallbackService {
 
       final preparedJpeg = _prepareJpegForOcr(rawBytes);
       renderedForArtByPage[pIdx] = preparedJpeg;
+      sourceArtBytesByPage[pIdx] = rawBytes;
 
       try {
         final responseText = await _callVisionWithBackoff(
@@ -475,6 +507,37 @@ class PdfOcrFallbackService {
         final parsed = parseOcrResponse(responseText);
         parsedByPage[pIdx] = parsed;
         extractedBlocks += parsed.blocks.length;
+
+        if (parsed.illustrations.isNotEmpty) {
+          final ocrChars = _countParsedReadableChars(parsed.blocks);
+          final crops = <_CroppedOcrIllustration>[];
+          for (final ill in parsed.illustrations) {
+            final cropped = cropIllustrationFromPage(
+                  rawBytes,
+                  ill.box2d,
+                  ocrCharsOnPage: ocrChars,
+                ) ??
+                cropIllustrationFromPage(
+                  preparedJpeg,
+                  ill.box2d,
+                  ocrCharsOnPage: ocrChars,
+                );
+            if (cropped != null) {
+              crops.add(
+                _CroppedOcrIllustration(
+                  bytes: cropped.bytes,
+                  width: cropped.width,
+                  height: cropped.height,
+                  box2d: ill.box2d,
+                  caption: ill.caption,
+                ),
+              );
+            }
+          }
+          if (crops.isNotEmpty) {
+            croppedByPage[pIdx] = crops;
+          }
+        }
       } on DioException catch (e) {
         if (CancelToken.isCancel(e)) rethrow;
         debugPrint('[PdfOcrFallback] Page $pageNum OCR failed: $e');
@@ -496,17 +559,27 @@ class PdfOcrFallbackService {
 
       final ocrChars = _countParsedReadableChars(parsed.blocks);
       final List<DocumentElement> newElements = <DocumentElement>[];
+      final pageCrops = croppedByPage[pIdx] ?? const <_CroppedOcrIllustration>[];
       int readingOrder = origPage.elements.isNotEmpty
           ? origPage.elements.first.readingOrder
           : pIdx * 100;
 
+      String normalizeOcrText(String raw) {
+        var clean = cleanPdfKerning(dehyphenateText(raw.trim()));
+        if (clean.isNotEmpty && PersianTypographyEngine.isPersianText(clean)) {
+          clean = PersianTypographyEngine.normalizeArabicToPersian(clean);
+        }
+        return clean;
+      }
+
+      final textBlocksForPage = <TextBlock>[];
       for (final b in parsed.blocks) {
-        final clean = cleanPdfKerning(dehyphenateText(b.text.trim()));
+        final clean = normalizeOcrText(b.text);
         if (clean.isEmpty) continue;
         final isHeading = b.label == DocItemLabel.sectionHeader;
         final isSecondary =
             b.label == DocItemLabel.caption || b.label == DocItemLabel.footnote;
-        newElements.add(
+        textBlocksForPage.add(
           DocumentElement.textBlock(
             text: clean,
             orig: clean,
@@ -518,38 +591,111 @@ class PdfOcrFallbackService {
                 ? ContentLayer.notes
                 : ContentLayer.body,
             readingOrder: readingOrder++,
-          ),
+          ) as TextBlock,
         );
       }
 
-      // Preserve page ImageBlocks ONLY when Vision detected genuine illustration/artwork
-      // or when very little text was found (e.g., an illustrated cover or full-page plate).
-      final bool keepPageArtwork = parsed.hasIllustration || ocrChars < 25;
-      if (keepPageArtwork) {
-        final existingImgBlocks = origPage.imageBlocks;
-        if (existingImgBlocks.isNotEmpty) {
-          for (final ib in existingImgBlocks) {
+      // Ensure each cropped illustration with a caption has a separate caption TextBlock
+      if (pageCrops.isNotEmpty) {
+        for (final crop in pageCrops) {
+          final capClean = normalizeOcrText(crop.caption);
+          if (capClean.isEmpty) continue;
+          final alreadyPresent = textBlocksForPage.any(
+            (tb) =>
+                tb.label == DocItemLabel.caption ||
+                tb.text.toLowerCase().contains(capClean.toLowerCase()),
+          );
+          if (!alreadyPresent) {
+            final insertAt = _estimateInsertIndexForBox(
+              crop.box2d,
+              textBlocksForPage.length,
+            ).clamp(0, textBlocksForPage.length);
+            textBlocksForPage.insert(
+              insertAt,
+              DocumentElement.textBlock(
+                text: capClean,
+                orig: capClean,
+                fontSize: 9.5,
+                fontStyle: 'italic',
+                label: DocItemLabel.caption,
+                contentLayer: ContentLayer.body,
+                readingOrder: readingOrder++,
+              ) as TextBlock,
+            );
+          }
+        }
+      }
+
+      if (pageCrops.isNotEmpty) {
+        // Place cropped ImageBlocks right before their matching caption block (or proportional Y position)
+        final insertedBeforeIdx = <int, List<ImageBlock>>{};
+        final trailingImages = <ImageBlock>[];
+        for (final crop in pageCrops) {
+          final imgBlock = DocumentElement.imageBlock(
+            imageBytes: crop.bytes,
+            width: crop.width.toDouble(),
+            height: crop.height.toDouble(),
+            mimeType: 'image/jpeg',
+            altText: crop.caption,
+            readingOrder: readingOrder++,
+          ) as ImageBlock;
+          final matchedIdx = _findMatchingCaptionBlockIndex(
+            textBlocksForPage,
+            crop.caption,
+          );
+          if (matchedIdx >= 0) {
+            insertedBeforeIdx.putIfAbsent(matchedIdx, () => []).add(imgBlock);
+          } else {
+            final pos = _estimateInsertIndexForBox(
+              crop.box2d,
+              textBlocksForPage.length,
+            );
+            if (pos >= textBlocksForPage.length) {
+              trailingImages.add(imgBlock);
+            } else {
+              insertedBeforeIdx.putIfAbsent(pos, () => []).add(imgBlock);
+            }
+          }
+        }
+
+        for (int ti = 0; ti < textBlocksForPage.length; ti++) {
+          final beforeImgs = insertedBeforeIdx[ti];
+          if (beforeImgs != null) {
+            newElements.addAll(beforeImgs);
+          }
+          newElements.add(textBlocksForPage[ti]);
+        }
+        newElements.addAll(trailingImages);
+      } else {
+        newElements.addAll(textBlocksForPage);
+        // Legacy fallback ONLY when Vision flagged an illustration without bounding box on a low-text plate
+        if (parsed.illustrations.isEmpty &&
+            parsed.hasIllustration &&
+            ocrChars < 25) {
+          final existingImgBlocks = origPage.imageBlocks;
+          if (existingImgBlocks.isNotEmpty) {
+            for (final ib in existingImgBlocks) {
+              newElements.add(
+                DocumentElement.imageBlock(
+                  imageBytes: ib.imageBytes,
+                  mimeType: ib.mimeType,
+                  altText: ib.altText.isNotEmpty
+                      ? ib.altText
+                      : parsed.illustrationCaption,
+                  readingOrder: readingOrder++,
+                ),
+              );
+            }
+          } else if (renderedForArtByPage.containsKey(pIdx)) {
             newElements.add(
               DocumentElement.imageBlock(
-                imageBytes: ib.imageBytes,
-                mimeType: ib.mimeType,
-                altText: ib.altText.isNotEmpty
-                    ? ib.altText
-                    : parsed.illustrationCaption,
+                imageBytes: renderedForArtByPage[pIdx]!,
+                mimeType: 'image/jpeg',
+                altText: parsed.illustrationCaption,
                 readingOrder: readingOrder++,
               ),
             );
           }
-        } else if (parsed.hasIllustration &&
-            renderedForArtByPage.containsKey(pIdx)) {
-          newElements.add(
-            DocumentElement.imageBlock(
-              imageBytes: renderedForArtByPage[pIdx]!,
-              mimeType: 'image/jpeg',
-              altText: parsed.illustrationCaption,
-              readingOrder: readingOrder++,
-            ),
-          );
         }
       }
 
@@ -569,6 +715,7 @@ class PdfOcrFallbackService {
       originalImages: normalizedLayout.extractedImages,
       parsedByPage: parsedByPage,
       renderedForArtByPage: renderedForArtByPage,
+      croppedByPage: croppedByPage,
     );
 
     final updatedLayout = DocumentLayout(
@@ -774,16 +921,88 @@ class PdfOcrFallbackService {
     }
   }
 
+  /// Crops [pageImageBytes] strictly to a normalized `0..1000` `[ymin, xmin, ymax, xmax]`
+  /// illustration bounding box so scanned body text is never duplicated as raster pixels.
+  @visibleForTesting
+  static ({Uint8List bytes, int width, int height})? cropIllustrationFromPage(
+    Uint8List pageImageBytes,
+    List<int> box2d, {
+    int ocrCharsOnPage = 0,
+  }) {
+    if (pageImageBytes.isEmpty || box2d.length != 4) return null;
+    int ymin = box2d[0].clamp(0, 1000);
+    int xmin = box2d[1].clamp(0, 1000);
+    int ymax = box2d[2].clamp(0, 1000);
+    int xmax = box2d[3].clamp(0, 1000);
+    if (ymin > ymax) {
+      final tmp = ymin;
+      ymin = ymax;
+      ymax = tmp;
+    }
+    if (xmin > xmax) {
+      final tmp = xmin;
+      xmin = xmax;
+      xmax = tmp;
+    }
+    final normH = ymax - ymin;
+    final normW = xmax - xmin;
+    if (normH < 25 || normW < 25) return null;
+    // Guard against uncropped full-page bounding boxes on text-heavy scanned pages
+    if (ocrCharsOnPage >= 60 && (normH * normW) >= 940000) return null;
+
+    try {
+      final decoded = img.decodeImage(pageImageBytes);
+      if (decoded == null || decoded.width < 10 || decoded.height < 10) {
+        return null;
+      }
+      final top = ((ymin / 1000.0) * decoded.height)
+          .round()
+          .clamp(0, decoded.height - 1);
+      final left =
+          ((xmin / 1000.0) * decoded.width).round().clamp(0, decoded.width - 1);
+      final bottom = ((ymax / 1000.0) * decoded.height)
+          .round()
+          .clamp(top + 1, decoded.height);
+      final right = ((xmax / 1000.0) * decoded.width)
+          .round()
+          .clamp(left + 1, decoded.width);
+      final cropW = right - left;
+      final cropH = bottom - top;
+      if (cropW < 16 || cropH < 16) return null;
+
+      final cropped = img.copyCrop(
+        decoded,
+        x: left,
+        y: top,
+        width: cropW,
+        height: cropH,
+      );
+      final jpgBytes = Uint8List.fromList(img.encodeJpg(cropped, quality: 90));
+      if (jpgBytes.isEmpty) return null;
+      return (bytes: jpgBytes, width: cropped.width, height: cropped.height);
+    } catch (_) {
+      return null;
+    }
+  }
+
   static String _buildOcrPrompt() {
     return '''Transcribe ALL visible printed or handwritten text from this document page image accurately in its ORIGINAL language and script (do NOT translate it).
 Preserve exact wording, paragraph boundaries, section headings, figure captions, and footnotes in natural reading order (top-to-bottom; column-by-column; RTL for Persian/Arabic/Hebrew, LTR for Latin/Cyrillic/Greek, standard order for CJK).
 Skip tiny running headers/footers or isolated edge page numbers unless they are a chapter title.
-Also inspect whether this page contains a genuine illustration, drawing, diagram, chart, photograph, or artwork plate (do NOT count normal printed text lines, page frames, or simple horizontal rules as an illustration).
+Fix obvious visual OCR letter/dot/homoglyph confusions using surrounding context (e.g., Persian/Arabic visually similar letters such as ایزاناگی vs ایراناگی, کائوس vs خانوس, نرینه vs ترینه, بامبو vs امبو, آغشته vs آباشه) while keeping proper nouns, character names, and mythological/technical terms 100% consistent across all pages of the document — without inventing or paraphrasing sentences.
+
+Also inspect whether this page contains any REAL illustrations, drawings, diagrams, charts, photographs, or artwork plates:
+- Return tight bounding-box coordinates (`[ymin, xmin, ymax, xmax]` normalized strictly to `0..1000`) ONLY for the actual visual illustration/photo/diagram area.
+- STRICTLY EXCLUDE body text paragraphs/columns, running headers, footers, page numbers, page borders, and horizontal rules from `box_2d`.
+- If the page contains ONLY scanned text (no distinct illustration), return `"has_illustration": false` and `"illustrations": []`.
+- Extract every image caption cleanly as a separate `"caption"` text block placed right after/under its illustration in `"blocks"`.
 
 Return ONLY strict JSON (no extra commentary) using this schema:
 {
   "has_illustration": true or false,
-  "illustration_caption": "caption text if an illustration has one, else empty string",
+  "illustrations": [
+    {"box_2d": [ymin, xmin, ymax, xmax], "caption": "caption text if present, else empty string"}
+  ],
   "blocks": [
     {"label": "heading" | "paragraph" | "caption" | "footnote", "text": "..."}
   ]
@@ -792,17 +1011,18 @@ Return ONLY strict JSON (no extra commentary) using this schema:
 
   /// Parses structured Vision OCR JSON with fallback to recovered objects or plain paragraphs.
   @visibleForTesting
-  static _OcrParsedPage parseOcrResponse(String rawResponse) {
+  static OcrParsedPage parseOcrResponse(String rawResponse) {
     final cleaned = rawResponse
         .replaceAll(RegExp(r'^```(?:json)?\s*', caseSensitive: false), '')
         .replaceAll(RegExp(r'\s*```$'), '')
         .trim();
 
     if (cleaned.isEmpty) {
-      return const _OcrParsedPage(
+      return const OcrParsedPage(
         hasIllustration: false,
         illustrationCaption: '',
-        blocks: <_OcrParsedBlock>[],
+        illustrations: <OcrIllustrationBox>[],
+        blocks: <OcrParsedBlock>[],
       );
     }
 
@@ -823,23 +1043,30 @@ Return ONLY strict JSON (no extra commentary) using this schema:
       }
 
       if (decoded is Map) {
-        final hasIll = decoded['has_illustration'] == true;
-        final cap = (decoded['illustration_caption'] ?? '').toString().trim();
+        final topCap = (decoded['illustration_caption'] ?? '').toString().trim();
+        final illustrations = _parseIllustrationList(decoded, fallbackCaption: topCap);
+        final hasIll = illustrations.isNotEmpty || decoded['has_illustration'] == true;
+        final resolvedCap = illustrations.isNotEmpty &&
+                illustrations.first.caption.isNotEmpty
+            ? illustrations.first.caption
+            : topCap;
         final rawBlocks = decoded['blocks'];
         final blocks = _parseBlockList(rawBlocks);
         if (blocks.isNotEmpty || hasIll) {
-          return _OcrParsedPage(
+          return OcrParsedPage(
             hasIllustration: hasIll,
-            illustrationCaption: cap,
+            illustrationCaption: resolvedCap,
+            illustrations: illustrations,
             blocks: blocks,
           );
         }
       } else if (decoded is List) {
         final blocks = _parseBlockList(decoded);
         if (blocks.isNotEmpty) {
-          return _OcrParsedPage(
+          return OcrParsedPage(
             hasIllustration: false,
             illustrationCaption: '',
+            illustrations: const <OcrIllustrationBox>[],
             blocks: blocks,
           );
         }
@@ -847,7 +1074,7 @@ Return ONLY strict JSON (no extra commentary) using this schema:
     } catch (_) {}
 
     // Partial JSON recovery when model response was cut off near max tokens
-    final partialBlocks = <_OcrParsedBlock>[];
+    final partialBlocks = <OcrParsedBlock>[];
     final pairRegex = RegExp(
       r'"label"\s*:\s*"([^"]+)"[\s\S]{0,60}?"text"\s*:\s*"((?:\\.|[^"\\])+)"',
     );
@@ -855,14 +1082,15 @@ Return ONLY strict JSON (no extra commentary) using this schema:
       final lbl = _mapOcrLabel(m.group(1) ?? 'paragraph');
       final txt = _unescapeJsonString(m.group(2) ?? '').trim();
       if (txt.isNotEmpty) {
-        partialBlocks.add(_OcrParsedBlock(label: lbl, text: txt));
+        partialBlocks.add(OcrParsedBlock(label: lbl, text: txt));
       }
     }
     if (partialBlocks.isNotEmpty) {
       final illTrue = RegExp(r'"has_illustration"\s*:\s*true').hasMatch(cleaned);
-      return _OcrParsedPage(
+      return OcrParsedPage(
         hasIllustration: illTrue,
         illustrationCaption: '',
+        illustrations: const <OcrIllustrationBox>[],
         blocks: partialBlocks,
       );
     }
@@ -873,12 +1101,13 @@ Return ONLY strict JSON (no extra commentary) using this schema:
         .map((p) => p.trim())
         .where((p) => p.isNotEmpty && p != '{' && p != '}')
         .toList();
-    return _OcrParsedPage(
+    return OcrParsedPage(
       hasIllustration: false,
       illustrationCaption: '',
+      illustrations: const <OcrIllustrationBox>[],
       blocks: [
         for (final p in paragraphs)
-          _OcrParsedBlock(
+          OcrParsedBlock(
             label: p.startsWith('#')
                 ? DocItemLabel.sectionHeader
                 : DocItemLabel.paragraph,
@@ -888,23 +1117,93 @@ Return ONLY strict JSON (no extra commentary) using this schema:
     );
   }
 
-  static List<_OcrParsedBlock> _parseBlockList(dynamic rawBlocks) {
-    if (rawBlocks is! List) return const <_OcrParsedBlock>[];
-    final out = <_OcrParsedBlock>[];
+  static List<OcrIllustrationBox> _parseIllustrationList(
+    Map decoded, {
+    String fallbackCaption = '',
+  }) {
+    final out = <OcrIllustrationBox>[];
+    final rawList = decoded['illustrations'] ?? decoded['illustration_boxes'];
+    if (rawList is List) {
+      for (final item in rawList) {
+        if (item is Map) {
+          final box = _parseBox2d(
+            item['box_2d'] ??
+                item['bbox'] ??
+                item['bounding_box'] ??
+                item['bounds'] ??
+                item['box'],
+          );
+          if (box != null) {
+            final cap = (item['caption'] ?? fallbackCaption).toString().trim();
+            out.add(OcrIllustrationBox(box2d: box, caption: cap));
+          }
+        } else if (item is List) {
+          final box = _parseBox2d(item);
+          if (box != null) {
+            out.add(OcrIllustrationBox(box2d: box, caption: fallbackCaption));
+          }
+        }
+      }
+    }
+    if (out.isEmpty) {
+      final topBox = _parseBox2d(
+        decoded['box_2d'] ??
+            decoded['illustration_box'] ??
+            decoded['bbox'] ??
+            decoded['bounding_box'],
+      );
+      if (topBox != null) {
+        out.add(OcrIllustrationBox(box2d: topBox, caption: fallbackCaption));
+      }
+    }
+    out.sort((a, b) => a.box2d[0].compareTo(b.box2d[0]));
+    return out;
+  }
+
+  static List<int>? _parseBox2d(dynamic raw) {
+    if (raw is! List || raw.length != 4) return null;
+    final nums = <int>[];
+    for (final v in raw) {
+      if (v is num) {
+        nums.add(v.round().clamp(0, 1000));
+      } else {
+        final parsed = double.tryParse(v.toString().trim());
+        if (parsed == null) return null;
+        nums.add(parsed.round().clamp(0, 1000));
+      }
+    }
+    int ymin = nums[0], xmin = nums[1], ymax = nums[2], xmax = nums[3];
+    if (ymin > ymax) {
+      final t = ymin;
+      ymin = ymax;
+      ymax = t;
+    }
+    if (xmin > xmax) {
+      final t = xmin;
+      xmin = xmax;
+      xmax = t;
+    }
+    if ((ymax - ymin) < 25 || (xmax - xmin) < 25) return null;
+    return <int>[ymin, xmin, ymax, xmax];
+  }
+
+  static List<OcrParsedBlock> _parseBlockList(dynamic rawBlocks) {
+    if (rawBlocks is! List) return const <OcrParsedBlock>[];
+    final out = <OcrParsedBlock>[];
     for (final item in rawBlocks) {
       if (item is Map) {
         final rawText = (item['text'] ?? '').toString().trim();
         if (rawText.isEmpty) continue;
         final rawLabel = (item['label'] ?? 'paragraph').toString();
         out.add(
-          _OcrParsedBlock(
+          OcrParsedBlock(
             label: _mapOcrLabel(rawLabel),
             text: rawText,
           ),
         );
       } else if (item is String && item.trim().isNotEmpty) {
         out.add(
-          _OcrParsedBlock(
+          OcrParsedBlock(
             label: DocItemLabel.paragraph,
             text: item.trim(),
           ),
@@ -939,7 +1238,7 @@ Return ONLY strict JSON (no extra commentary) using this schema:
         .replaceAll(r'\\', '\\');
   }
 
-  static int _countParsedReadableChars(List<_OcrParsedBlock> blocks) {
+  static int _countParsedReadableChars(List<OcrParsedBlock> blocks) {
     int total = 0;
     for (final b in blocks) {
       total += _readableCharRegex.allMatches(b.text).length;
@@ -947,13 +1246,43 @@ Return ONLY strict JSON (no extra commentary) using this schema:
     return total;
   }
 
+  static int _findMatchingCaptionBlockIndex(
+    List<TextBlock> blocks,
+    String caption,
+  ) {
+    if (blocks.isEmpty) return -1;
+    final capLower = caption.trim().toLowerCase();
+    if (capLower.isNotEmpty) {
+      for (int i = 0; i < blocks.length; i++) {
+        if (blocks[i].text.toLowerCase().contains(capLower)) {
+          return i;
+        }
+      }
+    }
+    for (int i = 0; i < blocks.length; i++) {
+      if (blocks[i].label == DocItemLabel.caption) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  static int _estimateInsertIndexForBox(List<int> box2d, int blockCount) {
+    if (blockCount <= 0 || box2d.length != 4) return 0;
+    final midY = (box2d[0] + box2d[2]) / 2.0;
+    if (midY < 280) return 0;
+    if (midY >= 720) return blockCount;
+    return ((midY / 1000.0) * blockCount).round().clamp(0, blockCount);
+  }
+
   List<ExtractedImage> _rebuildExtractedImagesAfterOcr({
     required List<PageLayout> pages,
     required List<ExtractedImage> originalImages,
-    required Map<int, _OcrParsedPage> parsedByPage,
+    required Map<int, OcrParsedPage> parsedByPage,
     required Map<int, Uint8List> renderedForArtByPage,
+    required Map<int, List<_CroppedOcrIllustration>> croppedByPage,
   }) {
-    final kept = <ExtractedImage>[];
+    final kept = <({ExtractedImage image, bool isCropped, List<int>? box2d})>[];
     final existingByPage = <int, List<ExtractedImage>>{};
     for (final im in originalImages) {
       if (im.pageIndex >= 0) {
@@ -964,18 +1293,42 @@ Return ONLY strict JSON (no extra commentary) using this schema:
     // 1. Keep images from pages NOT processed by OCR
     for (final im in originalImages) {
       if (!parsedByPage.containsKey(im.pageIndex)) {
-        kept.add(im);
+        kept.add((image: im, isCropped: false, box2d: null));
       }
     }
 
-    // 2. For OCR-processed pages, keep illustrations only when hasIllustration == true (or sparse plate)
+    // 2. For OCR-processed pages, emit ONLY cropped bounding-box illustrations
+    // (or legacy low-text plate fallback if Vision didn't support box_2d),
+    // and emit ZERO images on text-only scanned pages.
     for (final entry in parsedByPage.entries) {
       final pIdx = entry.key;
       final parsed = entry.value;
       final ocrChars = _countParsedReadableChars(parsed.blocks);
+      final pageCrops = croppedByPage[pIdx] ?? const <_CroppedOcrIllustration>[];
       final pageImgs = existingByPage[pIdx] ?? const <ExtractedImage>[];
 
-      if (parsed.hasIllustration) {
+      if (pageCrops.isNotEmpty) {
+        for (int ci = 0; ci < pageCrops.length; ci++) {
+          final crop = pageCrops[ci];
+          kept.add((
+            image: ExtractedImage(
+              bytes: crop.bytes,
+              isCover: pIdx == 0 && ocrChars < 100 && pageCrops.length == 1,
+              afterBlockIndex: -1,
+              mimeType: 'image/jpeg',
+              name: 'ocr_illustration_p${pIdx + 1}_${ci + 1}.jpg',
+              width: crop.width,
+              height: crop.height,
+              pageIndex: pIdx,
+              caption: crop.caption,
+            ),
+            isCropped: true,
+            box2d: crop.box2d,
+          ));
+        }
+      } else if (parsed.illustrations.isEmpty &&
+          parsed.hasIllustration &&
+          ocrChars < 25) {
         final usable = pageImgs
             .where(
               (im) => !ExtractedImage.isJunkImage(
@@ -988,8 +1341,8 @@ Return ONLY strict JSON (no extra commentary) using this schema:
             .toList();
         if (usable.isNotEmpty) {
           for (final im in usable) {
-            kept.add(
-              ExtractedImage(
+            kept.add((
+              image: ExtractedImage(
                 bytes: im.bytes,
                 isCover: im.isCover && pIdx == 0 && ocrChars < 100,
                 afterBlockIndex: im.afterBlockIndex,
@@ -1004,12 +1357,14 @@ Return ONLY strict JSON (no extra commentary) using this schema:
                     : parsed.illustrationCaption,
                 tempFilePath: im.tempFilePath,
               ),
-            );
+              isCropped: false,
+              box2d: null,
+            ));
           }
         } else if (renderedForArtByPage.containsKey(pIdx)) {
           final bytes = renderedForArtByPage[pIdx]!;
-          kept.add(
-            ExtractedImage(
+          kept.add((
+            image: ExtractedImage(
               bytes: bytes,
               isCover: pIdx == 0 && ocrChars < 100,
               afterBlockIndex: -1,
@@ -1018,15 +1373,12 @@ Return ONLY strict JSON (no extra commentary) using this schema:
               pageIndex: pIdx,
               caption: parsed.illustrationCaption,
             ),
-          );
-        }
-      } else if (ocrChars < 25) {
-        // Pure image page with virtually no text; keep existing visuals intact
-        for (final im in pageImgs) {
-          kept.add(im);
+            isCropped: false,
+            box2d: null,
+          ));
         }
       }
-      // Otherwise (hasIllustration == false && ocrChars >= 25): plain text scan plate is omitted so it isn't duplicated as a blurry raster page!
+      // Text-only scanned page: emit ZERO images so low-res scan plates are never duplicated.
     }
 
     // 3. Recompute global afterBlockIndex and assign clean sequential IMG_N IDs
@@ -1040,39 +1392,54 @@ Return ONLY strict JSON (no extra commentary) using this schema:
     }
 
     kept.sort((a, b) {
-      if (a.isCover != b.isCover) return a.isCover ? -1 : 1;
-      final pa = a.pageIndex;
-      final pb = b.pageIndex;
+      if (a.image.isCover != b.image.isCover) {
+        return a.image.isCover ? -1 : 1;
+      }
+      final pa = a.image.pageIndex;
+      final pb = b.image.pageIndex;
       if (pa != pb) return pa.compareTo(pb);
-      return a.afterBlockIndex.compareTo(b.afterBlockIndex);
+      final ay = a.box2d != null ? a.box2d![0] : a.image.afterBlockIndex;
+      final by = b.box2d != null ? b.box2d![0] : b.image.afterBlockIndex;
+      return ay.compareTo(by);
     });
 
     final out = <ExtractedImage>[];
     for (int idx = 0; idx < kept.length; idx++) {
-      final im = kept[idx];
+      final item = kept[idx];
+      final im = item.image;
       int reanchoredAfter = im.afterBlockIndex;
       if (im.isCover) {
         reanchoredAfter = -1;
       } else if (im.pageIndex >= 0 && im.pageIndex < pages.length) {
         final range = pageBlockRange[im.pageIndex];
         if (range != null && range.$2 >= range.$1) {
-          // Prefer caption block on that page if available, otherwise last block on that page
-          int matchedCaptionIdx = -1;
-          for (int bi = range.$1; bi <= range.$2; bi++) {
-            final tb = flatBlocks[bi];
-            if (tb.label == DocItemLabel.caption ||
-                (im.caption.isNotEmpty &&
-                    tb.text.toLowerCase().contains(im.caption.toLowerCase()))) {
-              matchedCaptionIdx = bi;
-              break;
+          final pageBlocks = flatBlocks.sublist(range.$1, range.$2 + 1);
+          final localCaptionIdx = _findMatchingCaptionBlockIndex(
+            pageBlocks,
+            im.caption,
+          );
+          if (item.isCropped) {
+            if (localCaptionIdx >= 0) {
+              // Anchor immediately BEFORE the separate caption TextBlock so the caption
+              // renders right underneath the cropped illustration.
+              reanchoredAfter = range.$1 + localCaptionIdx - 1;
+            } else if (item.box2d != null) {
+              final relOffset = _estimateInsertIndexForBox(
+                item.box2d!,
+                pageBlocks.length,
+              );
+              reanchoredAfter = range.$1 + relOffset - 1;
+            } else {
+              reanchoredAfter = range.$2;
             }
-          }
-          if (matchedCaptionIdx >= 0) {
-            reanchoredAfter = matchedCaptionIdx;
-          } else if (parsedByPage.containsKey(im.pageIndex) ||
-              reanchoredAfter < range.$1 ||
-              reanchoredAfter > range.$2) {
-            reanchoredAfter = range.$2;
+          } else {
+            if (localCaptionIdx >= 0) {
+              reanchoredAfter = range.$1 + localCaptionIdx;
+            } else if (parsedByPage.containsKey(im.pageIndex) ||
+                reanchoredAfter < range.$1 ||
+                reanchoredAfter > range.$2) {
+              reanchoredAfter = range.$2;
+            }
           }
         } else {
           // Pure illustration page with 0 text blocks: anchor after last block on any prior page

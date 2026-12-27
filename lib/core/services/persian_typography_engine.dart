@@ -298,14 +298,7 @@ String polishPersianTypography(String text) {
   );
 
   // Keep superscript footnote digits anchored right next to their word/punctuation
-  t = t.replaceAllMapped(
-    RegExp(r'[ \t]+([\u00B2\u00B3\u00B9\u2070\u2074-\u2079]+)'),
-    (m) => m.group(1)!,
-  );
-  t = t.replaceAllMapped(
-    RegExp(r'([\u00B2\u00B3\u00B9\u2070\u2074-\u2079]+)[ \t]+([،؛:.؟!»\)])'),
-    (m) => '${m.group(1)}${m.group(2)}',
-  );
+  t = _tightenSuperscripts(t);
 
   // 10. Clean leftover segment markers
   t = t.replaceAll(
@@ -394,16 +387,379 @@ String _stripMalformedBracketArtifacts(String input) {
   return t;
 }
 
+String _alphaSlotId(int index) => index
+    .toString()
+    .codeUnits
+    .map((c) => String.fromCharCode(65 + (c - 48)))
+    .join();
+
+String _tightenSuperscripts(String input) {
+  var t = input.replaceAllMapped(
+    RegExp(r'[ \t\u00A0\u202F]+([\u00B2\u00B3\u00B9\u2070\u2074-\u2079]+)'),
+    (m) => m.group(1)!,
+  );
+  t = t.replaceAllMapped(
+    RegExp(
+      r'([\u00B2\u00B3\u00B9\u2070\u2074-\u2079]+)[ \t\u00A0\u202F]+([,.;:?!،؛؟»\)\]。，、？！；：」』》])',
+    ),
+    (m) => '${m.group(1)}${m.group(2)}',
+  );
+  return t;
+}
+
+({String text, List<String> tokens}) _protectExportTokens(
+  String input, {
+  bool protectNumericAndAcronyms = false,
+}) {
+  final protected = <String>[];
+  final pattern = protectNumericAndAcronyms
+      ? r'(?:\[\[\s*IMAGE[_\-\s]*[0-9۰-۹٠-٩]+\s*\]\]|\[\[\s*FOOTNOTE\s*(?::|：|\-|–|—)\s*[\s\S]{1,800}?\s*\]\]|\[\s*FOOTNOTE\s*(?::|：|\-|–|—)\s*[^\]\[]{1,800}?\s*\]|https?://[^\s<>"\)\]]+|\b[\w.+-]+@[\w-]+\.[\w.-]+\b|`[^`\r\n]+`|\b\d+(?:[.,:]\d+)+\b|\b(?:[A-Za-z]\.){2,})'
+      : r'(?:\[\[\s*IMAGE[_\-\s]*[0-9۰-۹٠-٩]+\s*\]\]|\[\[\s*FOOTNOTE\s*(?::|：|\-|–|—)\s*[\s\S]{1,800}?\s*\]\]|\[\s*FOOTNOTE\s*(?::|：|\-|–|—)\s*[^\]\[]{1,800}?\s*\]|https?://[^\s<>"\)\]]+|\b[\w.+-]+@[\w-]+\.[\w.-]+\b|`[^`\r\n]+`)';
+  final text = input.replaceAllMapped(
+    RegExp(pattern, caseSensitive: false),
+    (m) {
+      final slot = '\uFFF0EXPPH_${_alphaSlotId(protected.length)}\uFFF1';
+      protected.add(m.group(0)!);
+      return slot;
+    },
+  );
+  return (text: text, tokens: protected);
+}
+
+String _restoreExportTokens(String input, List<String> tokens) {
+  var t = input;
+  for (int i = 0; i < tokens.length; i++) {
+    t = t.replaceAll('\uFFF0EXPPH_${_alphaSlotId(i)}\uFFF1', tokens[i]);
+  }
+  return t;
+}
+
+/// Polishes Arabic prose & punctuation (`،`, `؛`, `؟`, `«...»`, stripped short-vowel marks)
+/// while preserving authentic Arabic characters (`ك`, `ي`, `ة`, `ى`) and Shadda (`ّ`).
+String polishArabicTypography(String text) {
+  if (text.isEmpty) return text;
+  final shielded = _protectExportTokens(text);
+  var t = _stripMalformedBracketArtifacts(shielded.text);
+  t = _stripAiDividersAndUnderscores(t);
+
+  // Strip stray short-vowel diacritics while preserving Arabic letters & Shadda (\u0651)
+  t = t.replaceAll(RegExp(r'[\u064B-\u0650\u0652\u0670]'), '');
+
+  // Replace overused em-dashes with natural Arabic commas
+  t = t.replaceAll(RegExp(r'([،؛:])\s*[—–]+\s*'), r'$1 ');
+  t = t.replaceAllMapped(
+    RegExp(
+      r'([\u0600-\u06FF\w»\)\]])\s+[—–]+\s+([^—–\r\n]{2,140}?)\s+[—–]+\s+([\u0600-\u06FF\w«\(\[])',
+    ),
+    (m) => '${m.group(1)}، ${m.group(2)}، ${m.group(3)}',
+  );
+  t = t.replaceAll(RegExp(r'\s+(?:[—–]+|--)\s+'), '، ');
+
+  t = t.replaceAllMapped(
+    RegExp(r'["“]([^"”\r\n]{1,800})["”]'),
+    (m) => '«${m.group(1)!.trim()}»',
+  );
+  t = t.replaceAll('?', '؟');
+  t = t.replaceAll(';', '؛');
+  t = t.replaceAll(RegExp(r'\.{3,}'), '…');
+  t = t.replaceAllMapped(
+    RegExp(r'([\u0600-\u06FF])\s*,\s*'),
+    (m) => '${m.group(1)}، ',
+  );
+  t = t.replaceAllMapped(
+    RegExp(r',\s*([\u0600-\u06FF])'),
+    (m) => '، ${m.group(1)}',
+  );
+  t = t.replaceAll(RegExp(r':{2,}'), ':');
+  t = t.replaceAllMapped(
+    RegExp(r'([\u0600-\u06FF»\]\)])\s+:'),
+    (m) => '${m.group(1)}:',
+  );
+  t = t.replaceAllMapped(RegExp(r'\s+([،؛.؟!…»])'), (m) => m.group(1)!);
+  t = t.replaceAllMapped(RegExp(r'([«])\s+'), (m) => m.group(1)!);
+  t = t.replaceAllMapped(
+    RegExp(r'([،؛؟!…»:])(?=[\u0600-\u06FF«])'),
+    (m) => '${m.group(1)} ',
+  );
+
+  t = _tightenSuperscripts(t);
+  t = t.replaceAll(RegExp(r'[ \t]{2,}'), ' ');
+  t = _restoreExportTokens(t, shielded.tokens);
+  t = t.replaceAll(RegExp(r'\n{3,}'), '\n\n');
+  return t.trim();
+}
+
+bool _isPredominantlyCjk(String text) {
+  final cjkCount = RegExp(r'[\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]')
+      .allMatches(text)
+      .length;
+  if (cjkCount < 4) return false;
+  final latinCount = RegExp(r'[A-Za-z]').allMatches(text).length;
+  return cjkCount >= latinCount;
+}
+
+String _polishCjkTypography(String input, {required String lang}) {
+  final shielded = _protectExportTokens(input, protectNumericAndAcronyms: true);
+  var t = _stripMalformedBracketArtifacts(shielded.text);
+  t = _stripAiDividersAndUnderscores(t);
+  t = t.replaceAll(RegExp(r'[\u200C\u200E\u200F]'), '');
+
+  final bool isZhOrJa = lang == 'zh' ||
+      lang == 'ja' ||
+      (lang.isEmpty && RegExp(r'[\u4E00-\u9FFF\u3040-\u30FF]').hasMatch(t));
+
+  if (isZhOrJa) {
+    final cjkComma = lang == 'ja' ? '、' : '，';
+    t = t.replaceAll('،', cjkComma);
+    t = t.replaceAll('؛', '；');
+    t = t.replaceAll('؟', '？');
+
+    t = t.replaceAllMapped(
+      RegExp(r'["“]([^"”\r\n]{1,800})["”]'),
+      (m) => '「${m.group(1)!.trim()}」',
+    );
+    t = t.replaceAllMapped(
+      RegExp(r'«([^»\r\n]{1,800})»'),
+      (m) => '《${m.group(1)!.trim()}》',
+    );
+
+    // Replace half-width ASCII punctuation inside Chinese/Japanese prose cleanly
+    t = t.replaceAllMapped(
+      RegExp(
+        r'([\u4E00-\u9FFF\u3040-\u30FF」』》）】\uFFF10-9])[ \t]*,[ \t]*|,[ \t]*(?=[\u4E00-\u9FFF\u3040-\u30FF「『《（【])',
+      ),
+      (m) => m.group(1) != null ? '${m.group(1)}$cjkComma' : cjkComma,
+    );
+    if (lang == 'zh' || lang == 'ja') {
+      t = t.replaceAll(RegExp(r'[ \t]*,[ \t]*'), cjkComma);
+    }
+    t = t.replaceAllMapped(
+      RegExp(r'([\u4E00-\u9FFF\u3040-\u30FF」』》）】\uFFF1])[ \t]*\.(?!\.)'),
+      (m) => '${m.group(1)}。',
+    );
+    if (lang == 'zh' || lang == 'ja') {
+      t = t.replaceAllMapped(
+        RegExp(r'(?<![A-Za-z0-9.])[ \t]*\.(?![A-Za-z0-9.])'),
+        (_) => '。',
+      );
+    }
+    t = t.replaceAllMapped(
+      RegExp(r'([\u4E00-\u9FFF\u3040-\u30FF」』》）】\uFFF1])[ \t]*\?'),
+      (m) => '${m.group(1)}？',
+    );
+    t = t.replaceAllMapped(
+      RegExp(r'([\u4E00-\u9FFF\u3040-\u30FF」』》）】\uFFF1])[ \t]*!'),
+      (m) => '${m.group(1)}！',
+    );
+    t = t.replaceAllMapped(
+      RegExp(r'([\u4E00-\u9FFF\u3040-\u30FF」』》）】\uFFF1])[ \t]*;'),
+      (m) => '${m.group(1)}；',
+    );
+    t = t.replaceAllMapped(
+      RegExp(r'([\u4E00-\u9FFF\u3040-\u30FF」』》）】\uFFF1])[ \t]*:(?!\d)'),
+      (m) => '${m.group(1)}：',
+    );
+    if (lang == 'zh' || lang == 'ja') {
+      t = t.replaceAll('?', '？');
+      t = t.replaceAll('!', '！');
+      t = t.replaceAll(';', '；');
+      t = t.replaceAllMapped(RegExp(r'(?<!\d):(?!\d)'), (_) => '：');
+    }
+
+    // Remove stray spaces adjacent to CJK full-width punctuation
+    t = t.replaceAllMapped(
+      RegExp(r'[ \t]+([，。、？！；：」』》）】])'),
+      (m) => m.group(1)!,
+    );
+    t = t.replaceAllMapped(
+      RegExp(r'([「『《（【])[ \t]+'),
+      (m) => m.group(1)!,
+    );
+    t = t.replaceAllMapped(
+      RegExp(
+        r'([，。、？！；：])[ \t]+(?=[\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF「『《（【])',
+      ),
+      (m) => m.group(1)!,
+    );
+  } else {
+    // Korean (`ko`): clean stray Arabic/Persian punctuation & normalize CJK/ASCII spacing
+    t = t.replaceAll('،', ',');
+    t = t.replaceAll('؛', ';');
+    t = t.replaceAll('؟', '?');
+    t = t.replaceAllMapped(
+      RegExp(r'([「『《（【])[ \t]+'),
+      (m) => m.group(1)!,
+    );
+    t = t.replaceAllMapped(
+      RegExp(r'[ \t]+([」』》）】])'),
+      (m) => m.group(1)!,
+    );
+    t = t.replaceAllMapped(
+      RegExp(r'[ \t]+([,.;:?!，。？！；：])'),
+      (m) => m.group(1)!,
+    );
+    t = t.replaceAllMapped(
+      RegExp(r'([,;?!])(?=[\uAC00-\uD7AFA-Za-z])'),
+      (m) => '${m.group(1)} ',
+    );
+  }
+
+  t = _tightenSuperscripts(t);
+  t = t.replaceAll(RegExp(r'[ \t]{2,}'), ' ');
+  t = _restoreExportTokens(t, shielded.tokens);
+  t = t.replaceAll(RegExp(r'\n{3,}'), '\n\n');
+  return t.trim();
+}
+
+String _polishEuropeanTypography(
+  String input, {
+  required String lang,
+  required bool isRtl,
+}) {
+  final shielded = _protectExportTokens(input, protectNumericAndAcronyms: true);
+  var t = _stripMalformedBracketArtifacts(shielded.text);
+  t = _stripAiDividersAndUnderscores(t);
+
+  // Strip stray Arabic/Persian punctuation & invisible bidi marks from LTR/Cyrillic prose
+  t = t.replaceAll('،', ',');
+  t = t.replaceAll('؛', ';');
+  t = t.replaceAll('؟', '?');
+  t = t.replaceAll('۔', '.');
+  t = t.replaceAll(RegExp(r'[\u200C\u200E\u200F]'), '');
+
+  // Replace overused em/en dashes with commas (preserve Russian dialogue/copula em-dashes)
+  if (lang != 'ru') {
+    t = t.replaceAllMapped(
+      RegExp(
+        r'([A-Za-z0-9\)\]])\s+[—–]+\s+([^—–\r\n]{2,140}?)\s+[—–]+\s+([A-Za-z0-9\(\[])',
+      ),
+      (m) => '${m.group(1)}, ${m.group(2)}, ${m.group(3)}',
+    );
+    t = t.replaceAll(RegExp(r'\s+(?:[—–]+|--)\s+'), isRtl ? '، ' : ', ');
+  }
+
+  if (lang == 'fr') {
+    t = t.replaceAllMapped(
+      RegExp(r'["“„]([^"“”\r\n]{1,800})["”\u201C]'),
+      (m) => '«\u202F${m.group(1)!.trim()}\u202F»',
+    );
+    t = t.replaceAll(RegExp(r'«[ \t\u00A0\u202F]*'), '«\u202F');
+    t = t.replaceAll(RegExp(r'[ \t\u00A0\u202F]*»'), '\u202F»');
+    t = t.replaceAllMapped(
+      RegExp(r'[ \t\u00A0\u202F]*([;?!])'),
+      (m) => '\u202F${m.group(1)}',
+    );
+    t = t.replaceAllMapped(
+      RegExp(r'(?<!\d)[ \t\u00A0\u202F]*:(?!\d)'),
+      (_) => '\u202F:',
+    );
+    t = t.replaceAllMapped(
+      RegExp(r'[ \t\u00A0\u202F]+([,.])'),
+      (m) => m.group(1)!,
+    );
+    t = t.replaceAllMapped(
+      RegExp(r'([,;?!:])(?=[A-Za-zÀ-ÿ\u00C0-\u024F«])'),
+      (m) => '${m.group(1)} ',
+    );
+  } else if (lang == 'de') {
+    t = t.replaceAllMapped(
+      RegExp(r'(?:["“]([^"“”\r\n]{1,800})["”]|«([^»\r\n]{1,800})»|„([^„“"\r\n]{1,800})[“"])'),
+      (m) {
+        final inner = (m.group(1) ?? m.group(2) ?? m.group(3) ?? '').trim();
+        return '\u201E$inner\u201C';
+      },
+    );
+    t = t.replaceAllMapped(RegExp(r'[ \t]+([,.;:?!])'), (m) => m.group(1)!);
+    t = t.replaceAllMapped(
+      RegExp(r'([,;?!])(?=[A-Za-zÀ-ÿÄÖÜäöüß])'),
+      (m) => '${m.group(1)} ',
+    );
+    t = t.replaceAllMapped(
+      RegExp(r'(?<!\d):(?=[A-Za-zÀ-ÿÄÖÜäöüß])'),
+      (_) => ': ',
+    );
+  } else if (lang == 'ru') {
+    t = t.replaceAllMapped(
+      RegExp(r'(?:["“]([^"”\r\n]{1,800})["”]|„([^“"\r\n]{1,800})[“"]|«([^»\r\n]{1,800})»)'),
+      (m) {
+        final inner = (m.group(1) ?? m.group(2) ?? m.group(3) ?? '').trim();
+        return '«$inner»';
+      },
+    );
+    t = t.replaceAllMapped(RegExp(r'[ \t]+([,.;:?!»])'), (m) => m.group(1)!);
+    t = t.replaceAll(RegExp(r'«[ \t]+'), '«');
+    t = t.replaceAllMapped(
+      RegExp(r'([,;?!])(?=[\u0400-\u04FFA-Za-z])'),
+      (m) => '${m.group(1)} ',
+    );
+    t = t.replaceAllMapped(
+      RegExp(r'(?<!\d):(?=[\u0400-\u04FFA-Za-z])'),
+      (_) => ': ',
+    );
+  } else if (lang == 'es') {
+    t = t.replaceAllMapped(RegExp(r'([¿¡])[ \t]+'), (m) => m.group(1)!);
+    t = t.replaceAllMapped(
+      RegExp(r'["“]([^"”\r\n]{1,800})["”]'),
+      (m) => '"${m.group(1)!.trim()}"',
+    );
+    t = t.replaceAllMapped(RegExp(r'«([^»\r\n]{1,800})»'), (m) => '«${m.group(1)!.trim()}»');
+    t = t.replaceAllMapped(RegExp(r'[ \t]+([,.;:?!])'), (m) => m.group(1)!);
+    t = t.replaceAllMapped(
+      RegExp(r'([,;?!])(?=[A-Za-zÀ-ÿ¿¡])'),
+      (m) => '${m.group(1)} ',
+    );
+    t = t.replaceAllMapped(
+      RegExp(r'(?<!\d):(?=[A-Za-zÀ-ÿ¿¡])'),
+      (_) => ': ',
+    );
+  } else {
+    // English & general LTR languages
+    if (lang == 'en') {
+      t = t.replaceAllMapped(
+        RegExp(r'(?:„([^“"\r\n]{1,800})[“"]|«([^»\r\n]{1,800})»)'),
+        (m) {
+          final inner = (m.group(1) ?? m.group(2) ?? '').trim();
+          return '"$inner"';
+        },
+      );
+    }
+    t = t.replaceAllMapped(
+      RegExp(r'"([^"\r\n]{1,800})"'),
+      (m) => '"${m.group(1)!.trim()}"',
+    );
+    t = t.replaceAllMapped(
+      RegExp(r'“([^”\r\n]{1,800})”'),
+      (m) => '“${m.group(1)!.trim()}”',
+    );
+    t = t.replaceAllMapped(RegExp(r'[ \t]+([,.;:?!])'), (m) => m.group(1)!);
+    t = t.replaceAllMapped(
+      RegExp(r'([,;?!])(?=[A-Za-zÀ-ÿ])'),
+      (m) => '${m.group(1)} ',
+    );
+    t = t.replaceAllMapped(
+      RegExp(r'(?<!\d):(?=[A-Za-zÀ-ÿ])'),
+      (_) => ': ',
+    );
+  }
+
+  t = _tightenSuperscripts(t);
+  t = t.replaceAll(RegExp(r'[ \t]{2,}'), ' ');
+  t = t.replaceAll(RegExp(r'\n{3,}'), '\n\n');
+  t = _restoreExportTokens(t, shielded.tokens);
+  return t.trim();
+}
+
 /// Shared post-translation & export prose sanitizer applied across ALL 8 formats
 /// (PDF, EPUB, DOCX, HTML, TXT, MD, SRT, VTT):
 /// - Strips AI-style `---` / `___` dividers & stray underscores `_word_` (preserving URLs/emails/`[[IMAGE_N]]`)
 /// - Strips malformed `[[... :Persian` / stray `[[` / `]]` tokens (preserving valid `[[FOOTNOTE:...]]`)
-/// - Replaces overused em-dashes / spaced en-dashes with natural punctuation
-/// - Applies full Persian orthography, Ezafe normalization, and ZWNJ polishing when Persian is present.
+/// - Enforces native punctuation, quotation marks, and spacing rules for every target language
+/// - Tightly attaches superscript footnote markers (`¹`, `²`, `³`, ...) across all languages.
 String cleanExportText(
   String input, {
   bool isRtl = false,
   bool isSubtitle = false,
+  String targetLang = '',
 }) {
   if (input.isEmpty) return input;
   var t = input.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
@@ -416,58 +772,32 @@ String cleanExportText(
         )
         .replaceAll(RegExp(r'[ \t]{2,}'), ' ');
   }
-  final bool hasPersian = PersianTypographyEngine.isPersianText(t);
-  if (hasPersian) {
-    t = polishPersianTypography(t);
-    if (isSubtitle) {
-      t = t.replaceAll(RegExp(r'[ \t]+\n'), '\n').replaceAll(RegExp(r'\n[ \t]+'), '\n');
-    }
-    return t;
+
+  final lang = targetLang.trim().toLowerCase().split(RegExp(r'[-_]')).first;
+
+  String formatted;
+  if (lang == 'ar') {
+    formatted = polishArabicTypography(t);
+  } else if (lang == 'fa' ||
+      (lang.isEmpty && PersianTypographyEngine.isPersianText(t))) {
+    formatted = PersianTypographyEngine.isPersianText(t)
+        ? polishPersianTypography(t)
+        : _polishEuropeanTypography(t, lang: 'en', isRtl: isRtl);
+  } else if (lang == 'zh' ||
+      lang == 'ja' ||
+      lang == 'ko' ||
+      (lang.isEmpty && _isPredominantlyCjk(t))) {
+    formatted = _polishCjkTypography(t, lang: lang);
+  } else {
+    formatted = _polishEuropeanTypography(t, lang: lang, isRtl: isRtl);
   }
 
-  // Non-Persian cleanup: preserve URLs, emails, valid [[FOOTNOTE:...]], and [[IMAGE_N]] tokens
-  String alphaSlot(int index) => index
-      .toString()
-      .codeUnits
-      .map((c) => String.fromCharCode(65 + (c - 48)))
-      .join();
-  final protected = <String>[];
-  t = t.replaceAllMapped(
-    RegExp(
-      r'(?:\[\[\s*IMAGE[_\-\s]*[0-9۰-۹٠-٩]+\s*\]\]|\[\[\s*FOOTNOTE\s*(?::|：|\-|–|—)\s*[\s\S]{1,800}?\s*\]\]|\[\s*FOOTNOTE\s*(?::|：|\-|–|—)\s*[^\]\[]{1,800}?\s*\]|https?://[^\s<>"\)\]]+|\b[\w.+-]+@[\w-]+\.[\w.-]+\b)',
-      caseSensitive: false,
-    ),
-    (m) {
-      final slot = '\uFFF0EXPPH_${alphaSlot(protected.length)}\uFFF1';
-      protected.add(m.group(0)!);
-      return slot;
-    },
-  );
-
-  t = _stripMalformedBracketArtifacts(t);
-  t = _stripAiDividersAndUnderscores(t);
-
-  // Replace overused em/en dashes with commas/colons while leaving numeric ranges like 1933–1945 intact
-  t = t.replaceAllMapped(
-    RegExp(r'([A-Za-z0-9\)\]])\s+[—–]+\s+([^—–\r\n]{2,140}?)\s+[—–]+\s+([A-Za-z0-9\(\[])'),
-    (m) => '${m.group(1)}, ${m.group(2)}, ${m.group(3)}',
-  );
-  t = t.replaceAll(RegExp(r'\s+(?:[—–]+|--)\s+'), isRtl ? '، ' : ', ');
-  t = t.replaceAllMapped(
-    RegExp(r'[ \t]+([\u00B2\u00B3\u00B9\u2070\u2074-\u2079]+)'),
-    (m) => m.group(1)!,
-  );
-  t = t.replaceAllMapped(
-    RegExp(r'([\u00B2\u00B3\u00B9\u2070\u2074-\u2079]+)[ \t]+([,.;:?!،؛؟»\)\]])'),
-    (m) => '${m.group(1)}${m.group(2)}',
-  );
-  t = t.replaceAll(RegExp(r'[ \t]{2,}'), ' ');
-  t = t.replaceAll(RegExp(r'\n{3,}'), '\n\n');
-
-  for (int i = 0; i < protected.length; i++) {
-    t = t.replaceAll('\uFFF0EXPPH_${alphaSlot(i)}\uFFF1', protected[i]);
+  if (isSubtitle) {
+    formatted = formatted
+        .replaceAll(RegExp(r'[ \t]+\n'), '\n')
+        .replaceAll(RegExp(r'\n[ \t]+'), '\n');
   }
-  return t.trim();
+  return formatted;
 }
 
 /// Returns true when a translated block in a non-Latin target language (e.g. `fa`)

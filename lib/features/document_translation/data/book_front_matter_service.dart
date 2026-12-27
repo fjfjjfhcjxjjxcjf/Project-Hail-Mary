@@ -152,7 +152,11 @@ class BookFrontMatterService {
     final localHints = _extractLocalFrontMatterHints(excerpt);
 
     String sanitizeFieldForTarget(String text) {
-      final cleaned = cleanExportText(text, isRtl: isRtlTarget).trim();
+      final cleaned = cleanExportText(
+        text,
+        isRtl: isRtlTarget,
+        targetLang: targetLang,
+      ).trim();
       return cleaned;
     }
 

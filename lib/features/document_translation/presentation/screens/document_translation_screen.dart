@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../../core/data/languages.dart';
+import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/providers/nav_shell_provider.dart';
 import '../../../../core/services/export_storage_helper.dart';
 import '../../../../core/services/simple_translation_engine.dart';
@@ -507,21 +508,22 @@ class _DocumentTranslationScreenState
 
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final s = ref.watch(appStringsProvider);
     final isAi = prefs.docsEngine == DocsEngineMode.aiApi;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ترجمه اسناد و زیرنویس'),
+        title: Text(s.docsScreenTitle),
         actions: [
           if (ctrl.originalLayout != null)
             IconButton(
               icon: const Icon(Icons.refresh_rounded),
-              tooltip: 'سند جدید',
+              tooltip: s.newDocumentTooltip,
               onPressed: ctrl.translating ? null : ctrl.resetDocument,
             ),
           IconButton(
             icon: const Icon(Icons.settings_outlined),
-            tooltip: 'تنظیمات پوشه خروجی و تم',
+            tooltip: s.settingsTooltip,
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
@@ -537,39 +539,39 @@ class _DocumentTranslationScreenState
           children: [
             // 0. Saved Translation Memory Resume Card (if resumable checkpoints exist)
             if (!ctrl.translating && ctrl.savedCheckpoints.isNotEmpty) ...[
-              _buildSavedMemoryBanner(ctrl, prefs, theme, colors),
+              _buildSavedMemoryBanner(ctrl, prefs, theme, colors, s),
               const SizedBox(height: 12),
             ],
 
             // 1. Inline Engine Toggle
-            _buildEngineToggleCard(prefs, ctrl, isAi, theme, colors),
+            _buildEngineToggleCard(prefs, ctrl, isAi, theme, colors, s),
             const SizedBox(height: 12),
 
             // 2. Language Selection Bar
-            _buildLanguageCard(prefs, ctrl),
+            _buildLanguageCard(prefs, ctrl, s),
             const SizedBox(height: 12),
 
             // 2b. Optional Book Metadata / Credits (blank by default, zero keyboard lag)
-            _buildOptionalBookCreditsCard(prefs, ctrl, theme, colors),
+            _buildOptionalBookCreditsCard(prefs, ctrl, theme, colors, s),
             const SizedBox(height: 12),
 
             // 3. File Import & Optional Page Range
-            _buildImportCard(ctrl, theme, colors),
+            _buildImportCard(ctrl, theme, colors, s),
             const SizedBox(height: 14),
 
             // 4. Start / Progress / Error / Resume Controls
-            _buildActionAndProgressSection(ctrl, prefs, theme, colors),
+            _buildActionAndProgressSection(ctrl, prefs, theme, colors, s),
 
             // 5. Export Section (PDF RTL, EPUB, DOCX, HTML, TXT, MD, SRT, VTT)
             if (ctrl.translatedLayout != null && !ctrl.translating) ...[
               const SizedBox(height: 14),
-              _buildExportCard(ctrl, theme, colors),
+              _buildExportCard(ctrl, prefs, theme, colors, s),
             ],
 
-            // 6. Live Persian Preview
+            // 6. Live Translation Preview
             if (ctrl.livePreviewBlocks.isNotEmpty) ...[
               const SizedBox(height: 14),
-              _buildLivePreviewCard(ctrl, theme, colors),
+              _buildLivePreviewCard(ctrl, prefs, theme, colors, s),
             ],
             const SizedBox(height: 24),
           ],
@@ -583,6 +585,7 @@ class _DocumentTranslationScreenState
     WorkspacePrefsState prefs,
     ThemeData theme,
     ColorScheme colors,
+    AppStrings s,
   ) {
     final checkpoints = ctrl.savedCheckpoints.take(3).toList();
     return Card(
@@ -600,10 +603,13 @@ class _DocumentTranslationScreenState
               children: [
                 Icon(Icons.history_rounded, size: 19, color: colors.primary),
                 const SizedBox(width: 8),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'ادامه ترجمه ذخیره‌شده',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                    s.resumeSavedTitle,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13.5,
+                    ),
                   ),
                 ),
               ],
@@ -720,6 +726,7 @@ class _DocumentTranslationScreenState
     bool isAi,
     ThemeData theme,
     ColorScheme colors,
+    AppStrings s,
   ) {
     return Card(
       child: Padding(
@@ -728,26 +735,26 @@ class _DocumentTranslationScreenState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'موتور ترجمه',
+              s.translationEngineTitle,
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 10),
             SegmentedButton<DocsEngineMode>(
-              segments: const [
+              segments: [
                 ButtonSegment<DocsEngineMode>(
                   value: DocsEngineMode.googleFree,
                   label: Text(
-                    '🌐 گوگل ترنسلیت (رایگان)',
-                    style: TextStyle(fontSize: 12),
+                    s.googleTranslateFree,
+                    style: const TextStyle(fontSize: 12),
                   ),
                 ),
                 ButtonSegment<DocsEngineMode>(
                   value: DocsEngineMode.aiApi,
                   label: Text(
-                    '🤖 کلید هوش مصنوعی (AI API)',
-                    style: TextStyle(fontSize: 12),
+                    s.aiApiKeyMode,
+                    style: const TextStyle(fontSize: 12),
                   ),
                 ),
               ],
@@ -765,8 +772,8 @@ class _DocumentTranslationScreenState
               DropdownButtonFormField<SimpleProviderType>(
                 value: prefs.docsProvider,
                 isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'ارائه‌دهنده (Provider)',
+                decoration: InputDecoration(
+                  labelText: s.providerLabel,
                   isDense: true,
                 ),
                 items: SimpleProviderType.values
@@ -838,7 +845,7 @@ class _DocumentTranslationScreenState
                         : () =>
                             ref.read(navigationIndexProvider.notifier).setState(2),
                     icon: const Icon(Icons.search, size: 16),
-                    label: const Text('مدل‌ها', style: TextStyle(fontSize: 12)),
+                    label: Text(s.modelsBtn, style: const TextStyle(fontSize: 12)),
                   ),
                 ],
               ),
@@ -861,7 +868,7 @@ class _DocumentTranslationScreenState
               ],
               const SizedBox(height: 6),
               Align(
-                alignment: Alignment.centerRight,
+                alignment: AlignmentDirectional.centerEnd,
                 child: TextButton.icon(
                   onPressed: () =>
                       setState(() => _showPromptField = !_showPromptField),
@@ -871,9 +878,9 @@ class _DocumentTranslationScreenState
                         : Icons.keyboard_arrow_down,
                     size: 16,
                   ),
-                  label: const Text(
-                    'دستورالعمل دلخواه (Custom Prompt)',
-                    style: TextStyle(fontSize: 12),
+                  label: Text(
+                    s.customPromptToggle,
+                    style: const TextStyle(fontSize: 12),
                   ),
                 ),
               ),
@@ -900,6 +907,7 @@ class _DocumentTranslationScreenState
   Widget _buildLanguageCard(
     WorkspacePrefsState prefs,
     DocsTranslationController ctrl,
+    AppStrings s,
   ) {
     final srcName =
         Languages.findByCode(prefs.docsSourceLang)?.name ?? prefs.docsSourceLang;
@@ -932,7 +940,7 @@ class _DocumentTranslationScreenState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('زبان مبدا', style: TextStyle(fontSize: 10)),
+                      Text(s.sourceLangLabel, style: const TextStyle(fontSize: 10)),
                       Text(
                         srcName,
                         style: const TextStyle(fontWeight: FontWeight.w600),
@@ -978,7 +986,7 @@ class _DocumentTranslationScreenState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      const Text('زبان مقصد', style: TextStyle(fontSize: 10)),
+                      Text(s.targetLangLabel, style: const TextStyle(fontSize: 10)),
                       Text(
                         tgtName,
                         style: const TextStyle(fontWeight: FontWeight.w600),
@@ -1108,6 +1116,7 @@ class _DocumentTranslationScreenState
     DocsTranslationController ctrl,
     ThemeData theme,
     ColorScheme colors,
+    AppStrings s,
   ) {
     final bool hasCustomValues = _translatorNameCtrl.text.trim().isNotEmpty ||
         _channelHandleCtrl.text.trim().isNotEmpty ||
@@ -1133,10 +1142,10 @@ class _DocumentTranslationScreenState
                         color: colors.primary,
                       ),
                       const SizedBox(width: 8),
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'مشخصات اختیاری کتاب / جلد',
-                          style: TextStyle(
+                          s.bookCreditsTitle,
+                          style: const TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 13,
                           ),
@@ -1274,6 +1283,7 @@ class _DocumentTranslationScreenState
     DocsTranslationController ctrl,
     ThemeData theme,
     ColorScheme colors,
+    AppStrings s,
   ) {
     final totalPages = ctrl.originalLayout?.pages.length ?? 0;
 
@@ -1286,14 +1296,14 @@ class _DocumentTranslationScreenState
             if (ctrl.originalLayout == null) ...[
               const Icon(Icons.upload_file_rounded, size: 42),
               const SizedBox(height: 8),
-              const Text(
-                'انتخاب فایل سند یا زیرنویس',
+              Text(
+                s.importFileTitle,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
               ),
               const SizedBox(height: 4),
               Text(
-                'پشتیبانی از PDF, EPUB, DOCX, TXT, MD, SRT, VTT',
+                'PDF, EPUB, DOCX, TXT, MD, SRT, VTT',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
@@ -1313,7 +1323,7 @@ class _DocumentTranslationScreenState
                       )
                     : const Icon(Icons.folder_open_rounded),
                 label: Text(
-                  ctrl.importing ? 'در حال خواندن فایل...' : 'انتخاب فایل',
+                  ctrl.importing ? s.readingFileBtn : s.pickFileBtn,
                 ),
               ),
             ] else ...[
@@ -1333,8 +1343,8 @@ class _DocumentTranslationScreenState
                         ),
                         Text(
                           (ctrl.fileExt == 'srt' || ctrl.fileExt == 'vtt')
-                              ? '${ctrl.fileExt.toUpperCase()} • ${ctrl.subtitleCues.length} زیرنویس ($totalPages بخش)'
-                              : '${ctrl.fileExt.toUpperCase()} • $totalPages صفحه',
+                              ? '${ctrl.fileExt.toUpperCase()} • ${ctrl.subtitleCues.length} cues ($totalPages)'
+                              : '${ctrl.fileExt.toUpperCase()} • $totalPages',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colors.onSurfaceVariant,
                           ),
@@ -1344,7 +1354,7 @@ class _DocumentTranslationScreenState
                   ),
                   TextButton(
                     onPressed: ctrl.translating ? null : _pickAndImportFile,
-                    child: const Text('تغییر فایل'),
+                    child: Text(s.changeFileBtn),
                   ),
                 ],
               ),
@@ -1395,6 +1405,7 @@ class _DocumentTranslationScreenState
     WorkspacePrefsState prefs,
     ThemeData theme,
     ColorScheme colors,
+    AppStrings s,
   ) {
     final canResumeActive = !ctrl.translating &&
         ctrl.translatedLayout == null &&
@@ -1464,9 +1475,9 @@ class _DocumentTranslationScreenState
                       Icons.cancel_outlined,
                       color: Colors.redAccent,
                     ),
-                    label: const Text(
-                      'توقف / ذخیره و خروج (Cancel)',
-                      style: TextStyle(color: Colors.redAccent),
+                    label: Text(
+                      s.cancelStopBtn,
+                      style: const TextStyle(color: Colors.redAccent),
                     ),
                   ),
                 ],
@@ -1493,7 +1504,9 @@ class _DocumentTranslationScreenState
                   ),
                   icon: const Icon(Icons.play_arrow_rounded),
                   label: Text(
-                    ctrl.translatedLayout == null ? 'شروع ترجمه' : 'ترجمه مجدد',
+                    ctrl.translatedLayout == null
+                        ? s.startTranslationBtn
+                        : s.retranslateBtn,
                   ),
                 ),
               ),
@@ -1568,21 +1581,25 @@ class _DocumentTranslationScreenState
 
   Widget _buildExportCard(
     DocsTranslationController ctrl,
+    WorkspacePrefsState prefs,
     ThemeData theme,
     ColorScheme colors,
+    AppStrings s,
   ) {
     final defaultExt = (ctrl.fileExt == 'srt' || ctrl.fileExt == 'vtt')
         ? ctrl.fileExt
         : 'pdf';
+    final isTargetRtl =
+        ['fa', 'ar', 'he', 'ur'].contains(prefs.docsTargetLang.toLowerCase());
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'ذخیره و خروجی (Download/HailMary_Translations)',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+            Text(
+              s.exportTitle,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
             ),
             const SizedBox(height: 10),
             Row(
@@ -1593,7 +1610,7 @@ class _DocumentTranslationScreenState
                         ctrl.exporting ? null : () => _exportFile(defaultExt),
                     icon: const Icon(Icons.save_alt_rounded, size: 18),
                     label: Text(
-                      'ذخیره در گوشی (${defaultExt.toUpperCase()})',
+                      '${s.exportBtn} (${defaultExt.toUpperCase()})',
                       style: const TextStyle(fontSize: 12.5),
                     ),
                   ),
@@ -1605,9 +1622,9 @@ class _DocumentTranslationScreenState
                         ? null
                         : () => _exportFile(defaultExt, shareOnly: true),
                     icon: const Icon(Icons.share_outlined, size: 18),
-                    label: const Text(
-                      'اشتراک‌گذاری (Share)',
-                      style: TextStyle(fontSize: 12.5),
+                    label: Text(
+                      s.shareBtn,
+                      style: const TextStyle(fontSize: 12.5),
                     ),
                   ),
                 ),
@@ -1655,7 +1672,7 @@ class _DocumentTranslationScreenState
             ],
             const SizedBox(height: 10),
             Text(
-              'ذخیره با فرمت‌های دیگر:',
+              s.otherFormatsLabel,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
@@ -1668,7 +1685,7 @@ class _DocumentTranslationScreenState
                 FilledButton.tonalIcon(
                   onPressed: ctrl.exporting ? null : () => _exportFile('pdf'),
                   icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
-                  label: const Text('PDF (RTL)'),
+                  label: Text(isTargetRtl ? 'PDF (RTL)' : 'PDF'),
                 ),
                 FilledButton.tonalIcon(
                   onPressed: ctrl.exporting ? null : () => _exportFile('epub'),
@@ -1715,9 +1732,13 @@ class _DocumentTranslationScreenState
 
   Widget _buildLivePreviewCard(
     DocsTranslationController ctrl,
+    WorkspacePrefsState prefs,
     ThemeData theme,
     ColorScheme colors,
+    AppStrings s,
   ) {
+    final isTargetRtl =
+        ['fa', 'ar', 'he', 'ur'].contains(prefs.docsTargetLang.toLowerCase());
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -1728,19 +1749,22 @@ class _DocumentTranslationScreenState
               children: [
                 Icon(Icons.visibility_outlined, size: 18, color: colors.primary),
                 const SizedBox(width: 6),
-                const Text(
-                  'پیش‌نمایش زنده ترجمه',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                Text(
+                  s.livePreviewTitle,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 10),
             Directionality(
-              textDirection: TextDirection.rtl,
+              textDirection: isTargetRtl ? TextDirection.rtl : TextDirection.ltr,
               child: SelectableText(
                 ctrl.livePreviewBlocks.join('\n\n'),
-                style: const TextStyle(
-                  fontFamily: 'NotoSansArabic',
+                style: TextStyle(
+                  fontFamily: isTargetRtl ? 'NotoSansArabic' : 'NotoSans',
                   fontSize: 13.5,
                   height: 1.7,
                 ),

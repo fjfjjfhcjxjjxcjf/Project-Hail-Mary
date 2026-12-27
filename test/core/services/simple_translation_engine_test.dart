@@ -1444,8 +1444,108 @@ void main() {
         expect(prompt, contains('ALWAYS adapt ALL punctuation'));
         expect(prompt, contains("${entry.$2}'s natural grammar and typography"));
         expect(prompt, contains('tightly anchored immediately next to its word/punctuation'));
+        expect(prompt, contains('OCR homoglyph'));
+        expect(prompt, contains('100% consistent across all pages'));
         expect(prompt, isNot(contains('گورِ')));
       }
+    });
+  });
+
+  group('v1.0.1 Universal Multilingual Punctuation & OCR Consistency', () {
+    test('cleanExportText applies native punctuation for fa, ar, en, de, fr, es, ru, zh, ja, ko and tightens superscripts', () {
+      // Arabic: preserves Arabic ك/ي/ة, uses ، ؛ ؟ «...», strips stray short vowels
+      final arOut = cleanExportText(
+        'قال الكاتب : "مرحبا بكم في مَكْتَبَة" ? هذه تجربة \u00B9 .',
+        isRtl: true,
+        targetLang: 'ar',
+      );
+      expect(arOut, contains('ك'));
+      expect(arOut, contains('ي'));
+      expect(arOut, contains('«مرحبا بكم في مكتبة»؟'));
+      expect(arOut, contains('تجربة\u00B9.'));
+      expect(arOut.contains(RegExp(r'[\u064B-\u0650\u0652\u0670]')), isFalse);
+
+      // English: strips leaked Persian commas/semicolons, tightens superscripts
+      final enOut = cleanExportText(
+        'Hello ، world ؛ how are you ؟ "Fine" \u00B9 .',
+        targetLang: 'en',
+      );
+      expect(enOut, 'Hello, world; how are you? "Fine"\u00B9.');
+
+      // German: native „...“ quotes, strips leaked Arabic commas
+      final deOut = cleanExportText(
+        'Hallo ، Welt ! "Guten Tag" \u00B9 .',
+        targetLang: 'de',
+      );
+      expect(deOut, 'Hallo, Welt! \u201EGuten Tag\u201C\u00B9.');
+
+      // French: native « ... » guillemets and thin no-break space semantics without breaking 12:30 or URLs
+      final frOut = cleanExportText(
+        'Bonjour ، monde ! "Salut" ; ça va ? Rendez-vous à 12:30 sur https://example.com \u00B9 .',
+        targetLang: 'fr',
+      );
+      expect(frOut, contains('Bonjour, monde\u202F!'));
+      expect(frOut, contains('«\u202FSalut\u202F»\u202F;'));
+      expect(frOut, contains('ça va\u202F?'));
+      expect(frOut, contains('12:30'));
+      expect(frOut, contains('https://example.com\u00B9.'));
+
+      // Spanish: cleans inverted ¿/¡ spacing
+      final esOut = cleanExportText(
+        '¿ Hola ، amigo ? ¡ Bienvenidos !',
+        targetLang: 'es',
+      );
+      expect(esOut, '¿Hola, amigo? ¡Bienvenidos!');
+
+      // Russian: native «...» guillemets and keeps Russian — dash intact
+      final ruOut = cleanExportText(
+        'Привет ، мир ! "Тест" — хорошо \u00B9 .',
+        targetLang: 'ru',
+      );
+      expect(ruOut, 'Привет, мир! «Тест» — хорошо\u00B9.');
+
+      // Chinese & Japanese: full-width CJK punctuation while keeping decimals & URLs safe
+      final zhOut = cleanExportText(
+        '你好 , 世界 ! "再见" . 价格 3.14 元 \u00B9 .',
+        targetLang: 'zh',
+      );
+      expect(zhOut, '你好，世界！「再见」。价格 3.14 元\u00B9。');
+
+      final jaOut = cleanExportText(
+        'こんにちは , 世界 ? "さようなら" !',
+        targetLang: 'ja',
+      );
+      expect(jaOut, 'こんにちは、世界？「さようなら」！');
+
+      // Korean: removes leaked Persian punctuation and normalizes bracket spaces
+      final koOut = cleanExportText(
+        '안녕하세요 ، 세계 ! 「 제목 」 \u00B9 .',
+        targetLang: 'ko',
+      );
+      expect(koOut, '안녕하세요, 세계! 「제목」\u00B9.');
+    });
+
+    test('SimpleAiClient.buildDefaultSystemPrompt includes language-specific punctuation and OCR consistency rules', () {
+      expect(
+        SimpleAiClient.buildDefaultSystemPrompt(targetLang: 'fa', targetName: 'Persian'),
+        contains('OCR homoglyph'),
+      );
+      expect(
+        SimpleAiClient.buildDefaultSystemPrompt(targetLang: 'fr', targetName: 'French'),
+        contains('French guillemets'),
+      );
+      expect(
+        SimpleAiClient.buildDefaultSystemPrompt(targetLang: 'de', targetName: 'German'),
+        contains('German quotation marks'),
+      );
+      expect(
+        SimpleAiClient.buildDefaultSystemPrompt(targetLang: 'zh', targetName: 'Chinese'),
+        contains('CJK full-width punctuation'),
+      );
+      expect(
+        SimpleAiClient.buildDefaultSystemPrompt(targetLang: 'ar', targetName: 'Arabic'),
+        contains('Arabic punctuation'),
+      );
     });
   });
 }

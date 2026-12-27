@@ -121,7 +121,7 @@ class LayoutExporter {
           (m) => m.group(1)!,
         )
         .replaceAllMapped(
-          RegExp(r'(\uFFF0FNPH_[A-J]+\uFFF1)[ \t]+([,.;:?!،؛؟»\)\]])'),
+          RegExp(r'(\uFFF0FNPH_[A-J]+\uFFF1)[ \t]+([,.;:?!،؛؟»\)\]。，、？！；：」』》])'),
           (m) => '${m.group(1)}${m.group(2)}',
         );
     return (body: replaced, notes: notes);
@@ -1181,6 +1181,7 @@ class LayoutExporter {
       // 3. Copyright/Metadata Table -> 4. About Author ->
       // 5. Conditional Translator's Note -> 6. Two-Pass Auto-TOC
       // ─────────────────────────────────────────────────────────────────
+      final String targetLangCode = frontMatter?.targetLanguage ?? '';
       final String fmTitle = frontMatter != null
           ? sanitizePdfHeadingText(
               cleanPdfText(
@@ -1189,6 +1190,7 @@ class LayoutExporter {
                       ? frontMatter.titleTranslated
                       : cleanBookTitle,
                   isRtl: effectiveRtl,
+                  targetLang: targetLangCode,
                 ),
               ),
             )
@@ -1199,7 +1201,11 @@ class LayoutExporter {
       final String fmSeries = frontMatter != null
           ? sanitizePdfHeadingText(
               cleanPdfText(
-                cleanExportText(frontMatter.seriesName, isRtl: effectiveRtl),
+                cleanExportText(
+                  frontMatter.seriesName,
+                  isRtl: effectiveRtl,
+                  targetLang: targetLangCode,
+                ),
               ),
             )
           : '';
@@ -1210,6 +1216,7 @@ class LayoutExporter {
                     ? frontMatter.authorTranslated
                     : cleanAuthor,
                 isRtl: effectiveRtl,
+                targetLang: targetLangCode,
               ),
             )
           : '';
@@ -1221,27 +1228,44 @@ class LayoutExporter {
               cleanExportText(
                 frontMatter.originalPublication,
                 isRtl: effectiveRtl,
+                targetLang: targetLangCode,
               ),
             )
           : '';
       final String fmAwards = frontMatter != null
           ? cleanPdfText(
-              cleanExportText(frontMatter.awards, isRtl: effectiveRtl),
+              cleanExportText(
+                frontMatter.awards,
+                isRtl: effectiveRtl,
+                targetLang: targetLangCode,
+              ),
             )
           : '';
       final String fmEdition = frontMatter != null
           ? cleanPdfText(
-              cleanExportText(frontMatter.editionSummary, isRtl: effectiveRtl),
+              cleanExportText(
+                frontMatter.editionSummary,
+                isRtl: effectiveRtl,
+                targetLang: targetLangCode,
+              ),
             )
           : '';
       final String fmAboutAuthor = frontMatter != null
           ? cleanPdfText(
-              cleanExportText(frontMatter.aboutAuthor, isRtl: effectiveRtl),
+              cleanExportText(
+                frontMatter.aboutAuthor,
+                isRtl: effectiveRtl,
+                targetLang: targetLangCode,
+              ),
             )
           : '';
       final String fmTranslatorNote = frontMatter != null
           ? cleanPdfText(
-              cleanExportText(frontMatter.translatorNote, isRtl: effectiveRtl),
+              cleanExportText(
+                frontMatter.translatorNote,
+                isRtl: effectiveRtl,
+                targetLang: targetLangCode,
+              ),
             )
           : '';
       final String fmTranslator = frontMatter != null
@@ -1986,6 +2010,7 @@ class LayoutExporter {
             var noteBody = cleanExportText(
               n.note,
               isRtl: effectiveRtl || _containsRtl(n.note),
+              targetLang: frontMatter?.targetLanguage ?? '',
             );
             noteBody = cleanPdfText(noteBody);
             final labelStr = effectiveRtl
@@ -2038,6 +2063,7 @@ class LayoutExporter {
       displayText = cleanExportText(
         displayText,
         isRtl: effectiveRtl || _containsRtl(displayText),
+        targetLang: frontMatter?.targetLanguage ?? '',
       );
       displayText = cleanPdfText(displayText).replaceAllMapped(
         RegExp(r'[ \t]+([\u00B2\u00B3\u00B9\u2070\u2074-\u2079]+)'),
@@ -2500,13 +2526,15 @@ class LayoutExporter {
     }
 
     // Draw any pre-story non-cover inline images anchored before block 0
+    final bool firstBlockIsCaption =
+        flatBlocks.isNotEmpty && flatBlocks.first.label == DocItemLabel.caption;
     final preStoryKeys = inlineByAnchor.keys.where((k) => k < 0).toList()..sort();
     for (final k in preStoryKeys) {
       for (final preImg in inlineByAnchor[k]!) {
         drawAnchoredImageSafely(
           preImg.bytes,
           isCoverPage: false,
-          caption: preImg.caption,
+          caption: firstBlockIsCaption ? '' : preImg.caption,
         );
       }
     }
@@ -2572,6 +2600,8 @@ class LayoutExporter {
               totalInputBlocks++;
             }
 
+            final bool nextBlockIsCaption = globalBlockIndex < flatBlocks.length &&
+                flatBlocks[globalBlockIndex].label == DocItemLabel.caption;
             bool blockDrew = false;
             if (!hasMarkers) {
               blockDrew = drawProseOrHeadingSegment(
@@ -2597,10 +2627,14 @@ class LayoutExporter {
                     imgKey != null ? inlineByKey[imgKey] : null;
                 if (matchedImg != null && !placedMarkerKeys.contains(imgKey)) {
                   placedMarkerKeys.add(imgKey!);
+                  final afterMarkerTail = rawText.substring(m.end).trim();
+                  final suppressImgCaption = afterMarkerTail.isEmpty
+                      ? nextBlockIsCaption
+                      : el.label == DocItemLabel.caption;
                   drawAnchoredImageSafely(
                     matchedImg.bytes,
                     isCoverPage: false,
-                    caption: matchedImg.caption,
+                    caption: suppressImgCaption ? '' : matchedImg.caption,
                   );
                 }
                 cursor = m.end;
@@ -2625,11 +2659,13 @@ class LayoutExporter {
 
         // Re-insert any inline images anchored immediately after this paragraph
         if (anchoredAfterThis != null) {
+          final bool nextIsCaption = globalBlockIndex < flatBlocks.length &&
+              flatBlocks[globalBlockIndex].label == DocItemLabel.caption;
           for (final inlineImg in anchoredAfterThis) {
             drawAnchoredImageSafely(
               inlineImg.bytes,
               isCoverPage: false,
-              caption: inlineImg.caption,
+              caption: nextIsCaption ? '' : inlineImg.caption,
             );
           }
         }

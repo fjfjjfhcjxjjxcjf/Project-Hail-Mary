@@ -1635,6 +1635,8 @@ class DocsTranslationController extends ChangeNotifier {
       }
     }
 
+    final isRtlTarget =
+        ['fa', 'ar', 'he', 'ur'].contains(targetLang.toLowerCase());
     final systemPrompt = SimpleAiClient.buildDefaultSystemPrompt(
       targetLang: targetLang,
       targetName: targetName,
@@ -1695,7 +1697,12 @@ class DocsTranslationController extends ChangeNotifier {
             baseStatusText: baseStatusText,
           );
           outParts.add(
-            targetLang == 'fa' ? polishPersianTypography(translated) : translated,
+            cleanExportText(
+              translated,
+              isRtl: isRtlTarget,
+              isSubtitle: batch.isSrt,
+              targetLang: targetLang,
+            ),
           );
         }
         outputs = [outParts.join(' ')];
@@ -1716,7 +1723,12 @@ class DocsTranslationController extends ChangeNotifier {
           baseStatusText: baseStatusText,
         );
         outputs = [
-          targetLang == 'fa' ? polishPersianTypography(translated) : translated,
+          cleanExportText(
+            translated,
+            isRtl: isRtlTarget,
+            isSubtitle: batch.isSrt,
+            targetLang: targetLang,
+          ),
         ];
       } else if (batch.isSrt) {
         final joined = inputs.join('\n\n');
@@ -1742,7 +1754,14 @@ class DocsTranslationController extends ChangeNotifier {
             .toList();
         if (splitOut.length == inputs.length) {
           outputs = splitOut
-              .map((s) => targetLang == 'fa' ? polishPersianTypography(s) : s)
+              .map(
+                (s) => cleanExportText(
+                  s,
+                  isRtl: isRtlTarget,
+                  isSubtitle: true,
+                  targetLang: targetLang,
+                ),
+              )
               .toList();
         } else {
           outputs = List<String>.filled(inputs.length, '', growable: true);
@@ -1765,8 +1784,12 @@ class DocsTranslationController extends ChangeNotifier {
               token: token,
               baseStatusText: baseStatusText,
             );
-            final polishedOne =
-                targetLang == 'fa' ? polishPersianTypography(one) : one;
+            final polishedOne = cleanExportText(
+              one,
+              isRtl: isRtlTarget,
+              isSubtitle: true,
+              targetLang: targetLang,
+            );
             outputs[cueIdx] = polishedOne;
             // Save checkpoint after every individual chunk in fallback mode
             await _persistSingleBlockOutput(
@@ -1796,8 +1819,11 @@ class DocsTranslationController extends ChangeNotifier {
           token: token,
           baseStatusText: baseStatusText,
         );
-        final polished =
-            targetLang == 'fa' ? polishPersianTypography(rawOut) : rawOut.trim();
+        final polished = cleanExportText(
+          rawOut,
+          isRtl: isRtlTarget,
+          targetLang: targetLang,
+        );
         final splitOut = polished
             .split(RegExp(r'\n\s*\n+'))
             .map((s) => s.trim())
@@ -1850,9 +1876,12 @@ class DocsTranslationController extends ChangeNotifier {
               token: token,
               baseStatusText: baseStatusText,
             );
-            final polishedRetry = targetLang == 'fa'
-                ? polishPersianTypography(retriedRaw)
-                : retriedRaw.trim();
+            final polishedRetry = cleanExportText(
+              retriedRaw,
+              isRtl: isRtlTarget,
+              isSubtitle: batch.isSrt,
+              targetLang: targetLang,
+            );
             if (polishedRetry.isNotEmpty &&
                 !hasExcessiveUntranslatedLatin(
                   polishedRetry,
@@ -1955,7 +1984,11 @@ class DocsTranslationController extends ChangeNotifier {
           );
           out = res.isNotEmpty ? res.first : '';
         }
-        final formatted = cleanExportText(out, isRtl: isRtlTarget);
+        final formatted = cleanExportText(
+          out,
+          isRtl: isRtlTarget,
+          targetLang: targetLang,
+        );
         if (formatted.isNotEmpty &&
             findUntranslatedLatinLineIndices(formatted, targetLang: targetLang)
                 .isEmpty) {
@@ -1982,7 +2015,13 @@ class DocsTranslationController extends ChangeNotifier {
         final batchLines = batchOut
             .replaceAll('\r', '')
             .split('\n')
-            .map((s) => cleanExportText(s, isRtl: isRtlTarget))
+            .map(
+              (s) => cleanExportText(
+                s,
+                isRtl: isRtlTarget,
+                targetLang: targetLang,
+              ),
+            )
             .where((s) => s.isNotEmpty)
             .toList();
         if (batchLines.length == leakedIndices.length) {
@@ -2022,7 +2061,11 @@ class DocsTranslationController extends ChangeNotifier {
               cancelToken: token,
             );
             if (res.isNotEmpty) {
-              final fmt = cleanExportText(res.first, isRtl: isRtlTarget);
+              final fmt = cleanExportText(
+                res.first,
+                isRtl: isRtlTarget,
+                targetLang: targetLang,
+              );
               if (fmt.isNotEmpty &&
                   findUntranslatedLatinLineIndices(fmt, targetLang: targetLang)
                       .isEmpty) {
@@ -2097,6 +2140,7 @@ class DocsTranslationController extends ChangeNotifier {
         final finalTitle = cleanExportText(
           rawTranslatedTitle.replaceAll(RegExp(r'[\r\n]+'), ' '),
           isRtl: isRtlTarget,
+          targetLang: targetLang,
         ).trim();
         if (finalTitle.isNotEmpty &&
             findUntranslatedLatinLineIndices(finalTitle, targetLang: targetLang)
@@ -2134,7 +2178,11 @@ class DocsTranslationController extends ChangeNotifier {
           baseStatusText: baseStatusText,
         );
         if (rescued != existing) {
-          final cleanedOut = cleanExportText(rescued, isRtl: isRtlTarget);
+          final cleanedOut = cleanExportText(
+            rescued,
+            isRtl: isRtlTarget,
+            targetLang: targetLang,
+          );
           cp.translatedBlocks[ref.blockIndex] = cleanedOut;
           final pageElems = _workingPageElements[ref.pageIndex];
           final origEl = pageElems[ref.elementIndex];
@@ -2179,6 +2227,7 @@ class DocsTranslationController extends ChangeNotifier {
             rawTranslated.trim(),
             isRtl: isRtlTarget,
             isSubtitle: isSrt,
+            targetLang: targetLang,
           );
     final finalOut = translated.isNotEmpty ? translated : '[ ]';
 
@@ -2248,6 +2297,7 @@ class DocsTranslationController extends ChangeNotifier {
               rawTranslated,
               isRtl: isRtlTarget,
               isSubtitle: batch.isSrt,
+              targetLang: targetLang,
             );
       final finalOut = translated.isNotEmpty ? translated : '[ ]';
 

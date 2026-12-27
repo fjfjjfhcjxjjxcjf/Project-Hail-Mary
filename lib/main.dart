@@ -7,6 +7,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/l10n/app_locale_controller.dart';
+import 'core/l10n/app_strings.dart';
 import 'core/providers/nav_shell_provider.dart';
 import 'core/providers/storage_provider.dart';
 import 'core/services/workspace_prefs_provider.dart';
@@ -14,6 +16,7 @@ import 'core/storage/local_storage_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/document_translation/presentation/screens/document_translation_screen.dart';
 import 'features/manga_translation/presentation/screens/manga_studio_screen.dart';
+import 'features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'features/providers/presentation/screens/live_models_finder_screen.dart';
 import 'features/settings/domain/entities/app_settings.dart';
 import 'features/settings/presentation/providers/settings_provider.dart';
@@ -33,6 +36,9 @@ class DocLingoApp extends ConsumerWidget {
     final appThemeMode = ref.watch(
       settingsProvider.select((s) => s.themeMode),
     );
+    final textDirection = ref.watch(
+      appLocaleControllerProvider.select((s) => s.textDirection),
+    );
     final ThemeMode materialThemeMode = switch (appThemeMode) {
       AppThemeMode.light => ThemeMode.light,
       AppThemeMode.dark => ThemeMode.dark,
@@ -44,15 +50,19 @@ class DocLingoApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       builder: (context, child) {
         if (child == null) return const SizedBox.shrink();
-        return ErrorBoundaryWrapper(child: child);
+        return Directionality(
+          textDirection: textDirection,
+          child: ErrorBoundaryWrapper(child: child),
+        );
       },
       theme: _buildLightTheme(),
       darkTheme: _buildDarkTheme(),
       themeMode: materialThemeMode,
       initialRoute: '/',
       routes: {
-        '/': (context) => const _MainNavigation(),
+        '/': (context) => const _RootGate(),
         '/home': (context) => const _MainNavigation(),
+        '/onboarding': (context) => const OnboardingScreen(),
         '/document': (context) => const DocumentTranslationScreen(),
         '/manga': (context) => const MangaStudioScreen(),
         '/manga-studio': (context) => const MangaStudioScreen(),
@@ -94,16 +104,34 @@ class DocLingoApp extends ConsumerWidget {
   }
 }
 
+/// Routes first-time launches to [OnboardingScreen] until `has_seen_onboarding`
+/// is persisted in SharedPreferences, then enters [_MainNavigation].
+class _RootGate extends ConsumerWidget {
+  const _RootGate();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasSeenOnboarding = ref.watch(
+      appLocaleControllerProvider.select((s) => s.hasSeenOnboarding),
+    );
+    if (!hasSeenOnboarding) {
+      return const OnboardingScreen();
+    }
+    return const _MainNavigation();
+  }
+}
+
 /// Error boundary wrapper so unhandled runtime exceptions render a clean recovery UI.
-class ErrorBoundaryWrapper extends StatefulWidget {
+class ErrorBoundaryWrapper extends ConsumerStatefulWidget {
   final Widget child;
   const ErrorBoundaryWrapper({super.key, required this.child});
 
   @override
-  State<ErrorBoundaryWrapper> createState() => _ErrorBoundaryWrapperState();
+  ConsumerState<ErrorBoundaryWrapper> createState() =>
+      _ErrorBoundaryWrapperState();
 }
 
-class _ErrorBoundaryWrapperState extends State<ErrorBoundaryWrapper> {
+class _ErrorBoundaryWrapperState extends ConsumerState<ErrorBoundaryWrapper> {
   Object? _error;
 
   @override
@@ -127,6 +155,7 @@ class _ErrorBoundaryWrapperState extends State<ErrorBoundaryWrapper> {
   @override
   Widget build(BuildContext context) {
     if (_error != null) {
+      final s = ref.watch(appStringsProvider);
       final raw = _error.toString();
       final clipped = raw.length > 300 ? raw.substring(0, 300) : raw;
       return Scaffold(
@@ -139,9 +168,9 @@ class _ErrorBoundaryWrapperState extends State<ErrorBoundaryWrapper> {
               children: [
                 const Icon(Icons.error_outline, color: Colors.orange, size: 68),
                 const SizedBox(height: 16),
-                const Text(
-                  'خطایی در برنامه رخ داد',
-                  style: TextStyle(
+                Text(
+                  s.errorOccurred,
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
@@ -157,7 +186,7 @@ class _ErrorBoundaryWrapperState extends State<ErrorBoundaryWrapper> {
                 FilledButton.icon(
                   onPressed: () => setState(() => _error = null),
                   icon: const Icon(Icons.refresh),
-                  label: const Text('تلاش مجدد'),
+                  label: Text(s.tryAgain),
                 ),
               ],
             ),
@@ -182,6 +211,7 @@ class _MainNavigation extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final currentIndex = ref.watch(navigationIndexProvider).clamp(0, 2);
+    final s = ref.watch(appStringsProvider);
 
     return Scaffold(
       body: IndexedStack(
@@ -193,21 +223,21 @@ class _MainNavigation extends ConsumerWidget {
         onDestinationSelected: (index) {
           ref.read(navigationIndexProvider.notifier).setState(index);
         },
-        destinations: const [
+        destinations: [
           NavigationDestination(
-            icon: Icon(Icons.description_outlined),
-            selectedIcon: Icon(Icons.description),
-            label: 'اسناد (Docs)',
+            icon: const Icon(Icons.description_outlined),
+            selectedIcon: const Icon(Icons.description),
+            label: s.navDocs,
           ),
           NavigationDestination(
-            icon: Icon(Icons.auto_stories_outlined),
-            selectedIcon: Icon(Icons.auto_stories),
-            label: 'مانگا (Manga)',
+            icon: const Icon(Icons.auto_stories_outlined),
+            selectedIcon: const Icon(Icons.auto_stories),
+            label: s.navManga,
           ),
           NavigationDestination(
-            icon: Icon(Icons.auto_awesome_outlined),
-            selectedIcon: Icon(Icons.auto_awesome),
-            label: 'مدل‌های رایگان',
+            icon: const Icon(Icons.auto_awesome_outlined),
+            selectedIcon: const Icon(Icons.auto_awesome),
+            label: s.navProviders,
           ),
         ],
       ),

@@ -1625,5 +1625,164 @@ Here is the JSON:
       expect(controller.originalLayout!.allTextBlocks.length, 3);
       expect(controller.statusText, contains('OCR'));
     });
+
+    test('v1.0.1 smart bounding-box cropping crops ONLY artwork, excludes text-only pages, and places caption beneath', () async {
+      // Build a synthetic 1000x1200 scanned page image containing text stripes at top/bottom
+      // and colorful artwork strictly inside normalized [300, 150, 700, 850] (y: 360..840, x: 150..850).
+      final fullPageCanvas = img.Image(width: 1000, height: 1200);
+      img.fill(fullPageCanvas, color: img.ColorRgb8(255, 255, 255));
+      img.fillRect(
+        fullPageCanvas,
+        x1: 80,
+        y1: 60,
+        x2: 920,
+        y2: 200,
+        color: img.ColorRgb8(25, 25, 25),
+      );
+      img.fillRect(
+        fullPageCanvas,
+        x1: 150,
+        y1: 360,
+        x2: 850,
+        y2: 840,
+        color: img.ColorRgb8(40, 110, 190),
+      );
+      img.fillRect(
+        fullPageCanvas,
+        x1: 80,
+        y1: 920,
+        x2: 920,
+        y2: 1120,
+        color: img.ColorRgb8(25, 25, 25),
+      );
+      final fullPageJpg =
+          Uint8List.fromList(img.encodeJpg(fullPageCanvas, quality: 90));
+
+      // Guardrail rejects uncropped full-page boxes on prose-heavy pages
+      expect(
+        PdfOcrFallbackService.cropIllustrationFromPage(
+          fullPageJpg,
+          const [0, 0, 1000, 1000],
+          ocrCharsOnPage: 120,
+        ),
+        isNull,
+      );
+
+      // Valid tight box crops strictly to ~700x480 illustration bounds
+      final directCrop = PdfOcrFallbackService.cropIllustrationFromPage(
+        fullPageJpg,
+        const [300, 150, 700, 850],
+        ocrCharsOnPage: 120,
+      );
+      expect(directCrop, isNotNull);
+      expect(directCrop!.width, inInclusiveRange(695, 705));
+      expect(directCrop.height, inInclusiveRange(475, 485));
+
+      String capturedPrompt = '';
+      int pageStep = 0;
+      final service = PdfOcrFallbackService(
+        pageRenderer: (_, indices) async => {
+          for (final idx in indices) idx: fullPageJpg,
+        },
+        visionCaller: ({
+          required ResolvedVisionConfig config,
+          required String prompt,
+          required String base64Jpeg,
+          cancelToken,
+        }) async {
+          capturedPrompt = prompt;
+          pageStep++;
+          if (pageStep == 1) {
+            // Text-only scanned page: MUST emit ZERO images
+            return '{"has_illustration": false, "illustrations": [], "blocks": [{"label": "paragraph", "text": "Pure scanned body text without any drawing on page 447."}]}';
+          }
+          // Page 448: scanned page with BOTH artwork box_2d and separate prose + caption
+          return '{"has_illustration": true, "illustrations": [{"box_2d": [300, 150, 700, 850], "caption": "Fig. 448. Star Chart"}], "blocks": [{"label": "paragraph", "text": "Text above the illustration on page 448."}, {"label": "caption", "text": "Fig. 448. Star Chart"}, {"label": "paragraph", "text": "Text below the caption on page 448."}]}';
+        },
+      );
+
+      final scannedHybridLayout = DocumentLayout(
+        title: 'SplitPDFFile_447_to_449',
+        sourceFormat: 'pdf',
+        totalPages: 2,
+        pages: [
+          PageLayout(
+            pageNumber: 1,
+            elements: [
+              DocumentElement.imageBlock(imageBytes: fullPageJpg, mimeType: 'image/jpeg'),
+            ],
+          ),
+          PageLayout(
+            pageNumber: 2,
+            elements: [
+              DocumentElement.imageBlock(imageBytes: fullPageJpg, mimeType: 'image/jpeg'),
+            ],
+          ),
+        ],
+        extractedImages: [
+          ExtractedImage(
+            bytes: fullPageJpg,
+            isCover: true,
+            afterBlockIndex: -1,
+            mimeType: 'image/jpeg',
+            name: 'pdf_cover.jpg',
+            width: 1000,
+            height: 1200,
+            id: 'IMG_0',
+            pageIndex: 0,
+          ),
+          ExtractedImage(
+            bytes: fullPageJpg,
+            isCover: false,
+            afterBlockIndex: -1,
+            mimeType: 'image/jpeg',
+            name: 'pdf_plate_p2.jpg',
+            width: 1000,
+            height: 1200,
+            id: 'IMG_1',
+            pageIndex: 1,
+          ),
+        ],
+      );
+
+      final result = await service.ocrSparsePages(
+        layout: scannedHybridLayout,
+        prefs: const WorkspacePrefsState(
+          mangaProvider: SimpleProviderType.gemini,
+          mangaVisionApiKey: 'AIzaSyFakeVisionKeyForUnitTest123456',
+        ),
+      );
+
+      expect(capturedPrompt, contains('box_2d'));
+      expect(capturedPrompt, contains('ایزاناگی'));
+      expect(capturedPrompt, contains('کائوس'));
+
+      // Page 0 (text-only) emits ZERO images; Page 1 emits ONLY the cropped illustration
+      expect(result.layout.pages[0].imageBlocks, isEmpty);
+      expect(result.layout.pages[1].imageBlocks.length, 1);
+      expect(result.layout.extractedImages.length, 1);
+
+      final croppedAsset = result.layout.extractedImages.single;
+      expect(croppedAsset.id, 'IMG_0');
+      expect(croppedAsset.pageIndex, 1);
+      expect(croppedAsset.width, inInclusiveRange(695, 705));
+      expect(croppedAsset.height, inInclusiveRange(475, 485));
+      expect(croppedAsset.width, lessThan(1000));
+      expect(croppedAsset.height, lessThan(1200));
+
+      // Cropped image is anchored right BEFORE the caption block (global index 2),
+      // so caption "Fig. 448. Star Chart" sits right beneath the cropped illustration!
+      expect(croppedAsset.afterBlockIndex, 1);
+      expect(result.layout.pages[1].elements[1], isA<ImageBlock>());
+      final captionBelow = result.layout.pages[1].elements[2] as TextBlock;
+      expect(captionBelow.label, DocItemLabel.caption);
+      expect(captionBelow.text, 'Fig. 448. Star Chart');
+
+      final exportedPdf = await LayoutExporter.exportPdfBytes(
+        layout: result.layout,
+        direction: 'ltr',
+      );
+      expect(exportedPdf.length, greaterThan(1500));
+    });
   });
 }

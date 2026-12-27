@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/providers/nav_shell_provider.dart';
 import '../../../../core/services/export_storage_helper.dart';
 import '../../../../core/services/simple_translation_engine.dart';
@@ -902,27 +903,28 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
   Widget build(BuildContext context) {
     super.build(context);
     final prefs = ref.watch(workspacePrefsProvider);
+    final s = ref.watch(appStringsProvider);
     final activePage = _pages.isNotEmpty
         ? _pages[_currentPageIndex.clamp(0, _pages.length - 1)]
         : null;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('استودیو مانگا و کمیک'),
+        title: Text(s.mangaScreenTitle),
         actions: [
           IconButton(
             icon: const Icon(Icons.add_photo_alternate_outlined),
-            tooltip: 'ایمپورت تصاویر / CBZ / ZIP / PDF',
+            tooltip: s.importMangaPagesBtn,
             onPressed: _runningPipeline ? null : _importPages,
           ),
           IconButton(
             icon: const Icon(Icons.tune_rounded),
-            tooltip: 'تنظیمات Vision API مانگا',
+            tooltip: s.setupMangaVisionBtn,
             onPressed: _showApiSettingsModal,
           ),
           IconButton(
             icon: const Icon(Icons.settings_outlined),
-            tooltip: 'تنظیمات پوشه خروجی و تم',
+            tooltip: s.settingsTooltip,
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
@@ -942,10 +944,10 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             child: _loadingFiles
                 ? const Center(child: CircularProgressIndicator())
                 : _pages.isEmpty
-                    ? _buildEmptyState(prefs)
+                    ? _buildEmptyState(prefs, s)
                     : _buildViewerArea(activePage!),
           ),
-          if (_pages.isNotEmpty) _buildBottomActionBar(activePage!),
+          if (_pages.isNotEmpty) _buildBottomActionBar(activePage!, s),
         ],
       ),
     );
@@ -1376,7 +1378,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
     );
   }
 
-  Widget _buildEmptyState(WorkspacePrefsState prefs) {
+  Widget _buildEmptyState(WorkspacePrefsState prefs, AppStrings s) {
     final colors = Theme.of(context).colorScheme;
     return Center(
       child: Padding(
@@ -1390,14 +1392,14 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
               color: colors.primary,
             ),
             const SizedBox(height: 16),
-            const Text(
-              'استودیو ترجمه مانگا و کمیک',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            Text(
+              s.mangaScreenTitle,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             Text(
-              'تصاویر (JPG, PNG, WebP, BMP, GIF)، آرشیو (CBZ, ZIP, CBR) یا PDF مانگا را انتخاب کنید. با هر ارائه‌دهنده Vision (OpenRouter، Gemini، Groq، Mistral، Custom و...) کار می‌کند.',
+              s.slide2Body,
               style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12.5),
               textAlign: TextAlign.center,
             ),
@@ -1405,13 +1407,13 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
             FilledButton.icon(
               onPressed: _importPages,
               icon: const Icon(Icons.upload_file),
-              label: const Text('انتخاب تصاویر، CBZ/ZIP یا PDF'),
+              label: Text(s.importMangaPagesBtn),
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: _showApiSettingsModal,
               icon: const Icon(Icons.vpn_key_outlined, size: 17),
-              label: const Text('تنظیم کلید و مدل Vision'),
+              label: Text(s.setupMangaVisionBtn),
             ),
           ],
         ),
@@ -1523,7 +1525,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
     );
   }
 
-  Widget _buildBottomActionBar(MangaPageItem activePage) {
+  Widget _buildBottomActionBar(MangaPageItem activePage, AppStrings s) {
     final colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
@@ -1566,7 +1568,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                       : () => _startPipeline(resume: false),
                   icon: const Icon(Icons.play_arrow_rounded, size: 19),
                   label: Text(
-                    _runningPipeline ? 'در حال پردازش...' : 'شروع ترجمه مانگا',
+                    _runningPipeline ? s.processingBtn : s.startMangaBtn,
                     style: const TextStyle(fontSize: 12),
                   ),
                 ),
@@ -1579,7 +1581,7 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                   onPressed: () => _startPipeline(resume: true),
                   icon: const Icon(Icons.fast_forward_rounded, size: 18),
                   label: Text(
-                    'ادامه (${_pages.where((p) => p.status == MangaPageStatus.done).length}/${_pages.length})',
+                    '(${_pages.where((p) => p.status == MangaPageStatus.done).length}/${_pages.length})',
                     style: const TextStyle(fontSize: 11.5),
                   ),
                 ),
@@ -1591,28 +1593,28 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                 itemBuilder: (_) => const [
                   PopupMenuItem(
                     value: 'pdf',
-                    child: Text('ساخت PDF مانگا (.pdf)'),
+                    child: Text('PDF (.pdf)'),
                   ),
                   PopupMenuItem(
                     value: 'cbz',
-                    child: Text('ساخت آرشیو CBZ (.cbz)'),
+                    child: Text('CBZ (.cbz)'),
                   ),
                   PopupMenuItem(
                     value: 'zip',
-                    child: Text('ساخت آرشیو ZIP (.zip)'),
+                    child: Text('ZIP (.zip)'),
                   ),
                   PopupMenuItem(
                     value: 'png',
-                    child: Text('ذخیره تصاویر PNG (پوشه)'),
+                    child: Text('PNG (Folder)'),
                   ),
                   PopupMenuItem(
                     value: 'jpg',
-                    child: Text('ذخیره تصاویر JPG (پوشه)'),
+                    child: Text('JPG (Folder)'),
                   ),
                   PopupMenuDivider(),
                   PopupMenuItem(
                     value: 'share',
-                    child: Text('اشتراک‌گذاری صفحه جاری'),
+                    child: Text('Share Page'),
                   ),
                 ],
                 child: Container(
@@ -1623,12 +1625,12 @@ class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: colors.outlineVariant),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.save_alt, size: 17),
-                      SizedBox(width: 5),
-                      Text('خروجی', style: TextStyle(fontSize: 12)),
+                      const Icon(Icons.save_alt, size: 17),
+                      const SizedBox(width: 5),
+                      Text(s.exportBtn, style: const TextStyle(fontSize: 12)),
                     ],
                   ),
                 ),
