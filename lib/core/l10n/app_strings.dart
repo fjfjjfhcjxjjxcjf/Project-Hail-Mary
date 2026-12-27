@@ -2845,13 +2845,6 @@ class AppStrings {
         'fa': 'امکان استخراج صفحه از PDF «$fileName» وجود نداشت. لطفاً از فایل CBZ/ZIP یا تصاویر استفاده کنید.',
         'ar': 'تعذر استخراج الصفحات من PDF "$fileName". يرجى استخدام CBZ/ZIP أو الصور.',
       });
-}
-
-final appStringsProvider = Provider<AppStrings>((ref) {
-  final code = ref.watch(
-    appLocaleControllerProvider.select((s) => s.languageCode),
-  );
-  return AppStrings(code);
 
   // ── Extra UI Strings (v1.0.3 Purge) ──
   String get optionalBadge => _tr(const {
@@ -3048,5 +3041,15 @@ final appStringsProvider = Provider<AppStrings>((ref) {
         'ko': '만화 번역 계속하기',
         'ru': 'Продолжить перевод манги',
       });
+
+}
+
+final appStringsProvider = Provider<AppStrings>((ref) {
+  final code = ref.watch(
+    appLocaleControllerProvider.select((s) => s.languageCode),
+  );
+  return AppStrings(code);
+
+
 
 });
