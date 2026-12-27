@@ -297,7 +297,7 @@ void main() {
       );
       expect(
         mismatchMsg,
-        'این کلید مربوط به OpenRouter است! لطفاً ارائه‌دهنده را روی OpenRouter بگذارید یا کلید Gemini (AIza...) وارد کنید.',
+        'This key belongs to OpenRouter! Switch provider to OpenRouter or enter a Gemini (AIza...) key.',
       );
 
       expect(

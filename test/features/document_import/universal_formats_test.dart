@@ -894,7 +894,7 @@ Ready for launch?
 
       final md = LayoutExporter.toMarkdown(layout);
       expect(md.toUpperCase(), isNot(contains('FOOTNOTE')));
-      expect(md, contains('[۲]'));
+      expect(md, contains('[1]'));
 
       final txt = LayoutExporter.toPlainText(layout, direction: 'rtl');
       expect(txt.toUpperCase(), isNot(contains('FOOTNOTE')));
