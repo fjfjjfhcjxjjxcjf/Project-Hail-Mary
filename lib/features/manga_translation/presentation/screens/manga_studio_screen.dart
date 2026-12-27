@@ -37,6 +37,7 @@ class MangaStudioScreen extends ConsumerStatefulWidget {
 
 class _MangaStudioScreenState extends ConsumerState<MangaStudioScreen>
     with AutomaticKeepAliveClientMixin {
+  AppStrings get s => ref.read(appStringsProvider);
   @override
   bool get wantKeepAlive => true;
 

@@ -47,6 +47,7 @@ class DocumentTranslationScreen extends ConsumerStatefulWidget {
 class _DocumentTranslationScreenState
     extends ConsumerState<DocumentTranslationScreen>
     with AutomaticKeepAliveClientMixin, WidgetsBindingObserver {
+  AppStrings get s => ref.read(appStringsProvider);
   @override
   bool get wantKeepAlive => true;
 
