@@ -197,13 +197,16 @@ class PdfOcrFallbackService {
     // 1. Dedicated Manga Studio Vision configuration
     final mangaKey = SimpleAiClient.sanitizeApiKey(prefs.mangaVisionApiKey);
     if (_isUsableKey(prefs.mangaProvider, mangaKey)) {
-      final model = prefs.mangaVisionModelId.trim().isNotEmpty
-          ? prefs.mangaVisionModelId.trim()
-          : prefs.mangaProvider.defaultVisionModelId;
+      final model = _resolveCompatibleVisionModel(
+        prefs.mangaProvider,
+        prefs.mangaVisionModelId,
+      );
       if (model.isNotEmpty) {
-        final baseUrl = prefs.mangaBaseUrl.trim().isNotEmpty
-            ? prefs.mangaBaseUrl.trim()
-            : prefs.finderUrlFor(prefs.mangaProvider);
+        final baseUrl = _resolveCompatibleBaseUrl(
+          prefs.mangaProvider,
+          prefs.mangaBaseUrl,
+          prefs,
+        );
         return ResolvedVisionConfig(
           provider: prefs.mangaProvider,
           baseUrl: baseUrl,
@@ -223,21 +226,16 @@ class PdfOcrFallbackService {
       prefs.finderKeyFor(dProv),
     ]);
     if (dKey != null) {
-      final rawDocsModel = (activeDocsModelId ?? prefs.docsModelId).trim();
-      final String resolvedModel;
-      if (rawDocsModel.isNotEmpty &&
-          (SimpleAiClient.detectVisionModel(rawDocsModel, rawDocsModel) ||
-              dProv == SimpleProviderType.custom)) {
-        resolvedModel = rawDocsModel;
-      } else {
-        resolvedModel = dProv.defaultVisionModelId;
-      }
+      final resolvedModel = _resolveCompatibleVisionModel(
+        dProv,
+        activeDocsModelId ?? prefs.docsModelId,
+        requireVisionDetection: dProv != SimpleProviderType.custom,
+      );
       if (resolvedModel.isNotEmpty) {
-        final baseUrl = (activeDocsBaseUrl ?? '').trim().isNotEmpty
+        final rawUrl = (activeDocsBaseUrl ?? '').trim().isNotEmpty
             ? activeDocsBaseUrl!.trim()
-            : (prefs.docsBaseUrl.trim().isNotEmpty
-                ? prefs.docsBaseUrl.trim()
-                : prefs.finderUrlFor(dProv));
+            : prefs.docsBaseUrl;
+        final baseUrl = _resolveCompatibleBaseUrl(dProv, rawUrl, prefs);
         return ResolvedVisionConfig(
           provider: dProv,
           baseUrl: baseUrl,
@@ -254,13 +252,16 @@ class PdfOcrFallbackService {
       prefs.docsKeyFor(prefs.mangaProvider),
     ]);
     if (mangaFallbackKey != null) {
-      final model = prefs.mangaVisionModelId.trim().isNotEmpty
-          ? prefs.mangaVisionModelId.trim()
-          : prefs.mangaProvider.defaultVisionModelId;
+      final model = _resolveCompatibleVisionModel(
+        prefs.mangaProvider,
+        prefs.mangaVisionModelId,
+      );
       if (model.isNotEmpty) {
-        final baseUrl = prefs.mangaBaseUrl.trim().isNotEmpty
-            ? prefs.mangaBaseUrl.trim()
-            : prefs.finderUrlFor(prefs.mangaProvider);
+        final baseUrl = _resolveCompatibleBaseUrl(
+          prefs.mangaProvider,
+          prefs.mangaBaseUrl,
+          prefs,
+        );
         return ResolvedVisionConfig(
           provider: prefs.mangaProvider,
           baseUrl: baseUrl,
@@ -301,6 +302,53 @@ class PdfOcrFallbackService {
     }
 
     return null;
+  }
+
+  static String _resolveCompatibleVisionModel(
+    SimpleProviderType provider,
+    String rawModel, {
+    bool requireVisionDetection = false,
+  }) {
+    final clean = rawModel.trim();
+    if (_isModelCompatibleWithProvider(provider, clean) &&
+        (!requireVisionDetection ||
+            SimpleAiClient.detectVisionModel(clean, clean))) {
+      return clean;
+    }
+    return provider.defaultVisionModelId;
+  }
+
+  static bool _isModelCompatibleWithProvider(
+    SimpleProviderType provider,
+    String modelId,
+  ) {
+    final m = modelId.trim().toLowerCase();
+    if (m.isEmpty) return false;
+    // Reject leftover OpenRouter slash/`:free` model defaults on non-OpenRouter providers
+    if (provider == SimpleProviderType.gemini) {
+      return !m.contains('/') && !m.endsWith(':free');
+    }
+    if (provider != SimpleProviderType.openrouter &&
+        provider != SimpleProviderType.custom &&
+        m.endsWith(':free')) {
+      return false;
+    }
+    return true;
+  }
+
+  static String _resolveCompatibleBaseUrl(
+    SimpleProviderType provider,
+    String configuredUrl,
+    WorkspacePrefsState prefs,
+  ) {
+    final clean = configuredUrl.trim();
+    if (clean.isEmpty) return prefs.finderUrlFor(provider);
+    if (provider != SimpleProviderType.custom &&
+        provider != SimpleProviderType.openrouter &&
+        clean.contains('openrouter.ai')) {
+      return prefs.finderUrlFor(provider);
+    }
+    return clean;
   }
 
   static bool _isUsableKey(SimpleProviderType provider, String sanitizedKey) {
