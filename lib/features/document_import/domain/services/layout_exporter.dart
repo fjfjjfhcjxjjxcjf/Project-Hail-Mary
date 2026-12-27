@@ -503,10 +503,8 @@ class BookExportLabels {
 
 class LayoutExporter {
   static final RegExp _footnoteRegex = RegExp(
-    r'\[\[\s*FOOTNOTE\s*(?::|：|\-|–|—)?\s*([\s\S]{1,800}?)\s*\]\]'
-    r'|\[\s*FOOTNOTE\s*(?::|：|\-|–|—)?\s*([^\]\[]{1,800}?)\s*\]'
-    r'|\]\]\s*FOOTNOTE\s*(?::|：|\-|–|—)?\s*([\s\S]{1,800}?)\s*\[\['
-    r'|\]\s*FOOTNOTE\s*(?::|：|\-|–|—)?\s*([^\]\[]{1,800}?)\s*\[',
+    r'\[{1,3}\s*FOOTNOTE\s*(?::|：|\-|–|—)?\s*([\s\S]{1,800}?)\s*\]{1,3}'
+    r'|\]{1,3}\s*FOOTNOTE\s*(?::|：|\-|–|—)?\s*([\s\S]{1,800}?)\s*\[{1,3}',
     caseSensitive: false,
   );
   static final RegExp _malformedFootnoteRegex = RegExp(

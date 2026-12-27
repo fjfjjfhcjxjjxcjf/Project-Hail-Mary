@@ -173,7 +173,7 @@ String polishPersianTypography(String text) {
   final validFootnotes = <String>[];
   t = t.replaceAllMapped(
     RegExp(
-      r'\[\[\s*FOOTNOTE\s*(?::|：|\-|–|—)\s*[\s\S]{1,800}?\s*\]\]|\[\s*FOOTNOTE\s*(?::|：|\-|–|—)\s*[^\]\[]{1,800}?\s*\]',
+      r'\[{1,3}\s*FOOTNOTE\s*(?::|：|\-|–|—)?\s*[\s\S]{1,800}?\s*\]{1,3}',
       caseSensitive: false,
     ),
     (m) {
