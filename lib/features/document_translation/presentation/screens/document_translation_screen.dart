@@ -26,6 +26,7 @@ import '../../../document_import/domain/entities/layout_parser.dart';
 import '../../../document_import/domain/services/layout_exporter.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../../settings/presentation/screens/settings_screen.dart';
+import '../../data/pdf_ocr_fallback_service.dart';
 import '../../data/translation_memory_service.dart';
 import '../providers/docs_translation_controller.dart';
 
@@ -282,7 +283,10 @@ class _DocumentTranslationScreenState
         );
       }
 
-      final layout = await parser.parseLayout(path);
+      final parsedLayout = await parser.parseLayout(path);
+      final layout = ext == 'pdf'
+          ? PdfOcrFallbackService.ensurePagesForTotal(parsedLayout)
+          : parsedLayout;
       if (layout.pages.isEmpty) {
         throw Exception('فایل انتخاب‌شده هیچ صفحه یا متنی ندارد.');
       }
@@ -292,7 +296,18 @@ class _DocumentTranslationScreenState
         ext: ext,
         layout: layout,
         loadedSubtitleCues: <SubtitleCue>[],
+        loadedFilePath: path,
       );
+      if (ext == 'pdf' &&
+          PdfOcrFallbackService.countLayoutReadableChars(layout) <
+              PdfOcrFallbackService.defaultMinReadableChars) {
+        await ctrl.tryOcrOnImportIfNeeded(
+          prefs: ref.read(workspacePrefsProvider),
+          activeDocsBaseUrl: _baseUrlCtrl.text.trim(),
+          activeDocsApiKey: _apiKeyCtrl.text.trim(),
+          activeDocsModelId: _modelIdCtrl.text.trim(),
+        );
+      }
       _startPageCtrl.text = '1';
       _endPageCtrl.text = '${ctrl.rangeEnd}';
     } catch (e) {

@@ -113,8 +113,16 @@ class LayoutExporter {
           (m) => m.group(1)!,
         )
         .replaceAllMapped(
+          RegExp(r'([\u00B2\u00B3\u00B9\u2070\u2074-\u2079]+)[ \t]+([,.;:?!،؛؟»\)\]])'),
+          (m) => '${m.group(1)}${m.group(2)}',
+        )
+        .replaceAllMapped(
           RegExp(r'[ \t]+(\uFFF0FNPH_[A-J]+\uFFF1)'),
           (m) => m.group(1)!,
+        )
+        .replaceAllMapped(
+          RegExp(r'(\uFFF0FNPH_[A-J]+\uFFF1)[ \t]+([,.;:?!،؛؟»\)\]])'),
+          (m) => '${m.group(1)}${m.group(2)}',
         );
     return (body: replaced, notes: notes);
   }

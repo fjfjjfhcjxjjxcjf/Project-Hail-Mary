@@ -145,10 +145,10 @@ jobs:
             ## Project Hail Mary v${{ steps.version.outputs.version }}
             
             ### Improvements in v${{ steps.version.outputs.version }}
-            - **Smart Duplicate-TOC Filter (`v2.6.0`):** Content-aware detector strips duplicate source `Table of Contents`, dot-leader/bulleted poem index lists, and mirror copyright boilerplate (`Blackmask Online`, `http://...`, `copyright 2001`) while strictly preserving genuine prose introductions, forewords, and essays (with an optional toggle enabled by default).
-            - **Resilient Android Background Translation & Interactive Alerts:** Saves per-chunk checkpoints, backs off automatically on `429` / `503` / `overloaded` errors, and surfaces high-priority actionable notifications with **«تلاش دوباره»** (background retry without interrupting other apps) and **«تغییر مدل»** (deep-link into Docs Studio model switcher).
-            - **Footnote & English Leak Polish:** Cleans malformed `[[... :Persian` / unmatched `[[` / `]]` bracket artifacts and catches standalone/numbered leaked English headings (`Heaven`, `IV. Heaven`).
-            - **Manga Settings Keyboard Stability Fix:** Moves inset padding outside `_MangaApiSettingsSheet` with persistent `FocusNode`s and `ScrollViewKeyboardDismissBehavior.manual` so the soft keyboard stays open reliably on all inputs including Inpainting API Key & Model ID.
+            - **Smart Vision OCR Fallback for Scanned PDFs (Docs Studio):** Automatically detects scanned or non-extractable PDF pages (`< 20` readable characters), transcribes text via configured Vision AI models in any language while preserving reading order and captions, preserves genuine illustrations (`[[IMAGE_N]]`) without duplicating text-only scan plates, and shows clear actionable Vision-key guidance when unconfigured.
+            - **Persian Vowel Diacritic Cleanup (`\u064E` `\u064F` `\u0650` `\u0652`):** Removes stray misplaced vowel marks across Persian body text, headings, and footnotes while keeping essential orthography (`ک`, `ی`, `آ`, `ZWNJ`, `ّ`) intact.
+            - **Universal Target-Language Punctuation & Tight Footnotes:** Enforces target-language natural grammar and punctuation across all target languages (`Persian`, `French`, `German`, `Japanese`, etc.) and eliminates spacing gaps next to superscript footnote markers (`¹`, `²`, `³`).
+            - Includes all `v2.5.0` & `v2.6.0` enhancements: auto book front-matter & two-pass TOC, duplicate-TOC filter preserving genuine forewords, Android Foreground Service with retry/switch notifications, and stable Manga settings keyboard input.
             
             ### Files
             - APK: app-release.apk (Android application package)

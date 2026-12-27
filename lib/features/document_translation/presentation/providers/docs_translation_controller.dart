@@ -23,6 +23,7 @@ import '../../../document_import/data/parsers/subtitle_parser.dart';
 import '../../../document_import/domain/entities/book_front_matter.dart';
 import '../../../document_import/domain/entities/document_element.dart';
 import '../../data/book_front_matter_service.dart';
+import '../../data/pdf_ocr_fallback_service.dart';
 import '../../data/translation_memory_service.dart';
 
 final docsTranslationControllerProvider =
@@ -65,10 +66,12 @@ class DocsTranslationController extends ChangeNotifier {
     GoogleTranslateDirectClient? googleClient,
     SimpleAiClient? aiClient,
     BookFrontMatterService? frontMatterService,
+    PdfOcrFallbackService? ocrFallbackService,
   })  : _memoryService = memoryService ?? TranslationMemoryService(),
         _googleClient = googleClient ?? GoogleTranslateDirectClient(),
         _aiClient = aiClient ?? SimpleAiClient(),
-        _frontMatterService = frontMatterService {
+        _frontMatterService = frontMatterService,
+        _ocrFallbackService = ocrFallbackService ?? PdfOcrFallbackService() {
     BackgroundKeepAliveService.setActionHandler(_handleBackgroundNotificationAction);
     refreshSavedCheckpoints();
   }
@@ -77,10 +80,12 @@ class DocsTranslationController extends ChangeNotifier {
   final GoogleTranslateDirectClient _googleClient;
   final SimpleAiClient _aiClient;
   final BookFrontMatterService? _frontMatterService;
+  final PdfOcrFallbackService _ocrFallbackService;
 
   // Imported file state
   String? fileName;
   String fileExt = '';
+  String? sourceFilePath;
   DocumentLayout? originalLayout;
   List<SubtitleCue> subtitleCues = <SubtitleCue>[];
   int rangeStart = 1;
@@ -303,10 +308,12 @@ class DocsTranslationController extends ChangeNotifier {
     required String ext,
     required DocumentLayout layout,
     required List<SubtitleCue> loadedSubtitleCues,
+    String? loadedFilePath,
   }) {
     final totalPages = math.max(1, layout.pages.length);
     fileName = loadedFileName;
     fileExt = ext;
+    sourceFilePath = loadedFilePath;
     originalLayout = layout;
     subtitleCues = List<SubtitleCue>.from(loadedSubtitleCues, growable: true);
     translatedLayout = null;
@@ -336,12 +343,80 @@ class DocsTranslationController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Automatically invokes Vision OCR right after importing a scanned PDF
+  /// when virtually zero readable text layer was extracted.
+  Future<void> tryOcrOnImportIfNeeded({
+    required WorkspacePrefsState prefs,
+    String activeDocsBaseUrl = '',
+    String activeDocsApiKey = '',
+    String activeDocsModelId = '',
+  }) async {
+    if (fileExt != 'pdf' || originalLayout == null) return;
+    if (PdfOcrFallbackService.countLayoutReadableChars(originalLayout!) >=
+        PdfOcrFallbackService.defaultMinReadableChars) {
+      return;
+    }
+
+    final visionCfg = PdfOcrFallbackService.resolveVisionConfig(
+      prefs,
+      activeDocsProvider: prefs.docsProvider,
+      activeDocsBaseUrl: activeDocsBaseUrl,
+      activeDocsApiKey: activeDocsApiKey,
+      activeDocsModelId: activeDocsModelId,
+    );
+    if (visionCfg == null) {
+      // Keep originalLayout loaded so the user can see page count & add a key.
+      setImportError(const MissingVisionKeyException().message);
+      return;
+    }
+
+    importing = true;
+    errorMessage = null;
+    statusText =
+        'شناسایی PDF اسکن‌شده — در حال استخراج متن با هوش مصنوعی (OCR)...';
+    notifyListeners();
+
+    try {
+      final res = await _ocrFallbackService.ocrSparsePages(
+        layout: originalLayout!,
+        prefs: prefs,
+        sourceFilePath: sourceFilePath ?? '',
+        activeDocsProvider: prefs.docsProvider,
+        activeDocsBaseUrl: activeDocsBaseUrl,
+        activeDocsApiKey: activeDocsApiKey,
+        activeDocsModelId: activeDocsModelId,
+        onProgress: (_, __, msg) {
+          statusText = msg;
+          notifyListeners();
+        },
+      );
+      originalLayout = res.layout;
+      final totalPages = math.max(1, res.layout.pages.length);
+      rangeStart = 1;
+      rangeEnd = totalPages;
+      importing = false;
+      if (res.ocrPagesSucceeded > 0 && res.extractedBlockCount > 0) {
+        statusText =
+            '$totalPages صفحه با OCR (${res.visionModelUsed}) استخراج شد (${res.extractedBlockCount} بند) و آماده ترجمه است.';
+      } else {
+        errorMessage =
+            'استخراج متن OCR با مدل ${res.visionModelUsed} نتیجه‌ای برنگرداند. لطفاً کلید/مدل Vision را بررسی کنید.';
+      }
+      notifyListeners();
+    } on MissingVisionKeyException catch (e) {
+      setImportError(e.message);
+    } catch (e) {
+      setImportError('خطا در استخراج OCR هنگام ورود فایل: $e');
+    }
+  }
+
   void resetDocument() {
     _cancelToken?.cancel('Reset');
     _timer?.cancel();
     BackgroundKeepAliveService.stop();
     fileName = null;
     fileExt = '';
+    sourceFilePath = null;
     originalLayout = null;
     subtitleCues = <SubtitleCue>[];
     translatedLayout = null;
@@ -433,6 +508,70 @@ class DocsTranslationController extends ChangeNotifier {
 
     final isAi = prefs.docsEngine == DocsEngineMode.aiApi;
     if (!resumeActive || _activeCheckpoint == null) {
+      String? ocrNoticeOnFailure;
+      if (fileExt == 'pdf' && originalLayout != null) {
+        final sparseInRange = PdfOcrFallbackService.findSparsePdfPageIndices(
+          originalLayout!,
+          startPage1Based: requestedStartPage,
+          endPage1Based: requestedEndPage,
+        );
+        if (sparseInRange.isNotEmpty) {
+          final hasVisionKey = PdfOcrFallbackService.resolveVisionConfig(
+                prefs,
+                activeDocsProvider: prefs.docsProvider,
+                activeDocsBaseUrl: baseUrl,
+                activeDocsApiKey: apiKey,
+                activeDocsModelId: modelId,
+              ) !=
+              null;
+          final totalInRange =
+              (requestedEndPage - requestedStartPage + 1).clamp(1, 10000);
+          final allInRangeSparse = sparseInRange.length >= totalInRange;
+          if (!hasVisionKey) {
+            if (allInRangeSparse) {
+              errorMessage = const MissingVisionKeyException().message;
+              notifyListeners();
+              return;
+            }
+            ocrNoticeOnFailure = const MissingVisionKeyException().message;
+          } else {
+            importing = true;
+            errorMessage = null;
+            statusText =
+                'شناسایی صفحات اسکن‌شده — در حال استخراج متن با هوش مصنوعی (OCR)...';
+            notifyListeners();
+            try {
+              final ocrRes = await _ocrFallbackService.ocrSparsePages(
+                layout: originalLayout!,
+                prefs: prefs,
+                sourceFilePath: sourceFilePath ?? '',
+                activeDocsProvider: prefs.docsProvider,
+                activeDocsBaseUrl: baseUrl,
+                activeDocsApiKey: apiKey,
+                activeDocsModelId: modelId,
+                startPage1Based: requestedStartPage,
+                endPage1Based: requestedEndPage,
+                onProgress: (_, __, msg) {
+                  statusText = msg;
+                  notifyListeners();
+                },
+              );
+              originalLayout = ocrRes.layout;
+              if (ocrRes.ocrPagesSucceeded == 0 && allInRangeSparse) {
+                ocrNoticeOnFailure =
+                    'استخراج متن OCR از صفحات اسکن‌شده با مدل ${ocrRes.visionModelUsed} نتیجه‌ای برنگرداند. لطفاً کلید/مدل Vision یا اتصال اینترنت را بررسی کنید.';
+              }
+            } on MissingVisionKeyException catch (e) {
+              ocrNoticeOnFailure = e.message;
+            } catch (e) {
+              ocrNoticeOnFailure = 'خطا در OCR صفحات اسکن‌شده: $e';
+            } finally {
+              importing = false;
+            }
+          }
+        }
+      }
+
       await _initializeNewJob(
         prefs: prefs,
         modelId: modelId,
@@ -441,7 +580,16 @@ class DocsTranslationController extends ChangeNotifier {
         isAi: isAi,
       );
       if (_allBlockRefs.isEmpty) {
-        errorMessage = 'در محدوده صفحات انتخاب‌شده متنی برای ترجمه یافت نشد.';
+        errorMessage = ocrNoticeOnFailure ??
+            (fileExt == 'pdf' &&
+                    originalLayout != null &&
+                    PdfOcrFallbackService.findSparsePdfPageIndices(
+                      originalLayout!,
+                      startPage1Based: requestedStartPage,
+                      endPage1Based: requestedEndPage,
+                    ).isNotEmpty
+                ? const MissingVisionKeyException().message
+                : 'در محدوده صفحات انتخاب‌شده متنی برای ترجمه یافت نشد.');
         notifyListeners();
         return;
       }

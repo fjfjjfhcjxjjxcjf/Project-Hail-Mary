@@ -198,6 +198,10 @@ String polishPersianTypography(String text) {
   // Strip AI-style divider lines (---, ___, ***), inline/edge ---, and stray underscores
   t = _stripAiDividersAndUnderscores(t);
 
+  // Strip stray Persian short-vowel diacritics (َ ُ ِ ْ ً ٌ ٍ ٰ) that dart_pdf misplaces
+  // while preserving essential letters (ک، ی، آ), ZWNJ (\u200C), and Shadda (\u0651).
+  t = t.replaceAll(RegExp(r'[\u064B-\u0650\u0652\u0670]'), '');
+
   // Replace overused em-dashes / spaced en-dashes with natural Persian punctuation
   t = t.replaceAll(RegExp(r'([،؛:])\s*[—–]+\s*'), r'$1 ');
   t = t.replaceAllMapped(
@@ -291,6 +295,16 @@ String polishPersianTypography(String text) {
   t = t.replaceAllMapped(
     RegExp(r'([،؛؟!…»:])(?=[\u0600-\u06FF«])'),
     (m) => '${m.group(1)} ',
+  );
+
+  // Keep superscript footnote digits anchored right next to their word/punctuation
+  t = t.replaceAllMapped(
+    RegExp(r'[ \t]+([\u00B2\u00B3\u00B9\u2070\u2074-\u2079]+)'),
+    (m) => m.group(1)!,
+  );
+  t = t.replaceAllMapped(
+    RegExp(r'([\u00B2\u00B3\u00B9\u2070\u2074-\u2079]+)[ \t]+([،؛:.؟!»\)])'),
+    (m) => '${m.group(1)}${m.group(2)}',
   );
 
   // 10. Clean leftover segment markers
@@ -439,6 +453,14 @@ String cleanExportText(
     (m) => '${m.group(1)}, ${m.group(2)}, ${m.group(3)}',
   );
   t = t.replaceAll(RegExp(r'\s+(?:[—–]+|--)\s+'), isRtl ? '، ' : ', ');
+  t = t.replaceAllMapped(
+    RegExp(r'[ \t]+([\u00B2\u00B3\u00B9\u2070\u2074-\u2079]+)'),
+    (m) => m.group(1)!,
+  );
+  t = t.replaceAllMapped(
+    RegExp(r'([\u00B2\u00B3\u00B9\u2070\u2074-\u2079]+)[ \t]+([,.;:?!،؛؟»\)\]])'),
+    (m) => '${m.group(1)}${m.group(2)}',
+  );
   t = t.replaceAll(RegExp(r'[ \t]{2,}'), ' ');
   t = t.replaceAll(RegExp(r'\n{3,}'), '\n\n');
 

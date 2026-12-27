@@ -15,7 +15,9 @@ import 'package:holkimanyus/features/document_import/domain/entities/book_front_
 import 'package:holkimanyus/features/document_import/domain/entities/document_element.dart';
 import 'package:holkimanyus/features/document_import/domain/services/layout_exporter.dart';
 import 'package:holkimanyus/features/document_translation/data/book_front_matter_service.dart';
+import 'package:holkimanyus/features/document_translation/data/pdf_ocr_fallback_service.dart';
 import 'package:holkimanyus/features/document_translation/data/translation_memory_service.dart';
+import 'package:holkimanyus/features/document_translation/presentation/providers/docs_translation_controller.dart';
 import 'package:holkimanyus/features/manga_translation/data/manga_loader_service.dart';
 import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1394,6 +1396,234 @@ Here is the JSON:
       expect(text, isNot(contains(']]')));
       expect(text, isNot(contains(':Persian')));
       expect(text, contains('¹'));
+    });
+  });
+
+  group('v1.0.0 Smart Vision OCR fallback for scanned PDFs', () {
+    Uint8List makeSamplePngBytes() {
+      final canvas = img.Image(width: 24, height: 24);
+      img.fill(canvas, color: img.ColorRgb8(240, 235, 220));
+      return Uint8List.fromList(img.encodePng(canvas));
+    }
+
+    Uint8List makeSampleJpegBytes() {
+      final canvas = img.Image(width: 24, height: 32);
+      img.fill(canvas, color: img.ColorRgb8(248, 248, 248));
+      return Uint8List.fromList(img.encodeJpg(canvas, quality: 85));
+    }
+
+    DocumentLayout buildScannedPdfLayout() {
+      final sampleImg = makeSamplePngBytes();
+      return DocumentLayout(
+        title: 'SplitPDFFile_447_to_449',
+        sourceFormat: 'pdf',
+        totalPages: 3,
+        pages: [
+          PageLayout(
+            pageNumber: 1,
+            elements: [
+              DocumentElement.imageBlock(imageBytes: sampleImg, mimeType: 'image/png'),
+            ],
+          ),
+          PageLayout(
+            pageNumber: 2,
+            elements: [
+              DocumentElement.imageBlock(imageBytes: sampleImg, mimeType: 'image/png'),
+            ],
+          ),
+          PageLayout(
+            pageNumber: 3,
+            elements: [
+              DocumentElement.imageBlock(imageBytes: sampleImg, mimeType: 'image/png'),
+            ],
+          ),
+        ],
+        extractedImages: [
+          ExtractedImage(
+            bytes: sampleImg,
+            isCover: true,
+            afterBlockIndex: -1,
+            mimeType: 'image/png',
+            name: 'pdf_cover.jpg',
+            width: 800,
+            height: 1200,
+            id: 'IMG_0',
+            pageIndex: 0,
+          ),
+          ExtractedImage(
+            bytes: sampleImg,
+            isCover: false,
+            afterBlockIndex: -1,
+            mimeType: 'image/png',
+            name: 'pdf_plate_p2.jpg',
+            width: 800,
+            height: 1200,
+            id: 'IMG_1',
+            pageIndex: 1,
+          ),
+          ExtractedImage(
+            bytes: sampleImg,
+            isCover: false,
+            afterBlockIndex: -1,
+            mimeType: 'image/png',
+            name: 'pdf_plate_p3.jpg',
+            width: 800,
+            height: 1200,
+            id: 'IMG_2',
+            pageIndex: 2,
+          ),
+        ],
+      );
+    }
+
+    test('findSparsePdfPageIndices identifies empty/sparse PDF pages accurately', () {
+      final scanned = buildScannedPdfLayout();
+      expect(PdfOcrFallbackService.findSparsePdfPageIndices(scanned), [0, 1, 2]);
+
+      final emptyStub = PdfOcrFallbackService.ensurePagesForTotal(
+        const DocumentLayout(pages: [], totalPages: 3, sourceFormat: 'pdf'),
+      );
+      expect(emptyStub.pages.length, 3);
+      expect(PdfOcrFallbackService.findSparsePdfPageIndices(emptyStub), [0, 1, 2]);
+    });
+
+    test('ocrSparsePages transcribes scanned pages, preserves page artwork via IMG_0, and drops text-only scan plates', () async {
+      final jpegBytes = makeSampleJpegBytes();
+      int callSeq = 0;
+      final service = PdfOcrFallbackService(
+        pageRenderer: (_, indices) async => {
+          for (final idx in indices) idx: jpegBytes,
+        },
+        visionCaller: ({
+          required ResolvedVisionConfig config,
+          required String prompt,
+          required String base64Jpeg,
+          cancelToken,
+        }) async {
+          callSeq++;
+          expect(base64Jpeg.isNotEmpty, isTrue);
+          if (callSeq == 1) {
+            return '{"has_illustration": false, "illustration_caption": "", "blocks": [{"label": "heading", "text": "Chapter XII"}, {"label": "paragraph", "text": "Scanned narrative paragraph on the first page with readable text."}]}';
+          }
+          if (callSeq == 2) {
+            return '{"has_illustration": true, "illustration_caption": "Fig. 448. Star Chart", "blocks": [{"label": "caption", "text": "Fig. 448. Star Chart"}]}';
+          }
+          return 'Closing scanned paragraph continuing seamlessly across page 449.';
+        },
+      );
+
+      const prefs = WorkspacePrefsState(
+        mangaProvider: SimpleProviderType.gemini,
+        mangaVisionApiKey: 'AIzaSyFakeVisionKeyForUnitTest123456',
+      );
+
+      final result = await service.ocrSparsePages(
+        layout: buildScannedPdfLayout(),
+        prefs: prefs,
+      );
+
+      expect(result.ocrPagesAttempted, 3);
+      expect(result.ocrPagesSucceeded, 3);
+      expect(result.extractedBlockCount, 4);
+      expect(result.visionModelUsed, SimpleProviderType.gemini.defaultVisionModelId);
+
+      // Pages now hold structured OCR text blocks
+      expect(result.layout.pages[0].textBlocks.length, 2);
+      expect(result.layout.pages[0].textBlocks[0].label, DocItemLabel.sectionHeader);
+      expect(result.layout.pages[0].textBlocks[0].text, 'Chapter XII');
+      expect(result.layout.pages[1].textBlocks.single.label, DocItemLabel.caption);
+      expect(result.layout.pages[2].textBlocks.single.text, contains('page 449'));
+
+      // Plain text scan plates (pages 0 & 2) removed; genuine illustration (page 1) kept & anchored cleanly
+      expect(result.layout.extractedImages.length, 1);
+      final preservedArt = result.layout.extractedImages.single;
+      expect(preservedArt.id, 'IMG_0');
+      expect(preservedArt.pageIndex, 1);
+      expect(preservedArt.caption, 'Fig. 448. Star Chart');
+      expect(preservedArt.afterBlockIndex, 2);
+    });
+
+    test('ocrSparsePages throws actionable MissingVisionKeyException when no Vision key exists', () async {
+      final service = PdfOcrFallbackService();
+      await expectLater(
+        () => service.ocrSparsePages(
+          layout: buildScannedPdfLayout(),
+          prefs: const WorkspacePrefsState(),
+        ),
+        throwsA(isA<MissingVisionKeyException>()),
+      );
+
+      final cfg = PdfOcrFallbackService.resolveVisionConfig(
+        const WorkspacePrefsState(
+          docsProvider: SimpleProviderType.openrouter,
+          finderKeys: {'openrouter': 'sk-or-v1-testfinderkey12345'},
+        ),
+      );
+      expect(cfg, isNotNull);
+      expect(cfg!.provider, SimpleProviderType.openrouter);
+      expect(cfg.modelId, SimpleProviderType.openrouter.defaultVisionModelId);
+    });
+
+    test('DocsTranslationController surfaces Vision key message on scanned PDF and supports import OCR', () async {
+      final tempDir = await Directory.systemTemp.createTemp('hm_ocr_ctrl_test_');
+      addTearDown(() async {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
+      final jpegBytes = makeSampleJpegBytes();
+      final memService = TranslationMemoryService(
+        directoryProvider: () async => tempDir,
+      );
+      final fakeOcr = PdfOcrFallbackService(
+        pageRenderer: (_, indices) async => {for (final i in indices) i: jpegBytes},
+        visionCaller: ({
+          required ResolvedVisionConfig config,
+          required String prompt,
+          required String base64Jpeg,
+          cancelToken,
+        }) async =>
+            '{"has_illustration": false, "illustration_caption": "", "blocks": [{"label": "paragraph", "text": "Recovered OCR text from scanned page."}]}',
+      );
+      final controller = DocsTranslationController(
+        memoryService: memService,
+        ocrFallbackService: fakeOcr,
+      );
+      addTearDown(controller.dispose);
+
+      controller.applyLoadedDocument(
+        loadedFileName: 'SplitPDFFile_447_to_449.pdf',
+        ext: 'pdf',
+        layout: buildScannedPdfLayout(),
+        loadedSubtitleCues: const [],
+      );
+
+      // 1. Without any Vision key, starting translation shows clear Persian Vision guidance
+      await controller.startOrContinue(
+        prefs: const WorkspacePrefsState(),
+        baseUrl: '',
+        apiKey: '',
+        modelId: '',
+        customPrompt: '',
+        requestedStartPage: 1,
+        requestedEndPage: 3,
+      );
+      expect(controller.errorMessage, isNotNull);
+      expect(controller.errorMessage, contains('اسکن‌شده'));
+      expect(controller.errorMessage, contains('Vision API'));
+      expect(controller.errorMessage, isNot(contains('متنی برای ترجمه یافت نشد')));
+
+      // 2. With a Vision key configured, import OCR populates all scanned pages cleanly
+      await controller.tryOcrOnImportIfNeeded(
+        prefs: const WorkspacePrefsState(
+          mangaProvider: SimpleProviderType.gemini,
+          mangaVisionApiKey: 'AIzaSyFakeVisionKeyForUnitTest123456',
+        ),
+      );
+      expect(controller.errorMessage, isNull);
+      expect(controller.originalLayout!.allTextBlocks.length, 3);
+      expect(controller.statusText, contains('OCR'));
     });
   });
 }

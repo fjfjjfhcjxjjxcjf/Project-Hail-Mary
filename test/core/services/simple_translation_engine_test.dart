@@ -1395,6 +1395,59 @@ void main() {
       );
     });
   });
+
+  group('v1.0.0 Persian diacritics, superscript anchoring & target-language punctuation', () {
+    test('polishPersianTypography strips stray vowel diacritics while preserving ZWNJ and Shadda', () {
+      const noisyPersian =
+          'روی گورِ خفته، بر فرازِ تپه، قلبِ سردِ سینه‌هامان مِی‌تَپید؛ '
+          'آن مکانِ مقدّس و عَظیم در خَاطِرهامان ماند و سَرِ انجام بَرخاست.';
+      final polished = polishPersianTypography(noisyPersian);
+
+      // Vowel diacritics (\u064E-\u0650, \u0652, \u064B-\u064D, \u0670) removed
+      expect(polished.contains(RegExp(r'[\u064B-\u0650\u0652\u0670]')), isFalse);
+      // Clean intact words & essential ZWNJ / Shadda retained
+      expect(polished, contains('گور خفته'));
+      expect(polished, contains('فراز تپه'));
+      expect(polished, contains('قلب سرد'));
+      expect(polished, contains('سینه‌هامان'));
+      expect(polished, contains('می‌تپید'));
+      expect(polished, contains('مقدّس'));
+
+      const zwnjCase = 'اوست که می‌خواهد کتابِ ارزشمندِ مرا بخواند.';
+      final zwnjPolished = polishPersianTypography(zwnjCase);
+      expect(zwnjPolished, contains('می\u200Cخواهد'));
+      expect(zwnjPolished, contains('کتاب ارزشمند'));
+    });
+
+    test('polishPersianTypography and cleanExportText tighten spaces around superscript footnotes', () {
+      final res = polishPersianTypography('در گورِ خاموش \u00B9 چنین نوشته شده است\u00B2 .');
+      expect(res, contains('گور خاموش\u00B9'));
+      expect(res, contains('است\u00B2.'));
+      expect(res, isNot(contains(' \u00B9')));
+      expect(res, isNot(contains('\u00B2 .')));
+    });
+
+    test('SimpleAiClient.buildDefaultSystemPrompt adapts punctuation for all target languages', () {
+      final faPrompt = SimpleAiClient.buildDefaultSystemPrompt(
+        targetLang: 'fa',
+        targetName: 'Persian',
+      );
+      expect(faPrompt, contains('WITHOUT unnecessary vowel diacritics'));
+      expect(faPrompt, contains('Anchor every footnote marker immediately after its word/punctuation'));
+
+      for (final entry in [('fr', 'French'), ('de', 'German'), ('ja', 'Japanese')]) {
+        final prompt = SimpleAiClient.buildDefaultSystemPrompt(
+          targetLang: entry.$1,
+          targetName: entry.$2,
+        );
+        expect(prompt, contains('natural, uncensored ${entry.$2}'));
+        expect(prompt, contains('ALWAYS adapt ALL punctuation'));
+        expect(prompt, contains("${entry.$2}'s natural grammar and typography"));
+        expect(prompt, contains('tightly anchored immediately next to its word/punctuation'));
+        expect(prompt, isNot(contains('گورِ')));
+      }
+    });
+  });
 }
 
 class _FakeInpaintHttpAdapter implements HttpClientAdapter {
