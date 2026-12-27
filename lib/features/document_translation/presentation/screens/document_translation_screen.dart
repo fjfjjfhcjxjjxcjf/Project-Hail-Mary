@@ -1190,7 +1190,7 @@ class _DocumentTranslationScreenState
               if (_showBookCredits) ...[
                 const SizedBox(height: 6),
                 Text(
-                  'If left blank, no name or handle will appear on the cover, title page, or credits.',
+                  s.bookCreditsDesc,
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontSize: 11,
                     color: colors.onSurfaceVariant,
@@ -1203,7 +1203,7 @@ class _DocumentTranslationScreenState
                   enabled: !ctrl.translating,
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(
-                    labelText: 'Translator / Editor Name (Optional)',
+                    labelText: s.translatorNameLabel,
                     hintText: 'Blank by default',
                     isDense: true,
                     prefixIcon: Icon(Icons.person_outline, size: 18),
@@ -1218,7 +1218,7 @@ class _DocumentTranslationScreenState
                   enabled: !ctrl.translating,
                   textInputAction: TextInputAction.done,
                   decoration: const InputDecoration(
-                    labelText: 'Channel / Website / Handle (Optional)',
+                    labelText: s.channelWebsiteLabel,
                     hintText: 'e.g. website URL or handle',
                     isDense: true,
                     prefixIcon: Icon(Icons.link_outlined, size: 18),
@@ -1231,11 +1231,11 @@ class _DocumentTranslationScreenState
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   title: const Text(
-                    'Generate Translator Note',
+                    s.genTranslatorNoteTitle,
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
                   ),
                   subtitle: Text(
-                    'When off, the translator note page will not be generated.',
+                    s.genTranslatorNoteDesc,
                     style: TextStyle(
                       fontSize: 11,
                       color: colors.onSurfaceVariant,
@@ -1255,11 +1255,11 @@ class _DocumentTranslationScreenState
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   title: const Text(
-                    'Auto-remove duplicate source TOC & credits',
+                    s.autoRemoveTocTitle,
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
                   ),
                   subtitle: Text(
-                    'Removes duplicate source TOC and links while keeping the author’s foreword.',
+                    s.autoRemoveTocDesc,
                     style: TextStyle(
                       fontSize: 11,
                       color: colors.onSurfaceVariant,

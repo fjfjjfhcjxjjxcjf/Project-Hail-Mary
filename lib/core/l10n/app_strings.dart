@@ -3114,6 +3114,281 @@ class AppStrings {
         'fa': 'کلید API را وارد کرده و رفرش کنید.',
       });
 
+
+  // ── Full 10-language Book Credits & Manga API Settings ──
+  String get bookCreditsDesc => _tr(const {
+        'en': 'If left blank, no name or handle will appear on the cover, title page, or credits.',
+        'fa': 'در صورت خالی گذاشتن، هیچ نام یا شناسه‌ای در جلد، صفحه عنوان و شناسنامه کتاب درج نمی‌شود.',
+        'ar': 'إذا تُرك فارغاً، فلن يظهر أي اسم أو معرّف على الغلاف أو صفحة العنوان.',
+        'de': 'Wenn leer, erscheint kein Name oder Handle auf dem Cover oder der Titelseite.',
+        'fr': 'Si laissé vide, aucun nom ni identifiant n’apparaîtra sur la couverture.',
+        'es': 'Si se deja en blanco, no aparecerá ningún nombre en la portada ni en los créditos.',
+        'zh': '若留空，封面、扉页和版权页上将不会显示任何名称或账号。',
+        'ja': '空欄の場合、表紙・扉・奥付に名前やIDは表示されません。',
+        'ko': '비워 두면 표지, 속표지 및 판권면에 이름이나 계정이 표시되지 않습니다.',
+        'ru': 'Если оставить пустым, имя не появится на обложке или титульном листе.',
+      });
+
+  String get translatorNameLabel => _tr(const {
+        'en': 'Translator / Editor Name (Optional)',
+        'fa': 'نام مترجم / ویراستار (اختیاری)',
+        'ar': 'اسم المترجم / المحرر (اختياري)',
+        'de': 'Übersetzer / Herausgeber (Optional)',
+        'fr': 'Nom du traducteur / éditeur (Optionnel)',
+        'es': 'Nombre del traductor / editor (Opcional)',
+        'zh': '译者 / 编辑姓名（可选）',
+        'ja': '翻訳者・編集者名（任意）',
+        'ko': '번역가 / 편집자 이름 (선택)',
+        'ru': 'Имя переводчика / редактора (необяз.)',
+      });
+
+  String get channelWebsiteLabel => _tr(const {
+        'en': 'Channel / Website / Handle (Optional)',
+        'fa': 'کانال / وب‌سایت / نشانی (اختیاری)',
+        'ar': 'القناة / الموقع / المعرّف (اختياري)',
+        'de': 'Kanal / Website / Handle (Optional)',
+        'fr': 'Chaîne / Site web / Identifiant (Optionnel)',
+        'es': 'Canal / Sitio web / Usuario (Opcional)',
+        'zh': '频道 / 网站 / 账号（可选）',
+        'ja': 'チャンネル・サイト・ID（任意）',
+        'ko': '채널 / 웹사이트 / 계정 (선택)',
+        'ru': 'Канал / Сайт / Никнейм (необяз.)',
+      });
+
+  String get genTranslatorNoteTitle => _tr(const {
+        'en': 'Generate Translator Note',
+        'fa': 'تولید یادداشت مترجم',
+        'ar': 'إنشاء ملاحظة المترجم',
+        'de': 'Übersetzernotiz erstellen',
+        'fr': 'Générer la note du traducteur',
+        'es': 'Generar nota del traductor',
+        'zh': '生成译者注',
+        'ja': '訳者あとがきを生成',
+        'ko': '번역가 노트 생성',
+        'ru': 'Создать примечание переводчика',
+      });
+
+  String get genTranslatorNoteDesc => _tr(const {
+        'en': 'When off, the translator note page will not be generated.',
+        'fa': 'در صورت خاموش بودن، صفحه یادداشت مترجم تولید و چاپ نمی‌شود.',
+        'ar': 'عند الإيقاف، لن يتم إنشاء صفحة ملاحظة المترجم.',
+        'de': 'Wenn aus, wird keine Übersetzernotiz-Seite erstellt.',
+        'fr': 'Si désactivé, la page de note du traducteur ne sera pas générée.',
+        'es': 'Si está desactivado, no se generará la página de nota del traductor.',
+        'zh': '关闭后将不会生成译者注页面。',
+        'ja': 'オフの場合、訳者あとがきページは作成されません。',
+        'ko': '꺼두면 번역가 노트 페이지가 생성되지 않습니다.',
+        'ru': 'Если выключено, страница примечаний не создается.',
+      });
+
+  String get autoRemoveTocTitle => _tr(const {
+        'en': 'Auto-remove duplicate source TOC & credits',
+        'fa': 'حذف خودکار فهرست مطالب و شناسنامه‌ی تکراری نسخه اصلی',
+        'ar': 'إزالة الفهرس والبيانات المكررة تلقائياً',
+        'de': 'Doppeltes Inhaltsverzeichnis automatisch entfernen',
+        'fr': 'Supprimer auto. la table des matières en double',
+        'es': 'Eliminar automáticamente índices duplicados',
+        'zh': '自动移除重复的原版目录与版权页',
+        'ja': '元の重複した目次・奥付を自動削除',
+        'ko': '중복된 원본 목차 및 판권면 자동 제거',
+        'ru': 'Автоудаление дублирующегося оглавления',
+      });
+
+  String get autoRemoveTocDesc => _tr(const {
+        'en': 'Removes duplicate source TOC and links while keeping the author’s foreword.',
+        'fa': 'صفحات فهرست و لینک‌های تکراری منبع را حذف می‌کند؛ مقدمه و پیشگفتار نویسنده حفظ می‌شود.',
+        'ar': 'يزيل صفحات الفهرس المكررة مع الحفاظ على مقدمة المؤلف.',
+        'de': 'Entfernt doppelte Verzeichnisse, behält aber das Vorwort bei.',
+        'fr': 'Supprime les sommaires en double tout en gardant la préface.',
+        'es': 'Elimina índices duplicados conservando el prólogo del autor.',
+        'zh': '移除重复目录和链接，同时保留作者序言。',
+        'ja': '重複する目次やリンクを削除し、著者の序文は保持します。',
+        'ko': '중복 목차와 링크를 제거하고 저자 서문은 유지합니다.',
+        'ru': 'Удаляет дублирующиеся оглавления, сохраняя предисловие автора.',
+      });
+
+  String get mangaSettingsTitle => _tr(const {
+        'en': 'Manga Studio API & Language Settings',
+        'fa': 'تنظیمات API و زبان استودیو مانگا',
+        'ar': 'إعدادات API واللغة لاستوديو المانجا',
+        'de': 'Manga Studio API- & Spracheinstellungen',
+        'fr': 'Paramètres API et langue Manga Studio',
+        'es': 'Ajustes de API e idioma de Manga Studio',
+        'zh': '漫画工作室 API 与语言设置',
+        'ja': 'マンガスタジオ API・言語設定',
+        'ko': '만화 스튜디오 API 및 언어 설정',
+        'ru': 'Настройки API и языка Manga Studio',
+      });
+
+  String get freeModelsBtn => _tr(const {
+        'en': 'Free Models',
+        'fa': 'مدل‌های رایگان',
+        'ar': 'نماذج مجانية',
+        'de': 'Kostenlose Modelle',
+        'fr': 'Modèles gratuits',
+        'es': 'Modelos gratis',
+        'zh': '免费模型',
+        'ja': '無料モデル',
+        'ko': '무료 모델',
+        'ru': 'Бесплатные модели',
+      });
+
+  String get visionProviderLabel => _tr(const {
+        'en': 'Vision Provider (Any Provider)',
+        'fa': 'ارائه‌دهنده بینایی (Any Provider)',
+        'ar': 'مزوّد الرؤية (أي مزوّد)',
+        'de': 'Vision-Anbieter (Beliebig)',
+        'fr': 'Fournisseur Vision (Tout)',
+        'es': 'Proveedor Vision (Cualquiera)',
+        'zh': '视觉服务商（任意）',
+        'ja': 'ビジョンプロバイダー（任意）',
+        'ko': '비전 제공자 (아무 제공자)',
+        'ru': 'Провайдер Vision (любой)',
+      });
+
+  String get visionApiKeyLabel => _tr(const {
+        'en': 'Vision API Key (Stored Separately)',
+        'fa': 'Vision API Key (ذخیره مستقل)',
+        'ar': 'مفتاح Vision API (تخزين منفصل)',
+        'de': 'Vision API-Schlüssel (Separat)',
+        'fr': 'Clé API Vision (Stockage séparé)',
+        'es': 'Clave API Vision (Separada)',
+        'zh': 'Vision API 密钥（独立存储）',
+        'ja': 'Vision APIキー（個別保存）',
+        'ko': 'Vision API 키 (별도 저장)',
+        'ru': 'API-ключ Vision (отдельно)',
+      });
+
+  String get visionModelIdLabel => _tr(const {
+        'en': 'Vision Model ID (Any Model)',
+        'fa': 'Vision Model ID (هر مدل دلخواه)',
+        'ar': 'معرّف نموذج الرؤية',
+        'de': 'Vision-Modell-ID',
+        'fr': 'ID du modèle Vision',
+        'es': 'ID del modelo Vision',
+        'zh': 'Vision 模型 ID',
+        'ja': 'Vision モデル ID',
+        'ko': 'Vision 모델 ID',
+        'ru': 'ID модели Vision',
+      });
+
+  String get testVisionKeyBtn => _tr(const {
+        'en': 'Test Vision Key',
+        'fa': 'تست کلید Vision',
+        'ar': 'اختبار مفتاح Vision',
+        'de': 'Vision-Schlüssel testen',
+        'fr': 'Tester la clé Vision',
+        'es': 'Probar clave Vision',
+        'zh': '测试 Vision 密钥',
+        'ja': 'Visionキーをテスト',
+        'ko': 'Vision 키 테스트',
+        'ru': 'Проверить ключ Vision',
+      });
+
+  String get sourceLangLabel => _tr(const {
+        'en': 'Source Language',
+        'fa': 'زبان مبدا',
+        'ar': 'اللغة المصدر',
+        'de': 'Ausgangssprache',
+        'fr': 'Langue source',
+        'es': 'Idioma de origen',
+        'zh': '源语言',
+        'ja': '翻訳元の言語',
+        'ko': '원본 언어',
+        'ru': 'Исходный язык',
+      });
+
+  String get targetLangLabel => _tr(const {
+        'en': 'Target Language',
+        'fa': 'زبان مقصد',
+        'ar': 'اللغة الهدف',
+        'de': 'Zielsprache',
+        'fr': 'Langue cible',
+        'es': 'Idioma de destino',
+        'zh': '目标语言',
+        'ja': '翻訳先の言語',
+        'ko': '대상 언어',
+        'ru': 'Целевой язык',
+      });
+
+  String get customMangaPromptLabel => _tr(const {
+        'en': 'Custom Manga Prompt (Optional)',
+        'fa': 'پرامپت دلخواه مانگا (اختیاری)',
+        'ar': 'أمر مانجا مخصص (اختياري)',
+        'de': 'Benutzerdefinierter Manga-Prompt (Optional)',
+        'fr': 'Prompt manga personnalisé (Optionnel)',
+        'es': 'Prompt de manga personalizado (Opcional)',
+        'zh': '自定义漫画提示词（可选）',
+        'ja': 'カスタムマンガプロンプト（任意）',
+        'ko': '사용자 지정 만화 프롬프트 (선택)',
+        'ru': 'Свой промпт для манги (необяз.)',
+      });
+
+  String get aiInpaintingTitle => _tr(const {
+        'en': 'AI Inpainting',
+        'fa': 'بازسازی تصویر با AI',
+        'ar': 'ترميم الصور بالذكاء الاصطناعي',
+        'de': 'KI-Inpainting',
+        'fr': 'Inpainting IA',
+        'es': 'Inpainting con IA',
+        'zh': 'AI 图像修复',
+        'ja': 'AI インペインティング',
+        'ko': 'AI 인페인팅',
+        'ru': 'AI-восстановление фона',
+      });
+
+  String get inpaintingEngineLabel => _tr(const {
+        'en': 'Inpainting Engine',
+        'fa': 'موتور بازسازی تصویر',
+        'ar': 'محرك الترميم',
+        'de': 'Inpainting-Engine',
+        'fr': 'Moteur d’inpainting',
+        'es': 'Motor de inpainting',
+        'zh': '修复引擎',
+        'ja': 'インペインティングエンジン',
+        'ko': '인페인팅 엔진',
+        'ru': 'Движок восстановления',
+      });
+
+  String get inpaintingApiKeyLabel => _tr(const {
+        'en': 'Inpainting API Key (Optional)',
+        'fa': 'کلید API بازسازی تصویر (اختیاری)',
+        'ar': 'مفتاح API للترميم (اختياري)',
+        'de': 'Inpainting API-Schlüssel (Optional)',
+        'fr': 'Clé API Inpainting (Optionnel)',
+        'es': 'Clave API Inpainting (Opcional)',
+        'zh': '修复 API 密钥（可选）',
+        'ja': 'インペインティング APIキー（任意）',
+        'ko': '인페인팅 API 키 (선택)',
+        'ru': 'API-ключ восстановления (необяз.)',
+      });
+
+  String get testInpaintingKeyBtn => _tr(const {
+        'en': 'Test Inpainting Key',
+        'fa': 'تست کلید Inpainting',
+        'ar': 'اختبار مفتاح الترميم',
+        'de': 'Inpainting-Schlüssel testen',
+        'fr': 'Tester la clé Inpainting',
+        'es': 'Probar clave Inpainting',
+        'zh': '测试修复密钥',
+        'ja': 'キーをテスト',
+        'ko': '인페인팅 키 테스트',
+        'ru': 'Проверить ключ',
+      });
+
+  String get saveSettingsBtn => _tr(const {
+        'en': 'Save Settings',
+        'fa': 'ذخیره تنظیمات',
+        'ar': 'حفظ الإعدادات',
+        'de': 'Einstellungen speichern',
+        'fr': 'Enregistrer',
+        'es': 'Guardar ajustes',
+        'zh': '保存设置',
+        'ja': '設定を保存',
+        'ko': '설정 저장',
+        'ru': 'Сохранить настройки',
+      });
+
 }
 
 final appStringsProvider = Provider<AppStrings>((ref) {

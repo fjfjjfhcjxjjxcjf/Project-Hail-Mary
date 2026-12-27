@@ -1976,7 +1976,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
               children: [
                 const Expanded(
                   child: Text(
-                    'Manga Studio API & Language Settings',
+                    ref.read(appStringsProvider).mangaSettingsTitle,
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -1987,7 +1987,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                   onPressed: widget.onOpenFreeModels,
                   icon: const Icon(Icons.search, size: 16),
                   label: const Text(
-                    'Free Models',
+                    ref.read(appStringsProvider).freeModelsBtn,
                     style: TextStyle(fontSize: 11),
                   ),
                 ),
@@ -1998,7 +1998,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
               value: _provider,
               isExpanded: true,
               decoration: const InputDecoration(
-                labelText: 'Vision Provider (Any Provider)',
+                labelText: ref.read(appStringsProvider).visionProviderLabel,
                 isDense: true,
               ),
               items: SimpleProviderType.values
@@ -2047,7 +2047,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                 focusNode: _visionKeyFocus,
                 obscureText: obscure,
                 decoration: InputDecoration(
-                  labelText: 'Vision API Key (Stored Separately)',
+                  labelText: ref.read(appStringsProvider).visionApiKeyLabel,
                   hintText: _provider.keyHint,
                   isDense: true,
                   prefixIcon: const Icon(Icons.key_outlined, size: 18),
@@ -2074,7 +2074,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                     controller: _visionModelCtrl,
                     focusNode: _visionModelFocus,
                     decoration: InputDecoration(
-                      labelText: 'Vision Model ID (Any Model)',
+                      labelText: ref.read(appStringsProvider).visionModelIdLabel,
                       hintText: _provider.defaultVisionModelId.isNotEmpty
                           ? _provider.defaultVisionModelId
                           : 'e.g. google/gemma-3-27b-it:free or gemini-2.5-flash',
@@ -2102,7 +2102,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                           )
                         : const Icon(Icons.verified_user_outlined, size: 16),
                     label: const Text(
-                      'Test Vision Key',
+                      ref.read(appStringsProvider).testVisionKeyBtn,
                       style: TextStyle(fontSize: 11.5),
                     ),
                   ),
@@ -2117,7 +2117,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                     value: _sourceLang,
                     isExpanded: true,
                     decoration: const InputDecoration(
-                      labelText: 'Source Language',
+                      labelText: ref.read(appStringsProvider).sourceLangLabel,
                       isDense: true,
                     ),
                     items: MangaLanguages.sourceOptions
@@ -2143,7 +2143,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                     value: _targetLang,
                     isExpanded: true,
                     decoration: const InputDecoration(
-                      labelText: 'Target Language',
+                      labelText: ref.read(appStringsProvider).targetLangLabel,
                       isDense: true,
                     ),
                     items: MangaLanguages.targetOptions
@@ -2172,7 +2172,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
               maxLines: 2,
               scrollPadding: const EdgeInsets.only(bottom: 96),
               decoration: const InputDecoration(
-                labelText: 'Custom Manga Prompt (Optional)',
+                labelText: ref.read(appStringsProvider).customMangaPromptLabel,
                 hintText:
                     'e.g. Casual tone, uncensored, keep character names in English...',
                 isDense: true,
@@ -2182,7 +2182,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text(
-                'AI Inpainting',
+                ref.read(appStringsProvider).aiInpaintingTitle,
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
               subtitle: Text(
@@ -2200,7 +2200,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                 value: _inpaintEngine,
                 isExpanded: true,
                 decoration: const InputDecoration(
-                  labelText: 'Inpainting Engine',
+                  labelText: ref.read(appStringsProvider).inpaintingEngineLabel,
                   isDense: true,
                 ),
                 items: InpaintEngineType.values
@@ -2228,7 +2228,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                   obscureText: obscure,
                   scrollPadding: const EdgeInsets.only(bottom: 96),
                   decoration: InputDecoration(
-                    labelText: 'Inpainting API Key (Optional)',
+                    labelText: ref.read(appStringsProvider).inpaintingApiKeyLabel,
                     hintText: _inpaintEngine == InpaintEngineType.geminiAuto
                         ? 'Leave blank = auto-use Vision Gemini key'
                         : 'Dedicated key for selected engine',
@@ -2286,7 +2286,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
                             )
                           : const Icon(Icons.brush_outlined, size: 16),
                       label: const Text(
-                        'Test Inpainting Key',
+                        ref.read(appStringsProvider).testInpaintingKeyBtn,
                         style: TextStyle(fontSize: 11.5),
                       ),
                     ),
@@ -2373,7 +2373,7 @@ class _MangaApiSettingsSheetState extends State<_MangaApiSettingsSheet> {
             FilledButton.icon(
               onPressed: _handleSave,
               icon: const Icon(Icons.save),
-              label: const Text('Save Settings'),
+              label: Text(ref.read(appStringsProvider).saveSettingsBtn),
             ),
           ],
         ),
