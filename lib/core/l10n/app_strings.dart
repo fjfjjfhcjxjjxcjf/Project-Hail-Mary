@@ -2497,7 +2497,7 @@ class AppStrings {
         'ru': 'При отключении применяется локальная маска с контрастной обводкой.',
       });
 
-  String get mangaInpaintEngineLabel => _tr(const {
+  String get mangaInpaintEngineTitle => _tr(const {
         'en': 'Inpainting Engine',
         'fa': 'موتور بازسازی تصویر',
         'ar': 'محرك إعادة الرسم',

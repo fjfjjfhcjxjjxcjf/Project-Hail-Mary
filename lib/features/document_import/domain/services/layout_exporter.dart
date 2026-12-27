@@ -783,13 +783,13 @@ class LayoutExporter {
     String? aiForeword,
   }) {
     final explicitLang = frontMatter?.targetLanguage.trim() ?? '';
-    final BookExportLabels base;
     if (explicitLang.isNotEmpty) {
       return BookExportLabels.fromMetadata(
         targetLang: explicitLang,
         localizedLabels: frontMatter?.localizedLabels,
       );
     }
+    final base = BookExportLabels.forLanguage(direction == 'rtl' ? 'fa' : 'en');
     return base.withOverrides(frontMatter?.localizedLabels);
   }
 
