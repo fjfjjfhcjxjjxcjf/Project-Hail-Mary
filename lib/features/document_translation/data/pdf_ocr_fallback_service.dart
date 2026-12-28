@@ -1002,7 +1002,7 @@ class PdfOcrFallbackService {
 
   static String _buildOcrPrompt() {
     return '''Transcribe ALL visible printed or handwritten text from this document page image accurately in its ORIGINAL language and script (do NOT translate it).
-Preserve exact wording, paragraph boundaries, section headings, figure captions, and footnotes in natural reading order (top-to-bottom; column-by-column; RTL for Persian/Arabic/Hebrew, LTR for Latin/Cyrillic/Greek, standard order for CJK).
+Preserve exact wording, paragraph boundaries, poetic/verse line breaks (never merge separate lines of a poem into a single paragraph), section headings, figure captions, and footnotes in natural reading order (top-to-bottom; column-by-column; RTL for Persian/Arabic/Hebrew, LTR for Latin/Cyrillic/Greek, standard order for CJK).
 Skip tiny running headers/footers or isolated edge page numbers unless they are a chapter title.
 Fix obvious visual OCR letter/dot/homoglyph confusions using surrounding context (e.g., Persian/Arabic visually similar letters such as ایزاناگی vs ایراناگی, کائوس vs خانوس, نرینه vs ترینه, بامبو vs امبو, آغشته vs آباشه) while keeping proper nouns, character names, and mythological/technical terms 100% consistent across all pages of the document — without inventing or paraphrasing sentences.
 

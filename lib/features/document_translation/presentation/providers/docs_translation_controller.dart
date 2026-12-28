@@ -330,6 +330,7 @@ class DocsTranslationController extends ChangeNotifier {
     required DocumentLayout layout,
     required List<SubtitleCue> loadedSubtitleCues,
     String? loadedFilePath,
+    String uiLang = 'fa',
   }) {
     final totalPages = math.max(1, layout.pages.length);
     fileName = loadedFileName;
@@ -359,9 +360,41 @@ class DocsTranslationController extends ChangeNotifier {
     importing = false;
     rangeStart = 1;
     rangeEnd = totalPages;
-    statusText = (ext == 'srt' || ext == 'vtt')
-        ? '${loadedSubtitleCues.length} خط زیرنویس ${ext.toUpperCase()} ($totalPages بخش) آماده ترجمه است.'
-        : '$totalPages صفحه بارگذاری شد و آماده ترجمه است.';
+    final isSub = ext == 'srt' || ext == 'vtt';
+    final subCount = loadedSubtitleCues.length;
+    final upperExt = ext.toUpperCase();
+    statusText = switch (uiLang) {
+      'en' => isSub
+          ? '$subCount $upperExt subtitle lines ($totalPages parts) ready to translate.'
+          : '$totalPages pages loaded and ready to translate.',
+      'ar' => isSub
+          ? '$subCount سطر ترجمة $upperExt ($totalPages أجزاء) جاهزة للترجمة.'
+          : 'تم تحميل $totalPages صفحات وهي جاهزة للترجمة.',
+      'de' => isSub
+          ? '$subCount $upperExt-Untertitelzeilen ($totalPages Teile) bereit zur Übersetzung.'
+          : '$totalPages Seiten geladen und bereit zur Übersetzung.',
+      'fr' => isSub
+          ? '$subCount lignes de sous-titres $upperExt ($totalPages parties) prêtes à traduire.'
+          : '$totalPages pages chargées et prêtes à traduire.',
+      'es' => isSub
+          ? '$subCount líneas de subtítulos $upperExt ($totalPages partes) listas para traducir.'
+          : '$totalPages páginas cargadas y listas para traducir.',
+      'ru' => isSub
+          ? '$subCount строк субтитров $upperExt ($totalPages ч.) готовы к переводу.'
+          : 'Загружено страниц: $totalPages. Готово к переводу.',
+      'tr' => isSub
+          ? '$subCount $upperExt altyazı satırı ($totalPages bölüm) çeviriye hazır.'
+          : '$totalPages sayfa yüklendi ve çeviriye hazır.',
+      'zh' => isSub
+          ? '$subCount 行 $upperExt 字幕（$totalPages 部分）已准备好翻译。'
+          : '已加载 $totalPages 页，准备翻译。',
+      'ja' => isSub
+          ? '$subCount 行の $upperExt 字幕（$totalPages パート）を翻訳できます。'
+          : '$totalPages ページを読み込みました。翻訳の準備ができました。',
+      _ => isSub
+          ? '$subCount خط زیرنویس $upperExt ($totalPages بخش) آماده ترجمه است.'
+          : '$totalPages صفحه بارگذاری شد و آماده ترجمه است.',
+    };
     notifyListeners();
   }
 
@@ -814,17 +847,15 @@ class DocsTranslationController extends ChangeNotifier {
             includeTranslatorNote ?? prefs.docsIncludeTranslatorNote,
         token: token,
       );
-      if (true) {
-        await _generateAndAttachBookBackMatter(
-          prefs: prefs,
-          baseUrl: prefs.docsBaseUrl,
-          apiKey: prefs.docsApiKey,
-          modelId: prefs.docsModelId,
-          customPrompt: prefs.docsCustomPrompt,
-          includeLiteraryAnalysis: true,
-          includeGlossary: true,
-        );
-      }
+      await _generateAndAttachBookBackMatter(
+        prefs: prefs,
+        baseUrl: baseUrl.trim(),
+        apiKey: SimpleAiClient.sanitizeApiKey(apiKey),
+        modelId: modelId.trim(),
+        customPrompt: customPrompt,
+        includeLiteraryAnalysis: true,
+        includeGlossary: true,
+      );
       await _finalizeCompletedLayout(prefs.docsTargetLang);
       return;
     }
@@ -1195,17 +1226,15 @@ class DocsTranslationController extends ChangeNotifier {
         includeTranslatorNote: includeTranslatorNote,
         token: token,
       );
-      if (true) {
-        await _generateAndAttachBookBackMatter(
-          prefs: prefs,
-          baseUrl: prefs.docsBaseUrl,
-          apiKey: prefs.docsApiKey,
-          modelId: prefs.docsModelId,
-          customPrompt: prefs.docsCustomPrompt,
-          includeLiteraryAnalysis: true,
-          includeGlossary: true,
-        );
-      }
+      await _generateAndAttachBookBackMatter(
+        prefs: prefs,
+        baseUrl: cleanUrl,
+        apiKey: cleanKey,
+        modelId: cleanModel,
+        customPrompt: customPrompt,
+        includeLiteraryAnalysis: true,
+        includeGlossary: true,
+      );
       if (token.isCancelled) return;
       await _finalizeCompletedLayout(prefs.docsTargetLang);
     } on DioException catch (e, stackTrace) {

@@ -3715,6 +3715,81 @@ class LayoutExporter {
           }
         }
 
+        final List<String> pageFootnotes = <String>[];
+        int footnoteCounter = 0;
+
+        void flushBackMatterFootnotes() {
+          if (pageFootnotes.isEmpty) return;
+          final fnFmt = PdfStringFormat(
+            alignment: bmAlign,
+            textDirection: bmDir,
+            lineSpacing: 3.0,
+            wordWrap: PdfWordWrapType.word,
+          );
+          final joined = pageFootnotes.join('\n');
+          final measured = bmBodyFont.measureString(
+            joined,
+            layoutArea: Size(contentWidth, 250.0),
+            format: fnFmt,
+          );
+          final fnY = math.max(bmY + 10.0, bmBottom - measured.height - 6.0);
+          bmPage.graphics.drawLine(
+            PdfPen(PdfColor(190, 190, 190), width: 0.5),
+            Offset(effectiveRtl ? leftMargin + contentWidth * 0.45 : leftMargin, fnY - 5.0),
+            Offset(effectiveRtl ? leftMargin + contentWidth : leftMargin + contentWidth * 0.55, fnY - 5.0),
+          );
+          bmPage.graphics.drawString(
+            joined,
+            bmBodyFont,
+            brush: PdfSolidBrush(PdfColor(85, 85, 85)),
+            bounds: Rect.fromLTWH(leftMargin, fnY, contentWidth, measured.height + 10.0),
+            format: fnFmt,
+          );
+          pageFootnotes.clear();
+        }
+
+        String extractFootnotes(String input) {
+          return input.replaceAllMapped(RegExp(r'\[\[FOOTNOTE\s+(.*?)\]\]'), (m) {
+            footnoteCounter++;
+            final note = (m.group(1) ?? '').trim();
+            pageFootnotes.add('$footnoteCounter. $note');
+            return '[$footnoteCounter]';
+          });
+        }
+
+        void ensureSpaceWithFootnotes(double needed) {
+          final fnReserve = pageFootnotes.isEmpty ? 0.0 : (pageFootnotes.length * 14.0 + 16.0);
+          if (bmY + needed + fnReserve > bmBottom) {
+            flushBackMatterFootnotes();
+            bmPage = document.pages.add();
+            bmY = 44.0;
+          }
+        }
+
+        int glossaryRowIndex = 0;
+        final knownHeadings = <String>{
+          // fa
+          'یادداشت مترجم', 'مقدمه مترجم', 'تحلیل ادبی', 'واژه‌نامه', 'واژه نامه',
+          // en
+          "translator's note", 'literary analysis', 'glossary',
+          // ar
+          'ملاحظة المترجم', 'التحليل الأدبي', 'مسرد المصطلحات', 'قاموس المصطلحات',
+          // es
+          'nota del traductor', 'análisis literario', 'analisis literario', 'glosario',
+          // fr
+          'note du traducteur', 'analyse littéraire', 'analyse litteraire', 'glossaire',
+          // de
+          'anmerkung des übersetzers', 'literarische analyse', 'glossar',
+          // ru
+          'примечание переводчика', 'литературный анализ', 'глоссарий',
+          // tr
+          'çevirmenin notu', 'edebi analiz', 'sözlükçe', 'sözlük',
+          // zh
+          '译者注', '文学分析', '词汇表', '术语表',
+          // ja
+          '訳者注', '文学分析', '用語集',
+        };
+
         final lines = backMatterText.trim().split('\n');
         for (final rawLine in lines) {
           final line = rawLine.trim();
@@ -3723,17 +3798,26 @@ class LayoutExporter {
             continue;
           }
 
+          final normalizedNoStar = line
+              .replaceFirst(RegExp(r'^#+\s*'), '')
+              .replaceAll('**', '')
+              .replaceFirst(RegExp(r'[:：]\$'), '')
+              .trim()
+              .toLowerCase();
+
           final isHeading = line.startsWith('#') ||
-              (line.startsWith('**') && line.endsWith('**') && line.length < 80);
+              (line.startsWith('**') && line.endsWith('**') && line.length < 80) ||
+              knownHeadings.contains(normalizedNoStar);
 
           if (isHeading) {
-            final cleanHeading = line
+            glossaryRowIndex = 0;
+            final cleanHeading = extractFootnotes(line)
                 .replaceFirst(RegExp(r'^#+\s*'), '')
-                .replaceAll(RegExp(r'\[\[FOOTNOTE\s+(.*?)\]\]'), r' ($1)').replaceAll('**', '')
+                .replaceAll('**', '')
                 .trim();
             if (cleanHeading.isEmpty) continue;
-            ensureSpace(34.0);
-            bmY += 8.0;
+            ensureSpaceWithFootnotes(40.0);
+            bmY += 10.0;
             final hSize = bmHeadingFont.measureString(
               cleanHeading,
               layoutArea: Size(contentWidth, 200.0),
@@ -3751,17 +3835,17 @@ class LayoutExporter {
               ),
               format: headingFmt,
             );
-            bmY += hSize.height + 5.0;
+            bmY += hSize.height + 6.0;
             bmPage.graphics.drawLine(
-              PdfPen(PdfColor(180, 180, 180), width: 0.6),
+              PdfPen(PdfColor(130, 130, 130), width: 0.9),
               Offset(leftMargin, bmY),
               Offset(leftMargin + contentWidth, bmY),
             );
-            bmY += 8.0;
+            bmY += 10.0;
           } else {
-            final cleanText = line
+            final cleanText = extractFootnotes(line)
                 .replaceFirst(RegExp(r'^[-*•]\s+'), '')
-                .replaceAll(RegExp(r'\[\[FOOTNOTE\s+(.*?)\]\]'), r' ($1)').replaceAll('**', '')
+                .replaceAll('**', '')
                 .trim();
             final colonIdx = cleanText.indexOf(':');
             final isGlossaryEntry = colonIdx > 0 &&
@@ -3774,16 +3858,18 @@ class LayoutExporter {
               final term = cleanText.substring(0, colonIdx).trim();
               final desc = cleanText.substring(colonIdx + 1).trim();
               final termFont =
-                  effectiveRtl ? tableLabelFontRtl : latinBodyFont;
-              final termWidth = contentWidth * 0.24;
-              final gap = contentWidth * 0.03;
-              final descWidth = contentWidth - termWidth - gap;
+                  effectiveRtl ? tableLabelFontRtl : latinChapterHeadingFont;
+              final padX = 6.0;
+              final padY = 5.0;
+              final termWidth = contentWidth * 0.26 - padX;
+              final gap = 8.0;
+              final descWidth = contentWidth - (contentWidth * 0.26) - gap - padX;
               final termX = effectiveRtl
-                  ? leftMargin + descWidth + gap
-                  : leftMargin;
+                  ? leftMargin + descWidth + gap + padX
+                  : leftMargin + padX;
               final descX = effectiveRtl
-                  ? leftMargin
-                  : leftMargin + termWidth + gap;
+                  ? leftMargin + padX
+                  : leftMargin + (contentWidth * 0.26) + gap;
 
               final termSize = termFont.measureString(
                 term,
@@ -3796,30 +3882,36 @@ class LayoutExporter {
                 format: bodyFmt,
               );
               final rowHeight =
-                  math.max(termSize.height, descSize.height) + 4.0;
-              ensureSpace(rowHeight + 8.0);
+                  math.max(termSize.height, descSize.height) + (padY * 2);
+              ensureSpaceWithFootnotes(rowHeight + 6.0);
 
+              if (glossaryRowIndex.isEven) {
+                bmPage.graphics.drawRectangle(
+                  brush: PdfSolidBrush(PdfColor(244, 245, 247)),
+                  bounds: Rect.fromLTWH(leftMargin, bmY, contentWidth, rowHeight),
+                );
+              }
               bmPage.graphics.drawString(
                 term,
                 termFont,
                 brush: PdfBrushes.black,
-                bounds: Rect.fromLTWH(termX, bmY, termWidth, rowHeight),
+                bounds: Rect.fromLTWH(termX, bmY + padY, termWidth, rowHeight),
                 format: bodyFmt,
               );
               bmPage.graphics.drawString(
                 desc,
                 bmBodyFont,
                 brush: PdfBrushes.black,
-                bounds: Rect.fromLTWH(descX, bmY, descWidth, rowHeight),
+                bounds: Rect.fromLTWH(descX, bmY + padY, descWidth, rowHeight),
                 format: bodyFmt,
               );
-              bmY += rowHeight + 2.0;
+              bmY += rowHeight;
               bmPage.graphics.drawLine(
-                PdfPen(PdfColor(215, 215, 215), width: 0.4),
+                PdfPen(PdfColor(220, 220, 225), width: 0.4),
                 Offset(leftMargin, bmY),
                 Offset(leftMargin + contentWidth, bmY),
               );
-              bmY += 5.0;
+              glossaryRowIndex++;
             } else {
               final el = PdfTextElement(
                 text: cleanText,

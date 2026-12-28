@@ -264,6 +264,7 @@ class _DocumentTranslationScreenState
           sourceFormat: ext,
         );
         ctrl.applyLoadedDocument(
+          uiLang: ref.read(appLocaleControllerProvider).languageCode,
           loadedFileName: file.name,
           ext: ext,
           layout: layout,
@@ -296,6 +297,7 @@ class _DocumentTranslationScreenState
       }
 
       ctrl.applyLoadedDocument(
+          uiLang: ref.read(appLocaleControllerProvider).languageCode,
         loadedFileName: file.name,
         ext: ext,
         layout: layout,
