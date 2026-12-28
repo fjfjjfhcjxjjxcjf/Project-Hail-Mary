@@ -3732,33 +3732,40 @@ class LayoutExporter {
             layoutArea: Size(contentWidth, 250.0),
             format: fnFmt,
           );
-          final fnY = math.max(bmY + 10.0, bmBottom - measured.height - 6.0);
+          double fnY = bmBottom - measured.height - 12.0;
+          if (fnY < bmY + 12.0) {
+            bmPage = document.pages.add();
+            bmY = 44.0;
+            fnY = bmBottom - measured.height - 12.0;
+          }
           bmPage.graphics.drawLine(
             PdfPen(PdfColor(190, 190, 190), width: 0.5),
-            Offset(effectiveRtl ? leftMargin + contentWidth * 0.45 : leftMargin, fnY - 5.0),
-            Offset(effectiveRtl ? leftMargin + contentWidth : leftMargin + contentWidth * 0.55, fnY - 5.0),
+            Offset(effectiveRtl ? leftMargin + contentWidth * 0.45 : leftMargin, fnY - 6.0),
+            Offset(effectiveRtl ? leftMargin + contentWidth : leftMargin + contentWidth * 0.55, fnY - 6.0),
           );
           bmPage.graphics.drawString(
             joined,
             bmBodyFont,
-            brush: PdfSolidBrush(PdfColor(85, 85, 85)),
-            bounds: Rect.fromLTWH(leftMargin, fnY, contentWidth, measured.height + 10.0),
+            brush: PdfSolidBrush(PdfColor(90, 90, 90)),
+            bounds: Rect.fromLTWH(leftMargin, fnY, contentWidth, measured.height + 18.0),
             format: fnFmt,
           );
           pageFootnotes.clear();
         }
 
         String extractFootnotes(String input) {
+          const supers = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+          String toSuper(int n) => n.toString().split('').map((d) => supers[int.tryParse(d) ?? 0]).join();
           return input.replaceAllMapped(RegExp(r'\[\[FOOTNOTE\s*:?\s*(.*?)\]\]', dotAll: true, caseSensitive: false), (m) {
             footnoteCounter++;
             final note = (m.group(1) ?? '').trim();
             pageFootnotes.add('$footnoteCounter. $note');
-            return '[$footnoteCounter]';
+            return toSuper(footnoteCounter);
           });
         }
 
         void ensureSpaceWithFootnotes(double needed) {
-          final fnReserve = pageFootnotes.isEmpty ? 0.0 : (pageFootnotes.length * 14.0 + 16.0);
+          final fnReserve = pageFootnotes.isEmpty ? 0.0 : (pageFootnotes.length * 36.0 + 24.0);
           if (bmY + needed + fnReserve > bmBottom) {
             flushBackMatterFootnotes();
             bmPage = document.pages.add();
@@ -3865,7 +3872,7 @@ class LayoutExporter {
                 .trim();
             final colonIdx = cleanText.indexOf(':');
             final isGlossaryEntry = colonIdx > 0 &&
-                colonIdx <= 42 &&
+                colonIdx <= 85 &&
                 colonIdx < cleanText.length - 2 &&
                 !cleanText.substring(0, colonIdx).contains('.') &&
                 !cleanText.substring(0, colonIdx).contains('،');
@@ -3958,6 +3965,7 @@ class LayoutExporter {
             }
           }
         }
+        flushBackMatterFootnotes();
       }
 
     return (
