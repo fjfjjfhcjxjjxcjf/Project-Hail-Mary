@@ -95,6 +95,26 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     await _storage.saveSettings(state);
   }
 
+  Future<void> updateSecondaryProviderType(String type) async {
+    state = state.copyWith(secondaryProviderType: type);
+    await _storage.saveSettings(state);
+  }
+
+  Future<void> updateSecondaryApiKey(String key) async {
+    state = state.copyWith(secondaryApiKey: key);
+    await _storage.saveSettings(state);
+  }
+
+  Future<void> updateSecondaryModelId(String model) async {
+    state = state.copyWith(secondaryModelId: model);
+    await _storage.saveSettings(state);
+  }
+
+  Future<void> updateSecondaryBaseUrl(String url) async {
+    state = state.copyWith(secondaryBaseUrl: url);
+    await _storage.saveSettings(state);
+  }
+
   Future<void> updateSecondaryProviderId(String id) async {
     state = state.copyWith(secondaryProviderId: id);
     await _storage.saveSettings(state);
