@@ -277,9 +277,9 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
       docsTranslatorName: p.getString(_kDocsTranslatorName) ?? '',
       docsChannelHandle: p.getString(_kDocsChannelHandle) ?? '',
       docsIncludeTranslatorNote:
-          p.getBool(_kDocsIncludeTranslatorNote) ?? false,
+          (() { final _v = p.get(_kDocsIncludeTranslatorNote); if (_v is bool) return _v; if (_v is String) return _v.toLowerCase() == 'true'; return null; })() ?? false,
       docsSkipDuplicateSourceToc:
-          p.getBool(_kDocsSkipDuplicateSourceToc) ?? true,
+          (() { final _v = p.get(_kDocsSkipDuplicateSourceToc); if (_v is bool) return _v; if (_v is String) return _v.toLowerCase() == 'true'; return null; })() ?? true,
       docsKeys: docsKeyMap,
       mangaProvider: mangaProv,
       mangaBaseUrl: (p.getString(_kMangaBaseUrl) ?? mangaProv.defaultBaseUrl).trim(),
@@ -289,7 +289,7 @@ class WorkspacePrefsNotifier extends StateNotifier<WorkspacePrefsState> {
       mangaSourceLanguage: resolvedMangaSrc,
       mangaTargetLanguage: resolvedMangaTgt,
       mangaCustomPrompt: p.getString(_kMangaCustomPrompt) ?? '',
-      mangaEnableAiInpainting: p.getBool(_kMangaEnableInpaint) ?? false,
+      mangaEnableAiInpainting: (() { final _v = p.get(_kMangaEnableInpaint); if (_v is bool) return _v; if (_v is String) return _v.toLowerCase() == 'true'; return null; })() ?? false,
       mangaInpaintEngine: inpEngine,
       mangaInpaintApiKey: p.getString(_kMangaInpaintKey) ?? '',
       mangaInpaintEndpoint: p.getString(_kMangaInpaintEndpoint) ?? '',

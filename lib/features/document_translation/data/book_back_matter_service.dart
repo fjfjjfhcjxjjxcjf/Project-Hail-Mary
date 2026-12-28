@@ -32,6 +32,7 @@ class BookBackMatterService {
     required bool includeTranslatorNote,
     required bool includeLiteraryAnalysis,
     required bool includeGlossary,
+    String customPrompt = '',
   }) async {
     if (!includeTranslatorNote && !includeLiteraryAnalysis && !includeGlossary) {
       return const BookSupplementaryMatter();
@@ -53,6 +54,15 @@ class BookBackMatterService {
 You are a literary editor and scholar. Write the requested supplementary book sections strictly in $targetLanguageName.
 Book/Work title: $title
 Author: $author
+
+User/Translator Custom Instructions (MUST be respected for tone, terminology, and focus):
+${customPrompt.trim().isEmpty ? '(None)' : customPrompt.trim()}
+
+CRITICAL QUALITY RULES (apply in ANY target language):
+- Ground every single remark strictly in the provided book excerpt and its actual translation choices.
+- Do NOT repeat facts, plots, or explanations that are already explicitly stated inside the translated text itself.
+- Avoid generic, filler, or "AI-sounding" literary clichés. Write like a sharp, attentive human editor.
+- Keep terminology and proper nouns consistent with the translation and custom instructions above.
 
 Text excerpt:
 """

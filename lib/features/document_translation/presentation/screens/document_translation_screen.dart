@@ -844,9 +844,10 @@ class _DocumentTranslationScreenState
                         contentPadding: EdgeInsets.zero,
                         title: Text(ms.includeTranslatorNoteLabel),
                         value: settings.includeTranslatorNote,
-                        onChanged: (v) => ref
-                            .read(settingsProvider.notifier)
-                            .toggleIncludeTranslatorNote(v),
+                        onChanged: (v) {
+                          ref.read(settingsProvider.notifier).toggleIncludeTranslatorNote(v);
+                          ref.read(workspacePrefsProvider.notifier).setDocsIncludeTranslatorNote(v);
+                        },
                       ),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
