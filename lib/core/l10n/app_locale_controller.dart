@@ -203,7 +203,12 @@ class AppLocaleController extends StateNotifier<AppLocaleState> {
 
     final nextSeen = _onboardingOverriddenByUser
         ? state.hasSeenOnboarding
-        : (prefs.getBool(prefsOnboardingKey) ?? false);
+        : (() {
+          final raw = prefs.get(prefsOnboardingKey);
+          if (raw is bool) return raw;
+          if (raw is String) return raw.toLowerCase() == 'true';
+          return false;
+        })();
 
     state = AppLocaleState(
       languageCode: nextCode,
