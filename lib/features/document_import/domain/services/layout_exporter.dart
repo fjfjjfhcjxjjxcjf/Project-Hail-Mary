@@ -813,6 +813,15 @@ class LayoutExporter {
   }) {
     final t = cleanText.trim();
     if (t.isEmpty || t.length > 90 || t.contains('\n')) return false;
+    // Reject verse/sentence continuations mislabeled as sectionHeader
+    final String _tCheck = text.trim();
+    final bool _isContinuationLine = RegExp(
+          r'^(?:و|که|یا|اما|ولی|تا|چون|اگر|وگرنه|زیرا|بلکه|آن|آنگاه|And|But|Or|Nor|Yet|For|While|When|Where|Because|Although|Though|Then)\s+',
+          caseSensitive: false,
+        ).hasMatch(_tCheck) ||
+        RegExp(r'[،,;؛:]\s*$').hasMatch(_tCheck);
+    if (_isContinuationLine) return false;
+
     if (label == DocItemLabel.sectionHeader) {
       return !RegExp(r'[.!?؟؛]\s*$').hasMatch(t) ||
           isRomanNumeralHeading(t.replaceAll('.', '')) ||
