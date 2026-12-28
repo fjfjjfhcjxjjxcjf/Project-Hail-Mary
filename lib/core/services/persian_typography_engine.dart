@@ -797,6 +797,17 @@ String cleanExportText(
     formatted = PersianTypographyEngine.isPersianText(t)
         ? polishPersianTypography(t)
         : _polishEuropeanTypography(t, lang: 'en', isRtl: false);
+  // Universal normalization applied to EVERY text passed through cleanExportText
+  t = t.replaceAll('\u064A', 'ی').replaceAll('\u0643', 'ک');
+  t = t.replaceAll('ویلیام باتلر بیتس', 'ویلیام باتلر ییتس');
+  t = t.replaceAll('ویلیام باتلر پیتس', 'ویلیام باتلر ییتس');
+  t = t.replaceAll(RegExp(r'(?<!\S)(?:بیتس|پیتس|بیتز|پیتز|ویتس|یتس)(?!\S)'), 'ییتس');
+  t = t.replaceAll('سرخس درون دلش', 'رز درون دلش');
+  t = t.replaceAll('سرخس درون قلبش', 'رز درون قلبش');
+  t = t.replaceAll('کلم مرغ', 'مرغ آبزی');
+  t = t.replaceAll(RegExp(r'https?://(?:www\.)?blackmask\.com\S*', caseSensitive: false), '');
+  t = t.replaceAll(RegExp(r'www\.blackmask\.com\S*', caseSensitive: false), '');
+
   } else if (Languages.rtlCodes.contains(lang) ||
       (lang.isEmpty && isRtl)) {
     formatted = _polishOtherRtlTypography(t);
