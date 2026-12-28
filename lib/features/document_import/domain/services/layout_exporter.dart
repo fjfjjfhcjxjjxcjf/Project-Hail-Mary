@@ -3929,8 +3929,14 @@ class LayoutExporter {
               );
               glossaryRowIndex++;
             } else {
+              final formattedText = cleanText.length > 520
+                  ? cleanText.replaceAllMapped(
+                      RegExp(r'([.؟!])\s+(?=[^\s])'),
+                      (m) => '${m.group(1)}\n',
+                    )
+                  : cleanText;
               final el = PdfTextElement(
-                text: cleanText,
+                text: formattedText,
                 font: bmBodyFont,
                 brush: PdfBrushes.black,
                 format: bodyFmt,
