@@ -210,7 +210,7 @@ class SettingsScreen extends ConsumerWidget {
 
           Builder(
             builder: (context) {
-              final ms = SmartMatterStrings.of(settings.locale);
+              final ms = SmartMatterStrings.of(Localizations.localeOf(context).languageCode);
               return Card(
                 margin: const EdgeInsets.symmetric(vertical: 8),
                 child: Padding(
