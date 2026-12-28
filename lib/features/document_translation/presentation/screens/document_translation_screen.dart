@@ -565,6 +565,30 @@ class _DocumentTranslationScreenState
                   (p) => p.name == settings.secondaryProviderType,
                   orElse: () => SimpleProviderType.values.first,
                 );
+                String defaultBaseUrlFor(SimpleProviderType p) {
+                  switch (p.name.toLowerCase()) {
+                    case 'gemini':
+                    case 'google':
+                      return 'https://generativelanguage.googleapis.com/v1beta/openai';
+                    case 'openrouter':
+                      return 'https://openrouter.ai/api/v1';
+                    case 'openai':
+                      return 'https://api.openai.com/v1';
+                    case 'groq':
+                      return 'https://api.groq.com/openai/v1';
+                    case 'deepseek':
+                      return 'https://api.deepseek.com/v1';
+                    case 'together':
+                      return 'https://api.together.xyz/v1';
+                    case 'huggingface':
+                      return 'https://router.huggingface.co/v1';
+                    default:
+                      return '';
+                  }
+                }
+                final effectiveBaseUrl = settings.secondaryBaseUrl.isNotEmpty
+                    ? settings.secondaryBaseUrl
+                    : defaultBaseUrlFor(selectedSecondaryProvider);
                 return Card(
                   margin: const EdgeInsets.symmetric(vertical: 8),
                   clipBehavior: Clip.antiAlias,
@@ -599,15 +623,15 @@ class _DocumentTranslationScreenState
                             .map(
                               (p) => DropdownMenuItem(
                                 value: p,
-                                child: Text(p.name, overflow: TextOverflow.ellipsis),
+                                child: Text(p.displayName, overflow: TextOverflow.ellipsis),
                               ),
                             )
                             .toList(),
                         onChanged: (p) {
                           if (p != null) {
-                            ref
-                                .read(settingsProvider.notifier)
-                                .updateSecondaryProviderType(p.name);
+                            final notifier = ref.read(settingsProvider.notifier);
+                            notifier.updateSecondaryProviderType(p.name);
+                            notifier.updateSecondaryBaseUrl(defaultBaseUrlFor(p));
                           }
                         },
                       ),
@@ -640,9 +664,10 @@ class _DocumentTranslationScreenState
                       ),
                       const SizedBox(height: 10),
                       TextFormField(
-                        initialValue: settings.secondaryBaseUrl,
+                        key: ValueKey('sec_url_${selectedSecondaryProvider.name}'),
+                        initialValue: effectiveBaseUrl,
                         decoration: const InputDecoration(
-                          labelText: 'Base URL (Optional)',
+                          labelText: 'Base URL',
                           border: OutlineInputBorder(),
                           isDense: true,
                           prefixIcon: Icon(Icons.link_rounded, size: 18),
