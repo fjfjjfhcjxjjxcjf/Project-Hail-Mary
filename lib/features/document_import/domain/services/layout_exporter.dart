@@ -3749,7 +3749,7 @@ class LayoutExporter {
         }
 
         String extractFootnotes(String input) {
-          return input.replaceAllMapped(RegExp(r'\[\[FOOTNOTE\s+(.*?)\]\]'), (m) {
+          return input.replaceAllMapped(RegExp(r'\[\[FOOTNOTE\s*:?\s*(.*?)\]\]', dotAll: true, caseSensitive: false), (m) {
             footnoteCounter++;
             final note = (m.group(1) ?? '').trim();
             pageFootnotes.add('$footnoteCounter. $note');
@@ -3816,7 +3816,23 @@ class LayoutExporter {
                 .replaceAll('**', '')
                 .trim();
             if (cleanHeading.isEmpty) continue;
-            ensureSpaceWithFootnotes(40.0);
+            final isGlossaryHeading = cleanHeading.toLowerCase().contains('واژه') ||
+                cleanHeading.toLowerCase().contains('glossary') ||
+                cleanHeading.toLowerCase().contains('glosario') ||
+                cleanHeading.toLowerCase().contains('glossaire') ||
+                cleanHeading.toLowerCase().contains('glossar') ||
+                cleanHeading.toLowerCase().contains('глоссарий') ||
+                cleanHeading.toLowerCase().contains('sözlük') ||
+                cleanHeading.contains('مسرد') ||
+                cleanHeading.contains('词汇') ||
+                cleanHeading.contains('用語');
+            if (isGlossaryHeading && bmY > 80.0) {
+              flushBackMatterFootnotes();
+              bmPage = document.pages.add();
+              bmY = 44.0;
+            } else {
+              ensureSpaceWithFootnotes(40.0);
+            }
             bmY += 10.0;
             final hSize = bmHeadingFont.measureString(
               cleanHeading,
