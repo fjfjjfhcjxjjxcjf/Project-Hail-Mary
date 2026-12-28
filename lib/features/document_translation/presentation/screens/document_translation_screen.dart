@@ -560,74 +560,129 @@ class _DocumentTranslationScreenState
             Builder(
               builder: (context) {
                 final settings = ref.watch(settingsProvider);
-                final ms = SmartMatterStrings.of(
-                  Localizations.localeOf(context).languageCode,
+                final ms = SmartMatterStrings.of(prefs.targetLanguage);
+                final selectedSecondaryProvider = SimpleProviderType.values.firstWhere(
+                  (p) => p.name == settings.secondaryProviderType,
+                  orElse: () => SimpleProviderType.values.first,
                 );
                 return Card(
                   margin: const EdgeInsets.symmetric(vertical: 8),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          ms.secondaryKeyTitle,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          ms.secondaryKeyDesc,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          initialValue: settings.secondaryProviderId,
-                          decoration: InputDecoration(
-                            labelText: ms.secondaryKeyTitle,
-                            border: const OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                          onChanged: (val) => ref
-                              .read(settingsProvider.notifier)
-                              .updateSecondaryProviderId(val.trim()),
-                        ),
-                        const Divider(height: 24),
-                        Text(
-                          ms.extrasSectionTitle,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(ms.includeTranslatorNoteLabel),
-                          value: settings.includeTranslatorNote,
-                          onChanged: (v) => ref
-                              .read(settingsProvider.notifier)
-                              .toggleIncludeTranslatorNote(v),
-                        ),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(ms.includeLiteraryAnalysisLabel),
-                          value: settings.includeLiteraryAnalysis,
-                          onChanged: (v) => ref
-                              .read(settingsProvider.notifier)
-                              .toggleIncludeLiteraryAnalysis(v),
-                        ),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(ms.includeGlossaryLabel),
-                          value: settings.includeGlossary,
-                          onChanged: (v) => ref
-                              .read(settingsProvider.notifier)
-                              .toggleIncludeGlossary(v),
-                        ),
-                      ],
+                  clipBehavior: Clip.antiAlias,
+                  child: ExpansionTile(
+                    initiallyExpanded: false,
+                    leading: const Icon(Icons.auto_awesome_outlined),
+                    title: Text(
+                      ms.secondaryKeyTitle,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        ms.secondaryKeyDesc,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<SimpleProviderType>(
+                        value: selectedSecondaryProvider,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: s.providerLabel,
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        items: SimpleProviderType.values
+                            .map(
+                              (p) => DropdownMenuItem(
+                                value: p,
+                                child: Text(p.name, overflow: TextOverflow.ellipsis),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (p) {
+                          if (p != null) {
+                            ref
+                                .read(settingsProvider.notifier)
+                                .updateSecondaryProviderType(p.name);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        initialValue: settings.secondaryApiKey,
+                        obscureText: true,
+                        decoration: const InputDecoration(
+                          labelText: 'API Key',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                          prefixIcon: Icon(Icons.key_rounded, size: 18),
+                        ),
+                        onChanged: (val) => ref
+                            .read(settingsProvider.notifier)
+                            .updateSecondaryApiKey(val.trim()),
+                      ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        initialValue: settings.secondaryModelId,
+                        decoration: const InputDecoration(
+                          labelText: 'Model ID',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                          prefixIcon: Icon(Icons.memory_rounded, size: 18),
+                        ),
+                        onChanged: (val) => ref
+                            .read(settingsProvider.notifier)
+                            .updateSecondaryModelId(val.trim()),
+                      ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        initialValue: settings.secondaryBaseUrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Base URL (Optional)',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                          prefixIcon: Icon(Icons.link_rounded, size: 18),
+                        ),
+                        onChanged: (val) => ref
+                            .read(settingsProvider.notifier)
+                            .updateSecondaryBaseUrl(val.trim()),
+                      ),
+                      const Divider(height: 24),
+                      Text(
+                        ms.extrasSectionTitle,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(ms.includeTranslatorNoteLabel),
+                        value: settings.includeTranslatorNote,
+                        onChanged: (v) => ref
+                            .read(settingsProvider.notifier)
+                            .toggleIncludeTranslatorNote(v),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(ms.includeLiteraryAnalysisLabel),
+                        value: settings.includeLiteraryAnalysis,
+                        onChanged: (v) => ref
+                            .read(settingsProvider.notifier)
+                            .toggleIncludeLiteraryAnalysis(v),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(ms.includeGlossaryLabel),
+                        value: settings.includeGlossary,
+                        onChanged: (v) => ref
+                            .read(settingsProvider.notifier)
+                            .toggleIncludeGlossary(v),
+                      ),
+                    ],
                   ),
                 );
               },
