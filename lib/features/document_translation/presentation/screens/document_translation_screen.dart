@@ -1,3 +1,4 @@
+import '../../../../core/l10n/app_locale_controller.dart';
 import 'package:http/http.dart' as http;
 import '../../../../core/l10n/smart_matter_strings.dart';
 import 'dart:async';
