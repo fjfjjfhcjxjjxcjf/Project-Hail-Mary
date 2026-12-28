@@ -814,7 +814,7 @@ class DocsTranslationController extends ChangeNotifier {
             includeTranslatorNote ?? prefs.docsIncludeTranslatorNote,
         token: token,
       );
-      if (prefs.docsIncludeTranslatorNote) {
+      if (true) {
         await _generateAndAttachBookBackMatter(
           prefs: prefs,
           baseUrl: prefs.docsBaseUrl,
@@ -1195,7 +1195,7 @@ class DocsTranslationController extends ChangeNotifier {
         includeTranslatorNote: includeTranslatorNote,
         token: token,
       );
-      if (prefs.docsIncludeTranslatorNote) {
+      if (true) {
         await _generateAndAttachBookBackMatter(
           prefs: prefs,
           baseUrl: prefs.docsBaseUrl,
@@ -1514,8 +1514,8 @@ class DocsTranslationController extends ChangeNotifier {
         customPrompt: customPrompt,
       );
       generatedBackMatter = result;
-    } catch (_) {
-      // Non-fatal: keep translation export working even if back-matter fails
+    } catch (e, st) {
+      debugPrint('[BackMatter] Failed to generate back-matter: $e\n$st');
     }
   }
 
