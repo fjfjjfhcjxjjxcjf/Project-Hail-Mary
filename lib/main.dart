@@ -251,6 +251,22 @@ class _MainNavigation extends ConsumerWidget {
 }
 
 void main() async {
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    return Material(
+      color: const Color(0xFF0F111A),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            'UI Error: ${details.exceptionAsString()}',
+            style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+            textDirection: TextDirection.ltr,
+          ),
+        ),
+      ),
+    );
+  };
+
   WidgetsFlutterBinding.ensureInitialized();
   await Hive.initFlutter();
 

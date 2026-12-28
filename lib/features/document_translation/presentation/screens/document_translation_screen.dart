@@ -1,3 +1,4 @@
+import 'package:http/http.dart' as http;
 import '../../../../core/l10n/smart_matter_strings.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -675,6 +676,161 @@ class _DocumentTranslationScreenState
                         onChanged: (val) => ref
                             .read(settingsProvider.notifier)
                             .updateSecondaryBaseUrl(val.trim()),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FilledButton.tonalIcon(
+                              icon: const Icon(Icons.search_rounded, size: 18),
+                              label: Text(
+                                s.findFreeModelsBtn,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              onPressed: () async {
+                                final key = settings.secondaryApiKey.trim();
+                                final base = effectiveBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+                                if (key.isEmpty || base.isEmpty) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('API Key & Base URL required')),
+                                  );
+                                  return;
+                                }
+                                try {
+                                  final uri = Uri.parse(
+                                    base.contains('generativelanguage.googleapis.com') && !base.contains('/openai')
+                                        ? '$base/models?key=$key'
+                                        : '$base/models',
+                                  );
+                                  final res = await http.get(
+                                    uri,
+                                    headers: base.contains('generativelanguage.googleapis.com') && !base.contains('/openai')
+                                        ? {}
+                                        : {'Authorization': 'Bearer $key'},
+                                  ).timeout(const Duration(seconds: 15));
+                                  if (res.statusCode != 200) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text('HTTP ${res.statusCode}: Failed to fetch models')),
+                                      );
+                                    }
+                                    return;
+                                  }
+                                  final body = jsonDecode(res.body);
+                                  final List<String> models = [];
+                                  if (body is Map && body['data'] is List) {
+                                    for (final m in body['data']) {
+                                      if (m is Map && m['id'] != null) models.add(m['id'].toString());
+                                    }
+                                  } else if (body is Map && body['models'] is List) {
+                                    for (final m in body['models']) {
+                                      if (m is Map && m['name'] != null) {
+                                        models.add(m['name'].toString().replaceFirst('models/', ''));
+                                      }
+                                    }
+                                  }
+                                  if (!context.mounted) return;
+                                  if (models.isEmpty) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(content: Text('No models returned')),
+                                    );
+                                    return;
+                                  }
+                                  final picked = await showModalBottomSheet<String>(
+                                    context: context,
+                                    isScrollControlled: true,
+                                    builder: (ctx) => DraggableScrollableSheet(
+                                      expand: false,
+                                      initialChildSize: 0.6,
+                                      maxChildSize: 0.9,
+                                      builder: (_, sc) => Column(
+                                        children: [
+                                          Padding(
+                                            padding: const EdgeInsets.all(14),
+                                            child: Text(
+                                              '${s.findFreeModelsBtn} (${models.length})',
+                                              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                                            ),
+                                          ),
+                                          const Divider(height: 1),
+                                          Expanded(
+                                            child: ListView.builder(
+                                              controller: sc,
+                                              itemCount: models.length,
+                                              itemBuilder: (_, idx) => ListTile(
+                                                dense: true,
+                                                title: Text(models[idx]),
+                                                onTap: () => Navigator.pop(ctx, models[idx]),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                  if (picked != null && picked.isNotEmpty) {
+                                    await ref.read(settingsProvider.notifier).updateSecondaryModelId(picked);
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text('Error: $e')),
+                                    );
+                                  }
+                                }
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.health_and_safety_outlined, size: 18),
+                            label: const Text('Test'),
+                            onPressed: () async {
+                              final key = settings.secondaryApiKey.trim();
+                              final base = effectiveBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+                              if (key.isEmpty || base.isEmpty) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('API Key & Base URL required')),
+                                );
+                                return;
+                              }
+                              try {
+                                final uri = Uri.parse(
+                                  base.contains('generativelanguage.googleapis.com') && !base.contains('/openai')
+                                      ? '$base/models?key=$key'
+                                      : '$base/models',
+                                );
+                                final res = await http.get(
+                                  uri,
+                                  headers: base.contains('generativelanguage.googleapis.com') && !base.contains('/openai')
+                                      ? {}
+                                      : {'Authorization': 'Bearer $key'},
+                                ).timeout(const Duration(seconds: 12));
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    backgroundColor: res.statusCode == 200 ? Colors.green.shade700 : Colors.red.shade700,
+                                    content: Text(
+                                      res.statusCode == 200
+                                          ? '✅ Key OK (HTTP 200)'
+                                          : '❌ Failed (HTTP ${res.statusCode})',
+                                    ),
+                                  ),
+                                );
+                              } catch (e) {
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      backgroundColor: Colors.red.shade700,
+                                      content: Text('❌ Error: $e'),
+                                    ),
+                                  );
+                                }
+                              }
+                            },
+                          ),
+                        ],
                       ),
                       const Divider(height: 24),
                       Text(
