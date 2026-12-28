@@ -814,17 +814,15 @@ class DocsTranslationController extends ChangeNotifier {
             includeTranslatorNote ?? prefs.docsIncludeTranslatorNote,
         token: token,
       );
-      if (prefs.docsIncludeLiteraryAnalysis || prefs.docsIncludeGlossary) {
-        final secKey = prefs.docsSecondaryApiKey.trim();
-        final useSec = secKey.isNotEmpty;
+      if (prefs.docsIncludeTranslatorNote) {
         await _generateAndAttachBookBackMatter(
           prefs: prefs,
-          baseUrl: useSec ? prefs.docsSecondaryBaseUrl : baseUrl,
-          apiKey: useSec ? secKey : apiKey,
-          modelId: useSec ? prefs.docsSecondaryModelId : modelId,
+          baseUrl: prefs.docsBaseUrl,
+          apiKey: prefs.docsApiKey,
+          modelId: prefs.docsModelId,
           customPrompt: prefs.docsCustomPrompt,
-          includeLiteraryAnalysis: prefs.docsIncludeLiteraryAnalysis,
-          includeGlossary: prefs.docsIncludeGlossary,
+          includeLiteraryAnalysis: true,
+          includeGlossary: true,
         );
       }
       await _finalizeCompletedLayout(prefs.docsTargetLang);
@@ -1197,17 +1195,15 @@ class DocsTranslationController extends ChangeNotifier {
         includeTranslatorNote: includeTranslatorNote,
         token: token,
       );
-      if (prefs.docsIncludeLiteraryAnalysis || prefs.docsIncludeGlossary) {
-        final secKey = prefs.docsSecondaryApiKey.trim();
-        final useSec = secKey.isNotEmpty;
+      if (prefs.docsIncludeTranslatorNote) {
         await _generateAndAttachBookBackMatter(
           prefs: prefs,
-          baseUrl: useSec ? prefs.docsSecondaryBaseUrl : baseUrl,
-          apiKey: useSec ? secKey : apiKey,
-          modelId: useSec ? prefs.docsSecondaryModelId : modelId,
+          baseUrl: prefs.docsBaseUrl,
+          apiKey: prefs.docsApiKey,
+          modelId: prefs.docsModelId,
           customPrompt: prefs.docsCustomPrompt,
-          includeLiteraryAnalysis: prefs.docsIncludeLiteraryAnalysis,
-          includeGlossary: prefs.docsIncludeGlossary,
+          includeLiteraryAnalysis: true,
+          includeGlossary: true,
         );
       }
       if (token.isCancelled) return;
