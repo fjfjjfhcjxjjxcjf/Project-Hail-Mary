@@ -3754,13 +3754,23 @@ class LayoutExporter {
         }
 
         String extractFootnotes(String input) {
-          const supers = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
-          String toSuper(int n) => n.toString().split('').map((d) => supers[int.tryParse(d) ?? 0]).join();
+          const faDigits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+          const arDigits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+          String fmtNum(int n) {
+            final s = n.toString();
+            if (!effectiveRtl) return s;
+            final lang = (exportLabels.languageCode).toLowerCase();
+            if (lang == 'ar') {
+              return s.split('').map((d) => arDigits[int.tryParse(d) ?? 0]).join();
+            }
+            return s.split('').map((d) => faDigits[int.tryParse(d) ?? 0]).join();
+          }
           return input.replaceAllMapped(RegExp(r'\[\[FOOTNOTE\s*:?\s*(.*?)\]\]', dotAll: true, caseSensitive: false), (m) {
             footnoteCounter++;
             final note = (m.group(1) ?? '').trim();
-            pageFootnotes.add('$footnoteCounter. $note');
-            return toSuper(footnoteCounter);
+            final numStr = fmtNum(footnoteCounter);
+            pageFootnotes.add('$numStr. $note');
+            return ' $numStr';
           });
         }
 
