@@ -2741,7 +2741,12 @@ class LayoutExporter {
             }
           }
           if (frontMatter != null) {
-            tocEntries.add((title: subPara, pageNumber: document.pages.count));
+            final bool isDuplicateToc = tocEntries.isNotEmpty &&
+        tocEntries.last.title.trim() == subPara.trim() &&
+        (document.pages.count - tocEntries.last.pageNumber).abs() <= 1;
+    if (!isDuplicateToc) {
+      tocEntries.add((title: subPara, pageNumber: document.pages.count));
+    }
           }
           final sepW = isSingleLineRoman
               ? math.min(96.0, contentWidth * 0.30)
