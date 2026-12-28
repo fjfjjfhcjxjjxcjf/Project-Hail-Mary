@@ -846,7 +846,6 @@ class _DocumentTranslationScreenState
                         value: settings.includeTranslatorNote,
                         onChanged: (v) {
                           ref.read(settingsProvider.notifier).toggleIncludeTranslatorNote(v);
-                          ref.read(workspacePrefsProvider.notifier).setDocsIncludeTranslatorNote(v);
                         },
                       ),
                       SwitchListTile(

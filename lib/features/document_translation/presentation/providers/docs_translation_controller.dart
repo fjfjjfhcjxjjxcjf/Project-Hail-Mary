@@ -1447,6 +1447,7 @@ class DocsTranslationController extends ChangeNotifier {
     return resolved;
   }
 
+  // ignore: unused_element
   Future<void> _generateAndAttachBookBackMatter({
     required WorkspacePrefsState prefs,
     required String baseUrl,
@@ -1461,19 +1462,27 @@ class DocsTranslationController extends ChangeNotifier {
     if (layout == null) return;
     try {
       final router = SmartAiRouter(
-        primaryBaseUrl: baseUrl,
-        primaryApiKey: apiKey,
-        primaryModelId: modelId,
+        callPrimary: (prompt) => SimpleAiClient.translateChunk(
+          baseUrl: baseUrl,
+          apiKey: apiKey,
+          modelId: modelId,
+          systemPrompt: 'You are a literary editor.',
+          userText: prompt,
+        ),
       );
       final sampleBuffer = StringBuffer();
-      for (final p in layout.paragraphs) {
+      for (final page in layout.pages) {
         if (sampleBuffer.length >= 3500) break;
-        sampleBuffer.writeln(p.translatedText.isNotEmpty ? p.translatedText : p.originalText);
+        for (final block in page.blocks) {
+          if (sampleBuffer.length >= 3500) break;
+          final txt = block.text.trim();
+          if (txt.isNotEmpty) sampleBuffer.writeln(txt);
+        }
       }
       final result = await BookBackMatterService().generate(
         router: router,
         title: layout.title,
-        author: layout.author ?? '',
+        author: layout.author,
         sampleText: sampleBuffer.toString(),
         targetLanguageName: prefs.docsTargetLang,
         includeTranslatorNote: false,
