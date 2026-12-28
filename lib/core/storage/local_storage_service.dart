@@ -121,6 +121,9 @@ class LocalStorageService {
       'notifications',
       'onboardingCompleted',
       'autoOcr',
+      'includeTranslatorNote',
+      'includeLiteraryAnalysis',
+      'includeGlossary',
     };
     // Known list fields
     const listKeys = {'providerPriority'};

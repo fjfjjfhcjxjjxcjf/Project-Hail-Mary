@@ -379,10 +379,12 @@ class _DocumentTranslationScreenState
         final backMatterParts = <String>[];
         if (bm != null) {
           if (bm.literaryAnalysis != null && bm.literaryAnalysis!.trim().isNotEmpty) {
-            backMatterParts.add(bm.literaryAnalysis!.trim());
+            final cleanAnalysis = bm.literaryAnalysis!.trim();
+            backMatterParts.add('## ${isRtl ? "تحلیل ادبی" : "Literary Analysis"}\n$cleanAnalysis');
           }
           if (bm.glossary != null && bm.glossary!.trim().isNotEmpty) {
-            backMatterParts.add(bm.glossary!.trim());
+            final cleanGlossary = bm.glossary!.trim();
+            backMatterParts.add('## ${isRtl ? "واژه‌نامه" : "Glossary"}\n$cleanGlossary');
           }
         }
         final backMatterText = backMatterParts.isEmpty ? null : backMatterParts.join('\n\n');

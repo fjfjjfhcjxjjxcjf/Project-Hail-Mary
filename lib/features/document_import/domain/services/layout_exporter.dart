@@ -3729,7 +3729,7 @@ class LayoutExporter {
           if (isHeading) {
             final cleanHeading = line
                 .replaceFirst(RegExp(r'^#+\s*'), '')
-                .replaceAll('**', '')
+                .replaceAll(RegExp(r'\[\[FOOTNOTE\s+(.*?)\]\]'), r' ($1)').replaceAll('**', '')
                 .trim();
             if (cleanHeading.isEmpty) continue;
             ensureSpace(34.0);
@@ -3761,7 +3761,7 @@ class LayoutExporter {
           } else {
             final cleanText = line
                 .replaceFirst(RegExp(r'^[-*•]\s+'), '')
-                .replaceAll('**', '')
+                .replaceAll(RegExp(r'\[\[FOOTNOTE\s+(.*?)\]\]'), r' ($1)').replaceAll('**', '')
                 .trim();
             final colonIdx = cleanText.indexOf(':');
             final isGlossaryEntry = colonIdx > 0 &&
@@ -3775,7 +3775,7 @@ class LayoutExporter {
               final desc = cleanText.substring(colonIdx + 1).trim();
               final termFont =
                   effectiveRtl ? tableLabelFontRtl : latinBodyFont;
-              final termWidth = contentWidth * 0.32;
+              final termWidth = contentWidth * 0.24;
               final gap = contentWidth * 0.03;
               final descWidth = contentWidth - termWidth - gap;
               final termX = effectiveRtl
