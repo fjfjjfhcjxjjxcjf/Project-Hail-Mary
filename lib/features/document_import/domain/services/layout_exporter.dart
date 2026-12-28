@@ -3681,6 +3681,171 @@ class LayoutExporter {
       );
     }
 
+      if (backMatterText != null && backMatterText.trim().isNotEmpty) {
+        final bmHeadingFont =
+            effectiveRtl ? chapterHeadingBold : latinChapterHeadingFont;
+        final bmBodyFont = effectiveRtl ? bodyFontRegular : latinBodyFont;
+        final bmAlign =
+            effectiveRtl ? PdfTextAlignment.right : PdfTextAlignment.left;
+        final bmDir = effectiveRtl
+            ? PdfTextDirection.rightToLeft
+            : PdfTextDirection.leftToRight;
+
+        final headingFmt = PdfStringFormat(
+          alignment: bmAlign,
+          textDirection: bmDir,
+          lineSpacing: 5.0,
+          wordWrap: PdfWordWrapType.word,
+        );
+        final bodyFmt = PdfStringFormat(
+          alignment: bmAlign,
+          textDirection: bmDir,
+          lineSpacing: 5.5,
+          wordWrap: PdfWordWrapType.word,
+        );
+
+        PdfPage bmPage = document.pages.add();
+        double bmY = 44.0;
+        final double bmBottom = bmPage.getClientSize().height - 48.0;
+
+        void ensureSpace(double needed) {
+          if (bmY + needed > bmBottom) {
+            bmPage = document.pages.add();
+            bmY = 44.0;
+          }
+        }
+
+        final lines = backMatterText.trim().split('\n');
+        for (final rawLine in lines) {
+          final line = rawLine.trim();
+          if (line.isEmpty) {
+            bmY += 6.0;
+            continue;
+          }
+
+          final isHeading = line.startsWith('#') ||
+              (line.startsWith('**') && line.endsWith('**') && line.length < 80);
+
+          if (isHeading) {
+            final cleanHeading = line
+                .replaceFirst(RegExp(r'^#+\s*'), '')
+                .replaceAll('**', '')
+                .trim();
+            if (cleanHeading.isEmpty) continue;
+            ensureSpace(34.0);
+            bmY += 8.0;
+            final hSize = bmHeadingFont.measureString(
+              cleanHeading,
+              layoutArea: Size(contentWidth, 200.0),
+              format: headingFmt,
+            );
+            bmPage.graphics.drawString(
+              cleanHeading,
+              bmHeadingFont,
+              brush: PdfBrushes.black,
+              bounds: Rect.fromLTWH(
+                leftMargin,
+                bmY,
+                contentWidth,
+                hSize.height + 4.0,
+              ),
+              format: headingFmt,
+            );
+            bmY += hSize.height + 5.0;
+            bmPage.graphics.drawLine(
+              PdfPen(PdfColor(180, 180, 180), width: 0.6),
+              Offset(leftMargin, bmY),
+              Offset(leftMargin + contentWidth, bmY),
+            );
+            bmY += 8.0;
+          } else {
+            final cleanText = line
+                .replaceFirst(RegExp(r'^[-*•]\s+'), '')
+                .replaceAll('**', '')
+                .trim();
+            final colonIdx = cleanText.indexOf(':');
+            final isGlossaryEntry = colonIdx > 0 &&
+                colonIdx <= 42 &&
+                colonIdx < cleanText.length - 2 &&
+                !cleanText.substring(0, colonIdx).contains('.') &&
+                !cleanText.substring(0, colonIdx).contains('،');
+
+            if (isGlossaryEntry) {
+              final term = cleanText.substring(0, colonIdx).trim();
+              final desc = cleanText.substring(colonIdx + 1).trim();
+              final termFont =
+                  effectiveRtl ? tableLabelFontRtl : latinBodyFont;
+              final termWidth = contentWidth * 0.32;
+              final gap = contentWidth * 0.03;
+              final descWidth = contentWidth - termWidth - gap;
+              final termX = effectiveRtl
+                  ? leftMargin + descWidth + gap
+                  : leftMargin;
+              final descX = effectiveRtl
+                  ? leftMargin
+                  : leftMargin + termWidth + gap;
+
+              final termSize = termFont.measureString(
+                term,
+                layoutArea: Size(termWidth, 200.0),
+                format: bodyFmt,
+              );
+              final descSize = bmBodyFont.measureString(
+                desc,
+                layoutArea: Size(descWidth, 600.0),
+                format: bodyFmt,
+              );
+              final rowHeight =
+                  math.max(termSize.height, descSize.height) + 4.0;
+              ensureSpace(rowHeight + 8.0);
+
+              bmPage.graphics.drawString(
+                term,
+                termFont,
+                brush: PdfBrushes.black,
+                bounds: Rect.fromLTWH(termX, bmY, termWidth, rowHeight),
+                format: bodyFmt,
+              );
+              bmPage.graphics.drawString(
+                desc,
+                bmBodyFont,
+                brush: PdfBrushes.black,
+                bounds: Rect.fromLTWH(descX, bmY, descWidth, rowHeight),
+                format: bodyFmt,
+              );
+              bmY += rowHeight + 2.0;
+              bmPage.graphics.drawLine(
+                PdfPen(PdfColor(215, 215, 215), width: 0.4),
+                Offset(leftMargin, bmY),
+                Offset(leftMargin + contentWidth, bmY),
+              );
+              bmY += 5.0;
+            } else {
+              final el = PdfTextElement(
+                text: cleanText,
+                font: bmBodyFont,
+                brush: PdfBrushes.black,
+                format: bodyFmt,
+              );
+              final layoutRes = el.draw(
+                page: bmPage,
+                bounds: Rect.fromLTWH(
+                  leftMargin,
+                  bmY,
+                  contentWidth,
+                  math.max(20.0, bmBottom - bmY),
+                ),
+                format: PdfLayoutFormat(layoutType: PdfLayoutType.paginate),
+              );
+              if (layoutRes != null) {
+                bmPage = layoutRes.page;
+                bmY = layoutRes.bounds.bottom + 5.0;
+              }
+            }
+          }
+        }
+      }
+
     return (
       doc: document,
       neededTocPages: neededTocPages,

@@ -375,10 +375,22 @@ class _DocumentTranslationScreenState
 
       late Uint8List bytes;
       if (fmt == 'pdf') {
+        final bm = ctrl.generatedBackMatter;
+        final backMatterParts = <String>[];
+        if (bm != null) {
+          if (bm.literaryAnalysis != null && bm.literaryAnalysis!.trim().isNotEmpty) {
+            backMatterParts.add(bm.literaryAnalysis!.trim());
+          }
+          if (bm.glossary != null && bm.glossary!.trim().isNotEmpty) {
+            backMatterParts.add(bm.glossary!.trim());
+          }
+        }
+        final backMatterText = backMatterParts.isEmpty ? null : backMatterParts.join('\n\n');
         bytes = await LayoutExporter.exportPdfBytes(
           layout: layout,
           direction: isRtl ? 'rtl' : 'ltr',
           frontMatter: frontMatter,
+          backMatterText: backMatterText,
         );
       } else if (fmt == 'epub') {
         bytes = await LayoutExporter.exportEpubBytes(
