@@ -1,0 +1,86 @@
+import 'dart:convert';
+import '../../../core/services/smart_ai_router.dart';
+
+class BookSupplementaryMatter {
+  final String? translatorNote;
+  final String? literaryAnalysis;
+  final String? glossary;
+
+  const BookSupplementaryMatter({
+    this.translatorNote,
+    this.literaryAnalysis,
+    this.glossary,
+  });
+
+  bool get isEmpty =>
+      (translatorNote == null || translatorNote!.trim().isEmpty) &&
+      (literaryAnalysis == null || literaryAnalysis!.trim().isEmpty) &&
+      (glossary == null || glossary!.trim().isEmpty);
+}
+
+/// Generates optional Front/Back Matter (translator note, literary analysis,
+/// glossary) strictly in the target language via [SmartAiRouter.runAnalysis].
+class BookBackMatterService {
+  const BookBackMatterService();
+
+  Future<BookSupplementaryMatter> generate({
+    required SmartAiRouter router,
+    required String title,
+    required String author,
+    required String sampleText,
+    required String targetLanguageName,
+    required bool includeTranslatorNote,
+    required bool includeLiteraryAnalysis,
+    required bool includeGlossary,
+  }) async {
+    if (!includeTranslatorNote && !includeLiteraryAnalysis && !includeGlossary) {
+      return const BookSupplementaryMatter();
+    }
+
+    final requestedKeys = <String>[
+      if (includeTranslatorNote)
+        '"translator_note": "A thoughtful translator note introducing the work, tone, and translation choices."',
+      if (includeLiteraryAnalysis)
+        '"literary_analysis": "A rich, engaging literary analysis covering historical context, major symbols/themes, and lasting significance."',
+      if (includeGlossary)
+        '"glossary": "A concise glossary explaining key literary allusions, terms, and symbols referenced in the text."',
+    ].join(',\n  ');
+
+    final excerpt =
+        sampleText.length > 3500 ? sampleText.substring(0, 3500) : sampleText;
+
+    final prompt = '''
+You are a literary editor and scholar. Write the requested supplementary book sections strictly in $targetLanguageName.
+Book/Work title: $title
+Author: $author
+
+Text excerpt:
+"""
+$excerpt
+"""
+
+Return ONLY a valid JSON object (no markdown fences, no extra commentary) with these keys:
+{
+  $requestedKeys
+}
+''';
+
+    final raw = await router.runAnalysis(prompt);
+    final cleaned = raw
+        .trim()
+        .replaceAll(RegExp(r'^```(?:json)?\s*'), '')
+        .replaceAll(RegExp(r'\s*```$'), '')
+        .trim();
+
+    final map = jsonDecode(cleaned) as Map<String, dynamic>;
+    return BookSupplementaryMatter(
+      translatorNote: includeTranslatorNote
+          ? map['translator_note']?.toString().trim()
+          : null,
+      literaryAnalysis: includeLiteraryAnalysis
+          ? map['literary_analysis']?.toString().trim()
+          : null,
+      glossary: includeGlossary ? map['glossary']?.toString().trim() : null,
+    );
+  }
+}

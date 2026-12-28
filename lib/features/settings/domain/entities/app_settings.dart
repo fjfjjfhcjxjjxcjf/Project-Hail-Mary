@@ -25,6 +25,10 @@ class AppSettings with _$AppSettings {
     @Default(true) bool autoOcr,
     @Default(false) bool onboardingCompleted,
     @Default('') String globalSystemPrompt,
+    @Default('') String secondaryProviderId,
+    @Default(false) bool includeTranslatorNote,
+    @Default(false) bool includeLiteraryAnalysis,
+    @Default(false) bool includeGlossary,
   }) = _AppSettings;
 
   factory AppSettings.fromJson(Map<String, dynamic> json) =>

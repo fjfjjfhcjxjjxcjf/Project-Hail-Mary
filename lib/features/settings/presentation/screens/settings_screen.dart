@@ -1,3 +1,4 @@
+import '../../../../core/l10n/smart_matter_strings.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -206,6 +207,79 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 28),
+
+          Builder(
+            builder: (context) {
+              final ms = SmartMatterStrings.of(settings.locale);
+              return Card(
+                margin: const EdgeInsets.symmetric(vertical: 8),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        ms.secondaryKeyTitle,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        ms.secondaryKeyDesc,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        initialValue: settings.secondaryProviderId,
+                        decoration: InputDecoration(
+                          labelText: ms.secondaryKeyTitle,
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        onChanged: (val) => ref
+                            .read(settingsProvider.notifier)
+                            .updateSecondaryProviderId(val.trim()),
+                      ),
+                      const Divider(height: 24),
+                      Text(
+                        ms.extrasSectionTitle,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(ms.includeTranslatorNoteLabel),
+                        value: settings.includeTranslatorNote,
+                        onChanged: (v) => ref
+                            .read(settingsProvider.notifier)
+                            .toggleIncludeTranslatorNote(v),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(ms.includeLiteraryAnalysisLabel),
+                        value: settings.includeLiteraryAnalysis,
+                        onChanged: (v) => ref
+                            .read(settingsProvider.notifier)
+                            .toggleIncludeLiteraryAnalysis(v),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(ms.includeGlossaryLabel),
+                        value: settings.includeGlossary,
+                        onChanged: (v) => ref
+                            .read(settingsProvider.notifier)
+                            .toggleIncludeGlossary(v),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
             Center(
               child: Column(
                 children: [

@@ -95,6 +95,26 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     await _storage.saveSettings(state);
   }
 
+  Future<void> updateSecondaryProviderId(String id) async {
+    state = state.copyWith(secondaryProviderId: id);
+    await _save();
+  }
+
+  Future<void> toggleIncludeTranslatorNote(bool value) async {
+    state = state.copyWith(includeTranslatorNote: value);
+    await _save();
+  }
+
+  Future<void> toggleIncludeLiteraryAnalysis(bool value) async {
+    state = state.copyWith(includeLiteraryAnalysis: value);
+    await _save();
+  }
+
+  Future<void> toggleIncludeGlossary(bool value) async {
+    state = state.copyWith(includeGlossary: value);
+    await _save();
+  }
+
   Future<void> reset() async {
     const defaults = AppSettings();
     state = defaults;
