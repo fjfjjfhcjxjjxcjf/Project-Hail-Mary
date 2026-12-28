@@ -1461,19 +1461,21 @@ class DocsTranslationController extends ChangeNotifier {
     final layout = translatedLayout ?? originalLayout;
     if (layout == null) return;
     try {
+      final client = SimpleAiClient();
       final router = SmartAiRouter(
-        callPrimary: (prompt) => SimpleAiClient.translateChunk(
+        callPrimary: (prompt) => client.completeText(
+          provider: prefs.docsProvider,
           baseUrl: baseUrl,
           apiKey: apiKey,
-          modelId: modelId,
+          model: modelId,
           systemPrompt: 'You are a literary editor.',
-          userText: prompt,
+          userPrompt: prompt,
         ),
       );
       final sampleBuffer = StringBuffer();
       for (final page in layout.pages) {
         if (sampleBuffer.length >= 3500) break;
-        for (final block in page.blocks) {
+        for (final block in page.textBlocks) {
           if (sampleBuffer.length >= 3500) break;
           final txt = block.text.trim();
           if (txt.isNotEmpty) sampleBuffer.writeln(txt);
