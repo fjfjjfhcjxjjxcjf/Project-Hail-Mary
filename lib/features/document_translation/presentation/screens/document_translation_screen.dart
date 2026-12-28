@@ -560,7 +560,7 @@ class _DocumentTranslationScreenState
             Builder(
               builder: (context) {
                 final settings = ref.watch(settingsProvider);
-                final ms = SmartMatterStrings.of(prefs.targetLanguage);
+                final ms = SmartMatterStrings.of(prefs.docsTargetLang);
                 final selectedSecondaryProvider = SimpleProviderType.values.firstWhere(
                   (p) => p.name == settings.secondaryProviderType,
                   orElse: () => SimpleProviderType.values.first,
