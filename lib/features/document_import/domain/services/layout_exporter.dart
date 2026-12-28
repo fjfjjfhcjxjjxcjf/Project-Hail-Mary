@@ -2741,9 +2741,11 @@ class LayoutExporter {
             }
           }
           if (frontMatter != null) {
-            final bool isDuplicateToc = tocEntries.isNotEmpty &&
-        tocEntries.last.title.trim() == subPara.trim() &&
-        (document.pages.count - tocEntries.last.pageNumber).abs() <= 1;
+            final String normTocTitle = subPara.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final bool isDuplicateToc = tocEntries.isNotEmpty &&
+        tocEntries.any((e) =>
+            e.title.trim().replaceAll(RegExp(r'\s+'), ' ') == normTocTitle &&
+            (document.pages.count - e.pageNumber).abs() <= 6);
     if (!isDuplicateToc) {
       tocEntries.add((title: subPara, pageNumber: document.pages.count));
     }
