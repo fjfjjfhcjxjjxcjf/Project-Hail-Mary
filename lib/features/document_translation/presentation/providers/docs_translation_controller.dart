@@ -25,6 +25,7 @@ import '../../../document_import/data/parsers/subtitle_parser.dart';
 import '../../../document_import/domain/entities/book_front_matter.dart';
 import '../../../document_import/domain/entities/document_element.dart';
 import '../../data/book_front_matter_service.dart';
+import '../../data/book_back_matter_service.dart';
 import '../../data/pdf_ocr_fallback_service.dart';
 import '../../data/translation_memory_service.dart';
 
@@ -135,6 +136,7 @@ class DocsTranslationController extends ChangeNotifier {
 
   DocumentLayout? translatedLayout;
   BookFrontMatter? generatedFrontMatter;
+  BookSupplementaryMatter? generatedBackMatter;
   List<String> livePreviewBlocks = <String>[];
   ExportSaveResult? lastSavedResult;
   String? lastSavedExt;
@@ -336,6 +338,7 @@ class DocsTranslationController extends ChangeNotifier {
     subtitleCues = List<SubtitleCue>.from(loadedSubtitleCues, growable: true);
     translatedLayout = null;
     generatedFrontMatter = null;
+    generatedBackMatter = null;
     _activeCheckpoint = null;
     _allBlockRefs = <_BlockRef>[];
     _batches = <_TranslationBatch>[];
@@ -439,6 +442,7 @@ class DocsTranslationController extends ChangeNotifier {
     subtitleCues = <SubtitleCue>[];
     translatedLayout = null;
     generatedFrontMatter = null;
+    generatedBackMatter = null;
     _activeCheckpoint = null;
     _allBlockRefs = <_BlockRef>[];
     _batches = <_TranslationBatch>[];
@@ -1017,6 +1021,7 @@ class DocsTranslationController extends ChangeNotifier {
     livePreviewBlocks = <String>[];
     translatedLayout = null;
     generatedFrontMatter = null;
+    generatedBackMatter = null;
     lastSavedResult = null;
     lastSavedExt = null;
     elapsedSeconds = 0;
@@ -1439,6 +1444,46 @@ class DocsTranslationController extends ChangeNotifier {
       resolved = resolved.copyWith(translatorNote: fallbackNote);
     }
     return resolved;
+  }
+
+  Future<void> _generateAndAttachBookBackMatter({
+    required WorkspacePrefsState prefs,
+    required String baseUrl,
+    required String apiKey,
+    required String modelId,
+    required String customPrompt,
+    required bool includeLiteraryAnalysis,
+    required bool includeGlossary,
+  }) async {
+    if (!includeLiteraryAnalysis && !includeGlossary) return;
+    final layout = state.currentLayout;
+    if (layout == null) return;
+    try {
+      final router = SmartAiRouter(
+        primaryBaseUrl: baseUrl,
+        primaryApiKey: apiKey,
+        primaryModelId: modelId,
+      );
+      final sampleBuffer = StringBuffer();
+      for (final p in layout.paragraphs) {
+        if (sampleBuffer.length >= 3500) break;
+        sampleBuffer.writeln(p.translatedText.isNotEmpty ? p.translatedText : p.originalText);
+      }
+      final result = await BookBackMatterService().generate(
+        router: router,
+        title: layout.title,
+        author: layout.author ?? '',
+        sampleText: sampleBuffer.toString(),
+        targetLanguageName: prefs.docsTargetLang,
+        includeTranslatorNote: false,
+        includeLiteraryAnalysis: includeLiteraryAnalysis,
+        includeGlossary: includeGlossary,
+        customPrompt: customPrompt,
+      );
+      generatedBackMatter = result;
+    } catch (_) {
+      // Non-fatal: keep translation export working even if back-matter fails
+    }
   }
 
   Future<void> _generateAndAttachBookFrontMatter({
