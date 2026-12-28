@@ -736,6 +736,7 @@ class LayoutExporter {
     String direction = 'ltr',
     String? aiForeword,
     BookFrontMatter? frontMatter,
+    String? backMatterText,
     bool share = true,
     void Function(int currentPage, int totalPages)? onProgress,
   }) async {
@@ -778,6 +779,7 @@ class LayoutExporter {
     required DocumentLayout layout,
     String direction = 'ltr',
     BookFrontMatter? frontMatter,
+    String? backMatterText,
     String? aiForeword,
   }) {
     final explicitLang = frontMatter?.targetLanguage.trim() ?? '';
@@ -894,6 +896,7 @@ class LayoutExporter {
     String direction = 'ltr',
     String? aiForeword,
     BookFrontMatter? frontMatter,
+    String? backMatterText,
     void Function(int currentPage, int totalPages)? onProgress,
   }) async {
     final exportLabels = _resolveExportLabels(
@@ -4127,6 +4130,7 @@ class LayoutExporter {
     required String fileName,
     String direction = 'ltr',
     BookFrontMatter? frontMatter,
+    String? backMatterText,
   }) async {
     final bytes = await exportDocxBytes(
       layout: layout,
@@ -4145,6 +4149,7 @@ class LayoutExporter {
     required DocumentLayout layout,
     String direction = 'ltr',
     BookFrontMatter? frontMatter,
+    String? backMatterText,
   }) async {
     final archive = Archive();
 
@@ -4250,6 +4255,7 @@ class LayoutExporter {
     DocumentLayout layout,
     String direction, {
     BookFrontMatter? frontMatter,
+    String? backMatterText,
   }) {
     final exportLabels = _resolveExportLabels(
       layout: layout,
@@ -4484,6 +4490,7 @@ class LayoutExporter {
     required DocumentLayout layout,
     required String fileName,
     BookFrontMatter? frontMatter,
+    String? backMatterText,
   }) async {
     final bytes =
         await exportEpubBytes(layout: layout, frontMatter: frontMatter);
@@ -4498,6 +4505,7 @@ class LayoutExporter {
   static Future<Uint8List> exportEpubBytes({
     required DocumentLayout layout,
     BookFrontMatter? frontMatter,
+    String? backMatterText,
   }) async {
     final archive = Archive();
 
@@ -5081,6 +5089,7 @@ th{background:#f6f4ef;width:34%;}</style></head>
   static String toMarkdown(
     DocumentLayout layout, {
     BookFrontMatter? frontMatter,
+    String? backMatterText,
   }) {
     final exportLabels = _resolveExportLabels(
       layout: layout,
@@ -5188,6 +5197,7 @@ th{background:#f6f4ef;width:34%;}</style></head>
     DocumentLayout layout, {
     String direction = 'ltr',
     BookFrontMatter? frontMatter,
+    String? backMatterText,
   }) {
     final exportLabels = _resolveExportLabels(
       layout: layout,
@@ -5299,6 +5309,7 @@ th{background:#f6f4ef;width:34%;}</style></head>
   static String toHtml(
     DocumentLayout layout, {
     BookFrontMatter? frontMatter,
+    String? backMatterText,
   }) {
     final exportLabels = _resolveExportLabels(
       layout: layout,

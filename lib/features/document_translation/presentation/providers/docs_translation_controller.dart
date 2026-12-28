@@ -814,6 +814,19 @@ class DocsTranslationController extends ChangeNotifier {
             includeTranslatorNote ?? prefs.docsIncludeTranslatorNote,
         token: token,
       );
+      if (prefs.docsIncludeLiteraryAnalysis || prefs.docsIncludeGlossary) {
+        final secKey = prefs.docsSecondaryApiKey.trim();
+        final useSec = secKey.isNotEmpty;
+        await _generateAndAttachBookBackMatter(
+          prefs: prefs,
+          baseUrl: useSec ? prefs.docsSecondaryBaseUrl : baseUrl,
+          apiKey: useSec ? secKey : apiKey,
+          modelId: useSec ? prefs.docsSecondaryModelId : modelId,
+          customPrompt: prefs.docsCustomPrompt,
+          includeLiteraryAnalysis: prefs.docsIncludeLiteraryAnalysis,
+          includeGlossary: prefs.docsIncludeGlossary,
+        );
+      }
       await _finalizeCompletedLayout(prefs.docsTargetLang);
       return;
     }
@@ -1184,6 +1197,19 @@ class DocsTranslationController extends ChangeNotifier {
         includeTranslatorNote: includeTranslatorNote,
         token: token,
       );
+      if (prefs.docsIncludeLiteraryAnalysis || prefs.docsIncludeGlossary) {
+        final secKey = prefs.docsSecondaryApiKey.trim();
+        final useSec = secKey.isNotEmpty;
+        await _generateAndAttachBookBackMatter(
+          prefs: prefs,
+          baseUrl: useSec ? prefs.docsSecondaryBaseUrl : baseUrl,
+          apiKey: useSec ? secKey : apiKey,
+          modelId: useSec ? prefs.docsSecondaryModelId : modelId,
+          customPrompt: prefs.docsCustomPrompt,
+          includeLiteraryAnalysis: prefs.docsIncludeLiteraryAnalysis,
+          includeGlossary: prefs.docsIncludeGlossary,
+        );
+      }
       if (token.isCancelled) return;
       await _finalizeCompletedLayout(prefs.docsTargetLang);
     } on DioException catch (e, stackTrace) {
@@ -1447,7 +1473,6 @@ class DocsTranslationController extends ChangeNotifier {
     return resolved;
   }
 
-  // ignore: unused_element
   Future<void> _generateAndAttachBookBackMatter({
     required WorkspacePrefsState prefs,
     required String baseUrl,
