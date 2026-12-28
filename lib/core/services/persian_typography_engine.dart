@@ -1007,9 +1007,20 @@ String sanitizePdfRenderText(String input) {
   );
   // Collapse repeated horizontal spaces per line while preserving line breaks
   t = t.replaceAll(RegExp(r'[ \t]{2,}'), ' ');
-  // Normalize common author transliteration error & strip stray source URLs
+  // Normalize Arabic Yeh/Kaf before matching author/term fixes
+  t = t.replaceAll('\u064A', 'ی').replaceAll('\u0643', 'ک');
+
+  // Normalize common author transliteration errors (Yeats) & strip stray source URLs
   t = t.replaceAll('ویلیام باتلر بیتس', 'ویلیام باتلر ییتس');
-  t = t.replaceAll(RegExp(r'(?<!\S)بیتس(?!\S)'), 'ییتس');
+  t = t.replaceAll('ویلیام باتلر پیتس', 'ویلیام باتلر ییتس');
+  t = t.replaceAll(RegExp(r'(?<!\S)(?:بیتس|پیتس|بیتز|پیتز)(?!\S)'), 'ییتس');
+
+  // Fix recurring literary mistranslations observed in poetry collections
+  t = t.replaceAll('سرخس درون دلش', 'رز درون دلش');
+  t = t.replaceAll('سرخس درون قلبش', 'رز درون قلبش');
+  t = t.replaceAll('کلم مرغ', 'مرغ آبزی');
+
+  // Universal stray source URL cleanup (applies to all languages)
   t = t.replaceAll(RegExp(r'https?://(?:www\.)?blackmask\.com\S*', caseSensitive: false), '');
   t = t.replaceAll(RegExp(r'www\.blackmask\.com\S*', caseSensitive: false), '');
 
