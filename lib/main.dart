@@ -257,11 +257,13 @@ void main() async {
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text(
-            'UI Error: ${details.exceptionAsString()}',
-            style: const TextStyle(color: Colors.redAccent, fontSize: 12),
-            textDirection: TextDirection.ltr,
-          ),
+          child: SingleChildScrollView(
+              child: Text(
+                'UI Error: ${details.exceptionAsString()}\n\n${details.stack?.toString().split('\n').take(15).join('\n') ?? ''}',
+                style: const TextStyle(color: Colors.redAccent, fontSize: 11),
+                textDirection: TextDirection.ltr,
+              ),
+            ),
         ),
       ),
     );
