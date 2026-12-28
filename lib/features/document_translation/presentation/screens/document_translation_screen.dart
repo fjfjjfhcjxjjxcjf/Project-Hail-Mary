@@ -652,6 +652,7 @@ class _DocumentTranslationScreenState
                       ),
                       const SizedBox(height: 10),
                       TextFormField(
+                        key: ValueKey('sec_model_${settings.secondaryModelId}'),
                         initialValue: settings.secondaryModelId,
                         decoration: const InputDecoration(
                           labelText: 'Model ID',
