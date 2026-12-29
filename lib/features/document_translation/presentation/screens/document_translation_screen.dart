@@ -383,11 +383,11 @@ class _DocumentTranslationScreenState
         if (bm != null) {
           if (bm.literaryAnalysis != null && bm.literaryAnalysis!.trim().isNotEmpty) {
             final cleanAnalysis = bm.literaryAnalysis!.trim();
-            backMatterParts.add('## ${isRtl ? "تحلیل ادبی" : "Literary Analysis"}\n$cleanAnalysis');
+            backMatterParts.add(cleanAnalysis);
           }
           if (false && bm.glossary != null && bm.glossary!.trim().isNotEmpty) {
             final cleanGlossary = bm.glossary!.trim();
-            backMatterParts.add('## ${isRtl ? "واژه‌نامه" : "Glossary"}\n$cleanGlossary');
+            // Glossary removed by user request
           }
         }
         final backMatterText = backMatterParts.isEmpty ? null : backMatterParts.join('\n\n');

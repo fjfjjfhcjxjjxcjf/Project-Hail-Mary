@@ -35,12 +35,12 @@ class SmartMatterStrings {
           extrasSectionTitle: 'بخش‌های تکمیلی کتاب (اختیاری)',
           includeTranslatorNoteLabel: 'افزودن مقدمه مترجم (ابتدای کتاب)',
           includeLiteraryAnalysisLabel:
-              'افزودن توضیح و تحلیل ادبی اثر (صفحهٔ جدید در پایان)',
+              'افزودن مقدمه مترجم (شامل یادداشت و تحلیل)',
           includeGlossaryLabel:
-              'افزودن واژه‌نامه و نمایهٔ نمادها (صفحهٔ جدید در پایان)',
+              '',
           translatorNoteHeading: 'یادداشت مترجم',
           literaryAnalysisHeading: 'توضیح و تحلیل اثر',
-          glossaryHeading: 'واژه‌نامه و نمادها',
+          glossaryHeading: '',
           theEndLabel: 'پایان',
         );
       case 'ar':

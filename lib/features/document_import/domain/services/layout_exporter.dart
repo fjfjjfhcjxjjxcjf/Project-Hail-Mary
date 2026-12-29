@@ -3778,7 +3778,7 @@ class LayoutExporter {
             footnoteCounter++;
             final note = (m.group(1) ?? '').trim();
             final numStr = fmtNum(footnoteCounter);
-            pageFootnotes.add('$numStr. $note');
+            pageFootnotes.add('${_localizeDigitsForTarget(numStr, isRtl: effectiveRtl, langCode: exportLabels.languageCode)}. $note');
             return ' $numStr';
           });
         }
