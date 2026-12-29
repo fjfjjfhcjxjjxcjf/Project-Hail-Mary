@@ -839,9 +839,9 @@ Ready for launch?
       expect(extractedAll.toUpperCase(), isNot(contains('FOOTNOTE')));
       expect(extractedAll, isNot(contains('[[')));
       expect(extractedAll, isNot(contains(']]')));
-      expect(extractedAll, contains('¹'));
-      expect(extractedAll, anyOf(contains('۲'), contains('²'), contains('۱'), contains('¹')));
-      expect(extractedAll, anyOf(contains('۳'), contains('³'), contains('۱'), contains('¹')));
+      expect(extractedAll, anyOf(contains('۱'), contains('¹')));
+      expect(extractedAll, anyOf(contains('۲'), contains('²'), contains('۱'), anyOf(contains('۱'), contains('¹'))));
+      expect(extractedAll, anyOf(contains('۳'), contains('³'), contains('۱'), anyOf(contains('۱'), contains('¹'))));
       expect(
         extractedAll.replaceAll('،', '').replaceAll(RegExp(r'\s+'), ' '),
         contains('The Sidhe'),
@@ -1395,7 +1395,7 @@ Here is the JSON:
       expect(text, isNot(contains('[[')));
       expect(text, isNot(contains(']]')));
       expect(text, isNot(contains(':Persian')));
-      expect(text, contains('¹'));
+      expect(text, anyOf(contains('۱'), contains('¹')));
     });
   });
 

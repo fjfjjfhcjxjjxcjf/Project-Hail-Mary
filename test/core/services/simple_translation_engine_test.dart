@@ -131,7 +131,7 @@ void main() {
       );
       expect(
         SimpleAiClient.defaultMinimalPersianSystemPrompt,
-        contains('ONLY emit [[FOOTNOTE:'),
+        contains('Emit [[FOOTNOTE:'),
       );
 
       final body = SimpleAiClient.buildOpenAiChatBody(
@@ -1433,7 +1433,7 @@ void main() {
         targetName: 'Persian',
       );
       expect(faPrompt, contains('WITHOUT unnecessary vowel diacritics'));
-      expect(faPrompt, contains('Anchor every footnote marker immediately after its word/punctuation'));
+      expect(faPrompt, contains('anchor every [[FOOTNOTE: ...]] immediately after its word/punctuation'));
 
       for (final entry in [('fr', 'French'), ('de', 'German'), ('ja', 'Japanese')]) {
         final prompt = SimpleAiClient.buildDefaultSystemPrompt(
