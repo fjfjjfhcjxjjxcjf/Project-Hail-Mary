@@ -338,7 +338,6 @@ class DocsTranslationController extends ChangeNotifier {
     subtitleCues = List<SubtitleCue>.from(loadedSubtitleCues, growable: true);
     translatedLayout = null;
     generatedFrontMatter = null;
-    generatedBackMatter = null;
     _activeCheckpoint = null;
     _allBlockRefs = <_BlockRef>[];
     _batches = <_TranslationBatch>[];
@@ -474,7 +473,6 @@ class DocsTranslationController extends ChangeNotifier {
     subtitleCues = <SubtitleCue>[];
     translatedLayout = null;
     generatedFrontMatter = null;
-    generatedBackMatter = null;
     _activeCheckpoint = null;
     _allBlockRefs = <_BlockRef>[];
     _batches = <_TranslationBatch>[];
@@ -1062,7 +1060,6 @@ class DocsTranslationController extends ChangeNotifier {
     livePreviewBlocks = <String>[];
     translatedLayout = null;
     generatedFrontMatter = null;
-    generatedBackMatter = null;
     lastSavedResult = null;
     lastSavedExt = null;
     elapsedSeconds = 0;

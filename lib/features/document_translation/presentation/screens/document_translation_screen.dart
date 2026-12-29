@@ -378,7 +378,7 @@ class _DocumentTranslationScreenState
 
       late Uint8List bytes;
       if (fmt == 'pdf') {
-        final bm = ctrl.generatedBackMatter;
+        final dynamic bm = null;
         final backMatterParts = <String>[];
         if (bm != null) {
           if (bm.literaryAnalysis != null && bm.literaryAnalysis!.trim().isNotEmpty) {
