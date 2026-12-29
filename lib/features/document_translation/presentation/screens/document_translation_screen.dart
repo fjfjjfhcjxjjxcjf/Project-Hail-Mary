@@ -607,14 +607,14 @@ class _DocumentTranslationScreenState
                 final effectiveBaseUrl = settings.secondaryBaseUrl.isNotEmpty
                     ? settings.secondaryBaseUrl
                     : defaultBaseUrlFor(selectedSecondaryProvider);
-                return Card(
-                  margin: const EdgeInsets.symmetric(vertical: 8),
-                  clipBehavior: Clip.antiAlias,
-                  child: ExpansionTile(
-                    initiallyExpanded: false,
-                    leading: const Icon(Icons.auto_awesome_outlined),
-                    title: Text(
-                      ms.secondaryKeyTitle,
+                return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: ExpansionTile(
+                      initiallyExpanded: false,
+                      tilePadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.vpn_key_outlined, size: 20),
+                      title: Text(
+                        ms.secondaryKeyTitle,
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
