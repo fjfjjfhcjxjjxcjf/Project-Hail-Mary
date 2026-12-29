@@ -1092,7 +1092,7 @@ Here is the JSON:
       expect(parsedLlm.channelHandle, isEmpty);
       expect(parsedLlm.hasTranslatorNote, isFalse);
       expect(
-        BookFrontMatterService.customPromptRequestsNote('با یادداشت مترجم لطفا'),
+        BookFrontMatterService.customPromptRequestsNote('با مقدمه مترجم لطفا'),
         isTrue,
       );
     });
@@ -1195,7 +1195,7 @@ Here is the JSON:
       expect(containsVisualOrLogical(lastPage, 'پایان'), isTrue);
       docNoNote.dispose();
 
-      // Conditional Translator's Note ON + explicit optional user credits: adds 1 extra front-matter page,
+      // Conditional Translator's Introduction ON + explicit optional user credits: adds 1 extra front-matter page,
       // shifting Chapter 1 from Page 7 to Page 8 (۸) across BOTH TOC and Chapter 1 footer!
       final fmWithNoteAndCredits = fmWithoutNote.copyWith(
         translatorNote: 'این یادداشت اختیاری مترجم است.',
@@ -1257,13 +1257,13 @@ Here is the JSON:
       );
       expect(docxXml, contains('شناسنامه کتاب'));
       expect(docxXml, contains('درباره نویسنده'));
-      expect(docxXml, isNot(contains('یادداشت مترجم')));
+      expect(docxXml, isNot(contains('مقدمه مترجم')));
       expect(docxXml, contains('پایان'));
 
       final html = LayoutExporter.toHtml(layout, frontMatter: fmWithoutNote);
       expect(html, contains('فهرست مطالب'));
       expect(html, contains('شناسنامه کتاب'));
-      expect(html, isNot(contains('یادداشت مترجم')));
+      expect(html, isNot(contains('مقدمه مترجم')));
       expect(html, contains('پایان'));
     });
   });
@@ -1870,7 +1870,7 @@ Here is the JSON:
       expect(BookExportLabels.forLanguage('de').bookInfo, 'Buchinformationen');
       expect(BookExportLabels.forLanguage('de').theEnd, 'Ende');
       expect(BookExportLabels.forLanguage('fr').tableOfContents, 'Table des matières');
-      expect(BookExportLabels.forLanguage('fr').translatorNote, 'Note du traducteur');
+      expect(BookExportLabels.forLanguage('fr').translatorNote, 'Introduction du traducteur');
       expect(BookExportLabels.forLanguage('ru').tableOfContents, 'Содержание');
       expect(BookExportLabels.forLanguage('ru').theEnd, 'Конец');
       expect(BookExportLabels.forLanguage('zh_CN').tableOfContents, '目录');
@@ -1888,7 +1888,7 @@ Here is the JSON:
         expect(fallback.tableOfContents, 'Table of Contents');
         expect(fallback.bookInfo, 'Book Information');
         expect(fallback.aboutAuthor, 'About the Author');
-        expect(fallback.translatorNote, "Translator's Note");
+        expect(fallback.translatorNote, "Translator's Introduction");
         expect(fallback.theEnd, 'The End');
       }
     });
@@ -1928,7 +1928,7 @@ Here is the JSON:
       expect(html, contains('Título original'));
       expect(html, contains('Publicación original'));
       expect(html, contains('Sobre el autor'));
-      expect(html, contains('Nota del traductor'));
+      expect(html, contains('Introducción del traductor'));
       expect(html, contains('Índice'));
       expect(html, contains('Traducido por: Alex Mercer'));
       expect(html, contains('Fin'));
@@ -1939,7 +1939,7 @@ Here is the JSON:
       final md = LayoutExporter.toMarkdown(layout, frontMatter: fm);
       expect(md, contains('**Título:**'));
       expect(md, contains('## Sobre el autor'));
-      expect(md, contains('## Nota del traductor'));
+      expect(md, contains('## Introducción del traductor'));
       expect(md, endsWith('Fin\n'));
 
       final txt = LayoutExporter.toPlainText(layout, frontMatter: fm);
@@ -1959,7 +1959,7 @@ Here is the JSON:
       expect(docXml, isNot(contains('w:bidiVisual="1"')));
       expect(docXml, contains('Ficha del libro'));
       expect(docXml, contains('Sobre el autor'));
-      expect(docXml, contains('Nota del traductor'));
+      expect(docXml, contains('Introducción del traductor'));
       expect(docXml, contains('Fin'));
 
       final epubBytes = await LayoutExporter.exportEpubBytes(
@@ -2013,7 +2013,7 @@ Here is the JSON:
       expect(html, contains('dir="rtl" lang="ar"'));
       expect(html, contains('بيانات الكتاب'));
       expect(html, contains('عن المؤلف'));
-      expect(html, contains('ملاحظة المترجم'));
+      expect(html, contains('مقدمة المترجم'));
       expect(html, contains('فهرس المحتويات'));
       expect(html, contains('النهاية'));
       expect(html, contains('[١]'));
@@ -2079,7 +2079,7 @@ Here is the JSON:
       expect(htmlJa, contains('dir="ltr" lang="ja"'));
       expect(htmlJa, contains('書籍情報'));
       expect(htmlJa, contains('著者について'));
-      expect(htmlJa, contains('訳者あとがき'));
+      expect(htmlJa, contains('訳者まえがき'));
       expect(htmlJa, contains('目次'));
       expect(htmlJa, contains('おわり'));
 
