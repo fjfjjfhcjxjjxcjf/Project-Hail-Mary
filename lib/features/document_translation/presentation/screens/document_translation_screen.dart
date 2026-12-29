@@ -865,22 +865,6 @@ class _DocumentTranslationScreenState
                           ref.read(settingsProvider.notifier).toggleIncludeTranslatorNote(v);
                         },
                       ),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(ms.includeLiteraryAnalysisLabel),
-                        value: settings.includeLiteraryAnalysis,
-                        onChanged: (v) => ref
-                            .read(settingsProvider.notifier)
-                            .toggleIncludeLiteraryAnalysis(v),
-                      ),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(ms.includeGlossaryLabel),
-                        value: settings.includeGlossary,
-                        onChanged: (v) => ref
-                            .read(settingsProvider.notifier)
-                            .toggleIncludeGlossary(v),
-                      ),
                     ],
                   ),
                 );
