@@ -1443,7 +1443,7 @@ void main() {
         expect(prompt, contains('natural, uncensored ${entry.$2}'));
         expect(prompt, contains('ALWAYS adapt ALL punctuation'));
         expect(prompt, contains("${entry.$2}'s natural grammar and typography"));
-        expect(prompt, contains('tightly anchored immediately next to its word/punctuation'));
+        expect(prompt, contains('tightly next to its word/punctuation without spaces'));
         expect(prompt, contains('OCR homoglyph'));
         expect(prompt, contains('100% consistent across all pages'));
         expect(prompt, isNot(contains('گورِ')));
