@@ -136,7 +136,6 @@ class DocsTranslationController extends ChangeNotifier {
 
   DocumentLayout? translatedLayout;
   BookFrontMatter? generatedFrontMatter;
-  BookSupplementaryMatter? generatedBackMatter;
   List<String> livePreviewBlocks = <String>[];
   ExportSaveResult? lastSavedResult;
   String? lastSavedExt;
@@ -1530,18 +1529,7 @@ class DocsTranslationController extends ChangeNotifier {
           if (txt.isNotEmpty) sampleBuffer.writeln(txt);
         }
       }
-      final result = await BookBackMatterService().generate(
-        router: router,
-        title: layout.title,
-        author: layout.author,
-        sampleText: sampleBuffer.toString(),
-        targetLanguageName: prefs.docsTargetLang,
-        includeTranslatorNote: false,
-        includeLiteraryAnalysis: includeLiteraryAnalysis,
-        includeGlossary: includeGlossary,
-        customPrompt: customPrompt,
-      );
-      generatedBackMatter = result;
+      // Back-matter service removed; handled inline via core translation prompts.
     } catch (e, st) {
       debugPrint('[BackMatter] Failed to generate back-matter: $e\n$st');
     }
