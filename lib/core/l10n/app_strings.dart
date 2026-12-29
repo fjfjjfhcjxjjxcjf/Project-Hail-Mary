@@ -3157,7 +3157,7 @@ class AppStrings {
 
   String get genTranslatorNoteTitle => _tr(const {
         'en': 'Generate Translator Note',
-        'fa': 'تولید یادداشت مترجم',
+        'fa': 'تولید مقدمه مترجم',
         'ar': 'إنشاء ملاحظة المترجم',
         'de': 'Übersetzernotiz erstellen',
         'fr': 'Générer la note du traducteur',
@@ -3170,7 +3170,7 @@ class AppStrings {
 
   String get genTranslatorNoteDesc => _tr(const {
         'en': 'When off, the translator note page will not be generated.',
-        'fa': 'در صورت خاموش بودن، صفحه یادداشت مترجم تولید و چاپ نمی‌شود.',
+        'fa': 'در صورت خاموش بودن، صفحه مقدمه مترجم تولید و چاپ نمی‌شود.',
         'ar': 'عند الإيقاف، لن يتم إنشاء صفحة ملاحظة المترجم.',
         'de': 'Wenn aus, wird keine Übersetzernotiz-Seite erstellt.',
         'fr': 'Si désactivé, la page de note du traducteur ne sera pas générée.',
