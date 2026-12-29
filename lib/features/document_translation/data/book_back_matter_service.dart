@@ -19,7 +19,9 @@ class BookSupplementaryMatter {
 }
 
 /// Generates optional Front/Back Matter (translator note, literary analysis,
-/// glossary) strictly in the target language via [SmartAiRouter.runAnalysis].
+/// glossary) strictly in the target language via [// Write as clean, cohesive prose paragraphs for a single Translator's Introduction (combining translator's notes, book context, and literary analysis). Do NOT include [[FOOTNOTE]] tags, JSON braces, or a separate glossary.
+    // Write a rich, thorough, and unconstrained Translator's Introduction tailored strictly to the user prompt and the book's depth. Do not artificially shorten it; let it span as many paragraphs and pages as needed.
+    SmartAiRouter.runAnalysis].
 class BookBackMatterService {
   const BookBackMatterService();
 
@@ -90,7 +92,7 @@ Return ONLY a valid JSON object (no markdown fences, no extra commentary) with t
       literaryAnalysis: includeLiteraryAnalysis
           ? map['literary_analysis']?.toString().trim()
           : null,
-      glossary: includeGlossary ? map['glossary']?.toString().trim() : null,
+      glossary: null,
     );
   }
 }

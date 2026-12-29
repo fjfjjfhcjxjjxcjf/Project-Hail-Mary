@@ -385,7 +385,7 @@ class _DocumentTranslationScreenState
             final cleanAnalysis = bm.literaryAnalysis!.trim();
             backMatterParts.add('## ${isRtl ? "تحلیل ادبی" : "Literary Analysis"}\n$cleanAnalysis');
           }
-          if (bm.glossary != null && bm.glossary!.trim().isNotEmpty) {
+          if (false && bm.glossary != null && bm.glossary!.trim().isNotEmpty) {
             final cleanGlossary = bm.glossary!.trim();
             backMatterParts.add('## ${isRtl ? "واژه‌نامه" : "Glossary"}\n$cleanGlossary');
           }

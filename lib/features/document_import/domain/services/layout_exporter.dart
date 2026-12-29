@@ -87,7 +87,7 @@ class BookExportLabels {
     channelWebsite: 'Channel / Website',
     translatedByPrefix: 'Translated by:',
     aboutAuthor: 'About the Author',
-    translatorNote: "Translator's Note",
+    translatorNote: "Translator's Introduction",
     theEnd: 'The End',
     cover: 'Cover',
     titlePage: 'Title Page',
@@ -114,7 +114,7 @@ class BookExportLabels {
       channelWebsite: 'کانال / نشانی',
       translatedByPrefix: 'ترجمه و ویرایش:',
       aboutAuthor: 'درباره نویسنده',
-      translatorNote: 'یادداشت مترجم',
+      translatorNote: 'مقدمه مترجم',
       theEnd: 'پایان',
       cover: 'جلد',
       titlePage: 'صفحه عنوان',
@@ -138,7 +138,7 @@ class BookExportLabels {
       channelWebsite: 'القناة / الموقع',
       translatedByPrefix: 'ترجمة:',
       aboutAuthor: 'عن المؤلف',
-      translatorNote: 'ملاحظة المترجم',
+      translatorNote: 'مقدمة المترجم',
       theEnd: 'النهاية',
       cover: 'الغلاف',
       titlePage: 'صفحة العنوان',
@@ -162,7 +162,7 @@ class BookExportLabels {
       channelWebsite: 'Canal / Sitio web',
       translatedByPrefix: 'Traducido por:',
       aboutAuthor: 'Sobre el autor',
-      translatorNote: 'Nota del traductor',
+      translatorNote: 'Introducción del traductor',
       theEnd: 'Fin',
       cover: 'Portada',
       titlePage: 'Portadilla',
@@ -186,7 +186,7 @@ class BookExportLabels {
       channelWebsite: 'Kanal / Website',
       translatedByPrefix: 'Übersetzt von:',
       aboutAuthor: 'Über den Autor',
-      translatorNote: 'Anmerkung des Übersetzers',
+      translatorNote: 'Einleitung des Übersetzers',
       theEnd: 'Ende',
       cover: 'Umschlag',
       titlePage: 'Titelseite',
@@ -210,7 +210,7 @@ class BookExportLabels {
       channelWebsite: 'Chaîne / Site web',
       translatedByPrefix: 'Traduit par :',
       aboutAuthor: "À propos de l'auteur",
-      translatorNote: 'Note du traducteur',
+      translatorNote: 'Introduction du traducteur',
       theEnd: 'Fin',
       cover: 'Couverture',
       titlePage: 'Page de titre',
@@ -234,7 +234,7 @@ class BookExportLabels {
       channelWebsite: 'Канал / Сайт',
       translatedByPrefix: 'Перевод:',
       aboutAuthor: 'Об авторе',
-      translatorNote: 'Примечание переводчика',
+      translatorNote: 'Предисловие переводчика',
       theEnd: 'Конец',
       cover: 'Обложка',
       titlePage: 'Титульный лист',
@@ -258,7 +258,7 @@ class BookExportLabels {
       channelWebsite: '频道 / 网址',
       translatedByPrefix: '译者：',
       aboutAuthor: '作者简介',
-      translatorNote: '译者注',
+      translatorNote: '译者序',
       theEnd: '完',
       cover: '封面',
       titlePage: '扉页',
@@ -282,7 +282,7 @@ class BookExportLabels {
       channelWebsite: 'チャンネル / サイト',
       translatedByPrefix: '翻訳：',
       aboutAuthor: '著者について',
-      translatorNote: '訳者あとがき',
+      translatorNote: '訳者まえがき',
       theEnd: 'おわり',
       cover: '表紙',
       titlePage: 'タイトルページ',
@@ -3786,7 +3786,7 @@ class LayoutExporter {
         int glossaryRowIndex = 0;
         final knownHeadings = <String>{
           // fa
-          'یادداشت مترجم', 'مقدمه مترجم', 'تحلیل ادبی', 'واژه‌نامه', 'واژه نامه',
+          'مقدمه مترجم', 'یادداشت مترجم',
           // en
           "translator's note", 'literary analysis', 'glossary',
           // ar
@@ -3810,7 +3810,7 @@ class LayoutExporter {
         final lines = backMatterText.trim().split('\n');
         for (final rawLine in lines) {
           final line = rawLine.trim();
-          if (line.isEmpty) {
+          if (line.isEmpty || line == '{' || line == '}') {
             bmY += 6.0;
             continue;
           }
