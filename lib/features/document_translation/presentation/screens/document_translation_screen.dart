@@ -383,7 +383,7 @@ class _DocumentTranslationScreenState
         if (bm != null) {
           if (bm.literaryAnalysis != null && bm.literaryAnalysis!.trim().isNotEmpty) {
             final cleanAnalysis = bm.literaryAnalysis!.trim();
-            backMatterParts.add(cleanAnalysis);
+            // Unified into front-matter Translator's Introduction; no separate end-of-book analysis page
           }
           if (false && bm.glossary != null && bm.glossary!.trim().isNotEmpty) {
             final cleanGlossary = bm.glossary!.trim();

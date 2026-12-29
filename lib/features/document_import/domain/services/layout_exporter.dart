@@ -1294,7 +1294,7 @@ class LayoutExporter {
         for (final seg in segments) {
           if (seg.gapBefore) total += sp;
           final segText = seg.isLtr ? seg.atoms.join(' ') : seg.atoms.first;
-          final segFont = (seg.isSuperscript && !effectiveRtl) ? superscriptFont : font;
+          final segFont = seg.isSuperscript ? superscriptFont : font;
           total += measureAtomWidth(segFont, segText, isLtr: seg.isLtr);
         }
         return total;
@@ -1573,7 +1573,7 @@ class LayoutExporter {
         for (final seg in segments) {
           if (seg.gapBefore) gapCount++;
           final segText = seg.isLtr ? seg.atoms.join(' ') : seg.atoms.first;
-          final segFont = (seg.isSuperscript && !effectiveRtl) ? superscriptFont : font;
+          final segFont = seg.isSuperscript ? superscriptFont : font;
           final w = measureAtomWidth(segFont, segText, isLtr: seg.isLtr);
           segTexts.add(segText);
           segWidths.add(w);
