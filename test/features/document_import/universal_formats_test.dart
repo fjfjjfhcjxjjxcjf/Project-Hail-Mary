@@ -840,7 +840,7 @@ Ready for launch?
       expect(extractedAll, isNot(contains('[[')));
       expect(extractedAll, isNot(contains(']]')));
       expect(extractedAll, contains('¹'));
-      expect(extractedAll, contains('²'));
+      expect(extractedAll, contains('۱'));
       expect(extractedAll, contains('³'));
       expect(
         extractedAll.replaceAll('،', '').replaceAll(RegExp(r'\s+'), ' '),
