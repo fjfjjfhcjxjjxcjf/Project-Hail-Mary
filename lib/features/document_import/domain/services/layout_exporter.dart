@@ -1223,7 +1223,7 @@ class LayoutExporter {
       final tocFontRtl = PdfTrueTypeFont(sansRegularData, 10.0);
 
       final latinBodyFont = PdfTrueTypeFont(ltrPrimaryData, 10.2);
-      final superscriptFont = PdfTrueTypeFont(loraFontData, 9.5);
+      final superscriptFont = isRtl ? PdfTrueTypeFont(sansRegularData, 6.5) : PdfTrueTypeFont(loraFontData, 9.5);
       final latinChapterHeadingFont = PdfTrueTypeFont(ltrHeadingData, 14.0);
       final romanHeadingFont = PdfTrueTypeFont(playfairBoldData, 16.0);
       final latinPage1TitleFont = PdfTrueTypeFont(ltrHeadingData, 16.0);
