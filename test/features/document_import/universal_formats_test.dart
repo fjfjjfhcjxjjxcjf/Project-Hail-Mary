@@ -1092,7 +1092,7 @@ Here is the JSON:
       expect(parsedLlm.channelHandle, isEmpty);
       expect(parsedLlm.hasTranslatorNote, isFalse);
       expect(
-        BookFrontMatterService.customPromptRequestsNote('با مقدمه مترجم لطفا'),
+        BookFrontMatterService.customPromptRequestsNote('با یادداشت مترجم لطفا'),
         isTrue,
       );
     });
@@ -2113,7 +2113,7 @@ Here is the JSON:
       expect(htmlSv, contains('Book Information'));
       expect(htmlSv, contains('Table of Contents'));
       expect(htmlSv, contains('About the Author'));
-      expect(htmlSv, contains("Translator&apos;s Note"));
+      expect(htmlSv, contains("Translator&apos;s Introduction"));
       expect(htmlSv, contains('The End'));
     });
   });
