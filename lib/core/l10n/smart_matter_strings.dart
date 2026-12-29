@@ -29,10 +29,10 @@ class SmartMatterStrings {
     switch (langCode.toLowerCase().split('_').first.split('-').first) {
       case 'fa':
         return const SmartMatterStrings(
-          secondaryKeyTitle: 'کلید دوم (پشتیبان و تحلیل‌گر)',
+          secondaryKeyTitle: 'کلید دوم (پشتیبان)',
           secondaryKeyDesc:
               'این کلید به‌صورت هوشمند به‌عنوان پشتیبان عمل می‌کند: اگر کلید اول با خطا یا محدودیت مواجه شود، ترجمه خودکار روی کلید دوم ادامه پیدا می‌کند. همچنین برای کاهش فشار، بخش‌های تکمیلی و تحلیل‌های غنی‌تر (مقدمه مترجم شامل یادداشت، معرفی و تحلیل اثر) توسط این کلید تولید می‌شوند.',
-          extrasSectionTitle: 'بخش‌های تکمیلی کتاب (اختیاری)',
+          extrasSectionTitle: '',
           includeTranslatorNoteLabel: 'افزودن مقدمه مترجم (ابتدای کتاب)',
           includeLiteraryAnalysisLabel:
               'افزودن مقدمه مترجم (شامل یادداشت و تحلیل)',

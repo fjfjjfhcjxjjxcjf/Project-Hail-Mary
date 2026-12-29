@@ -25,7 +25,6 @@ import '../../../document_import/data/parsers/subtitle_parser.dart';
 import '../../../document_import/domain/entities/book_front_matter.dart';
 import '../../../document_import/domain/entities/document_element.dart';
 import '../../data/book_front_matter_service.dart';
-import '../../data/book_back_matter_service.dart';
 import '../../../../core/services/smart_ai_router.dart';
 import '../../data/pdf_ocr_fallback_service.dart';
 import '../../data/translation_memory_service.dart';

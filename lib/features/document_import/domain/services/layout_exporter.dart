@@ -1293,11 +1293,24 @@ class LayoutExporter {
         double total = 0.0;
         for (final seg in segments) {
           if (seg.gapBefore) total += sp;
-          final segText = seg.isLtr ? seg.atoms.join(' ') : seg.atoms.first;
+          final rawSegText = seg.isLtr ? seg.atoms.join(' ') : seg.atoms.first;
+          final segText = seg.isSuperscript ? _localizeSup(rawSegText, effectiveRtl) : rawSegText;
           final segFont = seg.isSuperscript ? superscriptFont : font;
           total += measureAtomWidth(segFont, segText, isLtr: seg.isLtr);
         }
         return total;
+      }
+
+      String _localizeSup(String s, bool rtl) {
+        if (!rtl) return s;
+        const map = {
+          '\u2070': '۰', '\u00B9': '۱', '\u00B2': '۲', '\u00B3': '۳',
+          '\u2074': '۴', '\u2075': '۵', '\u2076': '۶', '\u2077': '۷',
+          '\u2078': '۸', '\u2079': '۹',
+        };
+        var out = s;
+        map.forEach((k, v) => out = out.replaceAll(k, v));
+        return out;
       }
 
       List<String> wrapLinesForWidth(
@@ -1572,7 +1585,8 @@ class LayoutExporter {
         final segFonts = <PdfFont>[];
         for (final seg in segments) {
           if (seg.gapBefore) gapCount++;
-          final segText = seg.isLtr ? seg.atoms.join(' ') : seg.atoms.first;
+          final rawSegText = seg.isLtr ? seg.atoms.join(' ') : seg.atoms.first;
+          final segText = seg.isSuperscript ? _localizeSup(rawSegText, effectiveRtl) : rawSegText;
           final segFont = seg.isSuperscript ? superscriptFont : font;
           final w = measureAtomWidth(segFont, segText, isLtr: seg.isLtr);
           segTexts.add(segText);
@@ -1624,7 +1638,7 @@ class LayoutExporter {
             );
           } else {
             // Cohesive embedded English/Latin or superscript run inside its exact RTL slot
-            final double drawY = seg.isSuperscript ? math.max(0.0, atY - 0.5) : atY;
+            final double drawY = seg.isSuperscript ? math.max(0.0, atY - 1.5) : atY;
             targetGraphics.drawString(
               segText,
               segFont,
