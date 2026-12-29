@@ -21,6 +21,17 @@ import '../../../../core/services/persian_typography_engine.dart'
 /// Localized structural labels, directionality, and digit formatting for exported books
 /// across all supported target languages (`en`, `fa`, `ar`, `es`, `de`, `fr`, `ru`, `zh`, `ja`, `ko`).
 /// Defaults cleanly to English (`LTR`, ASCII `0–9`) for any unlisted target language.
+String _normalizeSuperscriptForTarget(String s, {required bool isRtl, required String langCode}) {
+  if (!isRtl) return s;
+  const supMap = {
+    '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4',
+    '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9',
+  };
+  var out = s;
+  supMap.forEach((k, v) { out = out.replaceAll(k, v); });
+  return _localizeDigitsForTarget(out, isRtl: isRtl, langCode: langCode);
+}
+
 String _localizeDigitsForTarget(String input, {required bool isRtl, required String langCode}) {
   if (!isRtl) return input;
   final lc = langCode.toLowerCase();
@@ -1283,7 +1294,7 @@ class LayoutExporter {
         for (final seg in segments) {
           if (seg.gapBefore) total += sp;
           final segText = seg.isLtr ? seg.atoms.join(' ') : seg.atoms.first;
-          final segFont = seg.isSuperscript ? superscriptFont : font;
+          final segFont = (seg.isSuperscript && !effectiveRtl) ? superscriptFont : font;
           total += measureAtomWidth(segFont, segText, isLtr: seg.isLtr);
         }
         return total;
@@ -1562,7 +1573,7 @@ class LayoutExporter {
         for (final seg in segments) {
           if (seg.gapBefore) gapCount++;
           final segText = seg.isLtr ? seg.atoms.join(' ') : seg.atoms.first;
-          final segFont = seg.isSuperscript ? superscriptFont : font;
+          final segFont = (seg.isSuperscript && !effectiveRtl) ? superscriptFont : font;
           final w = measureAtomWidth(segFont, segText, isLtr: seg.isLtr);
           segTexts.add(segText);
           segWidths.add(w);
@@ -3795,7 +3806,7 @@ class LayoutExporter {
         int glossaryRowIndex = 0;
         final knownHeadings = <String>{
           // fa
-          'مقدمه مترجم', 'یادداشت مترجم',
+          'مقدمه مترجم',
           // en
           "translator's note", 'literary analysis', 'glossary',
           // ar
