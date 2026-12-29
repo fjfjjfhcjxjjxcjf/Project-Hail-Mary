@@ -522,6 +522,19 @@ class BookExportLabels {
 }
 
 class LayoutExporter {
+
+  static String _localizeSup(String s, bool rtl) {
+    if (!rtl) return s;
+    const map = {
+      '\u2070': '۰', '\u00B9': '۱', '\u00B2': '۲', '\u00B3': '۳',
+      '\u2074': '۴', '\u2075': '۵', '\u2076': '۶', '\u2077': '۷',
+      '\u2078': '۸', '\u2079': '۹',
+    };
+    var out = s;
+    map.forEach((k, v) => out = out.replaceAll(k, v));
+    return out;
+  }
+
   static final RegExp _footnoteRegex = RegExp(
     r'\[{1,3}\s*FOOTNOTE\s*(?::|：|\-|–|—)?\s*([\s\S]{1,800}?)\s*\]{1,3}'
     r'|\]{1,3}\s*FOOTNOTE\s*(?::|：|\-|–|—)?\s*([\s\S]{1,800}?)\s*\[{1,3}',
@@ -1300,20 +1313,7 @@ class LayoutExporter {
         }
         return total;
       }
-
-      String _localizeSup(String s, bool rtl) {
-        if (!rtl) return s;
-        const map = {
-          '\u2070': '۰', '\u00B9': '۱', '\u00B2': '۲', '\u00B3': '۳',
-          '\u2074': '۴', '\u2075': '۵', '\u2076': '۶', '\u2077': '۷',
-          '\u2078': '۸', '\u2079': '۹',
-        };
-        var out = s;
-        map.forEach((k, v) => out = out.replaceAll(k, v));
-        return out;
-      }
-
-      List<String> wrapLinesForWidth(
+List<String> wrapLinesForWidth(
         String text,
         PdfFont font,
         double maxWidth, {
