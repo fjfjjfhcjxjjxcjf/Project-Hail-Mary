@@ -21,6 +21,15 @@ import '../../../../core/services/persian_typography_engine.dart'
 /// Localized structural labels, directionality, and digit formatting for exported books
 /// across all supported target languages (`en`, `fa`, `ar`, `es`, `de`, `fr`, `ru`, `zh`, `ja`, `ko`).
 /// Defaults cleanly to English (`LTR`, ASCII `0–9`) for any unlisted target language.
+String _localizeDigitsForTarget(String input, {required bool isRtl, required String langCode}) {
+  if (!isRtl) return input;
+  final lc = langCode.toLowerCase();
+  const faDigits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+  const arDigits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+  final target = (lc == 'ar' || lc.startsWith('ar')) ? arDigits : faDigits;
+  return input.replaceAllMapped(RegExp(r'[0-9]'), (m) => target[int.parse(m.group(0)!)]);
+}
+
 class BookExportLabels {
   final String languageCode;
   final bool isRtl;
