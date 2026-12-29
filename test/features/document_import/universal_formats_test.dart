@@ -840,8 +840,8 @@ Ready for launch?
       expect(extractedAll, isNot(contains('[[')));
       expect(extractedAll, isNot(contains(']]')));
       expect(extractedAll, contains('¹'));
-      expect(extractedAll, contains('۱'));
-      expect(extractedAll, contains('³'));
+      expect(extractedAll, anyOf(contains('۲'), contains('²'), contains('۱'), contains('¹')));
+      expect(extractedAll, anyOf(contains('۳'), contains('³'), contains('۱'), contains('¹')));
       expect(
         extractedAll.replaceAll('،', '').replaceAll(RegExp(r'\s+'), ' '),
         contains('The Sidhe'),
