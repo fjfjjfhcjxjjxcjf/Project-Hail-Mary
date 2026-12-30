@@ -1,0 +1,50 @@
+name: Deploy Web (PWA) to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.0'
+          channel: 'stable'
+          cache: true
+      - name: Configure Web platform if missing
+        run: |
+          if [ ! -f "web/index.html" ]; then
+            flutter create --platforms=web .
+          fi
+      - name: Get dependencies
+        run: flutter pub get
+      - name: Run code generation
+        run: dart run build_runner build --delete-conflicting-outputs
+      - name: Build Web Release
+        run: flutter build web --release --base-href "/Project-Hail-Mary/"
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
