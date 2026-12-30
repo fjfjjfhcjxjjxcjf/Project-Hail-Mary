@@ -26,6 +26,8 @@ jobs:
           }
       - name: Get dependencies
         run: flutter pub get
+      - name: Run code generation
+        run: dart run build_runner build --delete-conflicting-outputs
       - name: Build Windows Release
         run: flutter build windows --release
       - name: Package Windows Zip
@@ -53,8 +55,13 @@ jobs:
           if [ ! -d "ios/Runner.xcodeproj" ]; then
             flutter create --platforms=ios .
           fi
+          sed -i '' "s/# *platform :ios, '[0-9.]*'/platform :ios, '15.5'/" ios/Podfile || true
+          sed -i '' "s/platform :ios, '[0-9.]*'/platform :ios, '15.5'/" ios/Podfile || true
+          sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 15.5;/g" ios/Runner.xcodeproj/project.pbxproj || true
       - name: Get dependencies
         run: flutter pub get
+      - name: Run code generation
+        run: dart run build_runner build --delete-conflicting-outputs
       - name: Build iOS (No Codesign)
         run: flutter build ios --release --no-codesign
       - name: Package Unsigned IPA
