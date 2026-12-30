@@ -18,6 +18,12 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Configure Windows platform if missing
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "windows/CMakeLists.txt")) {
+            flutter create --platforms=windows .
+          }
       - name: Get dependencies
         run: flutter pub get
       - name: Build Windows Release
@@ -42,6 +48,11 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Configure iOS platform if missing
+        run: |
+          if [ ! -d "ios/Runner.xcodeproj" ]; then
+            flutter create --platforms=ios .
+          fi
       - name: Get dependencies
         run: flutter pub get
       - name: Build iOS (No Codesign)
