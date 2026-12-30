@@ -12,11 +12,13 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.27.0'
+          channel: 'stable'
           cache: true
       - name: Configure Windows platform if missing
         shell: pwsh
@@ -44,11 +46,13 @@ jobs:
 
   build-ios:
     runs-on: macos-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.27.0'
+          channel: 'stable'
           cache: true
       - name: Configure iOS platform if missing
         run: |
