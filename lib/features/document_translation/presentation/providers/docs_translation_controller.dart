@@ -1767,7 +1767,13 @@ class DocsTranslationController extends ChangeNotifier {
     final baseStatusText =
         _uiStrings.docsTranslatingAiStatus(provider.displayName, model);
 
-    for (int bIdx = 0; bIdx < _batches.length; bIdx++) {
+    // Adaptive concurrency: safe (2) for free-tier models, fast (4) for paid/high-RPM models.
+    final bool isLikelyFreeModel = model.toLowerCase().contains(':free') ||
+        (provider.name.toLowerCase().contains('gemini') &&
+            !model.toLowerCase().contains('pro'));
+    final int maxConcurrency = isLikelyFreeModel ? 2 : 4;
+
+    Future<void> processBatch(int bIdx) async {
       if (token.isCancelled) return;
       final batch = _batches[bIdx];
       final inputs = <String>[
@@ -1920,7 +1926,7 @@ class DocsTranslationController extends ChangeNotifier {
             );
           }
           completedBatches++;
-          continue;
+          return;
         }
       } else {
         final joined = inputs.join('\n\n');
@@ -2056,9 +2062,27 @@ class DocsTranslationController extends ChangeNotifier {
       );
 
       if (bIdx + 1 < _batches.length && !token.isCancelled) {
-        await _cancellableDelay(SimpleAiClient.interBatchDelay, token);
+        await _cancellableDelay(
+          isLikelyFreeModel
+              ? SimpleAiClient.interBatchDelay
+              : const Duration(milliseconds: 200),
+          token,
+        );
       }
     }
+
+    int nextBatchIdx = 0;
+    final workerCount = maxConcurrency.clamp(1, _batches.length);
+    await Future.wait(
+      List.generate(workerCount, (_) async {
+        while (true) {
+          if (token.isCancelled) return;
+          final idx = nextBatchIdx++;
+          if (idx >= _batches.length) return;
+          await processBatch(idx);
+        }
+      }),
+    );
   }
 
   Future<String> _rescueBlockLeakedLines(
