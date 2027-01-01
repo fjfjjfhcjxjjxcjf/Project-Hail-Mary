@@ -471,7 +471,14 @@ class PdfOcrFallbackService {
     final failedPageNumbers = <int>[];
     int extractedBlocks = 0;
 
-    for (int step = 0; step < sparseIndices.length; step++) {
+    // Adaptive parallel OCR worker pool: safe (2) for free-tier models, fast (3) for paid models.
+    final bool isLikelyFreeOcr = config.model.toLowerCase().contains(':free') ||
+        (config.provider.name.toLowerCase().contains('gemini') &&
+            !config.model.toLowerCase().contains('pro'));
+    final int maxOcrConcurrency = isLikelyFreeOcr ? 2 : 3;
+    int completedSteps = 0;
+
+    Future<void> processOcrPage(int step) async {
       if (cancelToken?.isCancelled ?? false) {
         throw DioException.requestCancelled(
           requestOptions: RequestOptions(path: 'pdf_ocr'),
@@ -482,15 +489,16 @@ class PdfOcrFallbackService {
       final pIdx = sparseIndices[step];
       final pageNum = normalizedLayout.pages[pIdx].pageNumber;
       onProgress?.call(
-        step,
+        completedSteps,
         sparseIndices.length,
-        'در حال استخراج متن صفحه $pageNum (${step + 1}/${sparseIndices.length}) با OCR...',
+        'در حال استخراج متن صفحه $pageNum (${completedSteps + 1}/${sparseIndices.length}) با OCR...',
       );
 
       final rawBytes = pageBytesMap[pIdx];
       if (rawBytes == null || rawBytes.isEmpty) {
         failedPageNumbers.add(pageNum);
-        continue;
+        completedSteps++;
+        return;
       }
 
       final preparedJpeg = _prepareJpegForOcr(rawBytes);
@@ -545,8 +553,23 @@ class PdfOcrFallbackService {
       } catch (e) {
         debugPrint('[PdfOcrFallback] Page $pageNum OCR failed: $e');
         failedPageNumbers.add(pageNum);
+      } finally {
+        completedSteps++;
       }
     }
+
+    int nextOcrStep = 0;
+    final ocrWorkerCount = maxOcrConcurrency.clamp(1, sparseIndices.length);
+    await Future.wait(
+      List.generate(ocrWorkerCount, (_) async {
+        while (true) {
+          if (cancelToken?.isCancelled ?? false) return;
+          final s = nextOcrStep++;
+          if (s >= sparseIndices.length) return;
+          await processOcrPage(s);
+        }
+      }),
+    );
 
     final updatedPages = <PageLayout>[];
     for (int pIdx = 0; pIdx < normalizedLayout.pages.length; pIdx++) {

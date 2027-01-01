@@ -379,6 +379,42 @@ class PdfLayoutParser implements LayoutParser {
   List<String> get supportedExtensions => ['.pdf'];
 
   @override
+  /// Fast metadata-only reader so large PDFs open immediately without full parsing.
+  static Future<DocumentLayout> readPageCountOnly(String filePath) async {
+    final pageCount = await compute(_readPdfPageCountInBackground, filePath);
+    final safeCount = pageCount < 1 ? 1 : pageCount;
+    final pages = List<PageLayout>.generate(
+      safeCount,
+      (i) => PageLayout(
+        pageNumber: i + 1,
+        width: 595,
+        height: 842,
+        elements: <DocumentElement>[],
+      ),
+    );
+    final fileName = filePath.split(RegExp(r'[/\\]')).last;
+    return DocumentLayout(
+      pages: pages,
+      title: fileName.replaceAll(RegExp(r'\.[^.]+$'), ''),
+      sourceFormat: 'pdf',
+    );
+  }
+
+  static int _readPdfPageCountInBackground(String filePath) {
+    final file = File(filePath);
+    if (!file.existsSync()) {
+      throw Exception('File does not exist: $filePath');
+    }
+    final bytes = file.readAsBytesSync();
+    PdfDocument? document;
+    try {
+      document = PdfDocument(inputBytes: bytes);
+      return document.pages.count;
+    } finally {
+      document?.dispose();
+    }
+  }
+
   Future<DocumentLayout> parseLayout(String filePath) async {
     final result = await compute(_parsePdfInBackground, filePath);
     var layout = result.layout;
@@ -959,7 +995,7 @@ class PdfLayoutParser implements LayoutParser {
             usedImageObjIds.add(imgObjId);
 
             final objSlice =
-                Uint8List.fromList(pdfBytes.sublist(imgRange.$1, imgRange.$2));
+                Uint8List.sublistView(pdfBytes, imgRange.$1, imgRange.$2);
             final imgs = MangaLoaderService.extractEmbeddedImagesFromPdfBytes(
               objSlice,
               fullPdfBytes: pdfBytes,

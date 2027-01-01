@@ -289,7 +289,9 @@ class _DocumentTranslationScreenState
         );
       }
 
-      final parsedLayout = await parser.parseLayout(path);
+      final parsedLayout = ext == 'pdf'
+          ? await PdfLayoutParser.readPageCountOnly(path)
+          : await parser.parseLayout(path);
       final layout = ext == 'pdf'
           ? PdfOcrFallbackService.ensurePagesForTotal(parsedLayout)
           : parsedLayout;
@@ -305,16 +307,7 @@ class _DocumentTranslationScreenState
         loadedSubtitleCues: <SubtitleCue>[],
         loadedFilePath: path,
       );
-      if (ext == 'pdf' &&
-          PdfOcrFallbackService.countLayoutReadableChars(layout) <
-              PdfOcrFallbackService.defaultMinReadableChars) {
-        await ctrl.tryOcrOnImportIfNeeded(
-          prefs: ref.read(workspacePrefsProvider),
-          activeDocsBaseUrl: _baseUrlCtrl.text.trim(),
-          activeDocsApiKey: _apiKeyCtrl.text.trim(),
-          activeDocsModelId: _modelIdCtrl.text.trim(),
-        );
-      }
+      // Do not block initial file opening with full-book OCR; OCR runs lazily on start/range.
       _startPageCtrl.text = '1';
       _endPageCtrl.text = '${ctrl.rangeEnd}';
     } catch (e) {
