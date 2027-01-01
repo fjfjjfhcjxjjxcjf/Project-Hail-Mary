@@ -472,9 +472,9 @@ class PdfOcrFallbackService {
     int extractedBlocks = 0;
 
     // Adaptive parallel OCR worker pool: safe (2) for free-tier models, fast (3) for paid models.
-    final bool isLikelyFreeOcr = config.model.toLowerCase().contains(':free') ||
+    final bool isLikelyFreeOcr = config.modelId.toLowerCase().contains(':free') ||
         (config.provider.name.toLowerCase().contains('gemini') &&
-            !config.model.toLowerCase().contains('pro'));
+            !config.modelId.toLowerCase().contains('pro'));
     final int maxOcrConcurrency = isLikelyFreeOcr ? 2 : 3;
     int completedSteps = 0;
 

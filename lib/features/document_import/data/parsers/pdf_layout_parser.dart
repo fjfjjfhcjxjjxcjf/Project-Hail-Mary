@@ -378,7 +378,6 @@ class PdfLayoutParser implements LayoutParser {
   @override
   List<String> get supportedExtensions => ['.pdf'];
 
-  @override
   /// Fast metadata-only reader so large PDFs open immediately without full parsing.
   static Future<DocumentLayout> readPageCountOnly(String filePath) async {
     final pageCount = await compute(_readPdfPageCountInBackground, filePath);
@@ -387,8 +386,6 @@ class PdfLayoutParser implements LayoutParser {
       safeCount,
       (i) => PageLayout(
         pageNumber: i + 1,
-        width: 595,
-        height: 842,
         elements: <DocumentElement>[],
       ),
     );
@@ -415,6 +412,7 @@ class PdfLayoutParser implements LayoutParser {
     }
   }
 
+  @override
   Future<DocumentLayout> parseLayout(String filePath) async {
     final result = await compute(_parsePdfInBackground, filePath);
     var layout = result.layout;

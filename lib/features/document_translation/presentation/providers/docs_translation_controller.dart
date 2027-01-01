@@ -565,7 +565,6 @@ class DocsTranslationController extends ChangeNotifier {
           sourceFilePath != null &&
           sourceFilePath!.isNotEmpty &&
           originalLayout!.pages.every((p) => p.elements.isEmpty)) {
-        statusMessage = 'در حال آنالیز صفحات PDF...';
         notifyListeners();
         final fullLayout = await PdfLayoutParser().parseLayout(sourceFilePath!);
         originalLayout = PdfOcrFallbackService.ensurePagesForTotal(fullLayout);
