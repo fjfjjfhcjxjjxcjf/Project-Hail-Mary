@@ -771,8 +771,8 @@ class SimpleAiClient {
   static const Duration _sendTimeout = Duration(seconds: 25);
   static const Duration _receiveTimeout = Duration(seconds: 60);
 
-  static const int defaultBatchMaxChars = 4200;
-  static const int defaultBatchMaxParagraphs = 25;
+  static const int defaultBatchMaxChars = 8000;
+  static const int defaultBatchMaxParagraphs = 120;
   static const double defaultTemperature = 0.2;
   static const Duration interBatchDelay = Duration(milliseconds: 800);
   static const List<int> rateLimitBackoffSeconds = [8, 15, 25];
