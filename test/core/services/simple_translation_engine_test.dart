@@ -108,8 +108,8 @@ void main() {
       );
     });
 
-    test('uses 4,200-char batches, 800ms pacing, quote-inclusive prompt, temp 0.2, stream false, and detects 429', () {
-      expect(SimpleAiClient.defaultBatchMaxChars, 4200);
+    test('uses 8,000-char batches, 800ms pacing, quote-inclusive prompt, temp 0.2, stream false, and detects 429', () {
+      expect(SimpleAiClient.defaultBatchMaxChars, 8000);
       expect(SimpleAiClient.defaultBatchMaxParagraphs, 25);
       expect(SimpleAiClient.defaultTemperature, 0.2);
       expect(SimpleAiClient.interBatchDelay, const Duration(milliseconds: 800));
