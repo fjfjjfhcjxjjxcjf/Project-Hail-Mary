@@ -289,9 +289,7 @@ class _DocumentTranslationScreenState
         );
       }
 
-      final parsedLayout = ext == 'pdf'
-          ? await PdfLayoutParser.readPageCountOnly(path)
-          : await parser.parseLayout(path);
+      final parsedLayout = await parser.parseLayout(path);
       final layout = ext == 'pdf'
           ? PdfOcrFallbackService.ensurePagesForTotal(parsedLayout)
           : parsedLayout;

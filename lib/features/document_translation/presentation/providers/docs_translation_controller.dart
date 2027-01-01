@@ -560,16 +560,6 @@ class DocsTranslationController extends ChangeNotifier {
 
     final isAi = prefs.docsEngine == DocsEngineMode.aiApi;
     if (!resumeActive || _activeCheckpoint == null) {
-      if (fileExt == 'pdf' &&
-          originalLayout != null &&
-          sourceFilePath != null &&
-          sourceFilePath!.isNotEmpty &&
-          originalLayout!.pages.every((p) => p.elements.isEmpty)) {
-        notifyListeners();
-        final fullLayout = await PdfLayoutParser().parseLayout(sourceFilePath!);
-        originalLayout = PdfOcrFallbackService.ensurePagesForTotal(fullLayout);
-        notifyListeners();
-      }
       String? ocrNoticeOnFailure;
       if (fileExt == 'pdf' && originalLayout != null) {
         final sparseInRange = PdfOcrFallbackService.findSparsePdfPageIndices(
